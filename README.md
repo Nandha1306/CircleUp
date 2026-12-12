@@ -12,7 +12,9 @@ pnpm install --frozen-lockfile
 pnpm check
 ```
 
-Choose a feature branch from the table below. Use `git switch <branch>` when it exists locally or `git switch -c <branch> main` in a fresh copy. Run each development command in its own terminal.
+Through Wednesday, 16 December 2026, Stage A is a documentation review and Q&A period. Pavi and Niviya review the full project using the workbook's **Review through Wed** tab. Nandha and Mohan are unavailable through Wednesday. Send any architecture change draft to Nandha with the current design, proposed change, reason, affected contracts and open questions.
+
+After the review, each contributor creates their own branch from current main for their assigned story. Enter the actual branch name in the workbook. Run each development command in its own terminal.
 
 | Command | What starts |
 | --- | --- |
@@ -23,14 +25,14 @@ Choose a feature branch from the table below. Use `git switch <branch>` when it 
 
 The mock returns examples without storing mutations. Use local image fixtures for binary content and the socket contract in the use cases for live messages. Production clients use the APISIX HTTPS/WSS origin. Keep the local proxy and fixture adapters in development builds only.
 
-## First branches and ownership
+## Feature ownership
 
-| Owner | First branch | Entry points | Reviewer |
-| --- | --- | --- | --- |
-| Nandha | feat/nk-01-foundation | packages/server, scripts, .github, identity 8101, realtime 8104. Lead architecture, CI, gRPC boundaries, Valkey outbox, replay and recovery. | Pavi |
-| Pavi | feat/pv-01-groups | groups 8102, location 8105, group and map features in both clients. | Mohan |
-| Mohan | feat/mk-01-mobile | apps/mobile, media 8106, album screens and background location adapter. | Niviya |
-| Niviya | feat/nv-01-notifications | notifications 8107, rules 8103, apps/web and apps/admin, web login, policy UI and acceptance. | Nandha |
+| Owner | Entry points | Reviewer |
+| --- | --- | --- |
+| Nandha | packages/server, scripts, .github, identity 8101, realtime 8104. Lead architecture, CI, gRPC boundaries, Valkey outbox, replay and recovery. | Pavi |
+| Pavi | groups 8102, location 8105, group and map features in both clients. | Mohan |
+| Mohan | apps/mobile, media 8106, album screens and background location adapter. | Niviya |
+| Niviya | notifications 8107, rules 8103, apps/web and apps/admin, web login, policy UI and acceptance. | Nandha |
 
 Implement each service in services/<name>/src/routes.ts and its own domain modules. Add feature screens under apps/<client>/features/<feature>. Agree on navigation slots with the shell owner. Start from packages/fixtures/stage-a.json, docs v2/openapi.json, internal.proto and valkey-events.schema.json. These contracts describe the intended product. The starters expose probes, the client shells and the mock API. Add dependency-aware readiness when adding persistence and providers.
 
