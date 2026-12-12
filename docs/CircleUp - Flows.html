@@ -1,0 +1,325 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>CircleUp system flows</title>
+<meta name="claude:search" content="An interactive map of every flow in the CircleUp group app: sign-up, groups and invites, admin rules, live location, photos, expenses, calls, events, notifications, moderation, account deletion and the delivery pipeline. Pick a flow to watch a token travel through the gateway, microservices, event bus, data stores and outside providers, then read each flow as a step-by-step sequence diagram. Like a transit map for a microservices system.">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter+Tight:wght@600;700&family=Inter:wght@400;500;600&display=swap">
+<style>
+/* VOICE work: a technical explainer for the team that builds it
+   IDEA a transit authority's network map: each flow is a line through component stations
+   PICTURE the full system map, the chosen flow lit up with a token travelling hop by hop
+   COLOUR deep green ground for the map, white below, lime-white for lit stations, coral for refusals
+   TYPE Inter Tight 700 for titles, Inter for text
+   LAYOUT title and picker across the top, map full width under them; phone: same order, map scrolls sideways */
+:root{color-scheme:light dark;--bg:light-dark(#ffffff,#0c1614);--ink:light-dark(#10221e,#e4eee9);--mute:light-dark(#53665f,#9db3ab);--line:light-dark(#d5e2dc,#24403a);--g:light-dark(#00463c,#06302a);--lime:#e6f5c8;--coral:#ff6f59;--teal:light-dark(#0a7d6a,#5fd0b8);--card:light-dark(#f4f9f1,#122420);--head:light-dark(#e6f5c8,#173a33);--headink:light-dark(#00463c,#e6f5c8)}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+html{scroll-padding-top:16px}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.55 Inter,system-ui,sans-serif;overflow-x:clip}
+h1,h2,h3{font-family:"Inter Tight",Inter,sans-serif;letter-spacing:-.02em;line-height:1.05;text-wrap:balance;margin:0}
+.band{padding-block:clamp(24px,3.5vw,52px);padding-inline:max(4vw,16px)}
+.wrap{max-width:1240px;margin:0 auto}
+.hero{background:var(--g);color:#fff}
+.hero h1{font-size:clamp(32px,4.6vw,50px)}
+.lede{max-width:68ch;margin:10px 0 18px;color:#d9ebe3}
+.bar{display:flex;flex-wrap:wrap;gap:10px;align-items:center}
+.bar label{font-weight:600}
+select,button{font:inherit;font-size:16px;min-height:44px;border-radius:8px}
+select{background:#0b5a4d;color:#fff;border:1px solid #7fb9aa;padding:0 12px;max-width:100%}
+button{background:var(--lime);color:#00463c;border:0;padding:0 16px;font-weight:600;cursor:pointer}
+button:hover{background:#fff}
+button:focus-visible,select:focus-visible,a:focus-visible{outline:3px solid var(--coral);outline-offset:2px}
+.ghost{background:transparent;color:#fff;border:1px solid #7fb9aa}
+.ghost:hover{background:#0b5a4d}
+.tag{display:inline-block;font-size:13px;font-weight:600;padding:2px 9px;border-radius:20px;background:var(--lime);color:#00463c;white-space:nowrap}
+.tag.b{background:#ffd9a8;color:#6a3d00}
+.now{margin:14px 0 6px;min-height:3.2em;font-size:17px}
+.now b{color:var(--lime)}
+.mapwrap{overflow-x:auto;margin-top:8px}
+#map{display:block;width:100%;min-width:880px;height:auto}
+#map text{font-family:Inter,sans-serif}
+.zone{fill:#ffffff;opacity:.05}
+.zl{fill:#9fd0c2;font-size:13px;font-weight:600}
+.st rect{fill:rgba(255,255,255,.07);stroke:rgba(255,255,255,.35);stroke-width:1.2}
+.st .t{fill:#fff;font-size:14px;font-weight:600}
+.st .s{fill:#bcd8cf;font-size:11px}
+.st.dim{opacity:.28}
+.st.on rect{fill:var(--lime);stroke:var(--lime)}
+.st.on .t{fill:#00463c}.st.on .s{fill:#2f5f54}
+.st.cur rect{stroke:var(--coral);stroke-width:3}
+.ed{stroke:rgba(230,245,200,.45);stroke-width:2;fill:none}
+.ed.ev{stroke-dasharray:6 5}
+.ed.cur{stroke:var(--lime);stroke-width:4.5}
+.ed.cur.x{stroke:var(--coral)}
+#tok{fill:var(--coral);stroke:#fff;stroke-width:2}
+.steps{columns:2 330px;column-gap:28px;margin:16px 0 0;padding-left:1.6em;color:#d9ebe3;font-size:15px}
+.steps li{break-inside:avoid;margin:2px 0;cursor:pointer;padding:2px 4px;border-radius:5px}
+.steps li.cur{background:#0b5a4d;color:#fff}
+.steps li:hover{color:#fff}
+.toc{display:flex;gap:6px 18px;flex-wrap:wrap;padding-block:14px;border-bottom:1px solid var(--line)}
+.toc a{color:var(--ink);font-weight:600;text-decoration:none;white-space:nowrap}
+.toc a:hover{text-decoration:underline}
+.legend{display:flex;flex-wrap:wrap;gap:8px 22px;align-items:center;color:var(--mute);font-size:14px;margin:4px 0 8px}
+.legend svg{vertical-align:middle;margin-right:6px}
+.area{margin-top:40px}
+.area>h2{font-size:clamp(26px,3vw,34px);padding-bottom:8px;border-bottom:3px solid var(--g)}
+.flow{padding:22px 0 26px;border-bottom:1px solid var(--line)}
+.fh{display:flex;flex-wrap:wrap;gap:8px 14px;align-items:baseline;justify-content:space-between}
+.fh h3{font-size:24px}
+.fh .tag{background:var(--head);color:var(--headink)}
+.fh .tag.b{background:#ffd9a8;color:#6a3d00}
+.flow p{margin:6px 0 10px;max-width:75ch}
+.seq{overflow-x:auto;background:var(--card);border-radius:10px;padding:10px 4px}
+.seq svg{display:block;max-width:none}
+.seq text{font-family:Inter,sans-serif;font-size:12.5px;fill:var(--ink);paint-order:stroke;stroke:var(--card);stroke-width:4px;stroke-linejoin:round}
+.seq .ht{font-weight:600;font-size:13px;fill:var(--headink);stroke:var(--head)}
+.seq .hs{font-size:11px;fill:var(--headink);stroke:var(--head);opacity:.85}
+.seq .hd{fill:var(--head);stroke:var(--teal);stroke-width:1}
+.seq .ll{stroke:var(--line);stroke-width:1.5;stroke-dasharray:4 5}
+.seq .a{stroke:var(--ink);stroke-width:1.6;fill:none}
+.seq .a.r{stroke:var(--mute);stroke-dasharray:6 4}
+.seq .a.e{stroke:var(--teal);stroke-dasharray:2 4;stroke-width:2.2}
+.seq .a.x{stroke:var(--coral);stroke-width:2}
+.seq text.x{fill:#c23b26}
+.meta{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,300px),1fr));gap:6px 28px;margin-top:12px;font-size:15px}
+.meta b{display:block;color:var(--mute);font-weight:600;font-size:14px}
+.chips{display:flex;flex-wrap:wrap;gap:5px;margin-top:3px}
+.chip{font-size:13px;padding:1px 8px;border:1px solid var(--line);border-radius:12px;white-space:nowrap}
+.show{background:var(--g);color:#fff;min-height:40px;font-size:15px}
+.show:hover{background:#0b5a4d}
+footer{color:var(--mute);font-size:14px;border-top:1px solid var(--line)}
+@media(prefers-reduced-motion:reduce){#tok{transition:none}}
+@media(max-width:600px){.now{font-size:16px}.fh h3{font-size:21px}}
+</style>
+</head>
+<body>
+<header class="band hero" id="top">
+ <div class="wrap">
+  <h1>CircleUp system flows</h1>
+  <p class="lede">Every flow in the product, drawn through each component it touches: the apps, the Traefik ingress, 11 microservices, the event bus, the data stores and the outside providers. Pick a flow and press Play to watch a request travel hop by hop. All flows are drawn as sequence diagrams further down.</p>
+  <div class="bar">
+   <label for="pick">Flow</label>
+   <select id="pick" aria-label="Choose a flow"></select>
+   <span id="fstage" class="tag"></span>
+   <button id="prev" class="ghost" aria-label="Previous step">Previous</button>
+   <button id="play">Play</button>
+   <button id="next" class="ghost" aria-label="Next step">Next</button>
+  </div>
+  <div class="now" id="now" aria-live="polite"></div>
+  <div class="mapwrap"><svg id="map" viewBox="0 0 1100 595" role="img" aria-label="System map of CircleUp with the chosen flow highlighted"></svg></div>
+  <ol class="steps" id="steps"></ol>
+ </div>
+</header>
+<nav class="band toc wrap" id="toc" aria-label="Flow areas"></nav>
+<main class="band"><div class="wrap">
+ <div class="legend" aria-label="Arrow key">
+  <span><svg width="44" height="10"><line x1="2" y1="5" x2="42" y2="5" stroke="currentColor" stroke-width="1.6"/></svg>request</span>
+  <span><svg width="44" height="10"><line x1="2" y1="5" x2="42" y2="5" stroke="currentColor" stroke-width="1.6" stroke-dasharray="6 4" opacity=".7"/></svg>reply</span>
+  <span><svg width="44" height="10"><line x1="2" y1="5" x2="42" y2="5" stroke="#0a7d6a" stroke-width="2.2" stroke-dasharray="2 4"/></svg>event on the NATS bus</span>
+  <span><svg width="44" height="10"><line x1="2" y1="5" x2="42" y2="5" stroke="#ff6f59" stroke-width="2"/></svg>refused (rule or limit)</span>
+  <span><svg width="30" height="14"><path d="M4,3 h18 v8 h-16" fill="none" stroke="currentColor" stroke-width="1.6"/></svg>work inside one component</span>
+ </div>
+ <div id="all"></div>
+</div></main>
+<footer class="band"><div class="wrap">Drawn from CircleUp - Microservices Architecture and Delivery Plan v2.2 (draft) and the MVP Plan and Work Split v1.0. Stage A flows are in the MVP; Stage B flows follow in weeks 5-9 and Stage C in weeks 10-12, and a step marked “Stage B” inside a Stage A flow arrives then. Everything runs on open-source software on free Oracle Cloud VMs with free email, push and map services; Apple push and SMS are paid options that stay off unless approved.</div></footer>
+
+<script>
+{
+const C={
+ mobile:["Mobile app","React Native","client",75,140,120,52],
+ web:["Web app","React (PWA)","client",75,250,120,52],
+ admin:["Admin portal","React + AntD","client",75,360,120,52],
+ edge:["Ingress","Traefik","edge",225,250,96,300],
+ identity:["identity-service","auth, users, orgs","svc",400,85,160,50],
+ rules:["rules-service","rules, /v1/config","svc",400,155,160,50],
+ group:["group-service","groups, invites","svc",400,225,160,50],
+ realtime:["realtime-gateway","WebSockets","svc",400,295,160,50],
+ location:["location-service","shares, pins","svc",400,365,160,50],
+ media:["media-service","photos, quotas","svc",400,435,160,50],
+ notify:["notification-service","email, push","svc",575,85,160,50],
+ expense:["expense-service","splits, ledger","svc",575,155,160,50],
+ call:["call-service","rooms, tokens","svc",575,225,160,50],
+ event:["event-service","events, reminders","svc",575,295,160,50],
+ adminsvc:["admin-service","reports, audit","svc",575,365,160,50],
+ worker:["media-worker","thumbnails, EXIF","svc",575,435,160,50],
+ nats:["NATS JetStream","event bus","bus",710,260,40,400],
+ pg:["PostgreSQL","a database per service","data",840,105,150,58],
+ valkey:["Valkey","live points, deny-list","data",840,195,150,58],
+ store:["SeaweedFS","photo files (S3 API)","data",840,285,150,58],
+ livekit:["LiveKit SFU","call media + TURN","data",840,395,150,58],
+ email:["Brevo email","free SMTP","ext",1010,95,150,44],
+ push:["Push services","FCM, Web Push","ext",1010,155,150,44],
+ tiles:["Map tiles","OpenFreeMap","ext",1010,215,150,44],
+ apns:["Apple push","paid, off by default","ext",1010,275,150,44],
+ sms:["SMS provider","paid, off by default","ext",1010,335,150,44],
+ dev:["Developer","pull request","ci",75,548,120,48],
+ gha:["GitHub Actions","CI/CD","ci",400,548,160,48],
+ registry:["GHCR","arm64 images","ci",575,548,160,48],
+ cluster:["Free VM (k3s)","Oracle Always Free","ci",840,548,150,48]
+};
+const AREAS=["Accounts","Platform","Groups","Rules","Location","Photos","Expenses","Calls","Events","Admin"];
+const F=[
+{id:"sign-up",area:"Accounts",stage:"A",name:"Sign up and sign in",sum:"A new member proves their email with a one-time code and gives a date of birth and country. identity-service checks the registration age rule and issues tokens that every service verifies on its own. Asking for a code gives the same reply whether or not the email already has an account.",check:"OTP: 6 digits, 5 minutes, 5 attempts, rate limits per address and IP. No account probing: same reply and timing for every address. The consent notice version is stored with the account. Age rule R-02 enforced here. Phone sign-up uses the same path through an SMS adapter that stays off until paid SMS is approved.",target:"",steps:[
+ ["mobile","edge","POST /v1/auth/otp/request {email}","c"],["edge","identity","route (rate limit per IP)","c"],["identity","pg","store hashed code, 5 min expiry","c"],["identity","mobile","202: same reply, account or not","r"],["identity","nats","auth.otp_requested","e"],["nats","notify","deliver","e"],["notify","email","send code (Brevo SMTP)","c"],["email","mobile","email with 6-digit code","c"],["mobile","edge","POST /v1/auth/otp/verify {code, dob, country, consent}","c"],["edge","identity","route","c"],["identity","identity","check code; age vs age.registration rule","s"],["identity","mobile","403 RULE_AGE if outside the range","x"],["identity","pg","create user + consent record + session + outbox","c"],["identity","mobile","access JWT (15 min) + refresh token (HttpOnly cookie on web, Keystore on mobile)","r"],["identity","nats","user.registered","e"]]},
+{id:"keep-session",area:"Accounts",stage:"A",name:"Keeping a session alive",sum:"Access tokens last 15 minutes. The app swaps its refresh token for a new pair; if an old refresh token is ever used again, the whole session family is revoked, every service refuses it at once and every device signs out.",check:"Refresh tokens rotate on every use and are stored hashed. Revoked sessions sit on a deny-list in every service for 15 minutes, the longest an access token can live.",target:"",steps:[
+ ["mobile","edge","POST /v1/auth/refresh","c"],["edge","identity","route","c"],["identity","pg","mark old token used, store new hash","c"],["identity","mobile","new access + refresh token","r"],["identity","mobile","reused old token: revoke session family","x"],["identity","nats","session.revoked","e"],["nats","group","deny-list the session (every service)","e"],["group","valkey","deny:{sid} for 15 min","c"],["nats","realtime","deliver","e"],["realtime","web","close socket: signed out","e"]]},
+{id:"delete-account",area:"Accounts",stage:"B",name:"Deleting an account",sum:"identity-service soft-deletes the account and announces it, and every service hides the person at once. After 30 days identity asks every service to purge, and tracks that each one has confirmed.",check:"Expenses keep amounts as “former member” so group totals still add up.",target:"",steps:[
+ ["mobile","edge","DELETE /v1/me","c"],["edge","identity","route","c"],["identity","pg","soft delete; revoke sessions","c"],["identity","nats","user.deleted","e"],["nats","group","leave groups; hand over ownership","e"],["nats","location","end their shares","e"],["nats","expense","show as former member","e"],["identity","identity","30 days later","s"],["identity","nats","user.purge_due","e"],["nats","media","delete their photos","e"],["nats","notify","delete devices and inbox","e"],["media","nats","user.deletion_confirmed","e"],["nats","identity","confirmation from each service","e"],["identity","identity","all confirmed: purge the account","s"]]},
+{id:"export-data",area:"Accounts",stage:"B",name:"Downloading my data",sum:"A member asks for a copy of their data. Each service writes its own part to a private export bucket, identity-service puts the parts into one ZIP once every service has answered, and the member gets a signed link by email.",check:"Signed link valid 24 hours; the ZIP is deleted after 7 days. Correction of profile details, consent withdrawal and the grievance contact (answered within 90 days) sit on the same privacy screen.",target:"",steps:[
+ ["web","edge","POST /v1/me/export","c"],["edge","identity","route","c"],["identity","pg","export request + outbox","c"],["identity","web","202: we will email you","r"],["identity","nats","user.export_requested","e"],["nats","group","write their part","e"],["group","store","groups and memberships (JSON)","c"],["nats","media","write their part","e"],["media","store","photo list with signed links","c"],["media","nats","user.export_part_ready","e"],["nats","identity","part ready (from each service)","e"],["identity","store","all parts in: build one ZIP","c"],["identity","nats","user.export_ready","e"],["nats","notify","deliver","e"],["notify","email","signed link, valid 24 h","c"]]},
+{id:"any-request",area:"Platform",stage:"A",name:"Anatomy of any request",sum:"Every write follows the same path whichever service owns it. group-service stands in here for any service.",check:"The ingress does not check tokens; every service verifies the token itself, so a request that skips the ingress is still refused. Non-members get 404. Rule violations get a coded error.",target:"",steps:[
+ ["mobile","edge","HTTPS + access JWT","c"],["edge","edge","TLS, rate limit per IP, route by path","s"],["edge","group","forward","c"],["group","group","verify JWT (cached JWKS) + deny-list","s"],["group","group","rules SDK; membership guard","s"],["group","pg","one transaction: change + outbox row","c"],["group","edge","200, or 404 / 409 / 422","r"],["edge","mobile","response + security headers (CSP, HSTS, no framing); CORS allowlist for web","r"],["group","nats","outbox relay publishes after commit","e"],["nats","realtime","deliver","e"],["realtime","web","update other members' screens","e"]]},
+{id:"realtime-connect",area:"Platform",stage:"A",name:"Connecting for live updates",sum:"Each app keeps one WebSocket. Browsers cannot send a token header on a WebSocket, so the app first gets a one-time ticket. After a drop it reconnects and asks for what it missed using a sequence number per group.",check:"Ticket valid 30 seconds and usable once; connection caps per user.",target:"",steps:[
+ ["mobile","edge","POST /v1/ws/ticket + access JWT","c"],["edge","realtime","route","c"],["realtime","valkey","one-time ticket, 30 s","c"],["realtime","mobile","ticket","r"],["mobile","edge","WSS /v1/ws?ticket=…","c"],["edge","realtime","upgrade, proxied","c"],["realtime","realtime","redeem ticket; groups from membership copy","s"],["realtime","valkey","presence: online","c"],["mobile","realtime","resume {group: last sequence}","c"],["realtime","valkey","read the group's replay stream","c"],["realtime","mobile","missed events, or refetch if gap too big","r"]]},
+{id:"notify",area:"Platform",stage:"B",name:"Delivering a notification",sum:"notification-service turns events from any service into push, email and an inbox entry, respecting each person's mutes and quiet hours.",check:"De-duplicated by event ID; invalid device tokens are deleted. Apple push and SMS adapters exist but stay off unless the paid accounts are approved.",target:"",steps:[
+ ["group","nats","an event worth telling someone","e"],["nats","notify","deliver (at least once)","e"],["notify","pg","skip duplicate; check mutes, quiet hours","c"],["notify","notify","choose channel; render template","s"],["notify","push","FCM (Android) or Web Push (web)","c"],["push","notify","invalid token: delete device","r"],["notify","pg","add inbox entry","c"],["mobile","edge","GET /v1/notifications","c"],["edge","notify","route","c"],["notify","mobile","inbox","r"]]},
+{id:"deploy",area:"Platform",stage:"A",name:"Shipping a change",sum:"Only the services a pull request touches are tested, built and deployed. Staging and production are free Oracle Cloud VMs running k3s with the same Helm charts. Every story is an issue, a branch and a pull request that closes the issue when merged.",check:"Scans block high findings. Every image gets an SBOM and a cosign signature; the deploy refuses unsigned images. CI reaches the VMs over Tailscale. Production needs a manual approval.",target:"",steps:[
+ ["dev","dev","story → issue → branch feat/<ID>-name","s"],["dev","gha","pull request with Closes #issue","c"],["gha","gha","changed services: lint, tests, contracts, issue link, Trivy, gitleaks, Semgrep","s"],["gha","dev","checks + one approving review","r"],["dev","gha","squash merge to main; issue closes","c"],["gha","registry","build arm64 image (tag = commit), SBOM, cosign signature","c"],["gha","cluster","verify signature; helm upgrade on staging; migration job first","c"],["cluster","registry","pull image","c"],["cluster","cluster","rolling update with readiness probes","s"],["gha","cluster","smoke + end-to-end tests","c"],["gha","cluster","production VM after manual approval","c"]]},
+{id:"provision",area:"Platform",stage:"A",name:"Creating the free servers",sum:"Every Oracle Cloud resource (VM, network, firewall rules, backup bucket) is code in deploy/infra, changed only through a pull request. A CI check refuses any shape that is not Always Free, so nothing can start billing by mistake.",check:"OpenTofu state is encrypted in the free Object Storage bucket. The VM installs OS security updates automatically; SSH and the k3s API are reachable only over Tailscale.",target:"",steps:[
+ ["dev","gha","pull request changing deploy/infra (OpenTofu)","c"],["gha","gha","tofu plan; Always Free shape check; Trivy IaC scan","s"],["gha","dev","paid shape found: check fails","x"],["gha","dev","plan posted on the PR for review","r"],["dev","gha","merge to main","c"],["gha","cluster","tofu apply: VM, network, firewall, bucket","c"],["cluster","cluster","cloud-init: k3s, unattended-upgrades, Tailscale","s"],["gha","cluster","helm install of every service (signed images only)","c"],["cluster","registry","pull images","c"]]},
+{id:"incident",area:"Platform",stage:"C",name:"Responding to a security incident",sum:"Someone suspects a leak or a compromised account. The team contains it at once through the deny-list and key rotation, works out whose data was affected, and tells the Data Protection Board and the people affected as the DPDP Rules require.",check:"Runbook written in NK-C4 and rehearsed as a tabletop exercise in NK-C2. Under the DPDP Rules 2025: tell the Board and each affected user without delay, and send the Board a detailed report within 72 hours.",target:"",steps:[
+ ["adminsvc","adminsvc","alert, error report, scanner finding or a report: open an incident issue","s"],["admin","edge","sign out affected users everywhere","c"],["edge","identity","route (admin role checked)","c"],["identity","nats","session.revoked / user.suspended","e"],["nats","group","deny-list in every service at once","e"],["nats","realtime","close their sockets","e"],["dev","gha","rotate keys (signing key via JWKS, database, NATS, Brevo); redeploy signed images","c"],["gha","cluster","rolling update with new secrets","c"],["adminsvc","adminsvc","assess: what data, whose, since when; keep the audit log","s"],["adminsvc","notify","tell affected users","c"],["notify","email","breach notice by email","c"],["adminsvc","adminsvc","Board told without delay; detailed report within 72 h; review in 5 days","s"]]},
+{id:"create-group",area:"Groups",stage:"A",name:"Creating a group",sum:"The creator becomes the owner. The group takes the creator's region or organization as its rule scope and stays forming until it reaches the minimum size.",check:"group.size.min and group.size.max from the rules SDK.",target:"",steps:[
+ ["mobile","edge","POST /v1/groups {name}","c"],["edge","group","route","c"],["group","group","verify JWT; size limits; scope = creator's","s"],["group","pg","group (forming) + owner + outbox","c"],["group","mobile","201 group","r"],["group","nats","group.created","e"],["nats","realtime","deliver","e"],["nats","adminsvc","Stage B: audit.recorded","e"]]},
+{id:"invite",area:"Groups",stage:"A",name:"Inviting by link, phone or email",sum:"The owner invites someone. Existing users get an in-app invite (and a push from Stage B); people without the app get an email with a link that opens the app or the web.",check:"Owner only. Link tokens are random, stored hashed, expire in 7 days, can be revoked. Invites by phone reach existing users only, unless paid SMS is approved. The inviter always sees “Invite sent”, so invites never reveal who has an account; lookups are limited per inviter.",target:"",steps:[
+ ["mobile","edge","POST /v1/groups/{id}/invites {email}","c"],["edge","group","route","c"],["group","group","owner? room under group.size.max?","s"],["group","identity","look up user by email (internal)","c"],["identity","group","found / not found","r"],["group","pg","invite: hashed token, 7-day expiry","c"],["group","mobile","“Invite sent” (same either way) + share link","r"],["group","nats","group.member_invited","e"],["nats","notify","deliver","e"],["notify","email","email with link (new person)","c"],["notify","push","Stage B: push to an existing user","c"],["nats","realtime","deliver","e"],["realtime","web","invite.received","e"]]},
+{id:"join-group",area:"Groups",stage:"A",name:"Accepting an invite",sum:"The invitee accepts. group-service locks the group row so two people can never take the last seat, checks the age and size rules, and every other member sees the new member within 2 seconds.",check:"A suspended or banned account is refused by its deny-list entry. Age from the token's age claim vs age.join; size vs group.size.max (N-07).",target:"N-01: visible to others in under 2 s.",steps:[
+ ["web","edge","POST /v1/invites/{token}/accept","c"],["edge","group","route","c"],["group","group","verify JWT + deny-list; read age claim","s"],["group","pg","BEGIN; SELECT group FOR UPDATE","c"],["group","group","age.join rule, size below max","s"],["group","web","409 RULE_GROUP_FULL / 403 RULE_AGE","x"],["group","pg","membership + outbox; COMMIT","c"],["group","web","200 group","r"],["group","nats","group.member_joined","e"],["nats","realtime","deliver; sequencer adds group seq","e"],["realtime","mobile","member joined (under 2 s)","e"],["nats","location","update membership copy","e"],["nats","media","update membership copy","e"]]},
+{id:"remove-member",area:"Groups",stage:"A",name:"Removing, leaving and handing over",sum:"The owner removes a member (leaving and transferring ownership take the same path). The removed person's live share stops and their realtime subscription closes at once.",check:"Owner only. The owner must transfer ownership before leaving.",target:"",steps:[
+ ["mobile","edge","DELETE /v1/groups/{id}/members/{user}","c"],["edge","group","route","c"],["group","group","owner only","s"],["group","pg","membership removed + outbox","c"],["group","mobile","200","r"],["group","nats","group.member_removed","e"],["nats","location","stop their share in this group","e"],["location","valkey","delete share + last point","c"],["nats","realtime","deliver","e"],["realtime","web","close subscription; tell them","e"],["nats","media","drop from membership copy","e"]]},
+{id:"load-config",area:"Rules",stage:"A",name:"Apps loading the rules",sum:"Apps never hard-code a limit. They ask rules-service for the effective rules and hide switched-off features; the server still checks every rule itself.",check:"Resolution: organization, then region, then platform (scopes arrive in Stage B). After config.updated, apps wait a random 0-2 s before refetching.",target:"",steps:[
+ ["mobile","edge","GET /v1/config","c"],["edge","rules","route","c"],["rules","rules","resolve org, then region, then platform","s"],["rules","pg","rule values (cached)","c"],["rules","mobile","limits + feature switches","r"],["mobile","mobile","hide switched-off features","s"]]},
+{id:"change-rule",area:"Rules",stage:"A",name:"Admin changing a rule",sum:"The admin saves a new value. Every service drops its cached rules and every open app reloads its config, so the change applies within seconds with no release.",check:"Admin token, role and scope checked by rules-service; schema and min ≤ max before saving; full history and audit. Impact preview arrives in Stage B.",target:"R-07: everywhere in under 5 s.",steps:[
+ ["admin","edge","PUT /admin/v1/rules/platform/group.size.max","c"],["edge","rules","route","c"],["rules","rules","verify admin JWT + scope; validate","s"],["rules","pg","new version + audit + outbox","c"],["rules","admin","saved","r"],["rules","nats","rules.changed {version}","e"],["nats","group","drop cached rules","e"],["nats","location","drop cached rules","e"],["nats","media","drop cached rules","e"],["nats","realtime","deliver","e"],["realtime","mobile","config.updated {version}","e"],["mobile","mobile","wait random 0-2 s","s"],["mobile","edge","GET /v1/config","c"],["edge","rules","route","c"],["rules","mobile","new rules","r"]]},
+{id:"feature-off",area:"Rules",stage:"A",name:"Switching a feature off",sum:"Turning off location sharing ends every live share in scope and hides the button on every app. In Stage B the same path warns calls for 60 seconds and then ends them.",check:"An old screen that still calls the API is refused.",target:"",steps:[
+ ["admin","edge","PUT /admin/v1/rules/platform/feature.location = off","c"],["edge","rules","route","c"],["rules","nats","rules.changed","e"],["nats","location","deliver","e"],["location","valkey","end every live share in scope","c"],["location","nats","location.share_stopped","e"],["nats","realtime","deliver","e"],["realtime","mobile","share stopped + config.updated","e"],["mobile","mobile","location button disappears","s"],["web","edge","POST location-shares (stale screen)","c"],["edge","location","route","c"],["location","web","403 FEATURE_DISABLED","x"]]},
+{id:"share-location",area:"Location",stage:"A",name:"Sharing live location",sum:"A member shares for a fixed time. Points travel over the WebSocket and the bus into Valkey and straight back out to viewers; nothing is written to PostgreSQL and no history is kept.",check:"Member? feature on? duration within location.max_share_minutes?",target:"N-02: p95 under 3 s from phone to viewer (about 1.7 s typical).",steps:[
+ ["mobile","edge","POST /v1/groups/{id}/location-shares {60 min}","c"],["edge","location","route","c"],["location","location","member? feature on? max duration","s"],["location","pg","share session (no coordinates)","c"],["location","valkey","share:{id} with 60 min TTL","c"],["location","mobile","share id + expiry","r"],["web","tiles","load map tiles","c"],["mobile","realtime","loc.update over WSS every 3 s while moving","c"],["realtime","nats","loc.ingest.{group}","e"],["nats","location","deliver to one replica (queue group)","e"],["location","valkey","check share; SET last point (TTL)","c"],["location","nats","loc.updated.{group}","e"],["nats","realtime","deliver","e"],["realtime","web","marker moves","e"],["mobile","edge","DELETE share (or TTL ends)","c"],["edge","location","route","c"],["location","nats","location.share_stopped","e"],["nats","realtime","deliver","e"],["realtime","web","marker removed","e"]]},
+{id:"background-location",area:"Location",stage:"A",name:"Sharing from the background",sum:"When the app is in the background the phone cannot keep a WebSocket, so a background task posts batched points over HTTPS. Viewers see how fresh each point is.",check:"Android: foreground service with a visible notification. iOS background mode once an iOS build exists (needs the paid Apple account).",target:"",steps:[
+ ["mobile","mobile","OS wakes task after 10 m of movement","s"],["mobile","edge","POST /v1/location-shares/{id}/points (batch)","c"],["edge","location","route","c"],["location","valkey","check share; SET last point","c"],["location","nats","loc.updated.{group}","e"],["nats","realtime","deliver","e"],["realtime","web","marker + “updated 40 s ago”","e"]]},
+{id:"drop-pin",area:"Location",stage:"A",name:"Dropping a one-time pin",sum:"A pin marks a place on the group map without sharing live movement. Pins expire after 24 hours unless deleted earlier.",check:"Member and feature checks as for live sharing.",target:"",steps:[
+ ["web","edge","POST /v1/groups/{id}/pins {lat, lng, label}","c"],["edge","location","route","c"],["location","pg","pin, expires in 24 h","c"],["location","web","201 pin","r"],["location","nats","pin.added","e"],["nats","realtime","deliver","e"],["realtime","mobile","pin on the map","e"],["location","location","hourly: delete expired pins","s"]]},
+{id:"upload-photo",area:"Photos",stage:"A",name:"Uploading and sharing a photo",sum:"The phone shrinks the photo and makes a small preview. The preview goes up first and the group sees it at once; the original follows in one request. The worker then checks the file, strips EXIF and makes thumbnails, and only then can the original be downloaded.",check:"image.max_size_mb at start and finish; storage per group reserved atomically; originals over 8 MB (rare after re-encoding) use multipart with 5 MiB parts. The worker reads only the header first and rejects images over 50 megapixels or 200 MB decoded, so one crafted file cannot exhaust the VM.",target:"N-06: a 10 MB photo shared in under 5 s on 4G.",steps:[
+ ["mobile","mobile","re-encode to 2560 px; 320 px preview","s"],["mobile","edge","POST /v1/groups/{id}/photos/uploads","c"],["edge","media","route","c"],["media","media","member? feature? size limit?","s"],["media","mobile","413 RULE_IMAGE_TOO_LARGE / 409 RULE_STORAGE_FULL","x"],["media","pg","reserve storage quota atomically","c"],["media","mobile","two presigned PUT URLs","r"],["mobile","store","PUT preview (about 40 KB)","c"],["mobile","edge","POST /v1/photos/{id}/preview-complete","c"],["edge","media","route","c"],["media","store","preview exists and is a small image?","c"],["media","nats","photo.added","e"],["nats","realtime","deliver","e"],["realtime","web","preview appears: shared","e"],["mobile","store","PUT original (single request)","c"],["mobile","edge","POST /v1/photos/{id}/complete","c"],["edge","media","route","c"],["media","store","check real size","c"],["media","pg","commit quota + outbox","c"],["media","nats","photo.uploaded","e"],["nats","worker","deliver (pull consumer)","e"],["worker","worker","header only: over 50 MP or 200 MB decoded? reject","s"],["worker","nats","photo.rejected: file deleted, quota freed","x"],["worker","store","verify type, strip EXIF, thumbnails","c"],["worker","nats","photo.ready","e"],["nats","realtime","deliver","e"],["realtime","web","thumbnails ready; original downloadable","e"]]},
+{id:"view-photos",area:"Photos",stage:"A",name:"Browsing and downloading photos",sum:"Thumbnails and downloads come straight from SeaweedFS through short-lived signed links. A download gets its own 5-minute link, so a forwarded link soon stops working.",check:"Buckets are private; only members get links. SeaweedFS's S3 endpoint is published through Traefik on its own host name. Originals stay locked until photo.ready.",target:"",steps:[
+ ["web","edge","GET /v1/groups/{id}/photos","c"],["edge","media","route","c"],["media","pg","album page","c"],["media","web","photos + signed thumbnail links","r"],["web","store","load thumbnails (signed)","c"],["web","edge","GET /v1/photos/{id}/download","c"],["edge","media","route","c"],["media","web","409 PHOTO_PROCESSING until checked","x"],["media","web","signed link, 5 min, attachment","r"],["web","store","download original","c"]]},
+{id:"add-expense",area:"Expenses",stage:"B",name:"Adding an expense",sum:"Amounts are whole paise. expense-service computes every share, gives leftover paise out in a fixed order, and the database refuses any expense whose shares do not add up.",check:"Split sums to the total; percentages sum to 10,000 basis points; Idempotency-Key stops duplicates.",target:"N-05: totals always exact to the paisa.",steps:[
+ ["web","edge","POST /v1/groups/{id}/expenses (paise) + Idempotency-Key","c"],["edge","expense","route","c"],["expense","expense","member? feature? shares in paise","s"],["expense","web","422 SPLIT_SUM_MISMATCH","x"],["expense","pg","expense + shares + outbox (deferred check)","c"],["expense","web","201 with shares","r"],["expense","nats","expense.changed, balance.updated","e"],["nats","realtime","deliver","e"],["realtime","mobile","balances update","e"],["nats","notify","deliver","e"],["notify","push","new expense","c"]]},
+{id:"settle-up",area:"Expenses",stage:"B",name:"Simplifying debts and settling up",sum:"Balances are netted and the largest debtor is matched with the largest creditor until everyone is square: at most one payment fewer than the number of people. Payments are recorded, then confirmed by the person paid.",check:"Balances in a group always sum to zero; a nightly job checks it.",target:"",steps:[
+ ["mobile","edge","GET /v1/groups/{id}/balances?simplify=true","c"],["edge","expense","route","c"],["expense","pg","sum ledger per member","c"],["expense","expense","net; match largest debtor and creditor","s"],["expense","mobile","who pays whom","r"],["mobile","edge","POST /v1/groups/{id}/settlements","c"],["edge","expense","route","c"],["expense","pg","settlement recorded + outbox","c"],["expense","nats","settlement.recorded","e"],["nats","notify","deliver","e"],["notify","push","ask the payee to confirm","c"],["web","edge","POST /v1/settlements/{id}/confirm","c"],["edge","expense","route","c"],["expense","nats","balance.updated","e"],["nats","realtime","deliver","e"],["realtime","mobile","balances back to zero","e"]]},
+{id:"start-call",area:"Calls",stage:"B",name:"Starting a group call",sum:"call-service opens a LiveKit room sized by the rule and hands the caller a short-lived token. Everyone else is rung: a full-screen call on Android, Web Push or the WebSocket on the web. A ring nobody answers becomes a missed call.",check:"Member? calls switched on? only one active call per group. iOS ringing (CallKit and VoIP push) only if the paid Apple account is approved.",target:"",steps:[
+ ["mobile","edge","POST /v1/groups/{id}/calls {video}","c"],["edge","call","route","c"],["call","call","member? feature? one active call","s"],["call","livekit","CreateRoom(max = call.max_participants)","c"],["call","pg","call + outbox","c"],["call","mobile","join token (2 min)","r"],["mobile","livekit","connect: signalling + ICE/DTLS","c"],["call","nats","call.ringing","e"],["nats","notify","deliver","e"],["notify","push","FCM high priority, Web Push","c"],["push","web","incoming call rings","c"],["nats","realtime","deliver","e"],["realtime","web","call.ringing (tab open)","e"],["call","call","45 s with no answer from a member","s"],["call","nats","call.missed","e"],["nats","notify","missed-call notice","e"]]},
+{id:"join-call",area:"Calls",stage:"B",name:"Joining, muting and ending a call",sum:"The app fetches its join token as soon as the ring arrives, so tapping Accept connects straight to the media server. LiveKit tells call-service who joins and leaves; call-service enforces the participant and duration limits.",check:"call.max_participants on join; call.max_duration_min by a timer. LiveKit webhooks reach call-service through Traefik and are signature-checked.",target:"N-03: connected in under 5 s. N-04: 8+ people with stable audio.",steps:[
+ ["web","edge","on ring: POST /v1/calls/{id}/join","c"],["edge","call","route","c"],["call","call","participants below the limit?","s"],["call","web","409 RULE_CALL_FULL","x"],["call","web","join token (prefetched)","r"],["web","web","user taps Accept","s"],["web","livekit","connect; first audio under 5 s","c"],["livekit","call","signed webhook: participant joined","c"],["web","web","mute: local track, signaled to all","s"],["web","livekit","leave: disconnect","c"],["livekit","call","signed webhook: participant left","c"],["call","call","5 min before max: warn; at max: end","s"],["call","livekit","DeleteRoom","c"],["call","nats","call.ended","e"],["nats","realtime","deliver","e"],["realtime","mobile","call ended","e"]]},
+{id:"plan-event",area:"Events",stage:"B",name:"Planning an event and RSVPs",sum:"An event has a time, a place and RSVPs. Reminder jobs are written in the same transaction as the event, so they can never be lost.",check:"Member and feature checks; time stored in UTC with the time zone.",target:"",steps:[
+ ["web","edge","POST /v1/groups/{id}/events {time, place}","c"],["edge","event","route","c"],["event","pg","event + reminder jobs (24 h, 1 h) + outbox","c"],["event","web","201 event","r"],["event","nats","event.changed","e"],["nats","realtime","deliver","e"],["realtime","mobile","new event","e"],["nats","notify","deliver","e"],["notify","push","event invite","c"],["mobile","edge","PUT /v1/events/{id}/rsvp {yes}","c"],["edge","event","route","c"],["event","pg","save RSVP","c"],["event","nats","event.rsvp","e"],["nats","realtime","deliver","e"],["realtime","web","RSVP count updates","e"]]},
+{id:"event-reminder",area:"Events",stage:"B",name:"Reminders and the event call",sum:"A scheduler claims due reminders. Marking a reminder done and queuing its event happen in one transaction, and notification-service drops any repeat, so each reminder reaches people once, even after a restart. At event time a member can start the event call, which rings everyone who said yes or maybe.",check:"FOR UPDATE SKIP LOCKED on the job table; outbox; de-duplication by reminder ID.",target:"",steps:[
+ ["event","event","every 30 s: claim due reminders","s"],["event","pg","mark done + outbox row (one transaction)","c"],["event","nats","event.reminder_due","e"],["nats","notify","deliver","e"],["notify","pg","skip if this reminder was already sent","c"],["notify","push","starts in 1 hour","c"],["push","mobile","reminder","c"],["mobile","edge","POST /v1/events/{id}/call","c"],["edge","event","route","c"],["event","call","start call for event (internal)","c"],["call","livekit","CreateRoom","c"],["call","nats","call.ringing (yes + maybe)","e"],["nats","notify","deliver","e"],["notify","push","ring members","c"]]},
+{id:"report",area:"Admin",stage:"B",name:"Reporting and moderation",sum:"A member reports a photo. A moderator sees only the reported item, acts through the services that own the data, and the reporter is told the outcome. Every step lands in the audit log.",check:"Admin roles are scoped (region, organization) and checked by each service. A suspension is temporary and can be lifted; a ban is permanent.",target:"",steps:[
+ ["mobile","edge","POST /v1/reports {photo, reason}","c"],["edge","adminsvc","route","c"],["adminsvc","pg","report queued","c"],["admin","edge","GET /admin/v1/reports","c"],["edge","adminsvc","route","c"],["adminsvc","admin","queue: reported item only","r"],["admin","edge","POST /admin/v1/reports/{id}/resolve","c"],["edge","adminsvc","route","c"],["adminsvc","media","delete photo (internal)","c"],["adminsvc","identity","suspend user (internal)","c"],["identity","nats","user.suspended","e"],["nats","group","deny-list the user (every service)","e"],["nats","realtime","deliver","e"],["realtime","web","sockets closed: signed out","e"],["adminsvc","pg","audit log entry","c"],["adminsvc","nats","report.resolved","e"],["nats","notify","deliver","e"],["notify","push","outcome to the reporter","c"]]}
+];
+
+const $=s=>document.querySelector(s);
+const esc=s=>String(s).replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
+const box=id=>{const c=C[id];return{x:c[3],y:c[4],w:c[5],h:c[6]}};
+const edge=(a,b)=>{const dx=b.x-a.x,dy=b.y-a.y;const t=Math.min(a.w/2/Math.abs(dx||1e-9),a.h/2/Math.abs(dy||1e-9),1);return[a.x+dx*t,a.y+dy*t]};
+const KIND={c:"request",r:"reply",e:"event",x:"refused",s:"inside"};
+const reduce=matchMedia("(prefers-reduced-motion: reduce)").matches;
+
+/* picker and contents */
+const pick=$("#pick");
+pick.innerHTML=AREAS.map(a=>`<optgroup label="${a}">`+F.filter(f=>f.area===a).map(f=>`<option value="${f.id}">${esc(f.name)}${f.stage!=="A"?` (Stage ${f.stage})`:""}</option>`).join("")+`</optgroup>`).join("");
+$("#toc").innerHTML=AREAS.map(a=>`<a href="#area-${a.toLowerCase()}">${a}</a>`).join("");
+
+/* sequence diagrams */
+function seq(f){
+ const parts=[];f.steps.forEach(s=>{if(!parts.includes(s[0]))parts.push(s[0]);if(!parts.includes(s[1]))parts.push(s[1])});
+ const col=132,m=74,W=Math.max(m*2+(parts.length-1)*col,560),X=id=>m+parts.indexOf(id)*col;
+ const est=t=>t.length*6.6;
+ let y=64,body="";
+ f.steps.forEach((s,i)=>{
+  const [a,b,l,k]=s,lab=`${i+1}. ${l}`,cls=k==="x"?" x":"";
+  y+=32;
+  if(a===b){const x=X(a),left=x+40+est(lab)>W-6;
+   body+=left?`<path class="a" d="M${x},${y-8} h-24 v14 h22" marker-end="url(#h)"/><text x="${x-30}" y="${y+4}" text-anchor="end">${esc(lab)}</text>`
+             :`<path class="a" d="M${x},${y-8} h24 v14 h-22" marker-end="url(#h)"/><text x="${x+30}" y="${y+4}">${esc(lab)}</text>`;
+   y+=6;return}
+  const x1=X(a),x2=X(b),w=est(lab);let cx=(x1+x2)/2;cx=Math.min(Math.max(cx,w/2+6),W-w/2-6);
+  body+=`<line class="a ${k==="c"?"":k}" x1="${x1}" y1="${y}" x2="${x2+(x2>x1?-2:2)}" y2="${y}" marker-end="url(#h${k==="x"?"x":k==="e"?"e":""})"/><text class="${cls.trim()}" x="${cx}" y="${y-6}" text-anchor="middle">${esc(lab)}</text>`;
+ });
+ const H=y+26;
+ let head="";parts.forEach(p=>{const x=X(p),c=C[p];
+  head+=`<line class="ll" x1="${x}" y1="46" x2="${x}" y2="${H-6}"/><rect class="hd" x="${x-64}" y="6" width="128" height="40" rx="7"/><text class="ht" x="${x}" y="23" text-anchor="middle">${esc(c[0])}</text><text class="hs" x="${x}" y="38" text-anchor="middle">${esc(c[1])}</text>`});
+ const defs=`<defs><marker id="h" markerWidth="9" markerHeight="9" refX="8" refY="4.5" orient="auto" markerUnits="userSpaceOnUse"><path d="M0,0 L9,4.5 L0,9 z" fill="currentColor"/></marker><marker id="he" markerWidth="9" markerHeight="9" refX="8" refY="4.5" orient="auto" markerUnits="userSpaceOnUse"><path d="M0,0 L9,4.5 L0,9 z" fill="#0a7d6a"/></marker><marker id="hx" markerWidth="9" markerHeight="9" refX="8" refY="4.5" orient="auto" markerUnits="userSpaceOnUse"><path d="M0,0 L9,4.5 L0,9 z" fill="#ff6f59"/></marker></defs>`;
+ return {svg:`<svg width="${W}" height="${H}" viewBox="0 0 ${W} ${H}" role="img" aria-label="${esc(f.name)}: ${f.steps.length} steps across ${parts.length} components">${defs}${head}${body}</svg>`,parts};
+}
+$("#all").innerHTML=AREAS.map(a=>`<section class="area" id="area-${a.toLowerCase()}"><h2>${a}</h2>`+F.filter(f=>f.area===a).map(f=>{
+ const s=seq(f);
+ return `<article class="flow" id="card-${f.id}"><div class="fh"><h3>${esc(f.name)}</h3><span><span class="tag ${f.stage!=="A"?"b":""}">Stage ${f.stage}${f.stage==="A"?" · MVP":""}</span> <button class="show" data-f="${f.id}">Show on the map</button></span></div><p>${esc(f.sum)}</p><div class="seq">${s.svg}</div><div class="meta"><div><b>Components on this flow</b><div class="chips">${s.parts.map(p=>`<span class="chip">${esc(C[p][0])}</span>`).join("")}</div></div><div>${f.check?`<b>Checks</b>${esc(f.check)}`:""}${f.target?`<b style="margin-top:6px">Target</b>${esc(f.target)}`:""}</div></div></article>`}).join("")+`</section>`).join("");
+
+/* map */
+const map=$("#map");
+const zones=[["Clients",15,135,"client"],["Ingress",175,100],["Services",315,345],["Bus",688,44],["Data and media",760,160],["Outside",932,158]];
+let cur=null,step=0,timer=null,anim=null;
+function drawMap(f){
+ const used=new Set();f.steps.forEach(s=>{used.add(s[0]);used.add(s[1])});
+ let z=zones.map(([n,x,w])=>`<rect class="zone" x="${x}" y="40" width="${w}" height="440" rx="10"/><text class="zl" x="${x+w/2}" y="30" text-anchor="middle">${n}</text>`).join("");
+ z+=`<rect class="zone" x="15" y="508" width="1077" height="80" rx="10"/><text class="zl" x="22" y="502">Delivery</text>`;
+ const pairs={};f.steps.forEach((s,i)=>{if(s[0]===s[1])return;const k=[s[0],s[1]].sort().join("|");(pairs[k]=pairs[k]||[]).push(i)});
+ let e="";Object.entries(pairs).forEach(([k,idx])=>{const [a,b]=k.split("|"),A=box(a),B=box(b),p=edge(A,B),q=edge(B,A),ev=idx.every(i=>f.steps[i][3]==="e");
+  e+=`<line class="ed${ev?" ev":""}" data-k="${k}" x1="${p[0]}" y1="${p[1]}" x2="${q[0]}" y2="${q[1]}"/>`});
+ let s="";Object.entries(C).forEach(([id,c])=>{const [l,sub,t,x,y,w,h]=c;const on=used.has(id);
+  if(id==="nats"){s+=`<g class="st ${on?"on":"dim"}" data-id="${id}"><rect x="${x-w/2}" y="${y-h/2}" width="${w}" height="${h}" rx="8"/><text class="t" transform="rotate(-90 ${x} ${y})" x="${x}" y="${y+5}" text-anchor="middle">NATS JetStream event bus</text></g>`;return}
+  if(id==="edge"){s+=`<g class="st ${on?"on":"dim"}" data-id="${id}"><rect x="${x-w/2}" y="${y-h/2}" width="${w}" height="${h}" rx="8"/><text class="t" x="${x}" y="${y-4}" text-anchor="middle">Traefik</text><text class="t" x="${x}" y="${y+13}" text-anchor="middle">ingress</text><text class="s" x="${x}" y="${y+30}" text-anchor="middle">TLS, routes</text></g>`;return}
+  s+=`<g class="st ${on?"on":"dim"}" data-id="${id}"><rect x="${x-w/2}" y="${y-h/2}" width="${w}" height="${h}" rx="8"/><text class="t" x="${x}" y="${y-2}" text-anchor="middle">${esc(l)}</text><text class="s" x="${x}" y="${y+14}" text-anchor="middle">${esc(sub)}</text></g>`});
+ map.innerHTML=z+e+s+`<circle id="tok" r="8" cx="-20" cy="-20"/>`;
+}
+function setFlow(id,scroll){
+ const f=F.find(x=>x.id===id)||F.find(x=>x.id==="join-group");
+ cur=f;step=0;stop();pick.value=f.id;
+ const st=$("#fstage");st.textContent=f.stage==="A"?"Stage A · MVP":"Stage "+f.stage;st.className="tag"+(f.stage!=="A"?" b":"");
+ $("#steps").innerHTML=f.steps.map((s,i)=>`<li data-i="${i}">${esc(C[s[0]][0])}${s[0]===s[1]?"":" → "+esc(C[s[1]][0])}: ${esc(s[2])}</li>`).join("");
+ drawMap(f);show(0,false);
+ if(scroll)$("#top").scrollIntoView({behavior:reduce?"auto":"smooth"});
+}
+function show(i,move){
+ step=Math.max(0,Math.min(i,cur.steps.length-1));
+ const [a,b,l,k]=cur.steps[step];
+ $("#now").innerHTML=`<b>Step ${step+1} of ${cur.steps.length}</b> · ${esc(C[a][0])}${a===b?"":" → "+esc(C[b][0])} · <span>${esc(l)}</span> <span class="tag" style="margin-left:4px;${k==="x"?"background:#ff6f59;color:#fff":""}">${KIND[k]}</span>`;
+ document.querySelectorAll("#steps li").forEach((li,j)=>li.classList.toggle("cur",j===step));
+ map.querySelectorAll(".st").forEach(g=>g.classList.toggle("cur",g.dataset.id===a||g.dataset.id===b));
+ const key=[a,b].sort().join("|");
+ map.querySelectorAll(".ed").forEach(e=>{e.classList.toggle("cur",e.dataset.k===key);e.classList.toggle("x",e.dataset.k===key&&k==="x")});
+ const tok=map.querySelector("#tok"),A=box(a);
+ if(anim)cancelAnimationFrame(anim);
+ if(a===b){tok.setAttribute("cx",A.x+A.w/2-10);tok.setAttribute("cy",A.y-A.h/2+10);return}
+ const B=box(b),p=edge(A,B),q=edge(B,A);
+ if(!move||reduce){tok.setAttribute("cx",q[0]);tok.setAttribute("cy",q[1]);return}
+ const t0=performance.now(),D=750;
+ const tick=t=>{const u=Math.min((t-t0)/D,1),e=u<.5?2*u*u:1-((-2*u+2)**2)/2;tok.setAttribute("cx",p[0]+(q[0]-p[0])*e);tok.setAttribute("cy",p[1]+(q[1]-p[1])*e);if(u<1)anim=requestAnimationFrame(tick)};
+ anim=requestAnimationFrame(tick);
+}
+function stop(){clearInterval(timer);timer=null;$("#play").textContent="Play"}
+function play(){
+ if(timer){stop();return}
+ if(step>=cur.steps.length-1)show(0,true);
+ $("#play").textContent="Pause";
+ timer=setInterval(()=>{if(step>=cur.steps.length-1){stop();return}show(step+1,true)},reduce?1800:1500);
+}
+pick.addEventListener("change",()=>{location.hash=pick.value});
+$("#next").addEventListener("click",()=>{stop();show(step+1,true)});
+$("#prev").addEventListener("click",()=>{stop();show(step-1,true)});
+$("#play").addEventListener("click",play);
+$("#steps").addEventListener("click",e=>{const li=e.target.closest("li");if(li){stop();show(+li.dataset.i,true)}});
+$("#all").addEventListener("click",e=>{const b=e.target.closest(".show");if(!b)return;if(location.hash==="#"+b.dataset.f)setFlow(b.dataset.f,true);else{location.hash=b.dataset.f;$("#top").scrollIntoView({behavior:reduce?"auto":"smooth"})}});
+document.addEventListener("keydown",e=>{if(e.target.closest("select,input,textarea"))return;if(e.key==="ArrowRight"){stop();show(step+1,true)}if(e.key==="ArrowLeft"){stop();show(step-1,true)}});
+const route=()=>{const h=location.hash.slice(1);if(F.some(f=>f.id===h))setFlow(h,false);else if(!cur)setFlow("join-group",false)};
+addEventListener("hashchange",route);
+route();
+}
+</script>
+</body>
+</html>
