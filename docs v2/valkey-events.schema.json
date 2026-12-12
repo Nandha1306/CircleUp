@@ -1,0 +1,1210 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "CircleUp Valkey Streams v1",
+  "oneOf": [
+    {
+      "type": "object",
+      "properties": {
+        "id": {
+          "type": "string",
+          "format": "uuid"
+        },
+        "type": {
+          "const": "account.revoked"
+        },
+        "version": {
+          "const": 1
+        },
+        "source": {
+          "const": "identity"
+        },
+        "occurredAt": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "subject": {
+          "type": "string",
+          "format": "uuid"
+        },
+        "requestId": {
+          "type": "string",
+          "minLength": 1
+        },
+        "data": {
+          "type": "object",
+          "properties": {
+            "userId": {
+              "type": "string",
+              "format": "uuid"
+            },
+            "sessionId": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          "required": [
+            "userId",
+            "sessionId"
+          ],
+          "additionalProperties": false
+        }
+      },
+      "required": [
+        "id",
+        "type",
+        "version",
+        "source",
+        "occurredAt",
+        "subject",
+        "requestId",
+        "data"
+      ],
+      "additionalProperties": false,
+      "description": "identity.events -> Realtime, protected APIs"
+    },
+    {
+      "type": "object",
+      "properties": {
+        "id": {
+          "type": "string",
+          "format": "uuid"
+        },
+        "type": {
+          "const": "otp.requested"
+        },
+        "version": {
+          "const": 1
+        },
+        "source": {
+          "const": "identity"
+        },
+        "occurredAt": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "subject": {
+          "type": "string",
+          "format": "uuid"
+        },
+        "requestId": {
+          "type": "string",
+          "minLength": 1
+        },
+        "data": {
+          "type": "object",
+          "properties": {
+            "deliveryId": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          "required": [
+            "deliveryId"
+          ],
+          "additionalProperties": false
+        }
+      },
+      "required": [
+        "id",
+        "type",
+        "version",
+        "source",
+        "occurredAt",
+        "subject",
+        "requestId",
+        "data"
+      ],
+      "additionalProperties": false,
+      "description": "identity.events -> Notifications"
+    },
+    {
+      "type": "object",
+      "properties": {
+        "id": {
+          "type": "string",
+          "format": "uuid"
+        },
+        "type": {
+          "const": "invite.created"
+        },
+        "version": {
+          "const": 1
+        },
+        "source": {
+          "const": "groups"
+        },
+        "occurredAt": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "subject": {
+          "type": "string",
+          "format": "uuid"
+        },
+        "requestId": {
+          "type": "string",
+          "minLength": 1
+        },
+        "data": {
+          "type": "object",
+          "properties": {
+            "groupId": {
+              "type": "string",
+              "format": "uuid"
+            },
+            "inviteId": {
+              "type": "string",
+              "format": "uuid"
+            },
+            "channel": {
+              "enum": [
+                "link",
+                "email",
+                "phone"
+              ]
+            }
+          },
+          "required": [
+            "groupId",
+            "inviteId",
+            "channel"
+          ],
+          "additionalProperties": false
+        }
+      },
+      "required": [
+        "id",
+        "type",
+        "version",
+        "source",
+        "occurredAt",
+        "subject",
+        "requestId",
+        "data"
+      ],
+      "additionalProperties": false,
+      "description": "groups.events -> Notifications"
+    },
+    {
+      "type": "object",
+      "properties": {
+        "id": {
+          "type": "string",
+          "format": "uuid"
+        },
+        "type": {
+          "const": "membership.changed"
+        },
+        "version": {
+          "const": 1
+        },
+        "source": {
+          "const": "groups"
+        },
+        "occurredAt": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "subject": {
+          "type": "string",
+          "format": "uuid"
+        },
+        "requestId": {
+          "type": "string",
+          "minLength": 1
+        },
+        "data": {
+          "type": "object",
+          "properties": {
+            "groupId": {
+              "type": "string",
+              "format": "uuid"
+            },
+            "userId": {
+              "type": "string",
+              "format": "uuid"
+            },
+            "action": {
+              "enum": [
+                "joined",
+                "removed",
+                "left",
+                "transferred"
+              ]
+            },
+            "revision": {
+              "type": "integer",
+              "minimum": 1
+            }
+          },
+          "required": [
+            "groupId",
+            "userId",
+            "action",
+            "revision"
+          ],
+          "additionalProperties": false
+        }
+      },
+      "required": [
+        "id",
+        "type",
+        "version",
+        "source",
+        "occurredAt",
+        "subject",
+        "requestId",
+        "data"
+      ],
+      "additionalProperties": false,
+      "description": "groups.events -> Realtime, Location, Calls"
+    },
+    {
+      "type": "object",
+      "properties": {
+        "id": {
+          "type": "string",
+          "format": "uuid"
+        },
+        "type": {
+          "const": "policy.changed"
+        },
+        "version": {
+          "const": 1
+        },
+        "source": {
+          "const": "rules"
+        },
+        "occurredAt": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "subject": {
+          "type": "string",
+          "format": "uuid"
+        },
+        "requestId": {
+          "type": "string",
+          "minLength": 1
+        },
+        "data": {
+          "type": "object",
+          "properties": {
+            "policyId": {
+              "type": "string",
+              "format": "uuid"
+            },
+            "revision": {
+              "type": "integer",
+              "minimum": 1
+            }
+          },
+          "required": [
+            "policyId",
+            "revision"
+          ],
+          "additionalProperties": false
+        }
+      },
+      "required": [
+        "id",
+        "type",
+        "version",
+        "source",
+        "occurredAt",
+        "subject",
+        "requestId",
+        "data"
+      ],
+      "additionalProperties": false,
+      "description": "rules.events -> All policy consumers"
+    },
+    {
+      "type": "object",
+      "properties": {
+        "id": {
+          "type": "string",
+          "format": "uuid"
+        },
+        "type": {
+          "const": "share.stopped"
+        },
+        "version": {
+          "const": 1
+        },
+        "source": {
+          "const": "location"
+        },
+        "occurredAt": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "subject": {
+          "type": "string",
+          "format": "uuid"
+        },
+        "requestId": {
+          "type": "string",
+          "minLength": 1
+        },
+        "data": {
+          "type": "object",
+          "properties": {
+            "groupId": {
+              "type": "string",
+              "format": "uuid"
+            },
+            "shareId": {
+              "type": "string",
+              "format": "uuid"
+            },
+            "reason": {
+              "enum": [
+                "manual",
+                "expired",
+                "revoked"
+              ]
+            }
+          },
+          "required": [
+            "groupId",
+            "shareId",
+            "reason"
+          ],
+          "additionalProperties": false
+        }
+      },
+      "required": [
+        "id",
+        "type",
+        "version",
+        "source",
+        "occurredAt",
+        "subject",
+        "requestId",
+        "data"
+      ],
+      "additionalProperties": false,
+      "description": "location.events -> Realtime"
+    },
+    {
+      "type": "object",
+      "properties": {
+        "id": {
+          "type": "string",
+          "format": "uuid"
+        },
+        "type": {
+          "const": "photo.submitted"
+        },
+        "version": {
+          "const": 1
+        },
+        "source": {
+          "const": "media"
+        },
+        "occurredAt": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "subject": {
+          "type": "string",
+          "format": "uuid"
+        },
+        "requestId": {
+          "type": "string",
+          "minLength": 1
+        },
+        "data": {
+          "type": "object",
+          "properties": {
+            "groupId": {
+              "type": "string",
+              "format": "uuid"
+            },
+            "photoId": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          "required": [
+            "groupId",
+            "photoId"
+          ],
+          "additionalProperties": false
+        }
+      },
+      "required": [
+        "id",
+        "type",
+        "version",
+        "source",
+        "occurredAt",
+        "subject",
+        "requestId",
+        "data"
+      ],
+      "additionalProperties": false,
+      "description": "media.events -> Media worker"
+    },
+    {
+      "type": "object",
+      "properties": {
+        "id": {
+          "type": "string",
+          "format": "uuid"
+        },
+        "type": {
+          "const": "photo.ready"
+        },
+        "version": {
+          "const": 1
+        },
+        "source": {
+          "const": "media"
+        },
+        "occurredAt": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "subject": {
+          "type": "string",
+          "format": "uuid"
+        },
+        "requestId": {
+          "type": "string",
+          "minLength": 1
+        },
+        "data": {
+          "type": "object",
+          "properties": {
+            "groupId": {
+              "type": "string",
+              "format": "uuid"
+            },
+            "photoId": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          "required": [
+            "groupId",
+            "photoId"
+          ],
+          "additionalProperties": false
+        }
+      },
+      "required": [
+        "id",
+        "type",
+        "version",
+        "source",
+        "occurredAt",
+        "subject",
+        "requestId",
+        "data"
+      ],
+      "additionalProperties": false,
+      "description": "media.events -> Realtime"
+    },
+    {
+      "type": "object",
+      "properties": {
+        "id": {
+          "type": "string",
+          "format": "uuid"
+        },
+        "type": {
+          "const": "photo.rejected"
+        },
+        "version": {
+          "const": 1
+        },
+        "source": {
+          "const": "media"
+        },
+        "occurredAt": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "subject": {
+          "type": "string",
+          "format": "uuid"
+        },
+        "requestId": {
+          "type": "string",
+          "minLength": 1
+        },
+        "data": {
+          "type": "object",
+          "properties": {
+            "groupId": {
+              "type": "string",
+              "format": "uuid"
+            },
+            "photoId": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          "required": [
+            "groupId",
+            "photoId"
+          ],
+          "additionalProperties": false
+        }
+      },
+      "required": [
+        "id",
+        "type",
+        "version",
+        "source",
+        "occurredAt",
+        "subject",
+        "requestId",
+        "data"
+      ],
+      "additionalProperties": false,
+      "description": "media.events -> Realtime"
+    },
+    {
+      "type": "object",
+      "properties": {
+        "id": {
+          "type": "string",
+          "format": "uuid"
+        },
+        "type": {
+          "const": "expense.created"
+        },
+        "version": {
+          "const": 1
+        },
+        "source": {
+          "const": "expenses"
+        },
+        "occurredAt": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "subject": {
+          "type": "string",
+          "format": "uuid"
+        },
+        "requestId": {
+          "type": "string",
+          "minLength": 1
+        },
+        "data": {
+          "type": "object",
+          "properties": {
+            "groupId": {
+              "type": "string",
+              "format": "uuid"
+            },
+            "expenseId": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          "required": [
+            "groupId",
+            "expenseId"
+          ],
+          "additionalProperties": false
+        }
+      },
+      "required": [
+        "id",
+        "type",
+        "version",
+        "source",
+        "occurredAt",
+        "subject",
+        "requestId",
+        "data"
+      ],
+      "additionalProperties": false,
+      "description": "expenses.events -> Realtime"
+    },
+    {
+      "type": "object",
+      "properties": {
+        "id": {
+          "type": "string",
+          "format": "uuid"
+        },
+        "type": {
+          "const": "settlement.confirmed"
+        },
+        "version": {
+          "const": 1
+        },
+        "source": {
+          "const": "expenses"
+        },
+        "occurredAt": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "subject": {
+          "type": "string",
+          "format": "uuid"
+        },
+        "requestId": {
+          "type": "string",
+          "minLength": 1
+        },
+        "data": {
+          "type": "object",
+          "properties": {
+            "groupId": {
+              "type": "string",
+              "format": "uuid"
+            },
+            "settlementId": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          "required": [
+            "groupId",
+            "settlementId"
+          ],
+          "additionalProperties": false
+        }
+      },
+      "required": [
+        "id",
+        "type",
+        "version",
+        "source",
+        "occurredAt",
+        "subject",
+        "requestId",
+        "data"
+      ],
+      "additionalProperties": false,
+      "description": "expenses.events -> Realtime"
+    },
+    {
+      "type": "object",
+      "properties": {
+        "id": {
+          "type": "string",
+          "format": "uuid"
+        },
+        "type": {
+          "const": "call.ringing"
+        },
+        "version": {
+          "const": 1
+        },
+        "source": {
+          "const": "calls"
+        },
+        "occurredAt": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "subject": {
+          "type": "string",
+          "format": "uuid"
+        },
+        "requestId": {
+          "type": "string",
+          "minLength": 1
+        },
+        "data": {
+          "type": "object",
+          "properties": {
+            "groupId": {
+              "type": "string",
+              "format": "uuid"
+            },
+            "callId": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          "required": [
+            "groupId",
+            "callId"
+          ],
+          "additionalProperties": false
+        }
+      },
+      "required": [
+        "id",
+        "type",
+        "version",
+        "source",
+        "occurredAt",
+        "subject",
+        "requestId",
+        "data"
+      ],
+      "additionalProperties": false,
+      "description": "calls.events -> Notifications, Realtime"
+    },
+    {
+      "type": "object",
+      "properties": {
+        "id": {
+          "type": "string",
+          "format": "uuid"
+        },
+        "type": {
+          "const": "call.ended"
+        },
+        "version": {
+          "const": 1
+        },
+        "source": {
+          "const": "calls"
+        },
+        "occurredAt": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "subject": {
+          "type": "string",
+          "format": "uuid"
+        },
+        "requestId": {
+          "type": "string",
+          "minLength": 1
+        },
+        "data": {
+          "type": "object",
+          "properties": {
+            "groupId": {
+              "type": "string",
+              "format": "uuid"
+            },
+            "callId": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          "required": [
+            "groupId",
+            "callId"
+          ],
+          "additionalProperties": false
+        }
+      },
+      "required": [
+        "id",
+        "type",
+        "version",
+        "source",
+        "occurredAt",
+        "subject",
+        "requestId",
+        "data"
+      ],
+      "additionalProperties": false,
+      "description": "calls.events -> Notifications, Realtime"
+    },
+    {
+      "type": "object",
+      "properties": {
+        "id": {
+          "type": "string",
+          "format": "uuid"
+        },
+        "type": {
+          "const": "event.reminder_due"
+        },
+        "version": {
+          "const": 1
+        },
+        "source": {
+          "const": "events"
+        },
+        "occurredAt": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "subject": {
+          "type": "string",
+          "format": "uuid"
+        },
+        "requestId": {
+          "type": "string",
+          "minLength": 1
+        },
+        "data": {
+          "type": "object",
+          "properties": {
+            "groupId": {
+              "type": "string",
+              "format": "uuid"
+            },
+            "eventId": {
+              "type": "string",
+              "format": "uuid"
+            },
+            "occurrenceId": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          "required": [
+            "groupId",
+            "eventId",
+            "occurrenceId"
+          ],
+          "additionalProperties": false
+        }
+      },
+      "required": [
+        "id",
+        "type",
+        "version",
+        "source",
+        "occurredAt",
+        "subject",
+        "requestId",
+        "data"
+      ],
+      "additionalProperties": false,
+      "description": "events.events -> Notifications"
+    },
+    {
+      "type": "object",
+      "properties": {
+        "id": {
+          "type": "string",
+          "format": "uuid"
+        },
+        "type": {
+          "const": "event.announce_requested"
+        },
+        "version": {
+          "const": 1
+        },
+        "source": {
+          "const": "events"
+        },
+        "occurredAt": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "subject": {
+          "type": "string",
+          "format": "uuid"
+        },
+        "requestId": {
+          "type": "string",
+          "minLength": 1
+        },
+        "data": {
+          "type": "object",
+          "properties": {
+            "groupId": {
+              "type": "string",
+              "format": "uuid"
+            },
+            "eventId": {
+              "type": "string",
+              "format": "uuid"
+            },
+            "occurrenceId": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          "required": [
+            "groupId",
+            "eventId",
+            "occurrenceId"
+          ],
+          "additionalProperties": false
+        }
+      },
+      "required": [
+        "id",
+        "type",
+        "version",
+        "source",
+        "occurredAt",
+        "subject",
+        "requestId",
+        "data"
+      ],
+      "additionalProperties": false,
+      "description": "events.events -> Notifications"
+    },
+    {
+      "type": "object",
+      "properties": {
+        "id": {
+          "type": "string",
+          "format": "uuid"
+        },
+        "type": {
+          "const": "report.resolved"
+        },
+        "version": {
+          "const": 1
+        },
+        "source": {
+          "const": "admin"
+        },
+        "occurredAt": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "subject": {
+          "type": "string",
+          "format": "uuid"
+        },
+        "requestId": {
+          "type": "string",
+          "minLength": 1
+        },
+        "data": {
+          "type": "object",
+          "properties": {
+            "reportId": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          "required": [
+            "reportId"
+          ],
+          "additionalProperties": false
+        }
+      },
+      "required": [
+        "id",
+        "type",
+        "version",
+        "source",
+        "occurredAt",
+        "subject",
+        "requestId",
+        "data"
+      ],
+      "additionalProperties": false,
+      "description": "admin.events -> Notifications"
+    }
+  ],
+  "examples": [
+    {
+      "id": "00000000-0000-4000-8000-000000000101",
+      "type": "account.revoked",
+      "version": 1,
+      "source": "identity",
+      "occurredAt": "2027-01-15T12:00:00Z",
+      "subject": "00000000-0000-4000-8000-000000000001",
+      "requestId": "demo-123",
+      "data": {
+        "userId": "00000000-0000-4000-8000-000000000001",
+        "sessionId": "00000000-0000-4000-8000-000000000002"
+      }
+    },
+    {
+      "id": "00000000-0000-4000-8000-000000000102",
+      "type": "otp.requested",
+      "version": 1,
+      "source": "identity",
+      "occurredAt": "2027-01-15T12:00:00Z",
+      "subject": "00000000-0000-4000-8000-000000000001",
+      "requestId": "demo-123",
+      "data": {
+        "deliveryId": "00000000-0000-4000-8000-000000000001"
+      }
+    },
+    {
+      "id": "00000000-0000-4000-8000-000000000103",
+      "type": "invite.created",
+      "version": 1,
+      "source": "groups",
+      "occurredAt": "2027-01-15T12:00:00Z",
+      "subject": "00000000-0000-4000-8000-000000000001",
+      "requestId": "demo-123",
+      "data": {
+        "groupId": "00000000-0000-4000-8000-000000000001",
+        "inviteId": "00000000-0000-4000-8000-000000000002",
+        "channel": "link"
+      }
+    },
+    {
+      "id": "00000000-0000-4000-8000-000000000104",
+      "type": "membership.changed",
+      "version": 1,
+      "source": "groups",
+      "occurredAt": "2027-01-15T12:00:00Z",
+      "subject": "00000000-0000-4000-8000-000000000001",
+      "requestId": "demo-123",
+      "data": {
+        "groupId": "00000000-0000-4000-8000-000000000001",
+        "userId": "00000000-0000-4000-8000-000000000002",
+        "action": "joined",
+        "revision": 1
+      }
+    },
+    {
+      "id": "00000000-0000-4000-8000-000000000105",
+      "type": "policy.changed",
+      "version": 1,
+      "source": "rules",
+      "occurredAt": "2027-01-15T12:00:00Z",
+      "subject": "00000000-0000-4000-8000-000000000001",
+      "requestId": "demo-123",
+      "data": {
+        "policyId": "00000000-0000-4000-8000-000000000001",
+        "revision": 1
+      }
+    },
+    {
+      "id": "00000000-0000-4000-8000-000000000106",
+      "type": "share.stopped",
+      "version": 1,
+      "source": "location",
+      "occurredAt": "2027-01-15T12:00:00Z",
+      "subject": "00000000-0000-4000-8000-000000000001",
+      "requestId": "demo-123",
+      "data": {
+        "groupId": "00000000-0000-4000-8000-000000000001",
+        "shareId": "00000000-0000-4000-8000-000000000002",
+        "reason": "manual"
+      }
+    },
+    {
+      "id": "00000000-0000-4000-8000-000000000107",
+      "type": "photo.submitted",
+      "version": 1,
+      "source": "media",
+      "occurredAt": "2027-01-15T12:00:00Z",
+      "subject": "00000000-0000-4000-8000-000000000001",
+      "requestId": "demo-123",
+      "data": {
+        "groupId": "00000000-0000-4000-8000-000000000001",
+        "photoId": "00000000-0000-4000-8000-000000000002"
+      }
+    },
+    {
+      "id": "00000000-0000-4000-8000-000000000108",
+      "type": "photo.ready",
+      "version": 1,
+      "source": "media",
+      "occurredAt": "2027-01-15T12:00:00Z",
+      "subject": "00000000-0000-4000-8000-000000000001",
+      "requestId": "demo-123",
+      "data": {
+        "groupId": "00000000-0000-4000-8000-000000000001",
+        "photoId": "00000000-0000-4000-8000-000000000002"
+      }
+    },
+    {
+      "id": "00000000-0000-4000-8000-000000000109",
+      "type": "photo.rejected",
+      "version": 1,
+      "source": "media",
+      "occurredAt": "2027-01-15T12:00:00Z",
+      "subject": "00000000-0000-4000-8000-000000000001",
+      "requestId": "demo-123",
+      "data": {
+        "groupId": "00000000-0000-4000-8000-000000000001",
+        "photoId": "00000000-0000-4000-8000-000000000002"
+      }
+    },
+    {
+      "id": "00000000-0000-4000-8000-000000000110",
+      "type": "expense.created",
+      "version": 1,
+      "source": "expenses",
+      "occurredAt": "2027-01-15T12:00:00Z",
+      "subject": "00000000-0000-4000-8000-000000000001",
+      "requestId": "demo-123",
+      "data": {
+        "groupId": "00000000-0000-4000-8000-000000000001",
+        "expenseId": "00000000-0000-4000-8000-000000000002"
+      }
+    },
+    {
+      "id": "00000000-0000-4000-8000-000000000111",
+      "type": "settlement.confirmed",
+      "version": 1,
+      "source": "expenses",
+      "occurredAt": "2027-01-15T12:00:00Z",
+      "subject": "00000000-0000-4000-8000-000000000001",
+      "requestId": "demo-123",
+      "data": {
+        "groupId": "00000000-0000-4000-8000-000000000001",
+        "settlementId": "00000000-0000-4000-8000-000000000002"
+      }
+    },
+    {
+      "id": "00000000-0000-4000-8000-000000000112",
+      "type": "call.ringing",
+      "version": 1,
+      "source": "calls",
+      "occurredAt": "2027-01-15T12:00:00Z",
+      "subject": "00000000-0000-4000-8000-000000000001",
+      "requestId": "demo-123",
+      "data": {
+        "groupId": "00000000-0000-4000-8000-000000000001",
+        "callId": "00000000-0000-4000-8000-000000000002"
+      }
+    },
+    {
+      "id": "00000000-0000-4000-8000-000000000113",
+      "type": "call.ended",
+      "version": 1,
+      "source": "calls",
+      "occurredAt": "2027-01-15T12:00:00Z",
+      "subject": "00000000-0000-4000-8000-000000000001",
+      "requestId": "demo-123",
+      "data": {
+        "groupId": "00000000-0000-4000-8000-000000000001",
+        "callId": "00000000-0000-4000-8000-000000000002"
+      }
+    },
+    {
+      "id": "00000000-0000-4000-8000-000000000114",
+      "type": "event.reminder_due",
+      "version": 1,
+      "source": "events",
+      "occurredAt": "2027-01-15T12:00:00Z",
+      "subject": "00000000-0000-4000-8000-000000000001",
+      "requestId": "demo-123",
+      "data": {
+        "groupId": "00000000-0000-4000-8000-000000000001",
+        "eventId": "00000000-0000-4000-8000-000000000002",
+        "occurrenceId": "00000000-0000-4000-8000-000000000003"
+      }
+    },
+    {
+      "id": "00000000-0000-4000-8000-000000000115",
+      "type": "event.announce_requested",
+      "version": 1,
+      "source": "events",
+      "occurredAt": "2027-01-15T12:00:00Z",
+      "subject": "00000000-0000-4000-8000-000000000001",
+      "requestId": "demo-123",
+      "data": {
+        "groupId": "00000000-0000-4000-8000-000000000001",
+        "eventId": "00000000-0000-4000-8000-000000000002",
+        "occurrenceId": "00000000-0000-4000-8000-000000000003"
+      }
+    },
+    {
+      "id": "00000000-0000-4000-8000-000000000116",
+      "type": "report.resolved",
+      "version": 1,
+      "source": "admin",
+      "occurredAt": "2027-01-15T12:00:00Z",
+      "subject": "00000000-0000-4000-8000-000000000001",
+      "requestId": "demo-123",
+      "data": {
+        "reportId": "00000000-0000-4000-8000-000000000001"
+      }
+    }
+  ]
+}

@@ -1,0 +1,45 @@
+name: CI
+on:
+  pull_request:
+  push:
+    branches: [main]
+permissions:
+  contents: read
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+jobs:
+  checks:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version-file: .nvmrc
+      - run: npm install -g pnpm@10.28.2
+      - run: pnpm install --frozen-lockfile
+      - run: pnpm check
+  images:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    strategy:
+      fail-fast: false
+      matrix:
+        service: [identity, groups, rules, realtime, location, media, notifications]
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - run: docker build -f services/${{ matrix.service }}/Dockerfile -t circleup-${{ matrix.service }} .
+  gate:
+    if: always()
+    needs: [checks, images]
+    runs-on: ubuntu-latest
+    steps:
+      - name: Require all checks and image builds
+        run: |
+          test "${{ needs.checks.result }}" = success
+          test "${{ needs.images.result }}" = success

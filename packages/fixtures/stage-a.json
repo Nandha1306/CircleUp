@@ -1,0 +1,29 @@
+{
+  "group": {
+    "id": "00000000-0000-4000-8000-000000000003",
+    "name": "Weekend crew",
+    "currency": "INR",
+    "status": "active",
+    "ownerId": "00000000-0000-4000-8000-000000000001",
+    "memberCount": 2
+  },
+  "members": [
+    {
+      "userId": "00000000-0000-4000-8000-000000000001",
+      "displayName": "Ana",
+      "role": "owner"
+    },
+    {
+      "userId": "00000000-0000-4000-8000-000000000002",
+      "displayName": "Ravi",
+      "role": "member"
+    }
+  ],
+  "location": {
+    "shares": [],
+    "pins": []
+  },
+  "photos": {
+    "items": []
+  }
+}

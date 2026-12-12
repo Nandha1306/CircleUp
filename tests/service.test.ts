@@ -1,0 +1,20 @@
+import { describe, expect, it } from 'vitest';
+import { createService } from '../packages/server/index.js';
+
+describe.each(["identity","groups","rules","realtime","location","media","notifications"])('%s service', (name) => {
+  it('exposes both private probes and returns 404 on unknown routes', async () => {
+    process.env.CIRCLEUP_LOCAL = '1';
+    const { register } = await import('../services/' + name + '/src/routes.ts');
+    const app = createService(name, register);
+    try {
+      for (const url of ['/healthz', '/readyz']) {
+        const response = await app.inject({ method: 'GET', url });
+        expect(response.statusCode).toBe(200);
+        expect(response.json().service).toBe(name);
+      }
+      expect((await app.inject('/unknown')).statusCode).toBe(404);
+    } finally {
+      await app.close();
+    }
+  });
+});

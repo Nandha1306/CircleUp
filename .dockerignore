@@ -1,0 +1,15 @@
+**
+!package.json
+!pnpm-lock.yaml
+!pnpm-workspace.yaml
+!services/
+!services/**/package.json
+!services/**/src/
+!services/**/src/**
+!packages/
+!packages/**/*.ts
+!apps/
+!apps/mobile/
+!apps/mobile/package.json
+**/node_modules/
+**/dist/

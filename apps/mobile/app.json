@@ -1,0 +1,7 @@
+{
+  "expo": {
+    "name": "CircleUp",
+    "slug": "circleup",
+    "platforms": ["android", "ios"]
+  }
+}
