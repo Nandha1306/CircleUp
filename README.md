@@ -1,6 +1,6 @@
 # CircleUp · Stage A
 
-This is the local starter for two MVP sprints. The [Excel tracker](docs%20v2/CircleUp%20-%20Stage%20A%20Tracker%20-%2018%20Dec.xlsx) is the current source of ownership, estimates and story IDs. Earlier planning documents use the previous split.
+This is the local starter for two MVP sprints. The [Excel tracker](docs%20v2/CircleUp%20-%20Stage%20A%20Tracker%20-%20Scheduled.xlsx) is the current source of ownership, estimates and story IDs. Earlier planning documents use the previous split.
 
 ## Start locally
 
