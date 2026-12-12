@@ -1,6 +1,6 @@
 # CircleUp v2
 
-**Current Stage A assignments** are in the [Excel tracker](CircleUp%20-%20Stage%20A%20Tracker.xlsx). Use its IDs and owners for the MVP. Nandha leads architecture, Identity, CI and Realtime. Pavi owns Groups and Location. Mohan owns Media and mobile. Niviya owns Rules, the web and admin shells, notification delivery and acceptance. The earlier PDF and Markdown allocations are planning history.
+**Current Stage A assignments** are in the [Excel tracker](CircleUp%20-%20Stage%20A%20Tracker%20-%2018%20Dec.xlsx). Use its IDs and owners for the MVP. Nandha leads architecture, Identity, CI and Realtime. Pavi owns Groups and Location. Mohan owns Media and mobile. Niviya owns Rules, the web and admin shells, notification delivery and acceptance. The earlier PDF and Markdown allocations are planning history.
 
 Start with the [six-page architecture and delivery PDF](CircleUp%20-%20Microservices%20Architecture%20and%20Delivery%20Plan.pdf). Page 2 covers technology choices, page 3 lists each service container and page 4 shows the Docker build and Compose setup.
 

@@ -1,6 +1,6 @@
 # CircleUp · Stage A
 
-This is the local starter for two MVP sprints. The [Excel tracker](docs%20v2/CircleUp%20-%20Stage%20A%20Tracker.xlsx) is the current source of ownership, estimates and story IDs. Earlier planning documents use the previous split.
+This is the local starter for two MVP sprints. The [Excel tracker](docs%20v2/CircleUp%20-%20Stage%20A%20Tracker%20-%2018%20Dec.xlsx) is the current source of ownership, estimates and story IDs. Earlier planning documents use the previous split.
 
 ## Start locally
 
@@ -12,9 +12,14 @@ pnpm install --frozen-lockfile
 pnpm check
 ```
 
-Through Wednesday, 16 December 2026, Stage A is a documentation review and Q&A period. Pavi and Niviya review the full project using the workbook's **Review through Wed** tab. Nandha and Mohan are unavailable through Wednesday. Send any architecture change draft to Nandha with the current design, proposed change, reason, affected contracts and open questions.
+## Review and UI preparation
 
-After the review, each contributor creates their own branch from current main for their assigned story. Enter the actual branch name in the workbook. Run each development command in its own terminal.
+- **Monday, 14 December.** Mohan returns, reviews the project documentation and helps Pavi and Niviya with the mobile UI and wireframes.
+- **Wednesday, 16 December.** Pavi and Niviya finish their project walkthroughs, Q&A preparation and UI plans. Include wireframes where possible. Send architecture change drafts to Nandha with the proposal, rationale and affected contracts.
+- **Thursday, 17 December.** Nandha returns and reviews the proposals and UI handoff.
+- **Friday, 18 December.** Everyone starts their assigned development story, creates their own branch from current main and records it in the Excel tracker.
+
+Use the workbook's **Review and UI** tab for the preparation tasks and **MVP Stories** for implementation. Run each development command in its own terminal.
 
 | Command | What starts |
 | --- | --- |
