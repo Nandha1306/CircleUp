@@ -4,5 +4,11 @@
   "type": "module",
   "scripts": {
     "dev": "tsx src/server.ts"
+  },
+  "dependencies": {
+    "pg": "^8.23.1"
+  },
+  "devDependencies": {
+    "@types/pg": "^8.23.1"
   }
 }

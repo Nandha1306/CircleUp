@@ -1,6 +1,122 @@
 import type { FastifyInstance } from 'fastify';
+import { closePool } from './db.js';
+import {
+  listNotifications,
+  type NotificationCursor,
+} from './repositories/notification.repository.js';
+
+interface ListNotificationsQuery {
+  limit?: string;
+  cursor?: string;
+}
+
+const DEV_USER_ID =
+  '11111111-1111-4111-8111-111111111111';
+
+function decodeCursor(value: string): NotificationCursor {
+  const cursor = JSON.parse(
+    Buffer.from(value, 'base64url').toString('utf8')
+  );
+
+  const uuidPattern =
+    /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+
+  if (
+    !cursor ||
+    typeof cursor.id !== 'string' ||
+    !uuidPattern.test(cursor.id) ||
+    typeof cursor.createdAt !== 'string' ||
+    !/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}\.\d{6}Z$/.test(
+      cursor.createdAt
+    ) ||
+    !Number.isFinite(Date.parse(cursor.createdAt))
+  ) {
+    throw new Error('Invalid cursor');
+  }
+
+  return cursor;
+}
 
 export function register(app: FastifyInstance) {
-  // Add notifications handlers here after agreeing the OpenAPI slice with its consumer.
-  void app;
+  app.addHook('onClose', async () => {
+    await closePool();
+  });
+
+  app.get<{ Querystring: ListNotificationsQuery }>(
+    '/notifications',
+    async (request, reply) => {
+      function problem(status: number, title: string) {
+        return reply
+          .code(status)
+          .type('application/problem+json')
+          .send({
+            type: `urn:circleup:error:${status}`,
+            title,
+            status,
+            code: `HTTP_${status}`,
+            requestId: request.id,
+          });
+      }
+
+      const localDev =
+        process.env.CIRCLEUP_LOCAL === '1' &&
+        process.env.NODE_ENV !== 'production';
+
+      if (!localDev) {
+        return problem(401, 'Authentication required');
+      }
+
+      const userId = DEV_USER_ID;
+
+      const rawLimit = request.query.limit;
+      const limit = rawLimit === undefined
+        ? 25
+        : Number(rawLimit);
+
+      if (
+        (rawLimit !== undefined &&
+          (typeof rawLimit !== 'string' ||
+            !/^\d+$/.test(rawLimit))) ||
+        !Number.isInteger(limit) ||
+        limit < 1 ||
+        limit > 100
+      ) {
+        return problem(400, 'Invalid limit');
+      }
+
+      let cursor: NotificationCursor | undefined;
+
+      if (request.query.cursor !== undefined) {
+        try {
+          if (
+            typeof request.query.cursor !== 'string' ||
+            request.query.cursor.length > 512
+          ) {
+            throw new Error('Invalid cursor');
+          }
+
+          cursor = decodeCursor(request.query.cursor);
+        } catch {
+          return problem(400, 'Invalid cursor');
+        }
+      }
+
+      try {
+        const notifications = await listNotifications(
+          userId,
+          limit,
+          cursor
+        );
+
+        return reply.code(200).send(notifications);
+      } catch {
+        request.log.error('Failed to retrieve notifications');
+
+        return problem(
+          503,
+          'Notifications temporarily unavailable'
+        );
+      }
+    }
+  );
 }
