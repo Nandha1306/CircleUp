@@ -9,7 +9,8 @@ describe.each(["identity","groups","rules","realtime","location","media","notifi
     try {
       for (const url of ['/healthz', '/readyz']) {
         const response = await app.inject({ method: 'GET', url });
-        expect(response.statusCode).toBe(200);
+        // Media requires configured database + access adapters before it is ready.
+        expect(response.statusCode).toBe(name === 'media' && url === '/readyz' ? 503 : 200);
         expect(response.json().service).toBe(name);
       }
       expect((await app.inject('/unknown')).statusCode).toBe(404);

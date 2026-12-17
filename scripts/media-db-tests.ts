@@ -1,0 +1,7 @@
+import { spawnSync } from 'node:child_process';
+
+// Credentials are inherited in the process environment, never command arguments.
+const result = spawnSync(process.execPath, ['node_modules/vitest/vitest.mjs', 'run', 'tests/media-db.test.ts'], {
+  stdio: 'inherit', env: { ...process.env, MEDIA_DB_TEST: '1' },
+});
+process.exitCode = result.status ?? 1;
