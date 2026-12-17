@@ -1,5 +1,6 @@
 name: CI
-run-name: CI · ${{ inputs.pr_number && format('PR #{0}', inputs.pr_number) || github.event.pull_request.number && format('PR #{0}', github.event.pull_request.number) || github.ref_name }}
+run-name: >-
+  CI · ${{ inputs.pr_number && format('PR #{0}', inputs.pr_number) || github.event.pull_request.number && format('PR #{0}', github.event.pull_request.number) || github.ref_name }}
 on:
   workflow_dispatch:
     inputs:
