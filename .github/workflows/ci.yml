@@ -1,15 +1,39 @@
 name: CI
+run-name: CI · ${{ inputs.pr_number && format('PR #{0}', inputs.pr_number) || github.event.pull_request.number && format('PR #{0}', github.event.pull_request.number) || github.ref_name }}
 on:
   workflow_dispatch:
+    inputs:
+      pr_number:
+        description: 'Open PR number to validate and build (0 checks the selected ref)'
+        type: number
+        default: 0
   pull_request:
+    types: [opened, synchronize, reopened, edited, ready_for_review]
   push:
     branches: [main, release]
 permissions:
   contents: read
+  pull-requests: read
 concurrency:
-  group: ci-${{ github.ref }}
+  group: ci-${{ inputs.pr_number || github.event.pull_request.number || github.ref }}
   cancel-in-progress: true
 jobs:
+  pr-format:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version-file: .nvmrc
+      - name: Test PR format rules
+        run: node --test scripts/ci/pr-metadata.cases.mjs
+      - name: Validate current PR title and description
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: node scripts/ci/pr-metadata.mjs
   checks:
     runs-on: ubuntu-latest
     timeout-minutes: 20
@@ -17,6 +41,7 @@ jobs:
       - uses: actions/checkout@v4
         with:
           persist-credentials: false
+          ref: ${{ inputs.pr_number && format('refs/pull/{0}/merge', inputs.pr_number) || github.sha }}
       - uses: actions/setup-node@v4
         with:
           node-version-file: .nvmrc
@@ -34,13 +59,15 @@ jobs:
       - uses: actions/checkout@v4
         with:
           persist-credentials: false
+          ref: ${{ inputs.pr_number && format('refs/pull/{0}/merge', inputs.pr_number) || github.sha }}
       - run: docker build -f services/${{ matrix.service }}/Dockerfile -t circleup-${{ matrix.service }} .
   gate:
     if: always()
-    needs: [checks, images]
+    needs: [pr-format, checks, images]
     runs-on: ubuntu-latest
     steps:
       - name: Require all checks and image builds
         run: |
+          test "${{ needs.pr-format.result }}" = success
           test "${{ needs.checks.result }}" = success
           test "${{ needs.images.result }}" = success
