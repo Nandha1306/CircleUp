@@ -30,6 +30,11 @@ test('accepts a complete description with honestly pending checks', () => {
 test('accepts maintenance work without inventing a feature story', () => {
   assert.deepEqual(validateMetadata({ ...valid, body: valid.body.replace('Story: MK-03', 'Story: Maintenance: improve repository CI checks') }), []);
 });
+test('accepts the current fixed-deadline Stage A tracker IDs', () => {
+  for (const id of ['NA-A01', 'PA-A01', 'MO-A01', 'NI-A01']) {
+    assert.deepEqual(validateMetadata({ ...valid, body: valid.body.replace('Story: MK-03', 'Story: ' + id) }), []);
+  }
+});
 test('rejects invalid and overlong titles', () => {
   for (const title of ['MK-03: Add reservations', 'feat: add reservations', 'feat(Media): add reservations', 'feat(media): x', `feat(media): ${'x'.repeat(100)}`, ` ${valid.title}`]) {
     assert.ok(validateMetadata({ ...valid, title }).some((error) => error.startsWith('Title')));

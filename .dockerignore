@@ -13,3 +13,6 @@
 !apps/mobile/package.json
 **/node_modules/
 **/dist/
+!scripts/
+!scripts/gateway/
+!scripts/gateway/fixture.mjs
