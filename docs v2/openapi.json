@@ -2,8 +2,8 @@
   "openapi": "3.1.0",
   "info": {
     "title": "CircleUp Gateway API",
-    "version": "2.0.0-draft",
-    "description": "Product REST and WebSocket upgrade contract served through APISIX. Private synchronous RPCs are in internal.proto."
+    "version": "2.1.0-draft",
+    "description": "APISIX public API. Each feature service owns policy storage, validation, versioning and enforcement."
   },
   "servers": [
     {
@@ -40,9 +40,6 @@
     },
     {
       "name": "Events"
-    },
-    {
-      "name": "Rules"
     },
     {
       "name": "Administration"
@@ -3173,254 +3170,6 @@
         }
       }
     },
-    "/groups/{groupId}/rules": {
-      "get": {
-        "operationId": "getGroupRules",
-        "summary": "Get effective group rules",
-        "tags": [
-          "Rules"
-        ],
-        "x-upstream-port": 8103,
-        "x-use-cases": [
-          "UC-08"
-        ],
-        "responses": {
-          "200": {
-            "description": "Success",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/Rules"
-                },
-                "example": {
-                  "version": "v2",
-                  "values": {
-                    "groupMin": 2,
-                    "groupMax": 12,
-                    "registrationAgeMin": 18,
-                    "registrationAgeMax": 90,
-                    "joinAgeMin": 18,
-                    "joinAgeMax": 90,
-                    "features": {
-                      "location": true,
-                      "photos": true,
-                      "calls": true
-                    },
-                    "imageMaxBytes": 10000000,
-                    "groupStorageMaxBytes": 100000000,
-                    "callMaxParticipants": 8,
-                    "callMaxSeconds": 3600
-                  }
-                }
-              }
-            }
-          },
-          "400": {
-            "$ref": "#/components/responses/Error400"
-          },
-          "401": {
-            "$ref": "#/components/responses/Error401"
-          },
-          "403": {
-            "$ref": "#/components/responses/Error403"
-          },
-          "404": {
-            "$ref": "#/components/responses/Error404"
-          },
-          "429": {
-            "$ref": "#/components/responses/Error429"
-          },
-          "503": {
-            "$ref": "#/components/responses/Error503"
-          }
-        },
-        "parameters": [
-          {
-            "name": "groupId",
-            "in": "path",
-            "schema": {
-              "type": "string",
-              "format": "uuid"
-            },
-            "required": true,
-            "example": "00000000-0000-4000-8000-000000000003"
-          }
-        ]
-      }
-    },
-    "/admin/rules": {
-      "get": {
-        "operationId": "getAdminRules",
-        "summary": "Get rule overrides by scope",
-        "tags": [
-          "Rules"
-        ],
-        "x-upstream-port": 8103,
-        "x-use-cases": [
-          "UC-08"
-        ],
-        "responses": {
-          "200": {
-            "description": "Success",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ScopedRules"
-                },
-                "example": {
-                  "scope": {
-                    "type": "global"
-                  },
-                  "version": "v1",
-                  "overrides": {
-                    "features": {
-                      "location": true
-                    }
-                  }
-                }
-              }
-            }
-          },
-          "400": {
-            "$ref": "#/components/responses/Error400"
-          },
-          "401": {
-            "$ref": "#/components/responses/Error401"
-          },
-          "403": {
-            "$ref": "#/components/responses/Error403"
-          },
-          "404": {
-            "$ref": "#/components/responses/Error404"
-          },
-          "429": {
-            "$ref": "#/components/responses/Error429"
-          },
-          "503": {
-            "$ref": "#/components/responses/Error503"
-          }
-        },
-        "security": [
-          {
-            "adminBearer": []
-          }
-        ],
-        "parameters": [
-          {
-            "name": "scopeType",
-            "in": "query",
-            "schema": {
-              "type": "string",
-              "enum": [
-                "global",
-                "region",
-                "organization"
-              ]
-            },
-            "required": true,
-            "example": "global"
-          },
-          {
-            "name": "scopeId",
-            "in": "query",
-            "schema": {
-              "type": "string"
-            },
-            "required": false,
-            "description": "Required for region and organization scopes.",
-            "example": "IN"
-          }
-        ]
-      },
-      "put": {
-        "operationId": "updateAdminRules",
-        "summary": "Replace versioned scope overrides",
-        "tags": [
-          "Rules"
-        ],
-        "x-upstream-port": 8103,
-        "x-use-cases": [
-          "UC-08"
-        ],
-        "responses": {
-          "200": {
-            "description": "Success",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ScopedRules"
-                },
-                "example": {
-                  "scope": {
-                    "type": "global"
-                  },
-                  "version": "v2",
-                  "overrides": {
-                    "features": {
-                      "location": false
-                    }
-                  }
-                }
-              }
-            }
-          },
-          "400": {
-            "$ref": "#/components/responses/Error400"
-          },
-          "401": {
-            "$ref": "#/components/responses/Error401"
-          },
-          "403": {
-            "$ref": "#/components/responses/Error403"
-          },
-          "404": {
-            "$ref": "#/components/responses/Error404"
-          },
-          "409": {
-            "$ref": "#/components/responses/Error409"
-          },
-          "429": {
-            "$ref": "#/components/responses/Error429"
-          },
-          "503": {
-            "$ref": "#/components/responses/Error503"
-          }
-        },
-        "description": "Stale expectedVersion yields 409. Omitted keys inherit.",
-        "security": [
-          {
-            "adminBearer": []
-          }
-        ],
-        "parameters": [
-          {
-            "$ref": "#/components/parameters/IdempotencyKey"
-          }
-        ],
-        "requestBody": {
-          "required": true,
-          "content": {
-            "application/json": {
-              "schema": {
-                "$ref": "#/components/schemas/RulesInput"
-              },
-              "example": {
-                "scope": {
-                  "type": "global"
-                },
-                "expectedVersion": "v1",
-                "overrides": {
-                  "features": {
-                    "location": false
-                  }
-                },
-                "reason": "Group policy update"
-              }
-            }
-          }
-        }
-      }
-    },
     "/reports": {
       "post": {
         "operationId": "createReport",
@@ -4378,6 +4127,1170 @@
             "$ref": "#/components/responses/Error503"
           }
         }
+      }
+    },
+    "/admin/policies/identity": {
+      "get": {
+        "operationId": "getIdentityPolicy",
+        "summary": "Read identity-owned policy",
+        "tags": [
+          "Identity"
+        ],
+        "x-upstream-port": 8101,
+        "x-use-cases": [
+          "UC-08"
+        ],
+        "security": [
+          {
+            "adminBearer": []
+          }
+        ],
+        "description": "The owning service checks admin role and scope. Resolve keys by organization, region, then global. Reject invalid ranges and stale versions. Commit policy, audit and outbox together.",
+        "responses": {
+          "200": {
+            "description": "Policy at requested scope",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/IdentityPolicyView"
+                },
+                "example": {
+                  "scope": {
+                    "type": "global"
+                  },
+                  "version": "v2",
+                  "values": {
+                    "registrationAgeMin": 18,
+                    "registrationAgeMax": 90
+                  }
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/Error400"
+          },
+          "401": {
+            "$ref": "#/components/responses/Error401"
+          },
+          "403": {
+            "$ref": "#/components/responses/Error403"
+          },
+          "409": {
+            "$ref": "#/components/responses/Error409"
+          },
+          "429": {
+            "$ref": "#/components/responses/Error429"
+          },
+          "503": {
+            "$ref": "#/components/responses/Error503"
+          }
+        },
+        "parameters": [
+          {
+            "name": "scopeType",
+            "in": "query",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "enum": [
+                "global",
+                "region",
+                "organization"
+              ]
+            }
+          },
+          {
+            "name": "scopeId",
+            "in": "query",
+            "description": "Required for region and organization.",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ]
+      },
+      "put": {
+        "operationId": "updateIdentityPolicy",
+        "summary": "Update identity-owned policy",
+        "tags": [
+          "Identity"
+        ],
+        "x-upstream-port": 8101,
+        "x-use-cases": [
+          "UC-08"
+        ],
+        "security": [
+          {
+            "adminBearer": []
+          }
+        ],
+        "description": "The owning service checks admin role and scope. Resolve keys by organization, region, then global. Reject invalid ranges and stale versions. Commit policy, audit and outbox together.",
+        "responses": {
+          "200": {
+            "description": "Policy at requested scope",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/IdentityPolicyView"
+                },
+                "example": {
+                  "scope": {
+                    "type": "global"
+                  },
+                  "version": "v2",
+                  "values": {
+                    "registrationAgeMin": 18,
+                    "registrationAgeMax": 90
+                  }
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/Error400"
+          },
+          "401": {
+            "$ref": "#/components/responses/Error401"
+          },
+          "403": {
+            "$ref": "#/components/responses/Error403"
+          },
+          "409": {
+            "$ref": "#/components/responses/Error409"
+          },
+          "429": {
+            "$ref": "#/components/responses/Error429"
+          },
+          "503": {
+            "$ref": "#/components/responses/Error503"
+          }
+        },
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/IdentityPolicyUpdate"
+              },
+              "example": {
+                "scope": {
+                  "type": "global"
+                },
+                "expectedVersion": "v1",
+                "values": {
+                  "registrationAgeMin": 18,
+                  "registrationAgeMax": 90
+                },
+                "reason": "Synthetic policy editor example"
+              }
+            }
+          }
+        },
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/IdempotencyKey"
+          }
+        ]
+      }
+    },
+    "/admin/policies/groups": {
+      "get": {
+        "operationId": "getGroupsPolicy",
+        "summary": "Read groups-owned policy",
+        "tags": [
+          "Groups"
+        ],
+        "x-upstream-port": 8102,
+        "x-use-cases": [
+          "UC-08"
+        ],
+        "security": [
+          {
+            "adminBearer": []
+          }
+        ],
+        "description": "The owning service checks admin role and scope. Resolve keys by organization, region, then global. Reject invalid ranges and stale versions. Commit policy, audit and outbox together.",
+        "responses": {
+          "200": {
+            "description": "Policy at requested scope",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/GroupsPolicyView"
+                },
+                "example": {
+                  "scope": {
+                    "type": "global"
+                  },
+                  "version": "v2",
+                  "values": {
+                    "groupMin": 2,
+                    "groupMax": 12,
+                    "joinAgeMin": 18,
+                    "joinAgeMax": 90
+                  }
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/Error400"
+          },
+          "401": {
+            "$ref": "#/components/responses/Error401"
+          },
+          "403": {
+            "$ref": "#/components/responses/Error403"
+          },
+          "409": {
+            "$ref": "#/components/responses/Error409"
+          },
+          "429": {
+            "$ref": "#/components/responses/Error429"
+          },
+          "503": {
+            "$ref": "#/components/responses/Error503"
+          }
+        },
+        "parameters": [
+          {
+            "name": "scopeType",
+            "in": "query",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "enum": [
+                "global",
+                "region",
+                "organization"
+              ]
+            }
+          },
+          {
+            "name": "scopeId",
+            "in": "query",
+            "description": "Required for region and organization.",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ]
+      },
+      "put": {
+        "operationId": "updateGroupsPolicy",
+        "summary": "Update groups-owned policy",
+        "tags": [
+          "Groups"
+        ],
+        "x-upstream-port": 8102,
+        "x-use-cases": [
+          "UC-08"
+        ],
+        "security": [
+          {
+            "adminBearer": []
+          }
+        ],
+        "description": "The owning service checks admin role and scope. Resolve keys by organization, region, then global. Reject invalid ranges and stale versions. Commit policy, audit and outbox together.",
+        "responses": {
+          "200": {
+            "description": "Policy at requested scope",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/GroupsPolicyView"
+                },
+                "example": {
+                  "scope": {
+                    "type": "global"
+                  },
+                  "version": "v2",
+                  "values": {
+                    "groupMin": 2,
+                    "groupMax": 12,
+                    "joinAgeMin": 18,
+                    "joinAgeMax": 90
+                  }
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/Error400"
+          },
+          "401": {
+            "$ref": "#/components/responses/Error401"
+          },
+          "403": {
+            "$ref": "#/components/responses/Error403"
+          },
+          "409": {
+            "$ref": "#/components/responses/Error409"
+          },
+          "429": {
+            "$ref": "#/components/responses/Error429"
+          },
+          "503": {
+            "$ref": "#/components/responses/Error503"
+          }
+        },
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/GroupsPolicyUpdate"
+              },
+              "example": {
+                "scope": {
+                  "type": "global"
+                },
+                "expectedVersion": "v1",
+                "values": {
+                  "groupMin": 2,
+                  "groupMax": 12,
+                  "joinAgeMin": 18,
+                  "joinAgeMax": 90
+                },
+                "reason": "Synthetic policy editor example"
+              }
+            }
+          }
+        },
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/IdempotencyKey"
+          }
+        ]
+      }
+    },
+    "/admin/policies/location": {
+      "get": {
+        "operationId": "getLocationPolicy",
+        "summary": "Read location-owned policy",
+        "tags": [
+          "Location"
+        ],
+        "x-upstream-port": 8105,
+        "x-use-cases": [
+          "UC-08"
+        ],
+        "security": [
+          {
+            "adminBearer": []
+          }
+        ],
+        "description": "The owning service checks admin role and scope. Resolve keys by organization, region, then global. Reject invalid ranges and stale versions. Commit policy, audit and outbox together.",
+        "responses": {
+          "200": {
+            "description": "Policy at requested scope",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/LocationPolicyView"
+                },
+                "example": {
+                  "scope": {
+                    "type": "global"
+                  },
+                  "version": "v2",
+                  "values": {
+                    "enabled": true,
+                    "maxShareSeconds": 900,
+                    "pinLifetimeSeconds": 86400
+                  }
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/Error400"
+          },
+          "401": {
+            "$ref": "#/components/responses/Error401"
+          },
+          "403": {
+            "$ref": "#/components/responses/Error403"
+          },
+          "409": {
+            "$ref": "#/components/responses/Error409"
+          },
+          "429": {
+            "$ref": "#/components/responses/Error429"
+          },
+          "503": {
+            "$ref": "#/components/responses/Error503"
+          }
+        },
+        "parameters": [
+          {
+            "name": "scopeType",
+            "in": "query",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "enum": [
+                "global",
+                "region",
+                "organization"
+              ]
+            }
+          },
+          {
+            "name": "scopeId",
+            "in": "query",
+            "description": "Required for region and organization.",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ]
+      },
+      "put": {
+        "operationId": "updateLocationPolicy",
+        "summary": "Update location-owned policy",
+        "tags": [
+          "Location"
+        ],
+        "x-upstream-port": 8105,
+        "x-use-cases": [
+          "UC-08"
+        ],
+        "security": [
+          {
+            "adminBearer": []
+          }
+        ],
+        "description": "The owning service checks admin role and scope. Resolve keys by organization, region, then global. Reject invalid ranges and stale versions. Commit policy, audit and outbox together.",
+        "responses": {
+          "200": {
+            "description": "Policy at requested scope",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/LocationPolicyView"
+                },
+                "example": {
+                  "scope": {
+                    "type": "global"
+                  },
+                  "version": "v2",
+                  "values": {
+                    "enabled": true,
+                    "maxShareSeconds": 900,
+                    "pinLifetimeSeconds": 86400
+                  }
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/Error400"
+          },
+          "401": {
+            "$ref": "#/components/responses/Error401"
+          },
+          "403": {
+            "$ref": "#/components/responses/Error403"
+          },
+          "409": {
+            "$ref": "#/components/responses/Error409"
+          },
+          "429": {
+            "$ref": "#/components/responses/Error429"
+          },
+          "503": {
+            "$ref": "#/components/responses/Error503"
+          }
+        },
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/LocationPolicyUpdate"
+              },
+              "example": {
+                "scope": {
+                  "type": "global"
+                },
+                "expectedVersion": "v1",
+                "values": {
+                  "enabled": true,
+                  "maxShareSeconds": 900,
+                  "pinLifetimeSeconds": 86400
+                },
+                "reason": "Synthetic policy editor example"
+              }
+            }
+          }
+        },
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/IdempotencyKey"
+          }
+        ]
+      }
+    },
+    "/admin/policies/media": {
+      "get": {
+        "operationId": "getMediaPolicy",
+        "summary": "Read media-owned policy",
+        "tags": [
+          "Media"
+        ],
+        "x-upstream-port": 8106,
+        "x-use-cases": [
+          "UC-08"
+        ],
+        "security": [
+          {
+            "adminBearer": []
+          }
+        ],
+        "description": "The owning service checks admin role and scope. Resolve keys by organization, region, then global. Reject invalid ranges and stale versions. Commit policy, audit and outbox together.",
+        "responses": {
+          "200": {
+            "description": "Policy at requested scope",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/MediaPolicyView"
+                },
+                "example": {
+                  "scope": {
+                    "type": "global"
+                  },
+                  "version": "v2",
+                  "values": {
+                    "enabled": true,
+                    "imageMaxBytes": 10000000,
+                    "groupStorageMaxBytes": 100000000
+                  }
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/Error400"
+          },
+          "401": {
+            "$ref": "#/components/responses/Error401"
+          },
+          "403": {
+            "$ref": "#/components/responses/Error403"
+          },
+          "409": {
+            "$ref": "#/components/responses/Error409"
+          },
+          "429": {
+            "$ref": "#/components/responses/Error429"
+          },
+          "503": {
+            "$ref": "#/components/responses/Error503"
+          }
+        },
+        "parameters": [
+          {
+            "name": "scopeType",
+            "in": "query",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "enum": [
+                "global",
+                "region",
+                "organization"
+              ]
+            }
+          },
+          {
+            "name": "scopeId",
+            "in": "query",
+            "description": "Required for region and organization.",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ]
+      },
+      "put": {
+        "operationId": "updateMediaPolicy",
+        "summary": "Update media-owned policy",
+        "tags": [
+          "Media"
+        ],
+        "x-upstream-port": 8106,
+        "x-use-cases": [
+          "UC-08"
+        ],
+        "security": [
+          {
+            "adminBearer": []
+          }
+        ],
+        "description": "The owning service checks admin role and scope. Resolve keys by organization, region, then global. Reject invalid ranges and stale versions. Commit policy, audit and outbox together.",
+        "responses": {
+          "200": {
+            "description": "Policy at requested scope",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/MediaPolicyView"
+                },
+                "example": {
+                  "scope": {
+                    "type": "global"
+                  },
+                  "version": "v2",
+                  "values": {
+                    "enabled": true,
+                    "imageMaxBytes": 10000000,
+                    "groupStorageMaxBytes": 100000000
+                  }
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/Error400"
+          },
+          "401": {
+            "$ref": "#/components/responses/Error401"
+          },
+          "403": {
+            "$ref": "#/components/responses/Error403"
+          },
+          "409": {
+            "$ref": "#/components/responses/Error409"
+          },
+          "429": {
+            "$ref": "#/components/responses/Error429"
+          },
+          "503": {
+            "$ref": "#/components/responses/Error503"
+          }
+        },
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/MediaPolicyUpdate"
+              },
+              "example": {
+                "scope": {
+                  "type": "global"
+                },
+                "expectedVersion": "v1",
+                "values": {
+                  "enabled": true,
+                  "imageMaxBytes": 10000000,
+                  "groupStorageMaxBytes": 100000000
+                },
+                "reason": "Synthetic policy editor example"
+              }
+            }
+          }
+        },
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/IdempotencyKey"
+          }
+        ]
+      }
+    },
+    "/admin/policies/calls": {
+      "get": {
+        "operationId": "getCallsPolicy",
+        "summary": "Read calls-owned policy",
+        "tags": [
+          "Calls"
+        ],
+        "x-upstream-port": 8109,
+        "x-use-cases": [
+          "UC-08"
+        ],
+        "security": [
+          {
+            "adminBearer": []
+          }
+        ],
+        "description": "The owning service checks admin role and scope. Resolve keys by organization, region, then global. Reject invalid ranges and stale versions. Commit policy, audit and outbox together.",
+        "responses": {
+          "200": {
+            "description": "Policy at requested scope",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CallsPolicyView"
+                },
+                "example": {
+                  "scope": {
+                    "type": "global"
+                  },
+                  "version": "v2",
+                  "values": {
+                    "enabled": true,
+                    "callMaxParticipants": 8,
+                    "callMaxSeconds": 3600
+                  }
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/Error400"
+          },
+          "401": {
+            "$ref": "#/components/responses/Error401"
+          },
+          "403": {
+            "$ref": "#/components/responses/Error403"
+          },
+          "409": {
+            "$ref": "#/components/responses/Error409"
+          },
+          "429": {
+            "$ref": "#/components/responses/Error429"
+          },
+          "503": {
+            "$ref": "#/components/responses/Error503"
+          }
+        },
+        "parameters": [
+          {
+            "name": "scopeType",
+            "in": "query",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "enum": [
+                "global",
+                "region",
+                "organization"
+              ]
+            }
+          },
+          {
+            "name": "scopeId",
+            "in": "query",
+            "description": "Required for region and organization.",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ]
+      },
+      "put": {
+        "operationId": "updateCallsPolicy",
+        "summary": "Update calls-owned policy",
+        "tags": [
+          "Calls"
+        ],
+        "x-upstream-port": 8109,
+        "x-use-cases": [
+          "UC-08"
+        ],
+        "security": [
+          {
+            "adminBearer": []
+          }
+        ],
+        "description": "The owning service checks admin role and scope. Resolve keys by organization, region, then global. Reject invalid ranges and stale versions. Commit policy, audit and outbox together.",
+        "responses": {
+          "200": {
+            "description": "Policy at requested scope",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CallsPolicyView"
+                },
+                "example": {
+                  "scope": {
+                    "type": "global"
+                  },
+                  "version": "v2",
+                  "values": {
+                    "enabled": true,
+                    "callMaxParticipants": 8,
+                    "callMaxSeconds": 3600
+                  }
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/Error400"
+          },
+          "401": {
+            "$ref": "#/components/responses/Error401"
+          },
+          "403": {
+            "$ref": "#/components/responses/Error403"
+          },
+          "409": {
+            "$ref": "#/components/responses/Error409"
+          },
+          "429": {
+            "$ref": "#/components/responses/Error429"
+          },
+          "503": {
+            "$ref": "#/components/responses/Error503"
+          }
+        },
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/CallsPolicyUpdate"
+              },
+              "example": {
+                "scope": {
+                  "type": "global"
+                },
+                "expectedVersion": "v1",
+                "values": {
+                  "enabled": true,
+                  "callMaxParticipants": 8,
+                  "callMaxSeconds": 3600
+                },
+                "reason": "Synthetic policy editor example"
+              }
+            }
+          }
+        },
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/IdempotencyKey"
+          }
+        ]
+      }
+    },
+    "/admin/policies/expenses": {
+      "get": {
+        "operationId": "getExpensesPolicy",
+        "summary": "Read expenses-owned policy",
+        "tags": [
+          "Expenses"
+        ],
+        "x-upstream-port": 8108,
+        "x-use-cases": [
+          "UC-08"
+        ],
+        "security": [
+          {
+            "adminBearer": []
+          }
+        ],
+        "description": "The owning service checks admin role and scope. Resolve keys by organization, region, then global. Reject invalid ranges and stale versions. Commit policy, audit and outbox together.",
+        "responses": {
+          "200": {
+            "description": "Policy at requested scope",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ExpensesPolicyView"
+                },
+                "example": {
+                  "scope": {
+                    "type": "global"
+                  },
+                  "version": "v2",
+                  "values": {
+                    "enabled": true
+                  }
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/Error400"
+          },
+          "401": {
+            "$ref": "#/components/responses/Error401"
+          },
+          "403": {
+            "$ref": "#/components/responses/Error403"
+          },
+          "409": {
+            "$ref": "#/components/responses/Error409"
+          },
+          "429": {
+            "$ref": "#/components/responses/Error429"
+          },
+          "503": {
+            "$ref": "#/components/responses/Error503"
+          }
+        },
+        "parameters": [
+          {
+            "name": "scopeType",
+            "in": "query",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "enum": [
+                "global",
+                "region",
+                "organization"
+              ]
+            }
+          },
+          {
+            "name": "scopeId",
+            "in": "query",
+            "description": "Required for region and organization.",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ]
+      },
+      "put": {
+        "operationId": "updateExpensesPolicy",
+        "summary": "Update expenses-owned policy",
+        "tags": [
+          "Expenses"
+        ],
+        "x-upstream-port": 8108,
+        "x-use-cases": [
+          "UC-08"
+        ],
+        "security": [
+          {
+            "adminBearer": []
+          }
+        ],
+        "description": "The owning service checks admin role and scope. Resolve keys by organization, region, then global. Reject invalid ranges and stale versions. Commit policy, audit and outbox together.",
+        "responses": {
+          "200": {
+            "description": "Policy at requested scope",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ExpensesPolicyView"
+                },
+                "example": {
+                  "scope": {
+                    "type": "global"
+                  },
+                  "version": "v2",
+                  "values": {
+                    "enabled": true
+                  }
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/Error400"
+          },
+          "401": {
+            "$ref": "#/components/responses/Error401"
+          },
+          "403": {
+            "$ref": "#/components/responses/Error403"
+          },
+          "409": {
+            "$ref": "#/components/responses/Error409"
+          },
+          "429": {
+            "$ref": "#/components/responses/Error429"
+          },
+          "503": {
+            "$ref": "#/components/responses/Error503"
+          }
+        },
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ExpensesPolicyUpdate"
+              },
+              "example": {
+                "scope": {
+                  "type": "global"
+                },
+                "expectedVersion": "v1",
+                "values": {
+                  "enabled": true
+                },
+                "reason": "Synthetic policy editor example"
+              }
+            }
+          }
+        },
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/IdempotencyKey"
+          }
+        ]
+      }
+    },
+    "/admin/policies/events": {
+      "get": {
+        "operationId": "getEventsPolicy",
+        "summary": "Read events-owned policy",
+        "tags": [
+          "Events"
+        ],
+        "x-upstream-port": 8110,
+        "x-use-cases": [
+          "UC-08"
+        ],
+        "security": [
+          {
+            "adminBearer": []
+          }
+        ],
+        "description": "The owning service checks admin role and scope. Resolve keys by organization, region, then global. Reject invalid ranges and stale versions. Commit policy, audit and outbox together.",
+        "responses": {
+          "200": {
+            "description": "Policy at requested scope",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/EventsPolicyView"
+                },
+                "example": {
+                  "scope": {
+                    "type": "global"
+                  },
+                  "version": "v2",
+                  "values": {
+                    "enabled": true
+                  }
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/Error400"
+          },
+          "401": {
+            "$ref": "#/components/responses/Error401"
+          },
+          "403": {
+            "$ref": "#/components/responses/Error403"
+          },
+          "409": {
+            "$ref": "#/components/responses/Error409"
+          },
+          "429": {
+            "$ref": "#/components/responses/Error429"
+          },
+          "503": {
+            "$ref": "#/components/responses/Error503"
+          }
+        },
+        "parameters": [
+          {
+            "name": "scopeType",
+            "in": "query",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "enum": [
+                "global",
+                "region",
+                "organization"
+              ]
+            }
+          },
+          {
+            "name": "scopeId",
+            "in": "query",
+            "description": "Required for region and organization.",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ]
+      },
+      "put": {
+        "operationId": "updateEventsPolicy",
+        "summary": "Update events-owned policy",
+        "tags": [
+          "Events"
+        ],
+        "x-upstream-port": 8110,
+        "x-use-cases": [
+          "UC-08"
+        ],
+        "security": [
+          {
+            "adminBearer": []
+          }
+        ],
+        "description": "The owning service checks admin role and scope. Resolve keys by organization, region, then global. Reject invalid ranges and stale versions. Commit policy, audit and outbox together.",
+        "responses": {
+          "200": {
+            "description": "Policy at requested scope",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/EventsPolicyView"
+                },
+                "example": {
+                  "scope": {
+                    "type": "global"
+                  },
+                  "version": "v2",
+                  "values": {
+                    "enabled": true
+                  }
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/Error400"
+          },
+          "401": {
+            "$ref": "#/components/responses/Error401"
+          },
+          "403": {
+            "$ref": "#/components/responses/Error403"
+          },
+          "409": {
+            "$ref": "#/components/responses/Error409"
+          },
+          "429": {
+            "$ref": "#/components/responses/Error429"
+          },
+          "503": {
+            "$ref": "#/components/responses/Error503"
+          }
+        },
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/EventsPolicyUpdate"
+              },
+              "example": {
+                "scope": {
+                  "type": "global"
+                },
+                "expectedVersion": "v1",
+                "values": {
+                  "enabled": true
+                },
+                "reason": "Synthetic policy editor example"
+              }
+            }
+          }
+        },
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/IdempotencyKey"
+          }
+        ]
       }
     }
   },
@@ -5799,186 +6712,6 @@
           }
         ]
       },
-      "Overrides": {
-        "type": "object",
-        "properties": {
-          "groupMin": {
-            "type": "integer",
-            "minimum": 0
-          },
-          "groupMax": {
-            "type": "integer",
-            "minimum": 0
-          },
-          "registrationAgeMin": {
-            "type": "integer",
-            "minimum": 0
-          },
-          "registrationAgeMax": {
-            "type": "integer",
-            "minimum": 0
-          },
-          "joinAgeMin": {
-            "type": "integer",
-            "minimum": 0
-          },
-          "joinAgeMax": {
-            "type": "integer",
-            "minimum": 0
-          },
-          "features": {
-            "type": "object",
-            "additionalProperties": {
-              "type": "boolean"
-            }
-          },
-          "imageMaxBytes": {
-            "type": "integer",
-            "minimum": 0
-          },
-          "groupStorageMaxBytes": {
-            "type": "integer",
-            "minimum": 0
-          },
-          "callMaxParticipants": {
-            "type": "integer",
-            "minimum": 0
-          },
-          "callMaxSeconds": {
-            "type": "integer",
-            "minimum": 0
-          }
-        },
-        "required": [],
-        "additionalProperties": false
-      },
-      "Policy": {
-        "type": "object",
-        "properties": {
-          "groupMin": {
-            "type": "integer",
-            "minimum": 0
-          },
-          "groupMax": {
-            "type": "integer",
-            "minimum": 0
-          },
-          "registrationAgeMin": {
-            "type": "integer",
-            "minimum": 0
-          },
-          "registrationAgeMax": {
-            "type": "integer",
-            "minimum": 0
-          },
-          "joinAgeMin": {
-            "type": "integer",
-            "minimum": 0
-          },
-          "joinAgeMax": {
-            "type": "integer",
-            "minimum": 0
-          },
-          "features": {
-            "type": "object",
-            "additionalProperties": {
-              "type": "boolean"
-            }
-          },
-          "imageMaxBytes": {
-            "type": "integer",
-            "minimum": 0
-          },
-          "groupStorageMaxBytes": {
-            "type": "integer",
-            "minimum": 0
-          },
-          "callMaxParticipants": {
-            "type": "integer",
-            "minimum": 0
-          },
-          "callMaxSeconds": {
-            "type": "integer",
-            "minimum": 0
-          }
-        },
-        "required": [
-          "groupMin",
-          "groupMax",
-          "registrationAgeMin",
-          "registrationAgeMax",
-          "joinAgeMin",
-          "joinAgeMax",
-          "features",
-          "imageMaxBytes",
-          "groupStorageMaxBytes",
-          "callMaxParticipants",
-          "callMaxSeconds"
-        ],
-        "additionalProperties": false
-      },
-      "Rules": {
-        "type": "object",
-        "properties": {
-          "version": {
-            "type": "string"
-          },
-          "values": {
-            "$ref": "#/components/schemas/Policy"
-          }
-        },
-        "required": [
-          "version",
-          "values"
-        ],
-        "additionalProperties": false
-      },
-      "ScopedRules": {
-        "type": "object",
-        "properties": {
-          "scope": {
-            "$ref": "#/components/schemas/Scope"
-          },
-          "version": {
-            "type": "string"
-          },
-          "overrides": {
-            "$ref": "#/components/schemas/Overrides"
-          }
-        },
-        "required": [
-          "scope",
-          "version",
-          "overrides"
-        ],
-        "additionalProperties": false
-      },
-      "RulesInput": {
-        "type": "object",
-        "properties": {
-          "scope": {
-            "$ref": "#/components/schemas/Scope"
-          },
-          "expectedVersion": {
-            "type": "string"
-          },
-          "overrides": {
-            "$ref": "#/components/schemas/Overrides"
-          },
-          "reason": {
-            "type": "string",
-            "minLength": 1,
-            "maxLength": 400
-          }
-        },
-        "required": [
-          "scope",
-          "expectedVersion",
-          "overrides",
-          "reason"
-        ],
-        "additionalProperties": false
-      },
       "AuditEntry": {
         "type": "object",
         "properties": {
@@ -6324,6 +7057,464 @@
           "code": {
             "type": "string",
             "pattern": "^[0-9]{6}$"
+          }
+        }
+      },
+      "IdentityPolicy": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "registrationAgeMin",
+          "registrationAgeMax"
+        ],
+        "properties": {
+          "registrationAgeMin": {
+            "type": "integer",
+            "minimum": 1
+          },
+          "registrationAgeMax": {
+            "type": "integer",
+            "minimum": 1
+          }
+        }
+      },
+      "IdentityPolicyView": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "scope",
+          "version",
+          "values"
+        ],
+        "properties": {
+          "scope": {
+            "$ref": "#/components/schemas/Scope"
+          },
+          "version": {
+            "type": "string"
+          },
+          "values": {
+            "$ref": "#/components/schemas/IdentityPolicy"
+          }
+        }
+      },
+      "IdentityPolicyUpdate": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "scope",
+          "expectedVersion",
+          "values",
+          "reason"
+        ],
+        "properties": {
+          "scope": {
+            "$ref": "#/components/schemas/Scope"
+          },
+          "expectedVersion": {
+            "type": "string"
+          },
+          "values": {
+            "$ref": "#/components/schemas/IdentityPolicy"
+          },
+          "reason": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 400
+          }
+        }
+      },
+      "GroupsPolicy": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "groupMin",
+          "groupMax",
+          "joinAgeMin",
+          "joinAgeMax"
+        ],
+        "properties": {
+          "groupMin": {
+            "type": "integer",
+            "minimum": 1
+          },
+          "groupMax": {
+            "type": "integer",
+            "minimum": 1
+          },
+          "joinAgeMin": {
+            "type": "integer",
+            "minimum": 1
+          },
+          "joinAgeMax": {
+            "type": "integer",
+            "minimum": 1
+          }
+        }
+      },
+      "GroupsPolicyView": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "scope",
+          "version",
+          "values"
+        ],
+        "properties": {
+          "scope": {
+            "$ref": "#/components/schemas/Scope"
+          },
+          "version": {
+            "type": "string"
+          },
+          "values": {
+            "$ref": "#/components/schemas/GroupsPolicy"
+          }
+        }
+      },
+      "GroupsPolicyUpdate": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "scope",
+          "expectedVersion",
+          "values",
+          "reason"
+        ],
+        "properties": {
+          "scope": {
+            "$ref": "#/components/schemas/Scope"
+          },
+          "expectedVersion": {
+            "type": "string"
+          },
+          "values": {
+            "$ref": "#/components/schemas/GroupsPolicy"
+          },
+          "reason": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 400
+          }
+        }
+      },
+      "LocationPolicy": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "enabled",
+          "maxShareSeconds",
+          "pinLifetimeSeconds"
+        ],
+        "properties": {
+          "enabled": {
+            "type": "boolean"
+          },
+          "maxShareSeconds": {
+            "type": "integer",
+            "minimum": 1
+          },
+          "pinLifetimeSeconds": {
+            "type": "integer",
+            "minimum": 1
+          }
+        }
+      },
+      "LocationPolicyView": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "scope",
+          "version",
+          "values"
+        ],
+        "properties": {
+          "scope": {
+            "$ref": "#/components/schemas/Scope"
+          },
+          "version": {
+            "type": "string"
+          },
+          "values": {
+            "$ref": "#/components/schemas/LocationPolicy"
+          }
+        }
+      },
+      "LocationPolicyUpdate": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "scope",
+          "expectedVersion",
+          "values",
+          "reason"
+        ],
+        "properties": {
+          "scope": {
+            "$ref": "#/components/schemas/Scope"
+          },
+          "expectedVersion": {
+            "type": "string"
+          },
+          "values": {
+            "$ref": "#/components/schemas/LocationPolicy"
+          },
+          "reason": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 400
+          }
+        }
+      },
+      "MediaPolicy": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "enabled",
+          "imageMaxBytes",
+          "groupStorageMaxBytes"
+        ],
+        "properties": {
+          "enabled": {
+            "type": "boolean"
+          },
+          "imageMaxBytes": {
+            "type": "integer",
+            "minimum": 1
+          },
+          "groupStorageMaxBytes": {
+            "type": "integer",
+            "minimum": 1
+          }
+        }
+      },
+      "MediaPolicyView": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "scope",
+          "version",
+          "values"
+        ],
+        "properties": {
+          "scope": {
+            "$ref": "#/components/schemas/Scope"
+          },
+          "version": {
+            "type": "string"
+          },
+          "values": {
+            "$ref": "#/components/schemas/MediaPolicy"
+          }
+        }
+      },
+      "MediaPolicyUpdate": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "scope",
+          "expectedVersion",
+          "values",
+          "reason"
+        ],
+        "properties": {
+          "scope": {
+            "$ref": "#/components/schemas/Scope"
+          },
+          "expectedVersion": {
+            "type": "string"
+          },
+          "values": {
+            "$ref": "#/components/schemas/MediaPolicy"
+          },
+          "reason": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 400
+          }
+        }
+      },
+      "CallsPolicy": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "enabled",
+          "callMaxParticipants",
+          "callMaxSeconds"
+        ],
+        "properties": {
+          "enabled": {
+            "type": "boolean"
+          },
+          "callMaxParticipants": {
+            "type": "integer",
+            "minimum": 1
+          },
+          "callMaxSeconds": {
+            "type": "integer",
+            "minimum": 1
+          }
+        }
+      },
+      "CallsPolicyView": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "scope",
+          "version",
+          "values"
+        ],
+        "properties": {
+          "scope": {
+            "$ref": "#/components/schemas/Scope"
+          },
+          "version": {
+            "type": "string"
+          },
+          "values": {
+            "$ref": "#/components/schemas/CallsPolicy"
+          }
+        }
+      },
+      "CallsPolicyUpdate": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "scope",
+          "expectedVersion",
+          "values",
+          "reason"
+        ],
+        "properties": {
+          "scope": {
+            "$ref": "#/components/schemas/Scope"
+          },
+          "expectedVersion": {
+            "type": "string"
+          },
+          "values": {
+            "$ref": "#/components/schemas/CallsPolicy"
+          },
+          "reason": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 400
+          }
+        }
+      },
+      "ExpensesPolicy": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "enabled"
+        ],
+        "properties": {
+          "enabled": {
+            "type": "boolean"
+          }
+        }
+      },
+      "ExpensesPolicyView": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "scope",
+          "version",
+          "values"
+        ],
+        "properties": {
+          "scope": {
+            "$ref": "#/components/schemas/Scope"
+          },
+          "version": {
+            "type": "string"
+          },
+          "values": {
+            "$ref": "#/components/schemas/ExpensesPolicy"
+          }
+        }
+      },
+      "ExpensesPolicyUpdate": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "scope",
+          "expectedVersion",
+          "values",
+          "reason"
+        ],
+        "properties": {
+          "scope": {
+            "$ref": "#/components/schemas/Scope"
+          },
+          "expectedVersion": {
+            "type": "string"
+          },
+          "values": {
+            "$ref": "#/components/schemas/ExpensesPolicy"
+          },
+          "reason": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 400
+          }
+        }
+      },
+      "EventsPolicy": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "enabled"
+        ],
+        "properties": {
+          "enabled": {
+            "type": "boolean"
+          }
+        }
+      },
+      "EventsPolicyView": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "scope",
+          "version",
+          "values"
+        ],
+        "properties": {
+          "scope": {
+            "$ref": "#/components/schemas/Scope"
+          },
+          "version": {
+            "type": "string"
+          },
+          "values": {
+            "$ref": "#/components/schemas/EventsPolicy"
+          }
+        }
+      },
+      "EventsPolicyUpdate": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "scope",
+          "expectedVersion",
+          "values",
+          "reason"
+        ],
+        "properties": {
+          "scope": {
+            "$ref": "#/components/schemas/Scope"
+          },
+          "expectedVersion": {
+            "type": "string"
+          },
+          "values": {
+            "$ref": "#/components/schemas/EventsPolicy"
+          },
+          "reason": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 400
           }
         }
       }

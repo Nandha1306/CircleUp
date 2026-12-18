@@ -1,8 +1,0 @@
-{
-  "name": "@circleup/rules",
-  "private": true,
-  "type": "module",
-  "scripts": {
-    "dev": "tsx src/server.ts"
-  }
-}

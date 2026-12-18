@@ -2,12 +2,13 @@ import { readFileSync } from 'node:fs';
 import Fastify from 'fastify';
 
 const spec = JSON.parse(readFileSync('docs v2/openapi.json', 'utf8'));
+const ports = new Set(Object.values(JSON.parse(readFileSync('packages/service-inventory.json', 'utf8'))));
 const app = Fastify();
 
 // Stateless responses for building screens before the feature services are ready.
 for (const [path, methods] of Object.entries(spec.paths)) {
   for (const [method, operation] of Object.entries(methods)) {
-    if (operation['x-upstream-port'] > 8107 || operation.responses['101']) continue;
+    if (!ports.has(operation['x-upstream-port']) || operation.responses['101']) continue;
     const success = Object.keys(operation.responses).find(code => code.startsWith('2'));
     app.route({
       method: method.toUpperCase(),
