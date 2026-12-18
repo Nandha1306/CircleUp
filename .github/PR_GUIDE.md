@@ -11,7 +11,8 @@ Changes for consumers, Validation, Risks and follow-up, and Review. Fill every
 section with meaningful details. HTML guidance comments are ignored by validation.
 Unfilled placeholders such as TODO, TBD and "fill this in" fail validation.
 
-Include a `Story:` field with a tracker ID such as MK-03. For repository work
+Include a `Story:` field with a tracker ID such as MK-03 or the current Stage A
+IDs NA-A01, PA-A01, MO-A01 and NI-A01. For repository work
 outside a feature story, use `Story: Maintenance: <reason>`. Name the peer reviewer
 using `Reviewer: @handle`. Do not claim that a partial story is complete or add
 an issue-closing reference unless the issue is fully resolved.
@@ -23,7 +24,7 @@ Separate author-reported evidence from independently reproduced results.
 
 CI validates the format when a PR opens, changes commits, reopens, becomes ready,
 or has its title/description edited. The `gate` job requires format, code checks
-and all seven image builds to succeed. Semantic accuracy still requires review.
+and all six image builds to succeed. Semantic accuracy still requires review.
 
 To run CI manually, select the CI workflow and a ref containing this workflow
 version, then supply an open PR number. The format job reads current metadata

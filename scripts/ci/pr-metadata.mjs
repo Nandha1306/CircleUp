@@ -23,7 +23,8 @@ export function validateMetadata({ title = '', body = '' }) {
     errors.push('Replace unfinished placeholders with evidence or an explicit pending status.');
   }
   const story = sections.find((match) => match[1].trim() === 'Story and acceptance evidence')?.[2] ?? '';
-  if (!/^Story:\s*(?:(?:NK|PV|MK|NV)-\d{2}\b|Maintenance:\s*\S.{9,})/m.test(story)) {
+  // Accept both the original workbook IDs and the fixed-deadline Stage A IDs.
+  if (!/^Story:\s*(?:(?:NK|PV|MK|NV)-\d{2}\b|(?:NA|PA|MO|NI)-A\d{2}\b|Maintenance:\s*\S.{9,})/m.test(story)) {
     errors.push('Story and acceptance evidence must include Story: <tracker ID> or Story: Maintenance: <reason>.');
   }
   const review = sections.find((match) => match[1].trim() === 'Review')?.[2] ?? '';
