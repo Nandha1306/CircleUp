@@ -1,5 +1,7 @@
 # CircleUp · Stage A
 
+Start with the [learning handbook](learning/README.md) for beginner explanations, service guides and practical exercises. Every implementation change must update its matching lesson so you can explain and modify the code independently.
+
 This is the local starter for two MVP sprints. The [Excel tracker](docs%20v2/CircleUp%20-%20Stage%20A%20-%20Team%20and%20DevOps.xlsx) is the current source of ownership, estimates and story IDs. Earlier planning documents use the previous split.
 
 ## Start locally
