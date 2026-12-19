@@ -1,15 +1,53 @@
 name: CI
+# Show the selected PR number, event PR number, or branch/tag in the run list.
+run-name: >-
+  CI · ${{ inputs.pr_number && format('PR #{0}', inputs.pr_number) || github.event.pull_request.number && format('PR #{0}', github.event.pull_request.number) || github.ref_name }}
 on:
+  # Allow a manual run against an open PR, or the selected ref when pr_number is 0.
   workflow_dispatch:
+    inputs:
+      pr_number:
+        description: 'Open PR number to validate and build (0 checks the selected ref)'
+        type: number
+        default: 0
+  # Recheck code changes and PR metadata edits, including when a draft becomes ready.
   pull_request:
+    types: [opened, synchronize, reopened, edited, ready_for_review]
+  # Also validate commits pushed directly or merged into these branches.
   push:
     branches: [main, release]
+# Let jobs read repository files and PR details using the built-in GitHub token.
 permissions:
   contents: read
+  pull-requests: read
+# Cancel an older run for the same event and PR/ref when a newer run starts.
 concurrency:
-  group: ci-${{ github.ref }}
+  group: ci-${{ github.event_name }}-${{ inputs.pr_number || github.event.pull_request.number || github.ref }}
   cancel-in-progress: true
 jobs:
+  # Test the metadata validator, then check the selected PR's title and description.
+  pr-format:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          # Avoid leaving GitHub credentials in the checkout's Git configuration.
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          # Use the project's pinned Node.js version.
+          node-version-file: .nvmrc
+      - name: Test PR format rules
+        # Run the validator's test cases with Node.js's built-in test runner.
+        run: node --test scripts/ci/pr-metadata.cases.mjs
+      - name: Validate current PR title and description
+        env:
+          # Authenticate the request for the PR's current metadata.
+          GH_TOKEN: ${{ github.token }}
+        # Skip PR validation when no PR is selected (for example, on a push).
+        run: node scripts/ci/pr-metadata.mjs
+  # Install dependencies and run the repository's full validation command.
   checks:
     runs-on: ubuntu-latest
     timeout-minutes: 20
@@ -17,30 +55,50 @@ jobs:
       - uses: actions/checkout@v4
         with:
           persist-credentials: false
+          # Manual PR runs check GitHub's merge ref; other runs check the event SHA.
+          ref: ${{ inputs.pr_number && format('refs/pull/{0}/merge', inputs.pr_number) || github.sha }}
       - uses: actions/setup-node@v4
         with:
           node-version-file: .nvmrc
+      # Install the package manager version declared by the project.
       - run: npm install -g pnpm@10.28.2
+      # Install exactly the locked dependencies; fail if the lockfile needs updates.
       - run: pnpm install --frozen-lockfile
+      # Run lint, type checking, contract validation, tests, and application builds.
       - run: pnpm check
+  # Build each service's Docker image in a separate matrix job.
   images:
     runs-on: ubuntu-latest
     timeout-minutes: 20
     strategy:
+      # Continue the remaining service builds if one service fails.
       fail-fast: false
       matrix:
-        service: [identity, groups, rules, realtime, location, media, notifications]
+        service: [identity, groups, realtime, location, media, notifications]
     steps:
       - uses: actions/checkout@v4
         with:
           persist-credentials: false
+          # Build the same revision used by the checks job.
+          ref: ${{ inputs.pr_number && format('refs/pull/{0}/merge', inputs.pr_number) || github.sha }}
+      # Use the service Dockerfile and repository root as context; tag the local image.
       - run: docker build -f services/${{ matrix.service }}/Dockerfile -t circleup-${{ matrix.service }} .
+  # Reuse the gateway workflow and test the same revision as checks and images.
+  gateway-transport:
+    uses: ./.github/workflows/gateway.yml
+    with:
+      ref: ${{ inputs.pr_number && format('refs/pull/{0}/merge', inputs.pr_number) || github.sha }}
+  # Provide one final status that requires every preceding job to succeed.
   gate:
+    # Run even if a dependency fails or is skipped so the gate can report failure.
     if: always()
-    needs: [checks, images]
+    needs: [pr-format, checks, images, gateway-transport]
     runs-on: ubuntu-latest
     steps:
       - name: Require all checks and image builds
+        # Each shell test fails unless that job (or the entire matrix) succeeded.
         run: |
+          test "${{ needs.pr-format.result }}" = success
           test "${{ needs.checks.result }}" = success
           test "${{ needs.images.result }}" = success
+          test "${{ needs.gateway-transport.result }}" = success

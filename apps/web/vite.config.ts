@@ -1,5 +1,13 @@
 import { defineConfig } from 'vite';
+import { Agent } from 'node:https';
+import { readFileSync } from 'node:fs';
 
-export default defineConfig({
-  server: { proxy: { '/v1': 'http://127.0.0.1:17880' } },
-});
+export default defineConfig(({ mode }) => ({
+  // Gateway mode keeps browser requests same-origin at Vite, then forwards
+  // them over verified HTTPS to APISIX. Default mode uses the existing mock.
+  server: { proxy: { '/v1': mode === 'gateway' ? {
+    target: 'https://localhost:18443', changeOrigin: true, ws: true,
+    // Trust only our generated development CA for this outbound connection.
+    agent: new Agent({ ca: readFileSync(new URL('../../.tmp/gateway/ca/cert.pem', import.meta.url)) }),
+  } : 'http://127.0.0.1:17880' } },
+}));

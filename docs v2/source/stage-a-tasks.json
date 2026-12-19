@@ -1,0 +1,322 @@
+[
+  {
+    "owner": "Nandha",
+    "id": "NA-A01",
+    "day": 18,
+    "hours": 3,
+    "task": "Identity contract and local policy",
+    "details": "Implement email OTP contract and registration-age defaults in Identity. Agree verified-contact claims with Pavi.",
+    "evidence": "Expired OTP and invalid age rejected.",
+    "dependencies": "Fake mailbox and clock"
+  },
+  {
+    "owner": "Nandha",
+    "id": "NA-A02",
+    "day": 18,
+    "hours": 4,
+    "task": "Sessions and join eligibility",
+    "details": "Implement JWT verification, refresh rotation and CheckJoinEligibility. Keep DOB private.",
+    "evidence": "Replay revokes session; age boundaries tested.",
+    "dependencies": "Synthetic keys"
+  },
+  {
+    "owner": "Nandha",
+    "id": "NA-A03",
+    "day": 19,
+    "hours": 4,
+    "task": "Event outbox and deduplication",
+    "details": "Define stable event IDs, outbox commit and consumer receipts. Recover pending stream messages.",
+    "evidence": "Duplicate event applies once after restart.",
+    "dependencies": "Valkey fixture"
+  },
+  {
+    "owner": "Nandha",
+    "id": "NA-A04",
+    "day": 19,
+    "hours": 3,
+    "task": "Realtime tickets and subscriptions",
+    "details": "Issue one-use tickets; verify member role before subscribe and replay.",
+    "evidence": "Reused ticket and outsider subscription denied.",
+    "dependencies": "Membership RPC fixture"
+  },
+  {
+    "owner": "Nandha",
+    "id": "NA-A05",
+    "day": 20,
+    "hours": 4,
+    "task": "Replay and UI socket client",
+    "details": "Implement group cursor, gap recovery and web/mobile subscription helper.",
+    "evidence": "Reconnect reloads expired cursor.",
+    "dependencies": "Pavi membership RPC"
+  },
+  {
+    "owner": "Nandha",
+    "id": "NA-A06",
+    "day": 20,
+    "hours": 3,
+    "task": "Revocation and TLS integration",
+    "details": "Connect real auth, membership and scoped policy invalidation; review private TLS boundaries.",
+    "evidence": "Removed member stops receiving updates.",
+    "dependencies": "Gateway and provider environment"
+  },
+  {
+    "owner": "Nandha",
+    "id": "NA-A07",
+    "day": 21,
+    "hours": 3,
+    "task": "CI and security evidence",
+    "details": "Run required checks and review peer PRs; confirm production fixture guards.",
+    "evidence": "CI green and denial cases attached.",
+    "dependencies": "Candidate commit"
+  },
+  {
+    "owner": "Nandha",
+    "id": "NA-A08",
+    "day": 21,
+    "hours": 2,
+    "task": "MVP demonstration and handoff",
+    "details": "Record candidate digest, findings and remaining release evidence with Niviya.",
+    "evidence": "Signed-off or explicit failed criterion.",
+    "dependencies": "All feature owners"
+  },
+  {
+    "owner": "Pavi",
+    "id": "PA-A01",
+    "day": 18,
+    "hours": 3,
+    "task": "Group model and owned policy",
+    "details": "Implement group/member/invite migrations and local size and joining-age policy.",
+    "evidence": "Invalid range rejected; unique membership.",
+    "dependencies": "Fixtures"
+  },
+  {
+    "owner": "Pavi",
+    "id": "PA-A02",
+    "day": 18,
+    "hours": 4,
+    "task": "Create and invite",
+    "details": "Build create/list/member APIs and recipient-bound link/email/phone invites.",
+    "evidence": "Wrong recipient and expired invite denied.",
+    "dependencies": "Verified-contact stub"
+  },
+  {
+    "owner": "Pavi",
+    "id": "PA-A03",
+    "day": 19,
+    "hours": 4,
+    "task": "Atomic join and membership gRPC",
+    "details": "Lock capacity and accept once; implement CheckMembership.",
+    "evidence": "Two final-seat joins yield one success.",
+    "dependencies": "Identity eligibility contract"
+  },
+  {
+    "owner": "Pavi",
+    "id": "PA-A04",
+    "day": 19,
+    "hours": 3,
+    "task": "Group screens and ownership",
+    "details": "Build web/mobile group flow, transfer, remove and leave.",
+    "evidence": "Owner transfers before leaving.",
+    "dependencies": "Client shells"
+  },
+  {
+    "owner": "Pavi",
+    "id": "PA-A05",
+    "day": 20,
+    "hours": 4,
+    "task": "Location lifecycle and local policy",
+    "details": "Persist shares/pins; atomic stop/point TTL; enforce own duration and feature switch.",
+    "evidence": "Late point cannot restart stopped share.",
+    "dependencies": "Membership RPC"
+  },
+  {
+    "owner": "Pavi",
+    "id": "PA-A06",
+    "day": 20,
+    "hours": 3,
+    "task": "Web and mobile maps",
+    "details": "Connect map snapshot, consent and stop controls to live feed.",
+    "evidence": "Both clients clear revoked point.",
+    "dependencies": "Mohan permissions; Nandha socket"
+  },
+  {
+    "owner": "Pavi",
+    "id": "PA-A07",
+    "day": 21,
+    "hours": 3,
+    "task": "Concurrency and latency proof",
+    "details": "Test join bursts, offline resume and point ordering; record timings.",
+    "evidence": "N-01 under 2s; N-02 p95 under 3s.",
+    "dependencies": "Integrated environment"
+  },
+  {
+    "owner": "Pavi",
+    "id": "PA-A08",
+    "day": 21,
+    "hours": 2,
+    "task": "Review and demo repair",
+    "details": "Review Nandha PRs, fix group/location blockers and join demo.",
+    "evidence": "Acceptance evidence linked.",
+    "dependencies": "Candidate environment"
+  },
+  {
+    "owner": "Mohan",
+    "id": "MO-A01",
+    "day": 18,
+    "hours": 3,
+    "task": "Mobile shell and login",
+    "details": "Wire email OTP signup/login, navigation slots and API configuration.",
+    "evidence": "Valid sign-in opens group list.",
+    "dependencies": "Identity fixture"
+  },
+  {
+    "owner": "Mohan",
+    "id": "MO-A02",
+    "day": 18,
+    "hours": 4,
+    "task": "Media schema and owned policy",
+    "details": "Implement albums, photos, quotas and media policy table with versioned edits.",
+    "evidence": "Parallel reservations obey group cap.",
+    "dependencies": "Object-store adapter"
+  },
+  {
+    "owner": "Mohan",
+    "id": "MO-A03",
+    "day": 19,
+    "hours": 4,
+    "task": "Gateway upload and completion",
+    "details": "Implement bounded upload, complete, expiry cleanup and outbox.",
+    "evidence": "Retry produces one job; quota restored.",
+    "dependencies": "Private storage"
+  },
+  {
+    "owner": "Mohan",
+    "id": "MO-A04",
+    "day": 19,
+    "hours": 3,
+    "task": "Image worker",
+    "details": "Validate byte/pixel limits, remove EXIF and create thumbnails.",
+    "evidence": "Unsafe input stays private.",
+    "dependencies": "Photo job fixture"
+  },
+  {
+    "owner": "Mohan",
+    "id": "MO-A05",
+    "day": 20,
+    "hours": 4,
+    "task": "Album and download screens",
+    "details": "Build web/mobile picker, upload progress, album and authenticated content access.",
+    "evidence": "Removed user cannot download.",
+    "dependencies": "Membership RPC"
+  },
+  {
+    "owner": "Mohan",
+    "id": "MO-A06",
+    "day": 20,
+    "hours": 3,
+    "task": "Android background sharing",
+    "details": "Connect permissions, foreground/background adapter and stop to Location.",
+    "evidence": "Permission withdrawal stops collection.",
+    "dependencies": "Pavi share API"
+  },
+  {
+    "owner": "Mohan",
+    "id": "MO-A07",
+    "day": 21,
+    "hours": 3,
+    "task": "Image and device evidence",
+    "details": "Time 10MB input on stated 4G profile; report preview and full-ready separately.",
+    "evidence": "N-06 result and network profile recorded.",
+    "dependencies": "Android device"
+  },
+  {
+    "owner": "Mohan",
+    "id": "MO-A08",
+    "day": 21,
+    "hours": 2,
+    "task": "Review and demo support",
+    "details": "Review Pavi PRs, test clean install and fix media/mobile blockers.",
+    "evidence": "Web/mobile photo demo succeeds.",
+    "dependencies": "Candidate build"
+  },
+  {
+    "owner": "Niviya",
+    "id": "NI-A01",
+    "day": 18,
+    "hours": 3,
+    "task": "Contract alignment and UI shell",
+    "details": "Review distributed policy keys with owners; build web/admin navigation and shared states.",
+    "evidence": "No client dependency on central policy API.",
+    "dependencies": "Reviewed domain contracts"
+  },
+  {
+    "owner": "Niviya",
+    "id": "NI-A02",
+    "day": 18,
+    "hours": 4,
+    "task": "Email and invite delivery",
+    "details": "Implement notification inbox receipt, retry and mailbox adapter; connect optional SMS provider.",
+    "evidence": "Duplicate event sends once; real-delivery gaps tracked.",
+    "dependencies": "Identity and Groups event fixtures"
+  },
+  {
+    "owner": "Niviya",
+    "id": "NI-A03",
+    "day": 19,
+    "hours": 4,
+    "task": "Web sign-in and admin MFA",
+    "details": "Build signup, code, refresh/logout and admin second-factor screens.",
+    "evidence": "Member cannot access admin actions.",
+    "dependencies": "Identity contract"
+  },
+  {
+    "owner": "Niviya",
+    "id": "NI-A04",
+    "day": 19,
+    "hours": 3,
+    "task": "Domain policy admin UI",
+    "details": "Build common editor components calling separate Identity, Groups, Media and Location endpoints.",
+    "evidence": "Each owner can save or fail independently.",
+    "dependencies": "Domain policy fixtures"
+  },
+  {
+    "owner": "Niviya",
+    "id": "NI-A05",
+    "day": 20,
+    "hours": 4,
+    "task": "Policy integration and history",
+    "details": "Connect actual endpoints, versions, scoped authorization and per-domain history evidence.",
+    "evidence": "Stale edit conflicts; local feature-off tested.",
+    "dependencies": "Feature owners implement endpoints"
+  },
+  {
+    "owner": "Niviya",
+    "id": "NI-A06",
+    "day": 20,
+    "hours": 3,
+    "task": "Cross-platform acceptance suite",
+    "details": "Exercise all planned screens and success/empty/denied/offline states.",
+    "evidence": "Defects linked to owner and task.",
+    "dependencies": "Web and Android"
+  },
+  {
+    "owner": "Niviya",
+    "id": "NI-A07",
+    "day": 21,
+    "hours": 3,
+    "task": "Critical regression and traceability",
+    "details": "Run signup, invite, map, album and policy-change smoke; reconcile report.",
+    "evidence": "Every Stage A criterion has result.",
+    "dependencies": "Candidate environment"
+  },
+  {
+    "owner": "Niviya",
+    "id": "NI-A08",
+    "day": 21,
+    "hours": 2,
+    "task": "Peer review and final demo",
+    "details": "Review Mohan PRs; record 21 Dec 18:00 IST milestone decision.",
+    "evidence": "All gaps explicit with recovery owner.",
+    "dependencies": "All owners"
+  }
+]

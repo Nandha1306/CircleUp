@@ -1,7 +1,9 @@
 import { describe, expect, it } from 'vitest';
 import { createService } from '../packages/server/index.js';
+import { readFileSync } from 'node:fs';
 
-describe.each(["identity","groups","rules","realtime","location","media","notifications"])('%s service', (name) => {
+const names = Object.keys(JSON.parse(readFileSync('packages/service-inventory.json', 'utf8')));
+describe.each(names)('%s service', (name) => {
   it('exposes both private probes and returns 404 on unknown routes', async () => {
     process.env.CIRCLEUP_LOCAL = '1';
     const { register } = await import('../services/' + name + '/src/routes.ts');

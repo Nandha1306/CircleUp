@@ -97,8 +97,6 @@ importers:
 
   services/realtime: {}
 
-  services/rules: {}
-
 packages:
 
   2g@1.0.1:

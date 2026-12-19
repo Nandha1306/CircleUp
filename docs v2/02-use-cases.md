@@ -1,30 +1,37 @@
-# 2. Use cases
+# Product journeys and policy ownership
 
-Use these scenarios for issue acceptance tests. REST operation IDs refer to [OpenAPI](openapi.json). Internal RPCs are defined in [internal.proto](internal.proto).
+## UC-01 Account
 
-| ID and actors | Preconditions and main flow | Alternatives and resulting state |
-| --- | --- | --- |
-| UC-01 Account and session. Visitor, member, admin | Request a code, verify email and register with DOB, display name and region. For an existing member, verify the code without resubmitting profile details. Identity issues tokens. Refresh rotates the session token. The admin completes an additional challenge before receiving admin access. | Verification rejects expired or used codes. Ineligible registrations produce no account. A replayed refresh revokes the family. Logout revokes the session and disconnects sockets. Operations `requestOtp`, `verifyOtp`, `verifyAdminMfa`, `refreshSession`, `logout`. |
-| UC-02 Group and invitation. Owner, invitee, member | Owner creates a group and sends an invite by link, email or phone. Invitee signs in, previews the invite and accepts or declines. On acceptance, Groups checks token binding, eligibility and capacity and commits membership. Owner can remove or transfer. A member can leave. | Expired tokens and unauthorized reads give no group details. A wrong email or phone cannot redeem its invite. A full group returns a conflict. An owner must transfer before leaving. Former members lose group access. Operations `createGroup`, `listGroups`, `getGroup`, `listGroupMembers`, `createInvite`, `getInvite`, `respondToInvite`, `removeMember`, `transferOwnership`, `leaveGroup`. |
-| UC-03 Location. Sharer, viewer | An active member chooses a duration and grants device permission. Location opens a share. The device sends points, the service keeps the latest in Valkey with expiry and Realtime fans out. The viewer subscribes and loads the current map. A member can also drop a one-time pin. | Permission denial creates no share. Only the sharer can publish or stop it. Stop, expiry, group removal or feature disable clears live access. Operations `startShare`, `publishPoint`, `stopShare`, `getLocationSnapshot`, `createPin` plus `createRealtimeTicket` and `connectRealtime`. |
-| UC-04 Photo upload and album. Uploader, viewer | Media reserves bytes and returns a gateway upload URL. Client uploads the image and submits it. A worker validates actual size and content, strips metadata and creates a thumbnail. Peers browse the album and download the approved image through APISIX. | Expired grants and quota violations reject uploads. Unsafe images stay private. A user removed from the group cannot fetch images, including through a previously issued path. Operations `reservePhoto`, `uploadPhotoBytes`, `completePhoto`, `listPhotos`, `getPhoto`, `getPhotoContent`. |
-| UC-05 Expenses. Member, payer, recipient | Member enters amount, split mode and participants. Expense Service allocates exact minor units and commits expense and shares. Members see balances and simplified debts. Payer records payment, and recipient confirms it. | Incorrect fixed totals or basis points fail. Repeated writes with the same idempotency key return the original result. Competing confirmations apply once. Departed members retain attributable balances for reconciliation. Operations `createExpense`, `listExpenses`, `getBalances`, `createSettlement`, `confirmSettlement`. |
-| UC-06 Calls. Caller, participant | Caller starts an audio or video call. Notifications ring eligible members. A member joins via a short-lived room grant, can mute or unmute in the media SDK, then leaves. Authorized participants can retrieve the active call and the caller can end it. | Feature disable, membership loss, room capacity or time limit prevents joining or ends affected participation. Expired grants require a fresh authorization check. Operations `startCall`, `getActiveCall`, `joinCall`, `leaveCall`, `endCall`. |
-| UC-07 Events. Organizer, attendees | Organizer creates an event with time, time zone, place and reminder schedule. Members RSVP yes/no/maybe. Organizer can request a call or notify the group. | Invalid times fail. RSVP updates replace the member's choice. Reminder retries deduplicate. A call request can report Calls unavailable without blocking event creation. Operations `createEvent`, `listEvents`, `getEvent`, `setRsvp`, `announceEvent`. |
-| UC-08 Rules and moderation. Member, scoped admin | Member can submit a report. An admin reviews reports, lists users/groups, takes scoped moderation action, resolves a report and views the audit trail. Admin edits a scoped rule using its known version. Owners enforce the new version and realtime signals the UI to refresh. | Wrong scope is denied. Concurrent rule edits conflict. Backend service records the actor and reason and publishes the change. Operations `createReport`, `listReports`, `resolveReport`, `listAdminUsers`, `moderateUser`, `listAdminGroups`, `moderateGroup`, `getAdminRules`, `updateAdminRules`, `listAudit`, `getGroupRules`. |
-| UC-09 Realtime and notifications. Member, recipient | Client requests a one-use socket ticket over HTTPS, opens WSS via APISIX, authenticates and subscribes to eligible groups using its last cursor. Alerts are also retained in an inbox. Member can mark items read and register a device or update preferences. | Duplicate delivery is safe. On cursor expiry the client reloads the authoritative view. Expired tickets and revoked subscriptions fail. Operations `createRealtimeTicket`, `connectRealtime`, `listNotifications`, `markNotificationRead`, `upsertPushDevice`, `updateNotificationPreferences`. |
+Request email OTP, verify and create an eligible account. Refresh rotates credentials and logout revokes them. Admin completes MFA. Verify a phone only when binding a phone invitation. Identity owns the age policy and signup decision.
 
-For a phone-bound invitation, the signed-in recipient requests a verification code through `requestPhoneVerification` and submits it through `verifyPhone`. Identity binds the verified number to the account. Groups verifies the intended recipient before creating membership. Email-bound invites use the already verified email. Unavailable SMS delivery leaves phone verification pending and the full phone invite acceptance test open.
+## UC-02 Groups
 
-## WebSocket messages
+Create a group, invite by link/email/phone, preview and accept or decline. Groups checks verified contact, expiry, local age bounds via Identity and atomic capacity. Transfer before owner departure. Removal triggers membership.changed and loss of active access.
 
-OpenAPI describes the upgrade only. All frames use JSON, and server messages may contain a group ID and an opaque cursor. Use field-level validation and bound frame sizes.
+## UC-03 Location
 
-| Direction | Type | Fields and behavior |
-| --- | --- | --- |
-| Client → server | `authenticate` | `ticket`. Must be the first frame within 5 s. Ticket is valid for 30 s and consumed atomically. |
-| Client → server | `subscribe` | `groupId`, optional `cursor`. Verify membership before every subscription and replay. |
-| Client → server | `unsubscribe` | `groupId`. Stops delivery for that group. |
-| Server → client | `event` | `eventId`, `kind`, `groupId`, `cursor`, `occurredAt`, `data`. Treat as a change notification. Fetch canonical state when needed and deduplicate by event ID. Live point messages are ephemeral and current state comes from the snapshot route. |
-| Server → client | `resync_required` | `groupId`. Discard the previous cursor, fetch a fresh snapshot, then subscribe. |
-| Server → client | `error` | `code`, `message`, `requestId`. Invalid auth closes the socket. |
+Member grants permission and starts a timed share. Location checks its own policy and current membership. A sequence protects the latest Valkey point. Stop, expiry, feature disable and membership loss prevent later updates. Peers read snapshots and receive authorized WSS updates. Pins expire independently.
+
+## UC-04 Photos
+
+Media reserves quota atomically under its local policy, receives bounded bytes through APISIX and queues processing. Worker validates content, strips metadata and writes variants. Only authorized group members list and download approved images. Rejected or abandoned uploads release reservations.
+
+## UC-05 Expenses
+
+Members create equal/fixed/percentage splits with repeat-safe keys. Minor-unit allocations sum to the total. Suggested settlements preserve net balances. Recipient confirmation changes the ledger once. Expenses owns financial invariants.
+
+## UC-06 Calls
+
+Caller starts the group room and rings members. Calls applies local cap, availability and duration. A short-lived join grant connects the media SDK. Participant can mute/leave; removal and expiry end access. HTTPS signaling passes through APISIX and encrypted media uses SFU/TURN.
+
+## UC-07 Events
+
+Create time/place, RSVP yes/no/maybe and claim durable reminders. Delivery retries deduplicate per occurrence and recipient. An event call invokes StartEventCall with an idempotency key. Event creation can succeed while a later call request fails visibly.
+
+## UC-08 Administration
+
+The separate admin UI shows domain panels. A scoped MFA admin edits Identity, Groups, Location or Media policy through its owning endpoint. Each owner validates range/version and records audit and policy.changed. Full moderation follows in Stage B through Admin commands to owning services.
+
+## UC-09 Live delivery
+
+HTTPS issues a single-use ticket, WSS upgrades through APISIX, and the first authenticate frame consumes the ticket within five seconds. Authorize each subscribe and replay. Client messages authenticate, subscribe and unsubscribe carry ticket or groupId/cursor. Server messages event, resync_required and error include identifiers and coded failures. Reconnect reloads snapshots if history expired. Notifications deduplicates email/push independently.

@@ -3,6 +3,10 @@
   "private": true,
   "packageManager": "pnpm@10.28.2",
   "scripts": {
+    "gateway:setup": "node scripts/gateway/setup.mjs",
+    "gateway:up": "docker compose -f gateway/compose.yaml up -d --build",
+    "gateway:down": "docker compose -f gateway/compose.yaml down",
+    "gateway:test": "node scripts/gateway/test.mjs",
     "mock": "node scripts/mock.mjs",
     "build": "tsc -p tsconfig.server.json && vite build apps/web && vite build apps/admin",
     "typecheck": "tsc --noEmit && tsc --noEmit -p apps/mobile",
