@@ -1,20 +1,30 @@
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 import { createService } from '../packages/server/index.js';
+import { readFileSync } from 'node:fs';
 
-describe.each(["identity","groups","rules","realtime","location","media","notifications"])('%s service', (name) => {
+const names = Object.keys(JSON.parse(readFileSync('packages/service-inventory.json', 'utf8')));
+describe.each(names)('%s service', (name) => {
   it('exposes both private probes and returns 404 on unknown routes', async () => {
-    process.env.CIRCLEUP_LOCAL = '1';
+    vi.stubEnv('CIRCLEUP_LOCAL', '1');
+    vi.stubEnv('DATABASE_URL', '');
     const { register } = await import('../services/' + name + '/src/routes.ts');
     const app = createService(name, register);
     try {
       for (const url of ['/healthz', '/readyz']) {
         const response = await app.inject({ method: 'GET', url });
+        // Liveness remains independent of the database. Readiness must fail closed.
+        if (name === 'groups' && url === '/readyz') {
+          expect(response.statusCode).toBe(503);
+          expect(response.json().status).toBe('unavailable');
+          continue;
+        }
         expect(response.statusCode).toBe(200);
         expect(response.json().service).toBe(name);
       }
       expect((await app.inject('/unknown')).statusCode).toBe(404);
     } finally {
       await app.close();
+      vi.unstubAllEnvs();
     }
   });
 });

@@ -1,0 +1,41 @@
+name: Gateway integration
+on:
+  # Called by CI so a transport failure also fails the required gate.
+  workflow_call:
+    inputs:
+      ref:
+        type: string
+        required: true
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  # This workflow tests edge transport with synthetic backends. The regular CI
+  # workflow owns application unit tests, builds and contract validation.
+  transport:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+          # Manual PR checks and automatic runs must test the same code revision.
+          ref: ${{ inputs.ref || github.sha }}
+      - uses: actions/setup-node@v4
+        with:
+          node-version-file: .nvmrc
+      - name: Generate local trust and routes
+        # CI creates fresh keys on the runner. Keys are never repository assets.
+        run: node scripts/gateway/setup.mjs
+      - name: Start gateway transport fixtures
+        # The second Compose file replaces API builds with the TLS echo fixture.
+        run: docker compose -f gateway/compose.yaml -f .tmp/gateway/test-compose.json up -d --build
+      - name: Verify transport through APISIX
+        run: node scripts/gateway/test.mjs
+      - name: Capture logs on failure
+        if: failure()
+        run: docker compose -f gateway/compose.yaml -f .tmp/gateway/test-compose.json logs --no-color
+      - name: Stop test stack
+        # Clean up even when an assertion or container startup fails.
+        if: always()
+        run: docker compose -f gateway/compose.yaml -f .tmp/gateway/test-compose.json down

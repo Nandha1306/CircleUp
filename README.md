@@ -1,8 +1,10 @@
 # CircleUp · Stage A
 
-This is the local starter for two MVP sprints. The [Excel tracker](docs%20v2/CircleUp%20-%20Stage%20A%20Tracker.xlsx) is the current source of ownership, estimates and story IDs. Earlier planning documents use the previous split.
+This is the local starter for two MVP sprints. The [Excel tracker](docs%20v2/CircleUp%20-%20Stage%20A%20-%20Team%20and%20DevOps.xlsx) is the current source of ownership, estimates and story IDs. Earlier planning documents use the previous split.
 
 ## Start locally
+
+For real gateway integration, follow the [local APISIX setup](gateway/README.md). Generate local certificates, start the stack, then run the web or admin app in gateway mode. Default client mode uses the existing mock API.
 
 Use Node 24 and pnpm 10.28.2. From the repository root run these commands in order.
 
@@ -12,32 +14,40 @@ pnpm install --frozen-lockfile
 pnpm check
 ```
 
-Choose a feature branch from the table below. Use `git switch <branch>` when it exists locally or `git switch -c <branch> main` in a fresh copy. Run each development command in its own terminal.
+## Current milestone and handoff
+
+Stage A targets 21 December 2026. Stage B targets 4 January 2027 provisionally, correcting the supplied year that predates Stage A. See the tracker for expected dates, actuals, owners and evidence. Each service owns policy storage and enforcement. The admin UI uses owner-specific policy routes through APISIX.
+
+The single DevOps member starts with the [DevOps handoff](gateway/DEVOPS.md). The [gateway learning guide](gateway/README.md) explains routing and local TLS. The four application developers own Dockerfiles, migrations, business tests and GitHub Actions CI.
+
+Run each development command in its own terminal.
 
 | Command | What starts |
 | --- | --- |
 | `pnpm mock` | Stateless JSON responses from the Stage A OpenAPI examples on loopback port 17880. Try GET /v1/groups and /v1/groups?mockStatus=403. |
 | `pnpm web` or `pnpm admin` | Vite on 5173 or 5174. Call relative /v1 routes through the development proxy. |
 | `pnpm mobile` | Expo starter. Use an Android emulator or a development device. For local mock calls on an emulator with adb, forward the mock port using `adb reverse tcp:17880 tcp:17880` and use http://127.0.0.1:17880/v1 in the test adapter. |
-| `pnpm dev groups` | One loopback service with GET /healthz and /readyz. Replace groups with another workspace name below. |
+| `pnpm dev groups` | See [Groups setup and database readiness](services/groups/LOCAL.md) for the local API and tests. Replace groups with another workspace name below. |
 
 The mock returns examples without storing mutations. Use local image fixtures for binary content and the socket contract in the use cases for live messages. Production clients use the APISIX HTTPS/WSS origin. Keep the local proxy and fixture adapters in development builds only.
 
-## First branches and ownership
+## Feature ownership
 
-| Owner | First branch | Entry points | Reviewer |
-| --- | --- | --- | --- |
-| Nandha | feat/nk-01-foundation | packages/server, scripts, .github, identity 8101, realtime 8104. Lead architecture, CI, gRPC boundaries, Valkey outbox, replay and recovery. | Pavi |
-| Pavi | feat/pv-01-groups | groups 8102, location 8105, group and map features in both clients. | Mohan |
-| Mohan | feat/mk-01-mobile | apps/mobile, media 8106, album screens and background location adapter. | Niviya |
-| Niviya | feat/nv-01-notifications | notifications 8107, rules 8103, apps/web and apps/admin, web login, policy UI and acceptance. | Nandha |
+| Owner | Entry points | Reviewer |
+| --- | --- | --- |
+| Nandha | packages/server, scripts, .github, identity 8101, realtime 8104. Lead architecture, CI, gRPC boundaries, Valkey outbox, replay and recovery. | Pavi |
+| Pavi | groups 8102, location 8105, group and map features in both clients. | Mohan |
+| Mohan | apps/mobile, media 8106, album screens and background location adapter. | Niviya |
+| Niviya | notifications 8107, apps/web and apps/admin, web login, policy UI and acceptance. | Nandha |
 
 Implement each service in services/<name>/src/routes.ts and its own domain modules. Add feature screens under apps/<client>/features/<feature>. Agree on navigation slots with the shell owner. Start from packages/fixtures/stage-a.json, docs v2/openapi.json, internal.proto and valkey-events.schema.json. These contracts describe the intended product. The starters expose probes, the client shells and the mock API. Add dependency-aware readiness when adding persistence and providers.
 
 ## Review and integration
 
-Day 5 covers independent fixture demos. Day 10 integrates Identity, Groups and Rules. Day 15 replaces core mocks. Day 20 demonstrates web and Android, photos, location and a live policy change. Update the tracker after each review. Have one coordinator merge Excel edits to avoid binary merge conflicts.
+18 December reviews contract fixtures, 19 December integrates identity/groups/upload, 20 December validates the two-platform candidate and 21 December records regression, timing results and the demo decision. Update the tracker after each review. Have one coordinator merge Excel edits to avoid binary merge conflicts.
 
-Use the issue and PR templates in .github. Each story gets its own branch and an independent review. The CI workflow runs lint, types, contract checks, tests, builds and seven Docker image builds on PRs and pushes to main and release. The [release and recovery guide](.github/RELEASE.md) covers promotion, rollback, backups and access revocation. GitHub account handles are needed for CODEOWNERS. Image publication, scans, provider tests and deployment evidence are later integration work.
+Use the issue and PR templates in .github. Each story gets its own branch and an independent review. The CI workflow runs lint, types, contract checks, tests, builds and six Docker image builds on PRs and pushes to main and release. The [release and recovery guide](.github/RELEASE.md) covers promotion, rollback, backups and access revocation. GitHub account handles are needed for CODEOWNERS. Image publication, scans, provider tests and deployment evidence are later integration work.
 
-Build from the root with `docker build -f services/groups/Dockerfile -t circleup-groups .`. Substitute the service folder name for the other six. Each runtime expects read-only key.pem, cert.pem and ca.pem at /run/tls and requires a trusted client certificate. DevOps owns actual certificates, APISIX deployment, networking, storage and hosting. Keep production secrets outside Git.
+Build from the root with `docker build -f services/groups/Dockerfile -t circleup-groups .`. Substitute the service folder name for the other five. Each runtime expects read-only key.pem, cert.pem and ca.pem at /run/tls and requires a trusted client certificate. DevOps owns actual certificates, APISIX deployment, networking, storage and hosting. Keep production secrets outside Git.
+
+The revised [docs v2 baseline](docs%20v2/README.md) defines service-owned policies and the 21 December Stage A deadline. Use its Excel tracker for the current plan.
