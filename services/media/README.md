@@ -1,5 +1,7 @@
 # Media — MO-A02 policy and reservations
 
+Read the short [study guide](STUDY.md) for the problem, request flow and file map.
+
 This is the local continuation of PR #2 on `feat/mk-03-media-reservations`.
 The MK-03 reservation increment is retained; current task IDs are MO-A02 and
 MO-A03. Media owns PostgreSQL policy and quota decisions. No Rules service or
