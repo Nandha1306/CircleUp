@@ -17,6 +17,7 @@
 - Do not rewrite entire guides for small changes.
 - Explain unfamiliar TypeScript and framework concepts.
 - Explain meaningful functions and important input-to-output flows.
+- In learning guides, place relevant actual code excerpts beside their explanations. Walk through meaningful blocks and unfamiliar syntax so the reader can follow the code and reasoning together; keep excerpts synchronized with source changes.
 - Use simple, beginner-friendly language.
 - For incremental development, document the current approach, why it is used, its limitations, the planned replacement or extension, and the condition for making that change. Keep proposed decisions distinct from implemented behavior.
 - When the planned change is implemented, update the same guide and relevant comments with the new behavior, migration impact and actual verification; remove stale present-tense claims instead of creating duplicate guides.

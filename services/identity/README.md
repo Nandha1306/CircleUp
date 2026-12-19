@@ -1,8 +1,10 @@
 # Identity service
 
-Identity owns registration-age checks, email verification and sessions. The current implementation increment adds only a calendar-based age policy module. HTTP registration, OTP, persistence, policy administration and sessions remain unimplemented.
+Identity owns registration-age checks, email verification and sessions. Current isolated modules implement calendar-based age policy and an in-memory OTP lifecycle. HTTP registration, mailbox delivery, persistence, policy administration and sessions remain unimplemented.
 
 ## Current files and flow
+
+- [otp.ts](src/otp.ts): issues and verifies local email codes using Node's built-in crypto, with an injected clock/generator for tests. [OTP tests](../../tests/identity-otp.test.ts) exercise lifecycle boundaries.
 
 - [registration-age-policy.ts](src/registration-age-policy.ts): development defaults, policy validation and DOB eligibility decisions.
 - [routes.ts](src/routes.ts): route-registration placeholder; the age module is not wired to an endpoint yet.
@@ -23,9 +25,20 @@ Use the project's Node 24 and pnpm 10.28.2 environment with dependencies install
 
 ```sh
 pnpm exec vitest run tests/identity-registration-age.test.ts
+pnpm exec vitest run tests/identity-otp.test.ts
 pnpm exec tsc --noEmit
 ```
 
 The focused tests should pass. Invalid policy settings or an invalid server date throw errors. Invalid/future user DOB produces INVALID_DATE_OF_BIRTH; a valid DOB outside the inclusive range produces AGE_OUTSIDE_POLICY. These are internal decisions, not HTTP status codes yet.
 
 For a full walkthrough, modification exercise and verification record, see [the registration-age lesson](../../learning/services/identity/01-registration-age-policy.md). Change policy inputs rather than rewriting birthday logic to support a different range. Keep tests and documentation aligned with any approved calendar-rule change.
+
+## OTP development increment
+
+Create one InMemoryEmailOtp instance and reuse it across calls. issue(email) returns internal delivery digits and expiry, or a cooldown decision. verify(email, code) returns success once or an internal denial reason. The defaults are six digits, five-minute validity, five failed attempts and a 60-second resend cooldown. Replacement invalidates the previous code and resets attempts; repeated identical digits are regenerated with bounded retries. No extra dependency was added.
+
+Records contain keyed hashes, not plaintext codes; the secret is random per instance. The issued code is sensitive internal output for a future delivery adapter and must never reach an HTTP response or log. Input is trimmed but full email validation and shared account case-normalization rules belong to the HTTP/account integration. Timestamps are epoch milliseconds, so expiry is independent of calendar timezone.
+
+This store is for local development/tests: restarting loses challenges, replicas do not share state, records have no automatic cleanup and a resend resets the per-code attempt budget. Before public exposure, add durable atomic consumption, account/IP abuse controls, bounded retention, delivery failure handling and production fixture guards. No registration endpoint uses this class yet. See [the OTP lesson](../../learning/services/identity/02-otp-lifecycle.md) for the implementation walkthrough and staged rollout.
+
+Verified locally on Node 22.14.0: 20 OTP tests and 30 age-policy tests pass, root TypeScript checking passes, and focused OTP lint passes. Node 24 CI and external integrations remain pending.
