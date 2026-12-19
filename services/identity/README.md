@@ -6,7 +6,11 @@ Identity owns registration-age checks, email verification and sessions. NA-A01 n
 
 Each source function/method has a short purpose comment. Follow the route comments into the coordinator/store, then use learning lessons 00–06 for the longer code walkthrough. Comments explain decisions and limitations without changing runtime behavior.
 
-- [otp.ts](src/otp.ts): issues and verifies local email codes using Node's built-in crypto, with an injected clock/generator for tests. [OTP tests](../../tests/identity-otp.test.ts) exercise lifecycle boundaries.
+- [otp-rules.ts](src/otp-rules.ts): shared generation, protected comparison, expiry, attempt limits and cooldown rules.
+- [otp.ts](src/otp.ts): small memory adapter using those shared rules. [OTP tests](../../tests/identity-otp.test.ts) exercise lifecycle boundaries.
+- [registration/service.ts](src/registration/service.ts): registration decisions and transaction orchestration without SQL.
+- [registration/repository.ts](src/registration/repository.ts): SQL, row mapping, locks and commit/rollback.
+- [registration/types.ts](src/registration/types.ts) and [errors.ts](src/registration/errors.ts): shared interfaces and safe business errors; routes do not import a concrete database implementation.
 - [otp-delivery.ts](src/otp-delivery.ts): internal delivery interface and recipient-scoped fake mailbox with a local/test guard.
 - [request-email-otp.ts](src/request-email-otp.ts): coordinates issue/send and returns code-free decisions. [Delivery tests](../../tests/identity-otp-delivery.test.ts) cover the connected local flow.
 
@@ -44,7 +48,7 @@ Create one InMemoryEmailOtp instance and reuse it across calls. issue(email) ret
 
 Lifecycle records contain keyed hashes, not plaintext codes; the secret is random per instance. The issued code is sensitive internal delivery output and must never reach an HTTP response or log. The fake mailbox intentionally retains plaintext messages for local inspection. Input is trimmed but full email validation and shared account case-normalization rules belong to the HTTP/account integration. Timestamps are epoch milliseconds, so expiry is independent of calendar timezone.
 
-The original InMemoryEmailOtp store remains a development/test example: restart loses its state. HTTP demo registration uses PostgresRegistrationStore instead. Neither backend has automatic retention cleanup or complete account/IP abuse controls; resend resets the per-code attempt budget. See [the OTP lesson](../../learning/services/identity/02-otp-lifecycle.md) for the lifecycle rules.
+InMemoryEmailOtp remains a development/test adapter: restart loses its state. HTTP demo registration uses RegistrationService with PostgresRegistrationRepository. Both adapters use OtpRules; there is no separate PostgreSQL copy of the OTP algorithm. Neither backend has automatic retention cleanup or complete account/IP abuse controls; resend resets the per-code attempt budget. See [the OTP lesson](../../learning/services/identity/02-otp-lifecycle.md).
 
 Verified locally on Node 22.14.0: 20 OTP tests and 30 age-policy tests pass, root TypeScript checking passes, and focused OTP lint passes. Node 24 CI and external integrations remain pending.
 
@@ -62,7 +66,7 @@ Delivery verification: all nine new cases pass alongside the existing 50 Identit
 
 ## Durable registration storage
 
-[store.ts](src/registration/store.ts) stores challenges and accounts in Identity's own database. It serializes each canonical email using a transaction-scoped PostgreSQL advisory lock. Failed attempts commit even though the caller receives a denial. Valid verification, new-account insertion and consumption commit together. A synchronous, side-effect-free session response factory is the NA-A02 integration boundary; its failure rolls back the registration transaction.
+[repository.ts](src/registration/repository.ts) stores challenges and accounts in Identity's own database. It serializes each canonical email using a transaction-scoped PostgreSQL advisory lock. [service.ts](src/registration/service.ts) applies shared OTP/age rules and coordinates the operations inside that transaction. Failed attempts commit even though the caller receives a denial. Valid verification, new-account insertion and consumption commit together. A synchronous, side-effect-free session response factory is the NA-A02 integration boundary; its failure rolls back the registration transaction. The old combined store.ts was removed; no SQL migration or data rewrite is needed for this structural change.
 
 [database.ts](src/registration/database.ts) requires IDENTITY_DATABASE_URL. Pools use bounded connection/query waits. [migrate.ts](src/registration/migrate.ts) applies [migration 001](migrations/001_identity_registration.sql) once in a transaction and refuses other database names than circleup_identity. It creates a development global policy of 18–90 inclusive with UTC evaluation. Production policy approval, scoped overrides, policy editor/audit/outbox and cleanup are not implemented here.
 
