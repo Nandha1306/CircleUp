@@ -29,6 +29,8 @@ screens. The phone calls the gateway; it never talks directly to a database.
 | `features/shell/GroupScreen.tsx` | Overview/photos/location slots for other owners |
 | `../../tests/mobile-auth.test.ts` | API and state-transition tests |
 | `README.md` | Setup, handoff, troubleshooting and remaining evidence |
+| `../../README.md` | Links this guide from the project start instructions |
+| `../../AGENTS.md` | Records feature-branch, study-note and local-only agent rules |
 
 ## Three things to understand
 
@@ -54,6 +56,10 @@ The existing installed runtime was not replaced.
 Mobile/device testing is **Pending**, postponed by Mohan on 19 December.
 Emulator setup was stopped before downloading its tools/image or creating a
 device. Real provider integration, hosted CI and peer review still need evidence.
+
+PR preparation moved the project README link away from Media's insertion point.
+This prevents an otherwise unnecessary conflict when the two feature branches
+are integrated; it does not change login behavior.
 
 Run `pnpm check`, then follow the [run guide](README.md) for the Android/mock
 walkthrough and real-service handoff. The tests exercise failure and race cases;

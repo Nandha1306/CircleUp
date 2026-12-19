@@ -6,6 +6,9 @@ This is the local starter for two MVP sprints. The [Excel tracker](docs%20v2/Cir
 
 For real gateway integration, follow the [local APISIX setup](gateway/README.md). Generate local certificates, start the stack, then run the web or admin app in gateway mode. Default client mode uses the existing mock API.
 
+The [mobile login guide](apps/mobile/README.md) covers MO-A01 configuration,
+session flow, Android/mock setup, navigation slots and its short study guide.
+
 Use Node 24 and pnpm 10.28.2. From the repository root run these commands in order.
 
 ```sh
@@ -32,9 +35,6 @@ Run each development command in its own terminal.
 The mock returns examples without storing mutations. Use local image fixtures for binary content and the socket contract in the use cases for live messages. Production clients use the APISIX HTTPS/WSS origin. Keep the local proxy and fixture adapters in development builds only.
 
 ## Feature ownership
-
-The [mobile login guide](apps/mobile/README.md) covers MO-A01 configuration,
-session flow, Android/mock setup, navigation slots and its short study guide.
 
 | Owner | Entry points | Reviewer |
 | --- | --- | --- |
