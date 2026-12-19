@@ -43,7 +43,7 @@ export function register(app: FastifyInstance) {
   });
 
   app.get<{ Querystring: ListNotificationsQuery }>(
-    '/notifications',
+    '/v1/notifications',
     async (request, reply) => {
       function problem(status: number, title: string) {
         return reply

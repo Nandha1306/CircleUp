@@ -17,10 +17,19 @@ export function getPool(): pg.Pool {
       max: 10,
       idleTimeoutMillis: 30000,
       connectionTimeoutMillis: 5000,
+      query_timeout: 5000,
+    });
+
+    pool.on('error', () => {
+      console.error('Unexpected idle database connection error');
     });
   }
 
   return pool;
+}
+
+export async function checkDatabaseReady(): Promise<void> {
+  await getPool().query('SELECT 1');
 }
 
 export async function closePool(): Promise<void> {
