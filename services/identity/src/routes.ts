@@ -2,12 +2,13 @@
 import type { FastifyError, FastifyInstance } from 'fastify';
 import type { OtpDelivery } from './otp-delivery.js';
 import { RequestEmailOtp } from './request-email-otp.js';
-import { IdentityError, type PostgresRegistrationStore, type RegistrationProfile, type SessionResponse, type VerifiedAccount } from './registration/store.js';
+import { IdentityError } from './registration/errors.js';
+import type { RegistrationOperations, RegistrationProfile, SessionFactory } from './registration/types.js';
 
 export interface IdentityDependencies {
-  store: Pick<PostgresRegistrationStore, 'issue' | 'verify' | 'ready'>;
+  registration: RegistrationOperations;
   delivery: OtpDelivery;
-  session: (account: VerifiedAccount) => SessionResponse;
+  session: SessionFactory;
 }
 
 /** Check unknown keys before Fastify's default validator can strip them from the body. */
@@ -20,7 +21,7 @@ function assertProperties(value: unknown, allowed: string[]): void {
 
 /** Keep HTTP validation/response mapping here and account transactions in the store. */
 export function register(app: FastifyInstance, dependencies?: IdentityDependencies) {
-  const requestOtp = dependencies ? new RequestEmailOtp(dependencies.store, dependencies.delivery) : undefined;
+  const requestOtp = dependencies ? new RequestEmailOtp(dependencies.registration, dependencies.delivery) : undefined;
 
   // Convert expected and unexpected failures into stable Problem JSON without leaking provider details.
   app.setErrorHandler<FastifyError>((error, request, reply) => {
@@ -37,7 +38,7 @@ export function register(app: FastifyInstance, dependencies?: IdentityDependenci
     if (request.url.split('?')[0] !== '/readyz') return;
     try {
       if (!dependencies) throw new Error('Identity dependencies missing');
-      await dependencies.store.ready();
+      await dependencies.registration.ready();
     } catch {
       return reply.code(503).send({ service: 'identity', status: 'not-ready' });
     }
@@ -80,6 +81,6 @@ export function register(app: FastifyInstance, dependencies?: IdentityDependenci
   }, async (request) => {
     if (!dependencies) throw new IdentityError(503, 'DEPENDENCY_UNAVAILABLE', 'Identity is unavailable');
     if (request.body.admin) throw new IdentityError(503, 'ADMIN_MFA_UNAVAILABLE', 'Admin MFA is not configured');
-    return dependencies.store.verify(request.body.email, request.body.code, request.body.profile, dependencies.session);
+    return dependencies.registration.verify(request.body.email, request.body.code, request.body.profile, dependencies.session);
   });
 }

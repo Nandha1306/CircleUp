@@ -2,7 +2,8 @@
 import { createService } from '../../../packages/server/index.js';
 import { register } from './routes.js';
 import { createIdentityPool } from './registration/database.js';
-import { PostgresRegistrationStore } from './registration/store.js';
+import { PostgresRegistrationRepository } from './registration/repository.js';
+import { RegistrationService } from './registration/service.js';
 import { FakeOtpMailbox } from './otp-delivery.js';
 
 // Only an explicit local demo gets fixture providers. Normal production startup stays not-ready.
@@ -16,19 +17,19 @@ if (demo && (!secret || !/^[0-9a-f]{64}$/i.test(secret))) {
   if (pool) await pool.end();
   throw new Error('IDENTITY_OTP_SECRET requires 32 random bytes encoded as 64 hexadecimal characters');
 }
-const store = pool ? new PostgresRegistrationStore(pool, Buffer.from(secret!, 'hex')) : undefined;
+const registration = pool ? new RegistrationService(new PostgresRegistrationRepository(pool), Buffer.from(secret!, 'hex')) : undefined;
 // The registration callback attaches routes using explicit demo providers, or leaves dependency errors visible.
-const app = createService('identity', (app) => register(app, store ? { store,
+const app = createService('identity', (app) => register(app, registration ? { registration,
   delivery: new FakeOtpMailbox(),
   // Contract-shaped demonstration only. No service should accept this as an authenticated token.
   session: () => ({ accessToken: 'local-identity-fixture-not-a-jwt', expiresIn: 0, tokenType: 'Bearer' }),
 } : undefined));
-if (pool && store) {
+if (pool && registration) {
   // Log a safe idle-pool error and close connections whenever Fastify shuts down.
   pool.on('error', () => app.log.error('Identity database connection failed'));
   app.addHook('onClose', async () => { await pool.end(); });
   // Refuse to start the configured demo if its required schema/policy cannot be used.
-  try { await store.ready(); } catch {
+  try { await registration.ready(); } catch {
     await app.close();
     throw new Error('Identity database or migration is unavailable');
   }

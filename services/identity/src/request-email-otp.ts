@@ -1,5 +1,5 @@
 // Coordinates issuance and delivery; routes map these decisions to HTTP, while durable retries remain planned.
-import type { OtpIssueResult } from './otp.js';
+import type { OtpIssuer } from './otp-rules.js';
 import type { OtpDelivery } from './otp-delivery.js';
 
 export type RequestEmailOtpResult =
@@ -11,7 +11,7 @@ export type RequestEmailOtpResult =
 export class RequestEmailOtp {
   /** Remember the issuance provider and delivery adapter so this flow works with memory or PostgreSQL. */
   constructor(
-    private readonly otp: { issue(email: string): OtpIssueResult | Promise<OtpIssueResult> },
+    private readonly otp: OtpIssuer,
     private readonly delivery: OtpDelivery,
   ) {}
 

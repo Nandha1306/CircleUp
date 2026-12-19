@@ -3,7 +3,10 @@ import { randomBytes, randomUUID } from 'node:crypto';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { createIdentityPool } from '../services/identity/src/registration/database.js';
 import { migrateIdentity } from '../services/identity/src/registration/migrate.js';
-import { IdentityError, PostgresRegistrationStore, type RegistrationProfile } from '../services/identity/src/registration/store.js';
+import { IdentityError } from '../services/identity/src/registration/errors.js';
+import { PostgresRegistrationRepository } from '../services/identity/src/registration/repository.js';
+import { RegistrationService } from '../services/identity/src/registration/service.js';
+import type { RegistrationProfile } from '../services/identity/src/registration/types.js';
 import { createService } from '../packages/server/index.js';
 import { FakeOtpMailbox } from '../services/identity/src/otp-delivery.js';
 import { register } from '../services/identity/src/routes.js';
@@ -17,7 +20,7 @@ describe.skipIf(process.env.IDENTITY_DB_TEST !== '1')('durable Identity registra
   const profile: RegistrationProfile = { displayName: 'Ana', dateOfBirth: '2000-01-01', region: 'IN', consentVersion: 'v1' };
   const session = () => ({ accessToken: 'test-fixture-not-a-jwt', expiresIn: 0, tokenType: 'Bearer' as const });
   const options = { now: () => Date.parse('2026-12-18T00:00:00Z'), generateCode: () => '012345' };
-  const store = () => new PostgresRegistrationStore(pool, secret, options);
+  const store = () => new RegistrationService(new PostgresRegistrationRepository(pool), secret, options);
 
   beforeAll(async () => {
     pool = createIdentityPool();
@@ -64,7 +67,7 @@ describe.skipIf(process.env.IDENTITY_DB_TEST !== '1')('durable Identity registra
   it('rejects an exact-expiry code without creating an account', async () => {
     const user = email();
     await store().issue(user);
-    const expired = new PostgresRegistrationStore(pool, secret, { ...options, now: () => options.now() + 300_000 });
+    const expired = new RegistrationService(new PostgresRegistrationRepository(pool), secret, { ...options, now: () => options.now() + 300_000 });
     await expect(expired.verify(user, '012345', profile, session)).rejects.toMatchObject({ status: 401 });
     expect((await pool.query('SELECT id FROM identity.accounts WHERE email=$1', [user])).rowCount).toBe(0);
   });
@@ -82,7 +85,7 @@ describe.skipIf(process.env.IDENTITY_DB_TEST !== '1')('durable Identity registra
   it('uses UTC midnight and accepts exact minimum/maximum ages', async () => {
     for (const dob of ['2008-12-18', '1936-12-18']) {
       const user = email();
-      const early = new PostgresRegistrationStore(pool, secret, { ...options, now: () => Date.parse('2026-12-17T23:59:59Z') });
+      const early = new RegistrationService(new PostgresRegistrationRepository(pool), secret, { ...options, now: () => Date.parse('2026-12-17T23:59:59Z') });
       await early.issue(user);
       if (dob === '2008-12-18') await expect(early.verify(user, '012345', { ...profile, dateOfBirth: dob }, session)).rejects.toMatchObject({ status: 403 });
       expect(await store().verify(user, '012345', { ...profile, dateOfBirth: dob }, session)).toEqual(session());
@@ -94,7 +97,7 @@ describe.skipIf(process.env.IDENTITY_DB_TEST !== '1')('durable Identity registra
     await store().issue(user);
     await expect(store().verify(user, '012345', undefined, session)).rejects.toMatchObject({ status: 400 });
     await store().verify(user, '012345', profile, session);
-    const later = new PostgresRegistrationStore(pool, secret, { now: () => options.now() + 60_000, generateCode: () => '654321' });
+    const later = new RegistrationService(new PostgresRegistrationRepository(pool), secret, { now: () => options.now() + 60_000, generateCode: () => '654321' });
     await later.issue(user);
     let seen: unknown;
     await later.verify(user, '654321', undefined, (account) => { seen = account; return session(); });
@@ -113,7 +116,7 @@ describe.skipIf(process.env.IDENTITY_DB_TEST !== '1')('durable Identity registra
   it('replaces a challenge after cooldown without accepting the old digits', async () => {
     const user = email();
     await store().issue(user);
-    const later = new PostgresRegistrationStore(pool, secret, { now: () => options.now() + 60_000, generateCode: () => '654321' });
+    const later = new RegistrationService(new PostgresRegistrationRepository(pool), secret, { now: () => options.now() + 60_000, generateCode: () => '654321' });
     await later.issue(user);
     await expect(later.verify(user, '012345', profile, session)).rejects.toMatchObject({ status: 401 });
     expect(await later.verify(user, '654321', profile, session)).toEqual(session());
@@ -126,8 +129,8 @@ describe.skipIf(process.env.IDENTITY_DB_TEST !== '1')('durable Identity registra
     const mailbox = new FakeOtpMailbox();
     let httpTime = options.now();
     const codes = ['012345', '654321', '234567'];
-    const httpStore = new PostgresRegistrationStore(pool, secret, { now: () => httpTime, generateCode: () => codes.shift()! });
-    const app = createService('identity', (app) => register(app, { store: httpStore, delivery: mailbox, session }));
+    const registration = new RegistrationService(new PostgresRegistrationRepository(pool), secret, { now: () => httpTime, generateCode: () => codes.shift()! });
+    const app = createService('identity', (app) => register(app, { registration, delivery: mailbox, session }));
     try {
       const requested = await app.inject({ method: 'POST', url: '/v1/auth/otp/request', payload: { email: user } });
       expect(requested.statusCode).toBe(202);
