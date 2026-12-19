@@ -3,6 +3,8 @@
   "private": true,
   "packageManager": "pnpm@10.28.2",
   "scripts": {
+    "identity:migrate": "node --env-file=.env.identity.local --import tsx services/identity/src/cli.ts migrate",
+    "identity:demo": "node --env-file=.env.identity.local --import tsx services/identity/src/cli.ts demo",
     "gateway:setup": "node scripts/gateway/setup.mjs",
     "gateway:up": "docker compose -f gateway/compose.yaml up -d --build",
     "gateway:down": "docker compose -f gateway/compose.yaml down",

@@ -76,6 +76,37 @@ jobs:
       - run: pnpm install --frozen-lockfile
       # Run lint, type checking, contract validation, tests, and application builds.
       - run: pnpm check
+  # Real PostgreSQL acceptance is separate because ordinary unit tests deliberately skip this suite.
+  identity-db:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    services:
+      postgres:
+        image: postgres:16-alpine
+        env:
+          # Disposable CI-only database/credentials; never use deployment credentials here.
+          POSTGRES_DB: circleup_identity
+          POSTGRES_USER: identity_test
+          POSTGRES_PASSWORD: local-test-only
+        ports: ['5432:5432']
+        options: >-
+          --health-cmd "pg_isready -U identity_test -d circleup_identity"
+          --health-interval 5s --health-timeout 5s --health-retries 10
+    env:
+      IDENTITY_DB_TEST: '1'
+      IDENTITY_DATABASE_URL: postgres://identity_test:local-test-only@127.0.0.1:5432/circleup_identity
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+          ref: ${{ inputs.pr_number && format('refs/pull/{0}/merge', inputs.pr_number) || github.sha }}
+      - uses: actions/setup-node@v4
+        with:
+          node-version-file: .nvmrc
+      - run: npm install -g pnpm@10.28.2
+      - run: pnpm install --frozen-lockfile
+      - name: Verify migrations and atomic registration against PostgreSQL
+        run: pnpm exec vitest run tests/identity-registration-db.test.ts
   # Build each service's Docker image in a separate matrix job.
   images:
     runs-on: ubuntu-latest
@@ -102,7 +133,7 @@ jobs:
   gate:
     # Run even if a dependency fails or is skipped so the gate can report failure.
     if: always()
-    needs: [pr-format, checks, images, gateway-transport]
+    needs: [pr-format, checks, identity-db, images, gateway-transport]
     runs-on: ubuntu-latest
     steps:
       - name: Require all checks and image builds
@@ -110,5 +141,6 @@ jobs:
         run: |
           test "${{ needs.pr-format.result }}" = success
           test "${{ needs.checks.result }}" = success
+          test "${{ needs.identity-db.result }}" = success
           test "${{ needs.images.result }}" = success
           test "${{ needs.gateway-transport.result }}" = success
