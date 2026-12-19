@@ -25,6 +25,7 @@ export interface SessionResponse {
 }
 
 export class IdentityError extends Error {
+  /** Attach a safe HTTP status/code to an expected failure that routes may explain to the client. */
   constructor(readonly status: number, readonly code: string, message: string) { super(message); }
 }
 
@@ -47,6 +48,7 @@ export class PostgresRegistrationStore {
   private readonly now: () => number;
   private readonly generateCode: () => string;
 
+  /** Reuse the supplied database pool and secret; allow deterministic time/code generation in tests. */
   constructor(readonly pool: Pool, secret: Buffer, options: StoreOptions = {}) {
     if (secret.length < 32) throw new Error('OTP hashing secret must contain at least 32 bytes');
     this.secret = Buffer.from(secret);
@@ -54,6 +56,7 @@ export class PostgresRegistrationStore {
     this.generateCode = options.generateCode ?? (() => randomInt(0, 1_000_000).toString().padStart(6, '0'));
   }
 
+  /** Validate an email key, trim whitespace and normalize only its domain for consistent database lookup. */
   private emailKey(email: string): string {
     const trimmed = email.trim();
     if (!trimmed || trimmed.length > 254 || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(trimmed)) {
@@ -64,6 +67,7 @@ export class PostgresRegistrationStore {
     return trimmed.slice(0, at) + trimmed.slice(at).toLowerCase();
   }
 
+  /** Read a trusted server instant and ensure its value and OTP expiry fit JavaScript's Date range. */
   private instant(): Date {
     const value = this.now();
     if (!Number.isSafeInteger(value) || value < 0 || value > 8_640_000_000_000_000 - DEVELOPMENT_OTP_SETTINGS.lifetimeMs) {
@@ -72,10 +76,12 @@ export class PostgresRegistrationStore {
     return new Date(value);
   }
 
+  /** Produce the protected value stored for these digits, bound to this email and challenge ID. */
   private digest(email: string, id: string, code: string): Buffer {
     return createHmac('sha256', this.secret).update(JSON.stringify([email, id, code])).digest();
   }
 
+  /** Run one email's operations on one locked connection; commit success or roll back errors, then release it. */
   private async transaction<T>(email: string, work: (client: PoolClient) => Promise<T>): Promise<T> {
     const client = await this.pool.connect();
     try {
@@ -91,6 +97,7 @@ export class PostgresRegistrationStore {
     } finally { client.release(); }
   }
 
+  /** Confirm the required tables and global policy exist; a connection alone is not enough for readiness. */
   async ready(): Promise<void> {
     await this.pool.query('SELECT email FROM identity.email_challenges LIMIT 0');
     await this.pool.query('SELECT id FROM identity.accounts LIMIT 0');
@@ -98,14 +105,17 @@ export class PostgresRegistrationStore {
     if (result.rowCount !== 1) throw new Error('Identity registration policy missing');
   }
 
+  /** Persist a fresh protected code after cooldown, returning delivery digits only after the transaction commits. */
   async issue(email: string): Promise<OtpIssueResult> {
     const key = this.emailKey(email);
+    // Keeping the read and replacement under the same lock prevents two replicas issuing at once.
     return this.transaction(key, async (client) => {
       const now = this.instant().getTime();
       const previous = (await client.query<ChallengeRow>('SELECT * FROM identity.email_challenges WHERE email = $1', [key])).rows[0];
       if (previous && now < previous.resend_at.getTime()) {
         return { issued: false, reason: 'RESEND_COOLDOWN', retryAfterMs: previous.resend_at.getTime() - now };
       }
+      // Regenerate repeated digits, but stop a broken injected generator from looping forever.
       let code: string | undefined;
       for (let attempt = 0; attempt < 10; attempt++) {
         const candidate = this.generateCode();
@@ -118,6 +128,7 @@ export class PostgresRegistrationStore {
       if (!code) throw new Error('OTP generator repeatedly returned previous code');
       const id = randomUUID();
       const expiresAt = now + DEVELOPMENT_OTP_SETTINGS.lifetimeMs;
+      // UPSERT replaces the current challenge while resetting consumption and failed attempts.
       await client.query(`INSERT INTO identity.email_challenges(email,id,digest,expires_at,resend_at)
         VALUES ($1,$2,$3,$4,$5) ON CONFLICT(email) DO UPDATE SET id=EXCLUDED.id,
         digest=EXCLUDED.digest,expires_at=EXCLUDED.expires_at,resend_at=EXCLUDED.resend_at,
@@ -127,6 +138,7 @@ export class PostgresRegistrationStore {
     });
   }
 
+  /** Verify once, create an age-eligible new account if needed, and consume the code in one transaction. */
   async verify(
     email: string, code: string, profile: RegistrationProfile | undefined,
     session: (account: VerifiedAccount) => SessionResponse,
@@ -142,6 +154,7 @@ export class PostgresRegistrationStore {
         await client.query('UPDATE identity.email_challenges SET failed_attempts=failed_attempts+1 WHERE email=$1', [key]);
         return undefined;
       }
+      // Existing accounts keep their stored profile; only new accounts need registration-age validation.
       let account = (await client.query<{ id: string; email: string }>('SELECT id,email FROM identity.accounts WHERE email=$1', [key])).rows[0];
       if (!account) {
         if (!profile || !profile.displayName.trim() || profile.displayName.length > 80 ||
@@ -152,6 +165,7 @@ export class PostgresRegistrationStore {
         const policy = (await client.query<{ age_min: number; age_max: number; version: number }>(
           "SELECT age_min,age_max,version FROM identity.registration_policy WHERE scope='global' FOR SHARE")).rows[0];
         if (!policy) throw new Error('Registration policy missing');
+        // Take today's date from the trusted UTC instant, not the device's clock or timezone.
         const decision = checkRegistrationAge(profile.dateOfBirth, now.toISOString().slice(0, 10), {
           registrationAgeMin: policy.age_min, registrationAgeMax: policy.age_max,
         });
@@ -172,6 +186,7 @@ export class PostgresRegistrationStore {
       await client.query('UPDATE identity.email_challenges SET consumed=true WHERE email=$1', [key]);
       return response;
     });
+    // Throw after COMMIT so an incorrect-code attempt remains counted in the database.
     if (!result) throw new IdentityError(401, 'INVALID_OTP', 'Code is invalid or unavailable');
     return result;
   }

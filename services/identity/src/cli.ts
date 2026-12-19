@@ -2,6 +2,7 @@
 import { createIdentityPool } from './registration/database.js';
 import { migrateIdentity } from './registration/migrate.js';
 
+/** Run the requested migrate/demo command, refusing production fixtures and closing migration connections. */
 async function main() {
   const action = process.argv[2];
   if (action === 'demo') {

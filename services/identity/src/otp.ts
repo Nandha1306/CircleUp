@@ -44,6 +44,7 @@ export class InMemoryEmailOtp {
   private readonly now: () => number;
   private readonly generateCode: () => string;
 
+  /** Validate OTP limits and choose the real clock/generator, or the test replacements supplied by the caller. */
   constructor(options: OtpOptions = {}) {
     this.settings = { ...(options.settings ?? DEVELOPMENT_OTP_SETTINGS) };
     const { lifetimeMs, maxAttempts, resendCooldownMs } = this.settings;
@@ -64,6 +65,7 @@ export class InMemoryEmailOtp {
     return email.trim();
   }
 
+  /** Read the clock in milliseconds and reject values that cannot safely support expiry calculations. */
   private timestamp(): number {
     const value = this.now();
     if (!Number.isSafeInteger(value) || value < 0 ||
@@ -78,6 +80,7 @@ export class InMemoryEmailOtp {
     return createHmac('sha256', this.secret).update(JSON.stringify([email, id, code])).digest();
   }
 
+  /** Create or replace an email's code after cooldown; return its digits only to the internal delivery caller. */
   issue(email: string): OtpIssueResult {
     const key = this.emailKey(email);
     const now = this.timestamp();
@@ -100,6 +103,7 @@ export class InMemoryEmailOtp {
     }
     if (code === undefined) throw new Error('OTP generator repeatedly returned the previous code');
 
+    // Replacing this email's record invalidates its old code and starts a fresh attempt budget.
     const id = randomUUID();
     const expiresAt = now + this.settings.lifetimeMs;
     this.challenges.set(key, {
@@ -110,10 +114,12 @@ export class InMemoryEmailOtp {
     return { issued: true, code, expiresAt };
   }
 
+  /** Check the current code's state and digits, count mistakes, and allow a matching code to succeed once. */
   verify(email: string, code: string): OtpVerifyResult {
     const key = this.emailKey(email);
     const now = this.timestamp();
     const challenge = this.challenges.get(key);
+    // Check lifecycle state before comparing digits: a correct code must still be unused and unexpired.
     if (!challenge) return { verified: false, reason: 'INVALID_CODE' };
     if (challenge.consumed) return { verified: false, reason: 'CONSUMED' };
     if (now >= challenge.expiresAt) return { verified: false, reason: 'EXPIRED' };

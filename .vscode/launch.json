@@ -1,0 +1,19 @@
+{
+  "version": "0.2.0",
+  "configurations": [
+    {
+      "name": "Identity: fake mailbox debug",
+      "type": "node",
+      "request": "launch",
+      "runtimeArgs": ["--import", "tsx"],
+      "program": "${workspaceFolder}/services/identity/src/cli.ts",
+      "args": ["demo"],
+      "cwd": "${workspaceFolder}",
+      "envFile": "${workspaceFolder}/.env.identity.local",
+      "env": { "NODE_ENV": "development" },
+      "console": "internalConsole",
+      "internalConsoleOptions": "neverOpen",
+      "skipFiles": ["<node_internals>/**", "${workspaceFolder}/node_modules/**"]
+    }
+  ]
+}

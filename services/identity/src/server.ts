@@ -1,3 +1,4 @@
+// Bootstrap the listener and providers; this file runs on startup rather than exporting a request handler.
 import { createService } from '../../../packages/server/index.js';
 import { register } from './routes.js';
 import { createIdentityPool } from './registration/database.js';
@@ -16,18 +17,23 @@ if (demo && (!secret || !/^[0-9a-f]{64}$/i.test(secret))) {
   throw new Error('IDENTITY_OTP_SECRET requires 32 random bytes encoded as 64 hexadecimal characters');
 }
 const store = pool ? new PostgresRegistrationStore(pool, Buffer.from(secret!, 'hex')) : undefined;
+// The registration callback attaches routes using explicit demo providers, or leaves dependency errors visible.
 const app = createService('identity', (app) => register(app, store ? { store,
   delivery: new FakeOtpMailbox(),
   // Contract-shaped demonstration only. No service should accept this as an authenticated token.
   session: () => ({ accessToken: 'local-identity-fixture-not-a-jwt', expiresIn: 0, tokenType: 'Bearer' }),
 } : undefined));
 if (pool && store) {
+  // Log a safe idle-pool error and close connections whenever Fastify shuts down.
   pool.on('error', () => app.log.error('Identity database connection failed'));
   app.addHook('onClose', async () => { await pool.end(); });
+  // Refuse to start the configured demo if its required schema/policy cannot be used.
   try { await store.ready(); } catch {
     await app.close();
     throw new Error('Identity database or migration is unavailable');
   }
 }
+// Local demos bind only to this machine; deployed TLS listeners remain on the private container interface.
 await app.listen({ port: 8101, host: process.env.CIRCLEUP_LOCAL === '1' ? '127.0.0.1' : '0.0.0.0' });
+// Stop accepting work and run close hooks when the terminal/container asks the process to stop.
 for (const signal of ['SIGINT', 'SIGTERM']) process.once(signal, () => { void app.close(); });

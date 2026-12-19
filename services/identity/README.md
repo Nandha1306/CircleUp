@@ -4,6 +4,8 @@ Identity owns registration-age checks, email verification and sessions. NA-A01 n
 
 ## Current files and flow
 
+Each source function/method has a short purpose comment. Follow the route comments into the coordinator/store, then use learning lessons 00–06 for the longer code walkthrough. Comments explain decisions and limitations without changing runtime behavior.
+
 - [otp.ts](src/otp.ts): issues and verifies local email codes using Node's built-in crypto, with an injected clock/generator for tests. [OTP tests](../../tests/identity-otp.test.ts) exercise lifecycle boundaries.
 - [otp-delivery.ts](src/otp-delivery.ts): internal delivery interface and recipient-scoped fake mailbox with a local/test guard.
 - [request-email-otp.ts](src/request-email-otp.ts): coordinates issue/send and returns code-free decisions. [Delivery tests](../../tests/identity-otp-delivery.test.ts) cover the connected local flow.
@@ -79,6 +81,8 @@ Database tests are opt-in: set IDENTITY_DB_TEST=1 and IDENTITY_DATABASE_URL for 
 5. POST `/v1/auth/otp/request` with `{ "email": "ana@example.org" }` returns 202 `{ "accepted": true }`. Within cooldown it returns 429 with Retry-After. POST `/v1/auth/otp/verify` requires email/code and a profile for new accounts. Full examples are in OpenAPI and lesson 05.
 
 The fake inbox is accessible only through the injected mailbox object's read() method in trusted tests/debugging. There is intentionally no public inbox or code logging. For the complete request/verify walkthrough use the PostgreSQL acceptance test, which creates its own app/mailbox and retrieves code internally. A standalone curl user cannot retrieve a code from the demo server; real mailbox delivery is a later integration.
+
+For manual Postman verification, stop any existing process on 8101, select `Identity: fake mailbox debug` in VS Code's Run and Debug panel and press F5. The [launch configuration](../../.vscode/launch.json) loads the root env file and runs the existing demo through tsx in development mode. Set a breakpoint on `this.messages.push({ ...message })` in otp-delivery.ts before requesting a code. While paused, inspect message.code locally, then resume before submitting verification. Expiry keeps advancing while paused, so resume promptly. Do not log codes or share screenshots of secrets.
 
 ## HTTP behavior and integration limits
 

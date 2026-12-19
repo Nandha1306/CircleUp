@@ -1,3 +1,4 @@
+// Fastify boundary: validate HTTP input and translate internal decisions into contract responses.
 import type { FastifyError, FastifyInstance } from 'fastify';
 import type { OtpDelivery } from './otp-delivery.js';
 import { RequestEmailOtp } from './request-email-otp.js';
@@ -21,6 +22,7 @@ function assertProperties(value: unknown, allowed: string[]): void {
 export function register(app: FastifyInstance, dependencies?: IdentityDependencies) {
   const requestOtp = dependencies ? new RequestEmailOtp(dependencies.store, dependencies.delivery) : undefined;
 
+  // Convert expected and unexpected failures into stable Problem JSON without leaking provider details.
   app.setErrorHandler<FastifyError>((error, request, reply) => {
     const known = error instanceof IdentityError;
     const status = known ? error.status : error.statusCode && error.statusCode < 500 ? error.statusCode : 503;
@@ -30,6 +32,7 @@ export function register(app: FastifyInstance, dependencies?: IdentityDependenci
       status, code: known ? error.code : status < 500 ? 'INVALID_REQUEST' : 'DEPENDENCY_UNAVAILABLE', requestId: request.id });
   });
 
+  // Intercept readiness only; ordinary requests and the shared liveness endpoint continue normally.
   app.addHook('onRequest', async (request, reply) => {
     if (request.url.split('?')[0] !== '/readyz') return;
     try {
@@ -40,8 +43,11 @@ export function register(app: FastifyInstance, dependencies?: IdentityDependenci
     }
   });
 
+  // Runtime schemas validate actual JSON; TypeScript Body types alone cannot validate client input.
   const email = { type: 'string', format: 'email', maxLength: 254 };
+  // Request handler: issue and deliver a code, then acknowledge without revealing account existence.
   app.post<{ Body: { email: string } }>('/v1/auth/otp/request', {
+    // Reject unknown keys before Fastify's schema validator can remove them.
     preValidation: async (request) => { assertProperties(request.body, ['email']); },
     schema: { body: { type: 'object', required: ['email'], additionalProperties: false, properties: { email } } },
   }, async (request, reply) => {
@@ -58,7 +64,9 @@ export function register(app: FastifyInstance, dependencies?: IdentityDependenci
     return reply.code(202).send({ accepted: true });
   });
 
+  // Verification handler: validate input, refuse unimplemented MFA, then delegate the account transaction.
   app.post<{ Body: { email: string; code: string; profile?: RegistrationProfile; admin?: boolean } }>('/v1/auth/otp/verify', {
+    // Validate allowed keys at both the outer body and nested profile levels.
     preValidation: async (request) => {
       assertProperties(request.body, ['email', 'code', 'profile', 'admin']);
       if (request.body) assertProperties(request.body.profile, ['displayName', 'dateOfBirth', 'region', 'consentVersion']);
