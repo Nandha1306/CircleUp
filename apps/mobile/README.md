@@ -99,11 +99,18 @@ evidence. A bundle export alone is not a device pass.
 On 19 December, `pnpm check` passed with 23 tests (17 mobile and six service
 probe tests), contracts, backend/mobile types and web/admin builds. Android
 Hermes export passed, and a real HTTP walkthrough against the existing local
-mock passed OTP request → verify → group list → logout. These commands ran on
-the installed Node 22.24.0; repeat under the documented Node 24/CI environment
-before release. No Android device/emulator was connected, so native UI,
-keyboard/autofill and real Identity/Groups acceptance remain pending. No push,
-hosted CI run or PR creation is included in this local verification.
+mock passed OTP request → verify → group list → logout. The initial commands ran
+on installed Node 22.24.0. Verification was then repeated successfully with a
+checksum-verified portable **Node 24.24.0**: full `pnpm check`, Android Hermes
+export and the local HTTP walkthrough all passed. The installed Node and system
+PATH were not changed; the portable runtime stays in ignored `.tmp/node24`.
+
+**Mobile/device testing is Pending, deferred by Mohan on 19 December.** Emulator
+setup was stopped before downloading tools/images or creating an AVD. Native UI,
+keyboard/autofill, TalkBack and device lifecycle evidence are not claimed.
+Identity and Groups in this checkout remain starter handlers; actual HTTPS
+gateway/test-OTP access is needed for real-service acceptance. Hosted CI and peer
+review also remain pending. No push or PR action is included in this work.
 
 If the mock cannot be reached, check port 17880, reverse forwarding and the base
 URL. If configuration is rejected, supply a valid `/v1` URL and restart Expo to

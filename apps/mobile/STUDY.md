@@ -47,8 +47,13 @@ before marking full acceptance Done.
 
 On 19 December, `pnpm check` passed all 23 tests (17 mobile), Android bytecode
 export passed, and the real local HTTP mock flow reached the group list and
-logged out. The local Node version was 22.24.0; Node 24/CI, an Android device and
-real provider integration still need verification.
+logged out. The initial run used Node 22.24.0. Full checks, Android export and
+the HTTP walkthrough were repeated successfully under portable Node 24.24.0.
+The existing installed runtime was not replaced.
+
+Mobile/device testing is **Pending**, postponed by Mohan on 19 December.
+Emulator setup was stopped before downloading its tools/image or creating a
+device. Real provider integration, hosted CI and peer review still need evidence.
 
 Run `pnpm check`, then follow the [run guide](README.md) for the Android/mock
 walkthrough and real-service handoff. The tests exercise failure and race cases;
