@@ -79,6 +79,7 @@ A task is complete only when:
 - Relevant tests are verified.
 
 ## 9. Git Conventions
+- Target all new pull requests at `release`, not `main`, unless Nandha explicitly requests a different target. This preference supersedes older delivery instructions about opening feature PRs to main.
 Use task-appropriate branch prefixes:
 - feat/
 - fix/
