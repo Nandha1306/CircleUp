@@ -59,7 +59,10 @@ device. Real provider integration, hosted CI and peer review still need evidence
 
 PR preparation moved the project README link away from Media's insertion point.
 This prevents an otherwise unnecessary conflict when the two feature branches
-are integrated; it does not change login behavior.
+are integrated; the test merge is clean and login behavior is unchanged. All six
+container builds and shared TLS/gateway transport checks pass. The prepared
+PR title/body and all eight metadata-validator self-tests pass. Hosted CI and
+independent review are still required after manual publication.
 
 Run `pnpm check`, then follow the [run guide](README.md) for the Android/mock
 walkthrough and real-service handoff. The tests exercise failure and race cases;

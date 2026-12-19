@@ -105,6 +105,13 @@ checksum-verified portable **Node 24.24.0**: full `pnpm check`, Android Hermes
 export and the local HTTP walkthrough all passed. The installed Node and system
 PATH were not changed; the portable runtime stays in ignored `.tmp/node24`.
 
+PR preparation also verified all six application Docker image builds and the
+shared gateway transport (41 REST routes, upload bytes, header isolation, edge
+TLS, backend mTLS rejection and WebSockets). All eight PR-format validator
+self-tests passed, as did the prepared title/body. A test merge with the Media
+branch is clean after moving this guide's project README link away from Media's
+insertion point. These are local results; publication must trigger hosted CI.
+
 **Mobile/device testing is Pending, deferred by Mohan on 19 December.** Emulator
 setup was stopped before downloading tools/images or creating an AVD. Native UI,
 keyboard/autofill, TalkBack and device lifecycle evidence are not claimed.
