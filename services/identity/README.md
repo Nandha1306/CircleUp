@@ -1,10 +1,12 @@
 # Identity service
 
-Identity owns registration-age checks, email verification and sessions. Current isolated modules implement calendar-based age policy and an in-memory OTP lifecycle. HTTP registration, mailbox delivery, persistence, policy administration and sessions remain unimplemented.
+Identity owns registration-age checks, email verification and sessions. Current isolated modules implement calendar-based age policy, an in-memory OTP lifecycle and fake mailbox delivery coordination. HTTP registration, real email delivery, persistence, policy administration and sessions remain unimplemented.
 
 ## Current files and flow
 
 - [otp.ts](src/otp.ts): issues and verifies local email codes using Node's built-in crypto, with an injected clock/generator for tests. [OTP tests](../../tests/identity-otp.test.ts) exercise lifecycle boundaries.
+- [otp-delivery.ts](src/otp-delivery.ts): internal delivery interface and recipient-scoped fake mailbox with a local/test guard.
+- [request-email-otp.ts](src/request-email-otp.ts): coordinates issue/send and returns code-free decisions. [Delivery tests](../../tests/identity-otp-delivery.test.ts) cover the connected local flow.
 
 - [registration-age-policy.ts](src/registration-age-policy.ts): development defaults, policy validation and DOB eligibility decisions.
 - [routes.ts](src/routes.ts): route-registration placeholder; the age module is not wired to an endpoint yet.
@@ -26,6 +28,7 @@ Use the project's Node 24 and pnpm 10.28.2 environment with dependencies install
 ```sh
 pnpm exec vitest run tests/identity-registration-age.test.ts
 pnpm exec vitest run tests/identity-otp.test.ts
+pnpm exec vitest run tests/identity-otp-delivery.test.ts
 pnpm exec tsc --noEmit
 ```
 
@@ -37,8 +40,20 @@ For a full walkthrough, modification exercise and verification record, see [the 
 
 Create one InMemoryEmailOtp instance and reuse it across calls. issue(email) returns internal delivery digits and expiry, or a cooldown decision. verify(email, code) returns success once or an internal denial reason. The defaults are six digits, five-minute validity, five failed attempts and a 60-second resend cooldown. Replacement invalidates the previous code and resets attempts; repeated identical digits are regenerated with bounded retries. No extra dependency was added.
 
-Records contain keyed hashes, not plaintext codes; the secret is random per instance. The issued code is sensitive internal output for a future delivery adapter and must never reach an HTTP response or log. Input is trimmed but full email validation and shared account case-normalization rules belong to the HTTP/account integration. Timestamps are epoch milliseconds, so expiry is independent of calendar timezone.
+Lifecycle records contain keyed hashes, not plaintext codes; the secret is random per instance. The issued code is sensitive internal delivery output and must never reach an HTTP response or log. The fake mailbox intentionally retains plaintext messages for local inspection. Input is trimmed but full email validation and shared account case-normalization rules belong to the HTTP/account integration. Timestamps are epoch milliseconds, so expiry is independent of calendar timezone.
 
 This store is for local development/tests: restarting loses challenges, replicas do not share state, records have no automatic cleanup and a resend resets the per-code attempt budget. Before public exposure, add durable atomic consumption, account/IP abuse controls, bounded retention, delivery failure handling and production fixture guards. No registration endpoint uses this class yet. See [the OTP lesson](../../learning/services/identity/02-otp-lifecycle.md) for the implementation walkthrough and staged rollout.
 
 Verified locally on Node 22.14.0: 20 OTP tests and 30 age-policy tests pass, root TypeScript checking passes, and focused OTP lint passes. Node 24 CI and external integrations remain pending.
+
+## Fake mailbox and coordinator
+
+Construct InMemoryEmailOtp, FakeOtpMailbox and RequestEmailOtp once per local flow. Await request.request(email), then inspect mailbox.read(email) only in trusted tests/local code. The result reports sent, RESEND_COOLDOWN or DELIVERY_FAILED and contains no code. sent means the adapter completed; for the fake mailbox it means captured in memory, not delivered over email. Read returns copies and clear removes captured messages.
+
+FakeOtpMailbox requires NODE_ENV=test or CIRCLEUP_LOCAL=1 with NODE_ENV other than production. The guard runs at construction and use. No inbox HTTP endpoint or automatic server registration exists. The mailbox retains plaintext codes and recipients until clear/restart and is not a persistent delivery queue. Treat inspection as sensitive; recipient filtering is a convenience, not user authentication.
+
+The coordinator does not send during cooldown. It awaits the delivery adapter, hides provider errors, and retains challenge/cooldown on failure because delivery may have succeeded before acknowledgement failed. It does not automatically retry or roll back. Invalid lifecycle configuration/input still throws for a later boundary to handle. Adapter timeout, durable retries and replacement/late-delivery ordering need agreement before real provider integration.
+
+Read [the delivery lesson](../../learning/services/identity/03-fake-mailbox-delivery.md) for code excerpts, the async flow, tests and extension instructions. No new dependency, HTTP handler, account creation or database migration is included.
+
+Delivery verification: all nine new cases pass alongside the existing 50 Identity cases. Root TypeScript checking and focused delivery lint also pass on local Node 22.14.0; Node 24 hosted verification remains pending.

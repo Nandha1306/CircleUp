@@ -19,6 +19,7 @@
 - Explain meaningful functions and important input-to-output flows.
 - In learning guides, place relevant actual code excerpts beside their explanations. Walk through meaningful blocks and unfamiliar syntax so the reader can follow the code and reasoning together; keep excerpts synchronized with source changes.
 - Use simple, beginner-friendly language.
+- Assume Nandha is new to TypeScript and Fastify: introduce syntax before using it, expand shorthand with equivalent beginner examples where helpful, and trace concrete values through the code. Separate language concepts, framework behavior and project business rules. Explain technical terms on first use.
 - For incremental development, document the current approach, why it is used, its limitations, the planned replacement or extension, and the condition for making that change. Keep proposed decisions distinct from implemented behavior.
 - When the planned change is implemented, update the same guide and relevant comments with the new behavior, migration impact and actual verification; remove stale present-tense claims instead of creating duplicate guides.
 
