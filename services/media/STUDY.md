@@ -41,6 +41,7 @@ An outbox is a durable queue table; inserting a row does not yet send it to Valk
 | `src/routes.ts` | GET/PUT policy and POST reservation handlers |
 | `src/demo.ts`, `src/server.ts` | Guarded local fixtures and server lifecycle |
 | `src/swagger.ts` | Current local API documentation |
+| `Dockerfile` | Distinct runtime import alias and a syntax check of the actual bundle |
 | `../../scripts/media.ts` | Append-only migration runner |
 | `../../tests/media-db.test.ts` | Actual PostgreSQL concurrency and rollback proof |
 | `../../tests/media.test.ts` | Invalid input, authorization and dependency failures |
@@ -49,7 +50,14 @@ An outbox is a durable queue table; inserting a row does not yet send it to Valk
 
 On 19 December: `pnpm check` passed and the separate PostgreSQL suite passed
 13 tests. This includes HTTP-to-database policy enforcement and twelve concurrent
-reservations. The Media bundle compiled. Docker's engine was unavailable.
+reservations. Full checks and the 13 DB tests were also repeated on Node 24.24.0.
+All six images built; Media's actual container passed mTLS probes: health 200,
+unconfigured readiness 503, unknown route 404. Shared gateway transport passed.
+
+The runtime probe caught a duplicate createRequire declaration from the Docker
+banner and Swagger import. A unique banner alias fixes it. Docker's new
+`node --check` step validates the emitted bundle so this failure cannot hide
+behind a successful TypeScript check/image build again.
 
 Local merge: `5b0afbe`. Implementation: `5cf2f70`. These commits are unpushed.
 See [the run guide](README.md) for commands, demo tokens and configuration.
@@ -57,6 +65,6 @@ See [the run guide](README.md) for commands, demo tokens and configuration.
 ## What is still pending
 
 Real Identity/session checks, Groups mTLS membership, scoped admin/MFA proof,
-Valkey outbox delivery, Docker verification and independent review. Image bytes,
+Valkey outbox delivery, hosted CI and independent review. Image bytes,
 worker processing and downloads are separate upcoming work. Never present the
 fixture demo as full integrated acceptance.

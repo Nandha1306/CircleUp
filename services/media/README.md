@@ -60,6 +60,7 @@ checks. MO-A03 must recheck policy during byte upload/completion.
 - `access.ts`, `routes.ts`: provider boundaries and HTTP problem responses.
 - `server.ts`, `database.ts`: lifecycle, bounded DB connections and cleanup.
 - `swagger.ts`, `demo.ts`: local review UI and guarded fixture adapters.
+- `Dockerfile`: bundles the server with a distinct runtime import alias and checks the emitted JavaScript syntax before creating the runtime image.
 - `scripts/media.ts`: dedicated database check and versioned migration runner.
 
 Use Node 24 and pnpm 10.28.2. Configure ignored `.env.local` from `.env.example`
@@ -133,11 +134,19 @@ disabled/size/quota enforcement, inheritance and rollback when outbox fails.
 On 19 December, migration 2 and all 13 DB tests passed locally, including an
 HTTP-to-PostgreSQL policy edit/reservation check. `pnpm check` passed lint,
 backend and mobile types, contracts (60 paths / 22 event examples), 24 ordinary
-tests and both web/admin builds. The service esbuild bundle also passed. A
-frozen-lockfile install restored missing mobile dependencies without changing
-the lockfile. Docker's Linux engine was unavailable, so the container build
-remains unverified. These are author-run results; independent review is pending.
-The 17 December demo remains earlier evidence.
+tests and both web/admin builds. Full checks and all 13 PostgreSQL tests were
+repeated successfully on Node 24.24.0. All six application Docker images built.
+The Media runtime was then verified over mTLS: liveness 200, unconfigured
+readiness 503 and unknown route 404, in an isolated container with no public
+ports. A duplicate createRequire declaration found in that probe was corrected
+with a distinct banner alias; Docker now runs `node --check` on the emitted
+bundle so the same syntax error fails image construction.
+
+The identical shared gateway/contracts also passed 41 REST routes, upload
+forwarding, header isolation, edge TLS, backend mTLS rejection and WebSockets.
+A frozen-lockfile install restored missing mobile dependencies without changing
+the lockfile. These are author-run results; hosted CI and independent review of
+the new changes remain pending. The 17 December demo remains earlier evidence.
 
 Real Identity/Groups adapters, scoped admin/MFA proof, Valkey delivery,
 independent review and deployed integration remain pending. MO-A03 adds upload,
