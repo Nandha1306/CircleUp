@@ -13,6 +13,9 @@
 !apps/mobile/package.json
 **/node_modules/
 **/dist/
+!scripts/
+!scripts/gateway/
+!scripts/gateway/fixture.mjs
 !services/groups/migrations/
 !services/groups/migrations/*.sql
 !docs v2/

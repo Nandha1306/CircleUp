@@ -1,5 +1,6 @@
 import { getPool } from '../db.js';
 
+// Create a new group and assign the creator as owner
 export async function createGroup(
     name: string,
     currency: string,
@@ -7,11 +8,14 @@ export async function createGroup(
     region: string,
     groupMin: number
 ) {
+    // Obtain a database connection from the pool
     const client = await getPool().connect();
 
     try {
+        // Start a database transaction
         await client.query('BEGIN');
 
+        // Insert the group and return its details
         const result = await client.query(
             `INSERT INTO groups (name, currency, region)
              VALUES ($1, $2, $3)
@@ -19,16 +23,20 @@ export async function createGroup(
             [name, currency, region]
         );
 
+        // Get the newly created group
         const group = result.rows[0];
 
+        // Add the creator as the group owner
         await client.query(
             `INSERT INTO memberships (group_id, user_id, role)
              VALUES ($1, $2, 'owner')`,
             [group.id, userId]
         );
 
+        // Save the transaction changes
         await client.query('COMMIT');
 
+        // Return the created group with its initial status
         return {
             id: group.id,
             name: group.name,
@@ -39,13 +47,17 @@ export async function createGroup(
         };
 
     } catch (error) {
+        // Undo the transaction if an error occurs
         await client.query('ROLLBACK');
         throw error;
 
     } finally {
+        // Release the database connection back to the pool
         client.release();
     }
 }
+
+// Retrieve all groups where the user is an active member
 export async function listGroups(
     userId: string,
     groupMin: number
@@ -55,25 +67,32 @@ export async function listGroups(
             g.id,
             g.name,
             g.currency,
+
+            -- Determine the group status based on member count
             CASE
                 WHEN g.is_disabled THEN 'disabled'
                 WHEN COUNT(m.user_id) >= $2 THEN 'active'
                 ELSE 'forming'
             END AS status,
+
+            -- Retrieve the owner ID and active member count
             owner.user_id AS "ownerId",
             COUNT(m.user_id)::int AS "memberCount"
 
         FROM groups g
 
+        -- Find the active owner of the group
         JOIN memberships owner
             ON owner.group_id = g.id
             AND owner.role = 'owner'
             AND owner.status = 'active'
 
+        -- Retrieve all active members of the group
         JOIN memberships m
             ON m.group_id = g.id
             AND m.status = 'active'
 
+        -- Check whether the requesting user is an active member
         WHERE EXISTS (
             SELECT 1
             FROM memberships um
@@ -82,15 +101,19 @@ export async function listGroups(
                 AND um.status = 'active'
         )
 
+        -- Group membership records and sort by newest group
         GROUP BY g.id, owner.user_id
         ORDER BY g.created_at DESC`,
         [userId, groupMin]
     );
 
+    // Return the list of matching groups
     return {
         items: result.rows
     };
 }
+
+// Retrieve a specific group by its ID
 export async function getGroupById(
     groupId: string,
     userId: string,
@@ -101,26 +124,35 @@ export async function getGroupById(
             g.id,
             g.name,
             g.currency,
+
+            -- Determine the current group status
             CASE
                 WHEN g.is_disabled THEN 'disabled'
                 WHEN COUNT(m.user_id) >= $3 THEN 'active'
                 ELSE 'forming'
             END AS status,
+
+            -- Retrieve the owner ID and active member count
             owner.user_id AS "ownerId",
             COUNT(m.user_id)::int AS "memberCount"
 
         FROM groups g
 
+        -- Find the active owner of the group
         JOIN memberships owner
             ON owner.group_id = g.id
             AND owner.role = 'owner'
             AND owner.status = 'active'
 
+        -- Retrieve all active members of the group
         JOIN memberships m
             ON m.group_id = g.id
             AND m.status = 'active'
 
+        -- Filter the group using its ID
         WHERE g.id = $1
+
+            -- Verify the requesting user's active membership
             AND EXISTS (
                 SELECT 1
                 FROM memberships um
@@ -129,9 +161,11 @@ export async function getGroupById(
                     AND um.status = 'active'
             )
 
+        -- Combine membership records into a single group result
         GROUP BY g.id, owner.user_id`,
         [groupId, userId, groupMin]
     );
 
+    // Return the matching group or null if not found
     return result.rows[0] ?? null;
 }

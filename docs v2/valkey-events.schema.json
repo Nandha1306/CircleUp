@@ -267,66 +267,6 @@
           "format": "uuid"
         },
         "type": {
-          "const": "policy.changed"
-        },
-        "version": {
-          "const": 1
-        },
-        "source": {
-          "const": "rules"
-        },
-        "occurredAt": {
-          "type": "string",
-          "format": "date-time"
-        },
-        "subject": {
-          "type": "string",
-          "format": "uuid"
-        },
-        "requestId": {
-          "type": "string",
-          "minLength": 1
-        },
-        "data": {
-          "type": "object",
-          "properties": {
-            "policyId": {
-              "type": "string",
-              "format": "uuid"
-            },
-            "revision": {
-              "type": "integer",
-              "minimum": 1
-            }
-          },
-          "required": [
-            "policyId",
-            "revision"
-          ],
-          "additionalProperties": false
-        }
-      },
-      "required": [
-        "id",
-        "type",
-        "version",
-        "source",
-        "occurredAt",
-        "subject",
-        "requestId",
-        "data"
-      ],
-      "additionalProperties": false,
-      "description": "rules.events -> All policy consumers"
-    },
-    {
-      "type": "object",
-      "properties": {
-        "id": {
-          "type": "string",
-          "format": "uuid"
-        },
-        "type": {
           "const": "share.stopped"
         },
         "version": {
@@ -991,6 +931,426 @@
       ],
       "additionalProperties": false,
       "description": "admin.events -> Notifications"
+    },
+    {
+      "type": "object",
+      "properties": {
+        "id": {
+          "type": "string",
+          "format": "uuid"
+        },
+        "type": {
+          "const": "policy.changed"
+        },
+        "version": {
+          "const": 1
+        },
+        "source": {
+          "const": "identity"
+        },
+        "occurredAt": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "subject": {
+          "type": "string",
+          "format": "uuid"
+        },
+        "requestId": {
+          "type": "string",
+          "minLength": 1
+        },
+        "data": {
+          "type": "object",
+          "properties": {
+            "policyId": {
+              "type": "string",
+              "format": "uuid"
+            },
+            "revision": {
+              "type": "integer",
+              "minimum": 1
+            }
+          },
+          "required": [
+            "policyId",
+            "revision"
+          ],
+          "additionalProperties": false
+        }
+      },
+      "required": [
+        "id",
+        "type",
+        "version",
+        "source",
+        "occurredAt",
+        "subject",
+        "requestId",
+        "data"
+      ],
+      "additionalProperties": false,
+      "description": "identity.events -> Realtime, audit, affected domain sessions"
+    },
+    {
+      "type": "object",
+      "properties": {
+        "id": {
+          "type": "string",
+          "format": "uuid"
+        },
+        "type": {
+          "const": "policy.changed"
+        },
+        "version": {
+          "const": 1
+        },
+        "source": {
+          "const": "groups"
+        },
+        "occurredAt": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "subject": {
+          "type": "string",
+          "format": "uuid"
+        },
+        "requestId": {
+          "type": "string",
+          "minLength": 1
+        },
+        "data": {
+          "type": "object",
+          "properties": {
+            "policyId": {
+              "type": "string",
+              "format": "uuid"
+            },
+            "revision": {
+              "type": "integer",
+              "minimum": 1
+            }
+          },
+          "required": [
+            "policyId",
+            "revision"
+          ],
+          "additionalProperties": false
+        }
+      },
+      "required": [
+        "id",
+        "type",
+        "version",
+        "source",
+        "occurredAt",
+        "subject",
+        "requestId",
+        "data"
+      ],
+      "additionalProperties": false,
+      "description": "groups.events -> Realtime, audit, affected domain sessions"
+    },
+    {
+      "type": "object",
+      "properties": {
+        "id": {
+          "type": "string",
+          "format": "uuid"
+        },
+        "type": {
+          "const": "policy.changed"
+        },
+        "version": {
+          "const": 1
+        },
+        "source": {
+          "const": "location"
+        },
+        "occurredAt": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "subject": {
+          "type": "string",
+          "format": "uuid"
+        },
+        "requestId": {
+          "type": "string",
+          "minLength": 1
+        },
+        "data": {
+          "type": "object",
+          "properties": {
+            "policyId": {
+              "type": "string",
+              "format": "uuid"
+            },
+            "revision": {
+              "type": "integer",
+              "minimum": 1
+            }
+          },
+          "required": [
+            "policyId",
+            "revision"
+          ],
+          "additionalProperties": false
+        }
+      },
+      "required": [
+        "id",
+        "type",
+        "version",
+        "source",
+        "occurredAt",
+        "subject",
+        "requestId",
+        "data"
+      ],
+      "additionalProperties": false,
+      "description": "location.events -> Realtime, audit, affected domain sessions"
+    },
+    {
+      "type": "object",
+      "properties": {
+        "id": {
+          "type": "string",
+          "format": "uuid"
+        },
+        "type": {
+          "const": "policy.changed"
+        },
+        "version": {
+          "const": 1
+        },
+        "source": {
+          "const": "media"
+        },
+        "occurredAt": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "subject": {
+          "type": "string",
+          "format": "uuid"
+        },
+        "requestId": {
+          "type": "string",
+          "minLength": 1
+        },
+        "data": {
+          "type": "object",
+          "properties": {
+            "policyId": {
+              "type": "string",
+              "format": "uuid"
+            },
+            "revision": {
+              "type": "integer",
+              "minimum": 1
+            }
+          },
+          "required": [
+            "policyId",
+            "revision"
+          ],
+          "additionalProperties": false
+        }
+      },
+      "required": [
+        "id",
+        "type",
+        "version",
+        "source",
+        "occurredAt",
+        "subject",
+        "requestId",
+        "data"
+      ],
+      "additionalProperties": false,
+      "description": "media.events -> Realtime, audit, affected domain sessions"
+    },
+    {
+      "type": "object",
+      "properties": {
+        "id": {
+          "type": "string",
+          "format": "uuid"
+        },
+        "type": {
+          "const": "policy.changed"
+        },
+        "version": {
+          "const": 1
+        },
+        "source": {
+          "const": "calls"
+        },
+        "occurredAt": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "subject": {
+          "type": "string",
+          "format": "uuid"
+        },
+        "requestId": {
+          "type": "string",
+          "minLength": 1
+        },
+        "data": {
+          "type": "object",
+          "properties": {
+            "policyId": {
+              "type": "string",
+              "format": "uuid"
+            },
+            "revision": {
+              "type": "integer",
+              "minimum": 1
+            }
+          },
+          "required": [
+            "policyId",
+            "revision"
+          ],
+          "additionalProperties": false
+        }
+      },
+      "required": [
+        "id",
+        "type",
+        "version",
+        "source",
+        "occurredAt",
+        "subject",
+        "requestId",
+        "data"
+      ],
+      "additionalProperties": false,
+      "description": "calls.events -> Realtime, audit, affected domain sessions"
+    },
+    {
+      "type": "object",
+      "properties": {
+        "id": {
+          "type": "string",
+          "format": "uuid"
+        },
+        "type": {
+          "const": "policy.changed"
+        },
+        "version": {
+          "const": 1
+        },
+        "source": {
+          "const": "expenses"
+        },
+        "occurredAt": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "subject": {
+          "type": "string",
+          "format": "uuid"
+        },
+        "requestId": {
+          "type": "string",
+          "minLength": 1
+        },
+        "data": {
+          "type": "object",
+          "properties": {
+            "policyId": {
+              "type": "string",
+              "format": "uuid"
+            },
+            "revision": {
+              "type": "integer",
+              "minimum": 1
+            }
+          },
+          "required": [
+            "policyId",
+            "revision"
+          ],
+          "additionalProperties": false
+        }
+      },
+      "required": [
+        "id",
+        "type",
+        "version",
+        "source",
+        "occurredAt",
+        "subject",
+        "requestId",
+        "data"
+      ],
+      "additionalProperties": false,
+      "description": "expenses.events -> Realtime, audit, affected domain sessions"
+    },
+    {
+      "type": "object",
+      "properties": {
+        "id": {
+          "type": "string",
+          "format": "uuid"
+        },
+        "type": {
+          "const": "policy.changed"
+        },
+        "version": {
+          "const": 1
+        },
+        "source": {
+          "const": "events"
+        },
+        "occurredAt": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "subject": {
+          "type": "string",
+          "format": "uuid"
+        },
+        "requestId": {
+          "type": "string",
+          "minLength": 1
+        },
+        "data": {
+          "type": "object",
+          "properties": {
+            "policyId": {
+              "type": "string",
+              "format": "uuid"
+            },
+            "revision": {
+              "type": "integer",
+              "minimum": 1
+            }
+          },
+          "required": [
+            "policyId",
+            "revision"
+          ],
+          "additionalProperties": false
+        }
+      },
+      "required": [
+        "id",
+        "type",
+        "version",
+        "source",
+        "occurredAt",
+        "subject",
+        "requestId",
+        "data"
+      ],
+      "additionalProperties": false,
+      "description": "events.events -> Realtime, audit, affected domain sessions"
     }
   ],
   "examples": [
@@ -1045,19 +1405,6 @@
         "groupId": "00000000-0000-4000-8000-000000000001",
         "userId": "00000000-0000-4000-8000-000000000002",
         "action": "joined",
-        "revision": 1
-      }
-    },
-    {
-      "id": "00000000-0000-4000-8000-000000000105",
-      "type": "policy.changed",
-      "version": 1,
-      "source": "rules",
-      "occurredAt": "2027-01-15T12:00:00Z",
-      "subject": "00000000-0000-4000-8000-000000000001",
-      "requestId": "demo-123",
-      "data": {
-        "policyId": "00000000-0000-4000-8000-000000000001",
         "revision": 1
       }
     },
@@ -1204,6 +1551,97 @@
       "requestId": "demo-123",
       "data": {
         "reportId": "00000000-0000-4000-8000-000000000001"
+      }
+    },
+    {
+      "id": "00000000-0000-4000-8000-000000000900",
+      "type": "policy.changed",
+      "version": 1,
+      "source": "identity",
+      "occurredAt": "2027-01-15T12:00:00Z",
+      "subject": "00000000-0000-4000-8000-000000000001",
+      "requestId": "demo-123",
+      "data": {
+        "policyId": "00000000-0000-4000-8000-000000000001",
+        "revision": 1
+      }
+    },
+    {
+      "id": "00000000-0000-4000-8000-000000000901",
+      "type": "policy.changed",
+      "version": 1,
+      "source": "groups",
+      "occurredAt": "2027-01-15T12:00:00Z",
+      "subject": "00000000-0000-4000-8000-000000000001",
+      "requestId": "demo-123",
+      "data": {
+        "policyId": "00000000-0000-4000-8000-000000000001",
+        "revision": 1
+      }
+    },
+    {
+      "id": "00000000-0000-4000-8000-000000000902",
+      "type": "policy.changed",
+      "version": 1,
+      "source": "location",
+      "occurredAt": "2027-01-15T12:00:00Z",
+      "subject": "00000000-0000-4000-8000-000000000001",
+      "requestId": "demo-123",
+      "data": {
+        "policyId": "00000000-0000-4000-8000-000000000001",
+        "revision": 1
+      }
+    },
+    {
+      "id": "00000000-0000-4000-8000-000000000903",
+      "type": "policy.changed",
+      "version": 1,
+      "source": "media",
+      "occurredAt": "2027-01-15T12:00:00Z",
+      "subject": "00000000-0000-4000-8000-000000000001",
+      "requestId": "demo-123",
+      "data": {
+        "policyId": "00000000-0000-4000-8000-000000000001",
+        "revision": 1
+      }
+    },
+    {
+      "id": "00000000-0000-4000-8000-000000000904",
+      "type": "policy.changed",
+      "version": 1,
+      "source": "calls",
+      "occurredAt": "2027-01-15T12:00:00Z",
+      "subject": "00000000-0000-4000-8000-000000000001",
+      "requestId": "demo-123",
+      "data": {
+        "policyId": "00000000-0000-4000-8000-000000000001",
+        "revision": 1
+      }
+    },
+    {
+      "id": "00000000-0000-4000-8000-000000000905",
+      "type": "policy.changed",
+      "version": 1,
+      "source": "expenses",
+      "occurredAt": "2027-01-15T12:00:00Z",
+      "subject": "00000000-0000-4000-8000-000000000001",
+      "requestId": "demo-123",
+      "data": {
+        "policyId": "00000000-0000-4000-8000-000000000001",
+        "revision": 1
+      }
+    },
+    {
+      "id": "00000000-0000-4000-8000-000000000906",
+      "type": "policy.changed",
+      "version": 1,
+      "source": "events",
+      "occurredAt": "2027-01-15T12:00:00Z",
+      "subject": "00000000-0000-4000-8000-000000000001",
+      "requestId": "demo-123",
+      "data": {
+        "policyId": "00000000-0000-4000-8000-000000000001",
+        "revision": 1
       }
     }
   ]

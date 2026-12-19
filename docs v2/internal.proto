@@ -12,10 +12,6 @@ service EligibilityService {
   rpc CheckJoinEligibility(CheckJoinEligibilityRequest) returns (Eligibility);
 }
 
-service PolicyService {
-  rpc GetEffectivePolicy(PolicyRequest) returns (EffectivePolicy);
-}
-
 service CallControlService {
   rpc StartEventCall(StartEventCallRequest) returns (EventCall);
 }
@@ -50,26 +46,6 @@ message CheckJoinEligibilityRequest {
 message Eligibility {
   bool eligible = 1;
   string policy_version = 2;
-}
-
-message PolicyRequest {
-  string region = 1;
-  optional string organization_id = 2;
-}
-
-message EffectivePolicy {
-  string version = 1;
-  uint32 group_min = 2;
-  uint32 group_max = 3;
-  uint32 registration_age_min = 4;
-  uint32 registration_age_max = 5;
-  uint32 join_age_min = 6;
-  uint32 join_age_max = 7;
-  map<string, bool> enabled_features = 8;
-  uint64 image_max_bytes = 9;
-  uint64 group_storage_max_bytes = 10;
-  uint32 call_max_participants = 11;
-  uint32 call_max_seconds = 12;
 }
 
 message StartEventCallRequest {

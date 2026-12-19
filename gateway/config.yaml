@@ -1,0 +1,34 @@
+apisix:
+  # Enable named path parameters such as /v1/groups/:groupId.
+  router:
+    http: radixtree_uri_with_parameter
+  node_listen:
+    # Keep APISIX's HTTP listener on its container loopback.
+    - ip: 127.0.0.1
+      port: 9080
+  enable_admin: false
+  enable_control: false
+  ssl:
+    # Public development HTTPS terminates here before a new TLS connection
+    # is established to the selected backend.
+    enable: true
+    listen:
+      - port: 9443
+    ssl_protocols: TLSv1.2 TLSv1.3
+    ssl_trusted_certificate: /run/tls/ca.pem
+deployment:
+  # Load routes from the generated file, without an etcd configuration store.
+  role: data_plane
+  role_data_plane:
+    config_provider: yaml
+nginx_config:
+  worker_processes: 1
+  error_log_level: warn
+  http_server_configuration_snippet: |
+    # APISIX 3.14 HTTP upstream verification is enabled explicitly in Nginx.
+    proxy_ssl_verify on;
+    proxy_ssl_verify_depth 2;
+  http:
+    # Send the upstream hostname as SNI and check its certificate identity.
+    proxy_ssl_server_name: true
+    client_max_body_size: 12m

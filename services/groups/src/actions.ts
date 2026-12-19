@@ -4,6 +4,7 @@ import type { PoolClient } from 'pg';
 import { getPool, policy } from './db.js';
 import { getGroupById } from './repositories/group.repository.js';
 
+// Registered only for loopback development. Contacts come from fixtures, never the invite response.
 export function actor(r: FastifyRequest) {
   const n = /^Bearer local-([1-4])$/.exec(r.headers.authorization ?? '')?.[1];
   if (!n) return;
@@ -42,6 +43,7 @@ async function transaction<T>(fn: (db: PoolClient) => Promise<T>) {
     db.release();
   }
 }
+// Serialize joins, transfers and removals on the same group before counting seats.
 async function lock(db: PoolClient, id: string) {
   const {
     rows: [g],
@@ -66,17 +68,53 @@ function uuid(value: unknown) {
     fail(400);
   return value.toLowerCase();
 }
+// Reject unsupported scopes so a regional write cannot overwrite global defaults.
+function policyView(row: Record<string, unknown>) {
+  return {
+    scope: { type: 'global' },
+    version: 'v' + row.revision,
+    values: {
+      groupMin: row.min_size,
+      groupMax: row.max_size,
+      joinAgeMin: row.min_age,
+      joinAgeMax: row.max_age,
+    },
+  };
+}
 export function registerActions(app: FastifyInstance) {
   app.get(admin, async (r) => {
     if (!actor(r)?.admin) fail(403);
-    return policy();
+    const q = r.query as Record<string, string>;
+    if (q.scopeType !== 'global' || q.scopeId !== undefined) fail(400);
+    return policyView(await policy());
   });
   app.put(admin, async (r) => {
-    if (!actor(r)?.admin) fail(403);
-    const { min_size, max_size, min_age, max_age } = (r.body ?? {}) as Record<
-      string,
-      number
-    >;
+    const user = actor(r);
+    if (!user?.admin) fail(403);
+    const input = r.body as {
+      scope?: { type: string };
+      values?: Record<string, number>;
+      expectedVersion?: string;
+      reason?: string;
+    };
+    if (
+      input?.scope?.type !== 'global' ||
+      Object.keys(input.scope).length !== 1 ||
+      !input.values ||
+      Object.keys(input.values).length !== 4 ||
+      Object.keys(input).length !== 4 ||
+      typeof input.expectedVersion !== 'string' ||
+      typeof input.reason !== 'string' ||
+      !input.reason.trim() ||
+      input.reason.length > 400
+    )
+      fail(400);
+    const {
+      groupMin: min_size,
+      groupMax: max_size,
+      joinAgeMin: min_age,
+      joinAgeMax: max_age,
+    } = input.values;
     const values = [min_size, max_size, min_age, max_age];
     if (
       !values.every(Number.isSafeInteger) ||
@@ -88,12 +126,21 @@ export function registerActions(app: FastifyInstance) {
       max_age > 120
     )
       fail(400);
-    return (
-      await getPool().query(
-        'UPDATE group_policy SET min_size=$1,max_size=$2,min_age=$3,max_age=$4 RETURNING *',
-        values,
-      )
-    ).rows[0];
+    // Compare and increment in one statement to prevent stale admin writes.
+    return transaction(async (db) => {
+      const {
+        rows: [row],
+      } = await db.query(
+        "UPDATE group_policy SET min_size=$1,max_size=$2,min_age=$3,max_age=$4,revision=revision+1 WHERE 'v'||revision::text=$5 RETURNING *",
+        [...values, input.expectedVersion],
+      );
+      if (!row) fail(409);
+      await db.query(
+        'INSERT INTO group_policy_history(revision,actor_id,reason,policy_values) VALUES($1,$2,$3,$4)',
+        [row.revision, user.id, input.reason, input.values],
+      );
+      return policyView(row);
+    });
   });
   app.get(base + '/members', async (r) => {
     const id = uuid((r.params as Record<string, string>).groupId);

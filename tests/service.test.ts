@@ -1,7 +1,9 @@
 import { describe, expect, it, vi } from 'vitest';
 import { createService } from '../packages/server/index.js';
+import { readFileSync } from 'node:fs';
 
-describe.each(["identity","groups","rules","realtime","location","media","notifications"])('%s service', (name) => {
+const names = Object.keys(JSON.parse(readFileSync('packages/service-inventory.json', 'utf8')));
+describe.each(names)('%s service', (name) => {
   it('exposes both private probes and returns 404 on unknown routes', async () => {
     vi.stubEnv('CIRCLEUP_LOCAL', '1');
     vi.stubEnv('DATABASE_URL', '');
@@ -10,6 +12,7 @@ describe.each(["identity","groups","rules","realtime","location","media","notifi
     try {
       for (const url of ['/healthz', '/readyz']) {
         const response = await app.inject({ method: 'GET', url });
+        // Liveness remains independent of the database. Readiness must fail closed.
         if (name === 'groups' && url === '/readyz') {
           expect(response.statusCode).toBe(503);
           expect(response.json().status).toBe('unavailable');

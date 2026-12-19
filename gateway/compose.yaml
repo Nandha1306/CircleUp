@@ -1,0 +1,52 @@
+name: circleup-dev
+# File paths are relative to this Compose file. Docker build contexts use the
+# repository root so each service can include shared packages.
+services:
+  gateway:
+    image: apache/apisix:3.14.1-debian
+    ports:
+      # Reachable from this computer only. Other service ports stay unpublished.
+      - "127.0.0.1:18443:9443"
+    volumes:
+      # Configuration and certificates are read-only inside the gateway.
+      - ./config.yaml:/usr/local/apisix/conf/config.yaml:ro
+      - ../.tmp/gateway/apisix.yaml:/usr/local/apisix/conf/apisix.yaml:ro
+      - ../.tmp/gateway/gateway:/run/tls:ro
+    networks: [backend]
+    depends_on:
+      # Orders startup. Integration tests still wait for TLS readiness.
+      - identity
+      - groups
+      - realtime
+      - location
+      - media
+      - notifications
+  identity:
+    # All APIs follow this pattern: own image, own certificate and private DNS.
+    build: {context: .., dockerfile: services/identity/Dockerfile}
+    volumes: ["../.tmp/gateway/identity:/run/tls:ro"]
+    networks: [backend]
+  groups:
+    build: {context: .., dockerfile: services/groups/Dockerfile}
+    volumes: ["../.tmp/gateway/groups:/run/tls:ro"]
+    networks: [backend]
+  realtime:
+    build: {context: .., dockerfile: services/realtime/Dockerfile}
+    volumes: ["../.tmp/gateway/realtime:/run/tls:ro"]
+    networks: [backend]
+  location:
+    build: {context: .., dockerfile: services/location/Dockerfile}
+    volumes: ["../.tmp/gateway/location:/run/tls:ro"]
+    networks: [backend]
+  media:
+    build: {context: .., dockerfile: services/media/Dockerfile}
+    volumes: ["../.tmp/gateway/media:/run/tls:ro"]
+    networks: [backend]
+  notifications:
+    build: {context: .., dockerfile: services/notifications/Dockerfile}
+    volumes: ["../.tmp/gateway/notifications:/run/tls:ro"]
+    networks: [backend]
+networks:
+  # A Compose network provides DNS and container connectivity. It is not a
+  # network-policy system; mTLS and application authorization still matter.
+  backend:

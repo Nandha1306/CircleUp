@@ -36,7 +36,11 @@ it.skipIf(!process.env.GROUPS_TEST_URL)(
     try {
       await db.query('CREATE SCHEMA ' + schema);
       expect((await app.inject('/readyz')).statusCode).toBe(503);
-      for (const file of ['001_group_foundation', '002_invites'])
+      for (const file of [
+        '001_group_foundation',
+        '002_invites',
+        '003_policy_version',
+      ])
         await db.query(
           readFileSync('services/groups/migrations/' + file + '.sql', 'utf8'),
         );
@@ -44,13 +48,26 @@ it.skipIf(!process.env.GROUPS_TEST_URL)(
       expect((await app.inject('/v1/groups')).statusCode).toBe(401);
       const update = (max_size: number) =>
         api(1, 'PUT', 'admin/policies/groups', {
-          min_size: 2,
-          max_size,
-          min_age: 18,
-          max_age: 90,
+          scope: { type: 'global' },
+          expectedVersion: 'v1',
+          reason: 'Exercise final seat',
+          values: {
+            groupMin: 2,
+            groupMax: max_size,
+            joinAgeMin: 18,
+            joinAgeMax: 90,
+          },
         });
       expect((await update(1)).statusCode).toBe(400);
       expect((await update(2)).statusCode).toBe(200);
+      expect((await update(3)).statusCode).toBe(409);
+      expect(
+        (await api(1, 'GET', 'admin/policies/groups?scopeType=global')).json(),
+      ).toMatchObject({ version: 'v2', values: { groupMax: 2 } });
+      expect(
+        (await api(2, 'GET', 'admin/policies/groups?scopeType=global'))
+          .statusCode,
+      ).toBe(403);
       const group = (await api(1, 'POST', 'groups', { name: 'Trip' })).json();
       expect(group.id).toBeTruthy();
       const path = 'groups/' + group.id;

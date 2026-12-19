@@ -4,6 +4,7 @@ const { Pool } = pg;
 
 let pool: pg.Pool | undefined;
 
+// Reuse one bounded pool per process, opening connections only on demand.
 export function getPool(): pg.Pool {
   if (!pool) {
     const connectionString = process.env.DATABASE_URL;
@@ -32,7 +33,9 @@ export async function checkDatabaseConnection() {
 export async function policy() {
   const {
     rows: [row],
-  } = await getPool().query('SELECT * FROM group_policy WHERE singleton');
+  } = await getPool().query(
+    'SELECT min_size,max_size,min_age,max_age,revision FROM group_policy WHERE singleton',
+  );
   if (!row) throw new Error('Group policy unavailable');
   return row;
 }
