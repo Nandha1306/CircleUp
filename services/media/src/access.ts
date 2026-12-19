@@ -1,0 +1,39 @@
+import { MediaError } from './errors.js';
+import { uuidPattern, type PolicyContext, type Scope } from './policies.js';
+
+export interface Membership extends PolicyContext {
+  active: boolean;
+  role: 'member' | 'owner';
+  groupFeaturesAvailable: boolean;
+}
+
+// Inject verified Identity and mTLS Groups adapters at composition time. Neither
+// browser headers nor local policy edits establish membership/admin privileges.
+export interface MediaAccess {
+  authenticate(authorization?: string): Promise<string>;
+  membership(userId: string, groupId: string): Promise<Membership>;
+  authorizeAdmin(userId: string, scope: Scope): Promise<void>;
+}
+
+// Bound peer calls without retaining request processing after a timeout. Real
+// adapters must also pass deadlines/cancellation to their network transports.
+export async function peerCall<T>(work: () => Promise<T>, timeoutMs = 2000): Promise<T> {
+  let timer: ReturnType<typeof setTimeout> | undefined;
+  try {
+    return await Promise.race([Promise.resolve().then(work), new Promise<never>((_, reject) => {
+      timer = setTimeout(() => reject(new MediaError(503, 'DEPENDENCY_UNAVAILABLE', 'Media authorization is unavailable')), timeoutMs);
+    })]);
+  } finally { clearTimeout(timer); }
+}
+
+export function membershipContext(membership: Membership): PolicyContext {
+  if (typeof membership.active !== 'boolean') throw new MediaError(503, 'INVALID_MEMBERSHIP', 'Membership decision is unavailable');
+  if (!membership.active) throw new MediaError(404, 'NOT_A_MEMBER', 'Group is unavailable');
+  if (typeof membership.groupFeaturesAvailable !== 'boolean' ||
+      !['member', 'owner'].includes(membership.role) || !/^[A-Z]{2}$/.test(membership.region) ||
+      (membership.organizationId !== undefined && !uuidPattern.test(membership.organizationId))) {
+    throw new MediaError(503, 'INVALID_MEMBERSHIP', 'Membership decision is unavailable');
+  }
+  if (!membership.groupFeaturesAvailable) throw new MediaError(403, 'GROUP_UNAVAILABLE', 'Group features are unavailable');
+  return { region: membership.region, ...(membership.organizationId ? { organizationId: membership.organizationId.toLowerCase() } : {}) };
+}

@@ -25,13 +25,17 @@ async function main() {
           await client.query("SELECT pg_advisory_xact_lock(hashtextextended('media:migrations', 0))");
           await client.query(`CREATE SCHEMA IF NOT EXISTS media;
             CREATE TABLE IF NOT EXISTS media.schema_migrations (version integer PRIMARY KEY, applied_at timestamptz NOT NULL DEFAULT now())`);
-          const applied = await client.query('SELECT version FROM media.schema_migrations WHERE version = 1');
-          if (!applied.rowCount) {
-            await client.query(readFileSync('services/media/migrations/001-reservations.sql', 'utf8'));
-            await client.query('INSERT INTO media.schema_migrations(version) VALUES (1)');
+          // Append migrations; do not replay or rewrite an already applied schema.
+          const appliedNow: number[] = [];
+          for (const [version, file] of [[1, '001-reservations.sql'], [2, '002-policies.sql']] as const) {
+            const applied = await client.query('SELECT version FROM media.schema_migrations WHERE version = $1', [version]);
+            if (applied.rowCount) continue;
+            await client.query(readFileSync(`services/media/migrations/${file}`, 'utf8'));
+            await client.query('INSERT INTO media.schema_migrations(version) VALUES ($1)', [version]);
+            appliedNow.push(version);
           }
           await client.query('COMMIT');
-          console.log(applied.rowCount ? 'MK-03 migration already applied.' : 'MK-03 migration applied.');
+          console.log(appliedNow.length ? `Media migrations applied: ${appliedNow.join(', ')}.` : 'Media migrations already applied.');
         } catch (error) {
           await client.query('ROLLBACK');
           throw error;

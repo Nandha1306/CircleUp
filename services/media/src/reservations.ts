@@ -1,11 +1,9 @@
 import { createHash, randomBytes, randomUUID } from 'node:crypto';
 import type { Pool, PoolClient } from 'pg';
-
-export class MediaError extends Error {
-  constructor(public status: number, public code: string, message: string) {
-    super(message);
-  }
-}
+import { MediaError } from './errors.js';
+import { PolicyStore, type PolicyContext } from './policies.js';
+import { lockPolicies, transaction } from './transaction.js';
+export { MediaError } from './errors.js';
 
 export interface PhotoInput {
   contentType: 'image/jpeg' | 'image/png' | 'image/webp';
@@ -18,11 +16,6 @@ export interface Upload {
   uploadUrl: string;
   uploadToken: string;
   expiresAt: string;
-}
-
-export interface MediaPolicy {
-  imageMaxBytes: number;
-  groupStorageMaxBytes: number;
 }
 
 // This adapter generates private keys only. No bytes are accepted in MK-03.
@@ -40,21 +33,6 @@ export class ReservationStore {
     private ttlMs = 15 * 60 * 1000,
   ) {}
 
-  private async transaction<T>(work: (client: PoolClient) => Promise<T>) {
-    const client = await this.pool.connect();
-    try {
-      await client.query('BEGIN');
-      const value = await work(client);
-      await client.query('COMMIT');
-      return value;
-    } catch (error) {
-      await client.query('ROLLBACK');
-      throw error;
-    } finally {
-      client.release();
-    }
-  }
-
   private async expire(client: PoolClient, groupId: string, now: Date) {
     await client.query(`
       WITH released AS (
@@ -67,12 +45,17 @@ export class ReservationStore {
       WHERE group_id = $1`, [groupId, now]);
   }
 
-  async reserve(userId: string, groupId: string, key: string, input: PhotoInput, policy: MediaPolicy): Promise<Upload> {
+  async reserve(userId: string, groupId: string, key: string, input: PhotoInput, context: PolicyContext): Promise<Upload> {
     const hash = createHash('sha256').update(JSON.stringify([
       groupId, input.contentType, input.bytes, input.caption ?? null,
     ])).digest('hex');
 
-    return this.transaction(async (client) => {
+    return transaction(this.pool, async (client) => {
+      await lockPolicies(client);
+      const policy = await new PolicyStore(this.pool).effective(client, context);
+      // Recheck on retries as well: disabled Media cannot reissue a grant.
+      if (!policy.enabled) throw new MediaError(403, 'MEDIA_DISABLED', 'Media uploads are disabled');
+      if (input.bytes > policy.imageMaxBytes) throw new MediaError(413, 'IMAGE_TOO_LARGE', 'Declared image size exceeds policy');
       // Idempotency is scoped to caller + operation, including across groups.
       await client.query('SELECT pg_advisory_xact_lock(hashtextextended($1, 0))', [`reservePhoto:${userId}:${key}`]);
       const previous = await client.query(`SELECT * FROM media.photo_reservations
@@ -86,7 +69,6 @@ export class ReservationStore {
         }
         return this.upload(row.id, row.group_id, row.upload_token, row.expires_at);
       }
-      if (input.bytes > policy.imageMaxBytes) throw new MediaError(413, 'IMAGE_TOO_LARGE', 'Declared image size exceeds policy');
 
       await client.query('INSERT INTO media.albums (group_id) VALUES ($1) ON CONFLICT DO NOTHING', [groupId]);
       // Every quota mutation holds this album row lock, including expiry.
@@ -119,7 +101,7 @@ export class ReservationStore {
     const groups = await this.pool.query(`SELECT DISTINCT group_id FROM media.photo_reservations
       WHERE status = 'reserved' AND expires_at <= $1`, [this.now()]);
     for (const { group_id } of groups.rows) {
-      await this.transaction(async (client) => {
+      await transaction(this.pool, async (client) => {
         await client.query('SELECT group_id FROM media.albums WHERE group_id = $1 FOR UPDATE', [group_id]);
         await this.expire(client, group_id, this.now());
       });
@@ -129,5 +111,9 @@ export class ReservationStore {
   async ready() {
     await this.pool.query('SELECT group_id FROM media.albums LIMIT 0');
     await this.pool.query('SELECT id FROM media.photo_reservations LIMIT 0');
+    await this.pool.query('SELECT id FROM media.policies LIMIT 0');
+    await this.pool.query('SELECT id FROM media.policy_audit LIMIT 0');
+    await this.pool.query('SELECT id FROM media.outbox LIMIT 0');
+    await this.pool.query('SELECT actor_id FROM media.policy_receipts LIMIT 0');
   }
 }

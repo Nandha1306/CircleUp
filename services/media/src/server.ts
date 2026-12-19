@@ -3,12 +3,13 @@ import { register } from './routes.js';
 import { createMediaPool } from './database.js';
 import { assertLocalDemo, demoAccess } from './demo.js';
 import { ReservationStore } from './reservations.js';
+import { PolicyStore } from './policies.js';
 
 const demo = process.env.MEDIA_DEMO_MODE === '1';
 if (demo) assertLocalDemo();
 const pool = demo ? createMediaPool() : undefined;
 const store = pool ? new ReservationStore(pool) : undefined;
-const app = createService('media', (app) => register(app, store ? { store, access: demoAccess } : undefined));
+const app = createService('media', (app) => register(app, store && pool ? { store, policies: new PolicyStore(pool), access: demoAccess } : undefined));
 if (store && pool) {
   pool.on('error', () => app.log.error('Media database connection failed'));
   try {

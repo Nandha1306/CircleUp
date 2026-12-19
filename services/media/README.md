@@ -1,123 +1,143 @@
-# MK-03 · Media reservations
+# Media — MO-A02 policy and reservations
 
-Branch: `feat/mk-03-media-reservations`. Reviewer: Niviya.
+This is the local continuation of PR #2 on `feat/mk-03-media-reservations`.
+The MK-03 reservation increment is retained; current task IDs are MO-A02 and
+MO-A03. Media owns PostgreSQL policy and quota decisions. No Rules service or
+GetEffectivePolicy RPC is used.
 
-This increment implements storage reservations in PostgreSQL. Object storage only
-generates private keys. Identity, membership and effective policy use explicit
-local fixtures. File bytes, worker processing, album listing and downloads belong
-to later stories. The returned upload URL describes MK-04; it currently returns 404.
+## Request and data flow
 
-## Run the local demo
+`POST /v1/groups/:groupId/photos` authenticates through an injected Identity
+adapter, checks Groups membership, then reads Media's policy in the same
+transaction that reserves quota. Region/organization come from the trusted
+membership decision, never request headers. Inactive membership returns 404,
+unavailable group features return 403, and failed adapters return 503. Peer calls
+have a two-second application deadline; real adapters must also implement
+transport deadlines/cancellation.
 
-From the repository root, use the ignored `.env.local` with the dedicated
-`circleup_media` database and `circleup_media_app` user. `.env.example` lists the
-connection settings. Do not commit the real password.
+`access.ts` defines the adapter contract. The demo uses guarded Identity/Groups
+fixtures. Real token/session verification, scoped admin MFA and mTLS membership
+clients remain integration dependencies. Demo mode requires `CIRCLEUP_LOCAL=1`,
+refuses production and binds loopback. The normal server without production
+adapters stays not ready and never falls back to fixtures.
+
+`GET /v1/admin/policies/media?scopeType=global` reads a policy. Use
+`scopeType=region&scopeId=IN` or `scopeType=organization&scopeId=<UUID>` for
+an override. PUT requires scoped admin authorization, all three values,
+`expectedVersion`, a reason and a 16–512 character `Idempotency-Key`. Admin
+authorization runs on every request, including retries; a real adapter must
+check role, MFA and scope before returning.
+
+A missing override has version `v0`. Existing rows use `v1`, `v2`, etc.
+Stale edits return 409. Retrying the same actor/key and normalized request
+returns the original response; changed payloads return 409. The transaction
+writes policy, before/after audit, schema-valid `policy.changed` outbox event
+and retry receipt together. Pending outbox delivery to Valkey is follow-up work;
+persisting an event does not publish it.
+
+Reservations resolve individual keys in organization > region > global order.
+PUT replaces all values at its selected scope. Admin GET shows the selected row
+over global fallback for a missing organization/region. It does not guess an
+organization's region. Before using sparse organization overrides in the admin
+UI, integrate a trusted organization-to-region resolver. Reservations already
+receive both scopes from Groups and enforce both.
+
+Shared transaction locks permit reservations across groups concurrently; an
+exclusive policy-edit lock prevents committed edits racing stale reservation
+decisions. Quota mutations and expiry lock each album row. Lowering quota keeps
+usage intact and blocks allocations until they fit. Disabling Media blocks new
+and retried reservations. Future approved-photo reads must retain membership
+checks. MO-A03 must recheck policy during byte upload/completion.
+
+## Files, migrations and configuration
+
+- `migrations/001-reservations.sql`: albums and reservation metadata.
+- `migrations/002-policies.sql`: policy, audit, outbox and retry receipts.
+- `policies.ts`: validation, inheritance, versions and atomic edits.
+- `reservations.ts`: locked quota accounting, grants and expiry.
+- `access.ts`, `routes.ts`: provider boundaries and HTTP problem responses.
+- `server.ts`, `database.ts`: lifecycle, bounded DB connections and cleanup.
+- `swagger.ts`, `demo.ts`: local review UI and guarded fixture adapters.
+- `scripts/media.ts`: dedicated database check and versioned migration runner.
+
+Use Node 24 and pnpm 10.28.2. Configure ignored `.env.local` from `.env.example`
+with the `circleup_media` database and application user; never commit passwords.
+Migrations refuse other databases. They are serialized and transactional, and
+skip applied versions. Add a new migration instead of rewriting an applied one.
+
+The global migration seed starts Media **disabled**, with baseline example
+limits of 10,000,000 bytes/image and 100,000,000 bytes/group. An authorized edit
+must confirm deployment limits and enable it. These are not claimed to be
+sponsor-approved defaults. Starting the demo never resets stored policy.
 
 ```sh
+pnpm install --frozen-lockfile
 pnpm media:db:check
 pnpm media:migrate
 pnpm media:demo
 ```
 
-Open <http://127.0.0.1:8106/docs>. The demo binds to loopback and refuses production
-mode. The service without configured adapters returns 503 for reservations and
-readiness. `/healthz` is liveness; `/readyz` checks database tables. The normal
-`pnpm dev media` command does not enable demo adapters; use `pnpm media:demo`.
-
-The migration creates `media.albums`, `media.photo_reservations` and
-`media.schema_migrations`. It is transactional and repeatable. It refuses to run
-outside the dedicated `circleup_media` database. Migrations use the existing
-application user; no PostgreSQL administrator password is needed by the backend.
-
-## Swagger demonstration
-
-1. Click **Authorize**, enter `local-media-demo-member` (without `Bearer`), and
-   authorize. This is a public development fixture, not a real credential.
-2. Expand `POST /groups/{groupId}/photos`, then **Try it out**.
-3. Use group `00000000-0000-4000-8000-000000000003` and an Idempotency-Key such as
-   `mk03-review-photo-0001`.
-4. Submit the body below. Expect 201 with photoId, gateway-relative uploadUrl,
-   uploadToken and expiresAt. The private object key is never returned.
+Open <http://127.0.0.1:8106/docs>. Authorize `adminBearer` with the public
+fixture `local-media-demo-admin`. GET the global policy, then PUT using its
+returned version and a unique key such as `moa02-policy-demo-0001`:
 
 ```json
 {
-  "contentType": "image/jpeg",
-  "bytes": 10000000
+  "scope": { "type": "global" },
+  "expectedVersion": "v1",
+  "values": {
+    "enabled": true,
+    "imageMaxBytes": 10000000,
+    "groupStorageMaxBytes": 20000000
+  },
+  "reason": "Confirm local demonstration limits"
 }
 ```
 
-Repeat the same key/body: the same grant returns, with no extra quota reserved.
-Change bytes while keeping the key: expect 409 `IDEMPOTENCY_MISMATCH`.
-Use a new key for another 10 MB reservation: expect 201. Use a third key for
-another 10 MB: expect 409 `QUOTA_EXCEEDED`.
+Use the GET version rather than assuming `v1`. Authorize `bearerAuth` with
+`local-media-demo-member`. Reserve against group
+`00000000-0000-4000-8000-000000000003` with a unique reservation key:
 
-Additional examples, each with a new key:
-
-| Case | Expected result |
-| --- | --- |
-| `bytes: 10000001` | 413 `IMAGE_TOO_LARGE` |
-| `contentType: "image/gif"` | 415 `UNSUPPORTED_IMAGE_TYPE` |
-| `bytes: 0` or missing key | 400 |
-| Clear authorization | 401 |
-| A different valid group UUID | 403 |
-
-Fixture limits are 10,000,000 bytes/image and 20,000,000 bytes/group. They are demo
-values, not confirmed product defaults. Reservations expire after 15 minutes.
-A cleanup pass runs every 30 seconds; new reservations also release expired quota
-for their group in the same transaction. An expired key returns 409; use a new key.
-Restarting the service preserves reservations in PostgreSQL.
-
-In pgAdmin, select `circleup_media`, open Query Tool and inspect metadata without
-selecting upload tokens:
-
-```sql
-SELECT group_id, used_bytes, reserved_bytes FROM media.albums;
-SELECT id, group_id, bytes, content_type, status, object_key, expires_at
-FROM media.photo_reservations ORDER BY created_at DESC;
+```json
+{ "contentType": "image/jpeg", "bytes": 10000000 }
 ```
 
-## Validation and review
+Expect two grants within the configured 20 MB quota and 409 on the third.
+Repeat the same key/body for the same grant; change the body with that key for
+409. The upload URL intentionally has no handler yet: private keys are allocated,
+not stored images. Grants expire after 15 minutes. Cleanup runs every 30 seconds
+and during new reservations; failed allocations roll back quota.
+
+`/healthz` is process liveness. `/readyz` requires configured adapters and the
+reservation, policy, audit, outbox and receipt tables; missing migrations or DB
+failures produce 503. If readiness fails, check the database and migrations.
+Disabled-policy 403 needs an authorized edit, not a restart. A stale edit needs
+a reload, and a changed request needs a fresh key. Never expose DB errors,
+credentials or coordinates in logs or review screenshots.
+
+## Verification and remaining acceptance
 
 ```sh
-pnpm lint
-pnpm exec tsc --noEmit
-pnpm contracts
-pnpm test
-pnpm build
+pnpm check
 pnpm media:test:db
 ```
 
-Database tests require the migration and use temporary groups that are removed
-afterwards. They do not truncate data. They check simultaneous quota reservations,
-concurrent idempotency, changed-request conflicts, image size limits, expiry,
-restart recovery, used-byte accounting and transaction rollback after an adapter
-failure. Database tests are skipped in ordinary `pnpm test` and run explicitly
-with `pnpm media:test:db`.
+Ordinary tests do not connect to PostgreSQL. The explicit DB suite creates
+isolated groups, actors and organization overrides and deletes only its rows;
+it never truncates tables or overwrites global policy. It tests concurrent quota
+and retry accounting, expiry/restart recovery, policy version conflicts,
+disabled/size/quota enforcement, inheritance and rollback when outbox fails.
 
-The full `pnpm typecheck` currently also checks Android, whose installed workspace
-is missing Expo/React Native dependencies and `expo/tsconfig.base`. Backend/root
-type checking can be verified separately using `pnpm exec tsc --noEmit`.
+On 19 December, migration 2 and all 13 DB tests passed locally, including an
+HTTP-to-PostgreSQL policy edit/reservation check. `pnpm check` passed lint,
+backend and mobile types, contracts (60 paths / 22 event examples), 24 ordinary
+tests and both web/admin builds. The service esbuild bundle also passed. A
+frozen-lockfile install restored missing mobile dependencies without changing
+the lockfile. Docker's Linux engine was unavailable, so the container build
+remains unverified. These are author-run results; independent review is pending.
+The 17 December demo remains earlier evidence.
 
-For the staff review: demonstrate real PostgreSQL reservation responses and quota
-correctness. Explain that storage and authorization providers are fixtures. This
-does not demonstrate file upload or real identity integration.
-
-Before real integration, confirm Identity token validation with Nandha,
-MembershipService checks with Pavi, and effective photo policy/feature state with
-Niviya. Use bounded, fail-closed calls to the contracts in `docs v2/internal.proto`.
-Keep these providers injected into the route. Real private storage is MK-04;
-events and processing are MK-05/MK-06. PR review and tracker reconciliation remain
-pending; do not mark this story Done solely on the local demo.
-
-## Local evidence · 17 December 2026
-
-- Connected as `circleup_media_app`; migration applied and a second run skipped it.
-- Seven PostgreSQL integration tests passed, including 12 concurrent requests
-  admitting exactly two 10 MB reservations within a 20 MB quota.
-- Live HTTP checks returned 201 for a reservation and its retry, 409 for a changed
-  payload, 413 for excess size, 415 for GIF, 401 for missing credentials and 403 for
-  a non-member group. Only smoke-test rows were removed afterwards.
-- Swagger UI, OpenAPI, JavaScript assets, health and readiness returned HTTP 200.
-- Lint, backend/root types, OpenAPI/event/RPC validation, builds and service bundle
-  checks passed. Full workspace type checking is pending the existing Android
-  dependency setup described above. Independent review is pending.
+Real Identity/Groups adapters, scoped admin/MFA proof, Valkey delivery,
+independent review and deployed integration remain pending. MO-A03 adds upload,
+completion and submission jobs, MO-A04 image processing, and MO-A05 album and
+download screens. This increment does not establish full Stage A completion.
