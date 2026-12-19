@@ -31,7 +31,7 @@ Run each development command in its own terminal.
 | `pnpm mock` | Stateless JSON responses from the Stage A OpenAPI examples on loopback port 17880. Try GET /v1/groups and /v1/groups?mockStatus=403. |
 | `pnpm web` or `pnpm admin` | Vite on 5173 or 5174. Call relative /v1 routes through the development proxy. |
 | `pnpm mobile` | Expo starter. Use an Android emulator or a development device. For local mock calls on an emulator with adb, forward the mock port using `adb reverse tcp:17880 tcp:17880` and use http://127.0.0.1:17880/v1 in the test adapter. |
-| `pnpm dev groups` | One loopback service with GET /healthz and /readyz. Replace groups with another workspace name below. |
+| `pnpm dev groups` | See [Groups setup and database readiness](services/groups/LOCAL.md) for the local API and tests. Replace groups with another workspace name below. |
 
 The mock returns examples without storing mutations. Use local image fixtures for binary content and the socket contract in the use cases for live messages. Production clients use the APISIX HTTPS/WSS origin. Keep the local proxy and fixture adapters in development builds only.
 
