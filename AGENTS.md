@@ -16,3 +16,10 @@
 - Record design choices and relevant trade-offs in plain language with concrete project examples.
 - State what has been verified and any remaining limitations.
 - Link relevant guides from the project README so they are easy to find.
+
+## Feature branches and study notes
+
+- Implement features and related documentation on feature branches; never commit feature work directly to main.
+- Keep unrelated stories on separate feature branches. Sync an existing PR branch without rewriting its history.
+- For each feature increment, create or update a short STUDY.md beside its README. Explain what changed, how the request/data flow works, which files changed, how it was tested and what remains pending.
+- Agent pushes and PR creation, updates or submitted reviews require the user's explicit permission. Read-only PR verification and local commits do not authorize those remote actions.

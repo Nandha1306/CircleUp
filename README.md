@@ -33,6 +33,9 @@ The mock returns examples without storing mutations. Use local image fixtures fo
 
 ## Feature ownership
 
+The [mobile login guide](apps/mobile/README.md) covers MO-A01 configuration,
+session flow, Android/mock setup, navigation slots and its short study guide.
+
 | Owner | Entry points | Reviewer |
 | --- | --- | --- |
 | Nandha | packages/server, scripts, .github, identity 8101, realtime 8104. Lead architecture, CI, gRPC boundaries, Valkey outbox, replay and recovery. | Pavi |
