@@ -31,3 +31,15 @@ Reconcile main's gateway, verified Identity claims, eligibility service, scoped 
 The shared panel in packages/groups-ui calls the REST handlers in routes.ts and actions.ts. Each approval locks the group before checking capacity. The partial unique owner index requires demoting the old owner first, within the same transaction. An invalid transfer rolls back both changes. membership.ts reads the current revision and role for CheckMembership. db.ts probes the schema and policy. A 503 from /readyz means to check DATABASE_URL and migrations 001 through 003. The gateway transport test uses its own echo fixtures and cannot prove application readiness. The gateway development Compose file supplies no Groups database by default.
 
 For a new policy field, add a migration, map the field in policyView and update both validation and the integration test. Database-backed tests run with GROUPS_TEST_URL in CI. The skipped test count should be zero.
+
+## PA-A03 · CheckJoinEligibility
+
+The Groups demo uses synthetic accounts. Without GROUPS_IDENTITY_TARGET the demo checks the fixture age locally. Before testing with Identity, agree on synthetic user IDs and the policy time zone with the Identity owner. Supply the following variables only to the Groups service process.
+
+- GROUPS_IDENTITY_TARGET is the Identity gRPC host and port. Use a hostname covered by its certificate.
+- GROUPS_IDENTITY_TLS_DIR contains ca.pem, cert.pem and key.pem for an authorized Groups client with clientAuth usage. Keep keys outside the repository. The existing gateway setup issues a server-only Groups certificate.
+- GROUPS_POLICY_TIME_ZONE is the agreed IANA time zone for the global policy.
+
+The checker shares one client for the service lifetime. It sends the user ID, age limits, time zone and policy revision. A denial returns 403. Failure, a stale revision or a 1.2-second deadline returns 503. The transaction rolls back and leaves the invite available until expiry. Existing membership remains intact. A retry of an already accepted invite does not call Identity again.
+
+Run pnpm check with GROUPS_TEST_URL in a separate terminal without Identity overrides. The transport test uses a loopback stand-in. This change does not enable production REST routes, implement login, or send notifications.
