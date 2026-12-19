@@ -1,6 +1,6 @@
 # Identity service
 
-Identity owns registration-age checks, email verification and sessions. Current isolated modules implement calendar-based age policy, an in-memory OTP lifecycle and fake mailbox delivery coordination. HTTP registration, real email delivery, persistence, policy administration and sessions remain unimplemented.
+Identity owns registration-age checks, email verification and sessions. Current modules implement calendar age policy, local OTP/mailbox demonstrations and PostgreSQL registration storage. HTTP integration, real email delivery, policy administration and real sessions are separate increments.
 
 ## Current files and flow
 
@@ -57,3 +57,15 @@ The coordinator does not send during cooldown. It awaits the delivery adapter, h
 Read [the delivery lesson](../../learning/services/identity/03-fake-mailbox-delivery.md) for code excerpts, the async flow, tests and extension instructions. No new dependency, HTTP handler, account creation or database migration is included.
 
 Delivery verification: all nine new cases pass alongside the existing 50 Identity cases. Root TypeScript checking and focused delivery lint also pass on local Node 22.14.0; Node 24 hosted verification remains pending.
+
+## Durable registration storage
+
+[store.ts](src/registration/store.ts) stores challenges and accounts in Identity's own database. It serializes each canonical email using a transaction-scoped PostgreSQL advisory lock. Failed attempts commit even though the caller receives a denial. Valid verification, new-account insertion and consumption commit together. A synchronous, side-effect-free session response factory is the NA-A02 integration boundary; its failure rolls back the registration transaction.
+
+[database.ts](src/registration/database.ts) requires IDENTITY_DATABASE_URL. Pools use bounded connection/query waits. [migrate.ts](src/registration/migrate.ts) applies [migration 001](migrations/001_identity_registration.sql) once in a transaction and refuses other database names than circleup_identity. It creates a development global policy of 18–90 inclusive with UTC evaluation. Production policy approval, scoped overrides, policy editor/audit/outbox and cleanup are not implemented here.
+
+OTP hashes use a caller-supplied secret of at least 32 bytes, copied into the store. Replicas/restarts must use the same secret to verify existing challenges. Neither connection strings nor secrets belong in Git. The OTP development settings remain five minutes, five failed attempts and 60-second resend cooldown. New issuance commits before fake delivery; failures keep that challenge/cooldown. Only verified contact information reaches the session boundary; DOB stays in Identity.
+
+The email domain is lowercased and surrounding whitespace removed; local-part case is preserved. This explicit canonicalization differs from the earlier isolated memory example, which only trims. Consumer agreement remains pending. UTC is now implemented when PostgreSQL registration calculates today's calendar date; regional IANA support remains planned.
+
+Database tests are opt-in: set IDENTITY_DB_TEST=1 and IDENTITY_DATABASE_URL for a dedicated circleup_identity test database, then run `pnpm exec vitest run tests/identity-registration-db.test.ts`. Tests use unique emails, delete only their records and close the pool. They apply migrations and must never target a production database. Twelve PostgreSQL 16 acceptance cases passed locally, including concurrency, attempts, exact expiry, UTC age boundaries and rollback. See [lesson 04](../../learning/services/identity/04-durable-registration.md).

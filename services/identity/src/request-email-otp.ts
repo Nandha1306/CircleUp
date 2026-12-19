@@ -1,5 +1,5 @@
 // Coordinates code issuance and delivery; HTTP mapping and durable retries belong to later increments.
-import type { InMemoryEmailOtp } from './otp.js';
+import type { OtpIssueResult } from './otp.js';
 import type { OtpDelivery } from './otp-delivery.js';
 
 export type RequestEmailOtpResult =
@@ -7,15 +7,15 @@ export type RequestEmailOtpResult =
   | { sent: false; reason: 'RESEND_COOLDOWN'; retryAfterMs: number }
   | { sent: false; reason: 'DELIVERY_FAILED' };
 
-/** Depends only on issue(), allowing a future lifecycle store to replace the local implementation. */
+/** Accepts synchronous local or asynchronous durable issuance through the same delivery flow. */
 export class RequestEmailOtp {
   constructor(
-    private readonly otp: Pick<InMemoryEmailOtp, 'issue'>,
+    private readonly otp: { issue(email: string): OtpIssueResult | Promise<OtpIssueResult> },
     private readonly delivery: OtpDelivery,
   ) {}
 
   async request(email: string): Promise<RequestEmailOtpResult> {
-    const issued = this.otp.issue(email);
+    const issued = await this.otp.issue(email);
     if (!issued.issued) {
       return { sent: false, reason: issued.reason, retryAfterMs: issued.retryAfterMs };
     }
