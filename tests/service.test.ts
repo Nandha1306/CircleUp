@@ -11,7 +11,8 @@ describe.each(names)('%s service', (name) => {
     try {
       for (const url of ['/healthz', '/readyz']) {
         const response = await app.inject({ method: 'GET', url });
-        expect(response.statusCode).toBe(200);
+        // Identity cannot be ready until durable storage and delivery/session dependencies are configured.
+        expect(response.statusCode).toBe(name === 'identity' && url === '/readyz' ? 503 : 200);
         expect(response.json().service).toBe(name);
       }
       expect((await app.inject('/unknown')).statusCode).toBe(404);

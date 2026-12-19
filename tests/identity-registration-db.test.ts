@@ -4,6 +4,9 @@ import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { createIdentityPool } from '../services/identity/src/registration/database.js';
 import { migrateIdentity } from '../services/identity/src/registration/migrate.js';
 import { IdentityError, PostgresRegistrationStore, type RegistrationProfile } from '../services/identity/src/registration/store.js';
+import { createService } from '../packages/server/index.js';
+import { FakeOtpMailbox } from '../services/identity/src/otp-delivery.js';
+import { register } from '../services/identity/src/routes.js';
 
 describe.skipIf(process.env.IDENTITY_DB_TEST !== '1')('durable Identity registration', () => {
   // A skipped test must not require connection configuration just to import the file.
@@ -115,4 +118,40 @@ describe.skipIf(process.env.IDENTITY_DB_TEST !== '1')('durable Identity registra
     await expect(later.verify(user, '012345', profile, session)).rejects.toMatchObject({ status: 401 });
     expect(await later.verify(user, '654321', profile, session)).toEqual(session());
   });
+
+  it('completes HTTP request → PostgreSQL → fake mailbox → verify and matches the outward request for existing/new users', async () => {
+    const user = email();
+    const existingLocal = process.env.CIRCLEUP_LOCAL;
+    process.env.CIRCLEUP_LOCAL = '1';
+    const mailbox = new FakeOtpMailbox();
+    let httpTime = options.now();
+    const codes = ['012345', '654321', '234567'];
+    const httpStore = new PostgresRegistrationStore(pool, secret, { now: () => httpTime, generateCode: () => codes.shift()! });
+    const app = createService('identity', (app) => register(app, { store: httpStore, delivery: mailbox, session }));
+    try {
+      const requested = await app.inject({ method: 'POST', url: '/v1/auth/otp/request', payload: { email: user } });
+      expect(requested.statusCode).toBe(202);
+      expect(requested.json()).toEqual({ accepted: true });
+      const code = mailbox.read(user)[0].code;
+      const verified = await app.inject({ method: 'POST', url: '/v1/auth/otp/verify', payload: { email: user, code, profile } });
+      expect(verified.statusCode).toBe(200);
+      expect(verified.json()).toEqual(session());
+      expect((await app.inject({ method: 'POST', url: '/v1/auth/otp/verify', payload: { email: user, code, profile } })).statusCode).toBe(401);
+      // Existing/new email requests have the same outward reply under equivalent cooldown conditions.
+      expect((await app.inject('/readyz')).statusCode).toBe(200);
+      httpTime += 60_000;
+      const existing = await app.inject({ method: 'POST', url: '/v1/auth/otp/request', payload: { email: user } });
+      expect(existing.statusCode).toBe(202);
+      expect(existing.json()).toEqual(requested.json());
+      expect((await app.inject({ method: 'POST', url: '/v1/auth/otp/verify', payload: { email: user, code: mailbox.read(user)[1].code } })).statusCode).toBe(200);
+      const other = email();
+      expect((await app.inject({ method: 'POST', url: '/v1/auth/otp/request', payload: { email: other } })).json()).toEqual(requested.json());
+    } finally {
+      await app.close();
+      mailbox.clear();
+      if (existingLocal === undefined) delete process.env.CIRCLEUP_LOCAL;
+      else process.env.CIRCLEUP_LOCAL = existingLocal;
+    }
+  // Real connection/query work can exceed the unit-test default on a busy Docker workstation.
+  }, 15_000);
 });

@@ -1,6 +1,6 @@
 # Identity service
 
-Identity owns registration-age checks, email verification and sessions. Current modules implement calendar age policy, local OTP/mailbox demonstrations and PostgreSQL registration storage. HTTP integration, real email delivery, policy administration and real sessions are separate increments.
+Identity owns registration-age checks, email verification and sessions. NA-A01 now connects OTP HTTP routes, fake delivery, PostgreSQL account/challenge storage and global registration-age policy. Real sessions/cookies remain NA-A02; real Notifications delivery, scoped policy administration and production enrollment approval are not complete.
 
 ## Current files and flow
 
@@ -9,15 +9,15 @@ Identity owns registration-age checks, email verification and sessions. Current 
 - [request-email-otp.ts](src/request-email-otp.ts): coordinates issue/send and returns code-free decisions. [Delivery tests](../../tests/identity-otp-delivery.test.ts) cover the connected local flow.
 
 - [registration-age-policy.ts](src/registration-age-policy.ts): development defaults, policy validation and DOB eligibility decisions.
-- [routes.ts](src/routes.ts): route-registration placeholder; the age module is not wired to an endpoint yet.
-- [server.ts](src/server.ts): starts the existing shared service on port 8101.
+- [routes.ts](src/routes.ts): request/verify input validation, Problem errors and dependency-aware readiness.
+- [server.ts](src/server.ts): private service on 8101; explicit local demo wiring with guarded fake providers.
 - [Tests](../../tests/identity-registration-age.test.ts): policy validation, invalid dates, birthdays and leap years.
 
-The caller supplies DOB, today's calendar date and the applicable policy. The module validates the policy/date, counts completed birthdays and returns eligibility. No I/O, clock reading or database is involved. Dates must use YYYY-MM-DD. The eventual caller must derive today's date from an explicitly agreed policy timezone; this module does not select one.
+The pure age module takes DOB, today's calendar date and policy. The PostgreSQL store now supplies the trusted server's UTC date and the stored global policy. DOB remains a YYYY-MM-DD date inside Identity.
 
 ## Defaults and decisions
 
-Timezone rollout is documented in the [age-policy lesson](../../learning/services/identity/01-registration-age-policy.md#timezone-rollout-current-and-planned). The current module only accepts a calendar date. UTC is the planned initial registration cutoff; server-resolved regional IANA zones are a later extension after the governing region/timezone rule is agreed. Neither clock-to-date integration is implemented yet. Update that same lesson when either stage ships.
+Timezone rollout is documented in the [age-policy lesson](../../learning/services/identity/01-registration-age-policy.md#timezone-rollout-current-and-planned). UTC registration cutoff is implemented in the PostgreSQL flow. Server-resolved regional IANA zones remain a later extension after the governing region/timezone rule is agreed.
 
 The frozen development defaults (18–90 inclusive) mirror OpenAPI examples and are not approved production enrollment values. Configure the eventual policy provider after the cohort is agreed. February 29 birthdays advance on March 1 in non-leap years; confirm this convention before enrollment. This function returns no DOB or age, though callers still must avoid logging their inputs.
 
@@ -42,7 +42,7 @@ Create one InMemoryEmailOtp instance and reuse it across calls. issue(email) ret
 
 Lifecycle records contain keyed hashes, not plaintext codes; the secret is random per instance. The issued code is sensitive internal delivery output and must never reach an HTTP response or log. The fake mailbox intentionally retains plaintext messages for local inspection. Input is trimmed but full email validation and shared account case-normalization rules belong to the HTTP/account integration. Timestamps are epoch milliseconds, so expiry is independent of calendar timezone.
 
-This store is for local development/tests: restarting loses challenges, replicas do not share state, records have no automatic cleanup and a resend resets the per-code attempt budget. Before public exposure, add durable atomic consumption, account/IP abuse controls, bounded retention, delivery failure handling and production fixture guards. No registration endpoint uses this class yet. See [the OTP lesson](../../learning/services/identity/02-otp-lifecycle.md) for the implementation walkthrough and staged rollout.
+The original InMemoryEmailOtp store remains a development/test example: restart loses its state. HTTP demo registration uses PostgresRegistrationStore instead. Neither backend has automatic retention cleanup or complete account/IP abuse controls; resend resets the per-code attempt budget. See [the OTP lesson](../../learning/services/identity/02-otp-lifecycle.md) for the lifecycle rules.
 
 Verified locally on Node 22.14.0: 20 OTP tests and 30 age-policy tests pass, root TypeScript checking passes, and focused OTP lint passes. Node 24 CI and external integrations remain pending.
 
@@ -54,7 +54,7 @@ FakeOtpMailbox requires NODE_ENV=test or CIRCLEUP_LOCAL=1 with NODE_ENV other th
 
 The coordinator does not send during cooldown. It awaits the delivery adapter, hides provider errors, and retains challenge/cooldown on failure because delivery may have succeeded before acknowledgement failed. It does not automatically retry or roll back. Invalid lifecycle configuration/input still throws for a later boundary to handle. Adapter timeout, durable retries and replacement/late-delivery ordering need agreement before real provider integration.
 
-Read [the delivery lesson](../../learning/services/identity/03-fake-mailbox-delivery.md) for code excerpts, the async flow, tests and extension instructions. No new dependency, HTTP handler, account creation or database migration is included.
+Read [the delivery lesson](../../learning/services/identity/03-fake-mailbox-delivery.md) for code excerpts, the async flow, tests and extension instructions. The connected HTTP/database increment is described below.
 
 Delivery verification: all nine new cases pass alongside the existing 50 Identity cases. Root TypeScript checking and focused delivery lint also pass on local Node 22.14.0; Node 24 hosted verification remains pending.
 
@@ -68,4 +68,24 @@ OTP hashes use a caller-supplied secret of at least 32 bytes, copied into the st
 
 The email domain is lowercased and surrounding whitespace removed; local-part case is preserved. This explicit canonicalization differs from the earlier isolated memory example, which only trims. Consumer agreement remains pending. UTC is now implemented when PostgreSQL registration calculates today's calendar date; regional IANA support remains planned.
 
-Database tests are opt-in: set IDENTITY_DB_TEST=1 and IDENTITY_DATABASE_URL for a dedicated circleup_identity test database, then run `pnpm exec vitest run tests/identity-registration-db.test.ts`. Tests use unique emails, delete only their records and close the pool. They apply migrations and must never target a production database. Twelve PostgreSQL 16 acceptance cases passed locally, including concurrency, attempts, exact expiry, UTC age boundaries and rollback. See [lesson 04](../../learning/services/identity/04-durable-registration.md).
+Database tests are opt-in: set IDENTITY_DB_TEST=1 and IDENTITY_DATABASE_URL for a dedicated circleup_identity test database, then run `pnpm exec vitest run tests/identity-registration-db.test.ts`. Tests use unique emails, delete only their records and close the pool. They apply migrations and must never target a production database. Thirteen PostgreSQL 16 acceptance cases cover concurrency, attempts, exact expiry, UTC age boundaries, rollback and the connected HTTP flow. See [lesson 04](../../learning/services/identity/04-durable-registration.md).
+
+## Run the connected NA-A01 demo
+
+1. Use Node 24 and pnpm 10.28.2. Install locked dependencies from the root.
+2. Have DevOps supply a dedicated circleup_identity PostgreSQL database and restricted user. For disposable local testing, PostgreSQL 16 is supported. Do not point the demo at production.
+3. Copy [config.example.env](config.example.env) to ignored `.env.identity.local` at the repository root. Set IDENTITY_DATABASE_URL locally. Generate a 32-byte random hex secret with `node -e "console.log(require('node:crypto').randomBytes(32).toString('hex'))"` and put it in IDENTITY_OTP_SECRET. Do not commit or share the value. Reuse it across local restarts if outstanding codes should stay verifiable.
+4. Run `pnpm identity:migrate`, then `pnpm identity:demo`. The CLI refuses production demo mode, binds to 127.0.0.1:8101 and uses a fake mailbox. Startup fails if the migration/database is unavailable.
+5. POST `/v1/auth/otp/request` with `{ "email": "ana@example.org" }` returns 202 `{ "accepted": true }`. Within cooldown it returns 429 with Retry-After. POST `/v1/auth/otp/verify` requires email/code and a profile for new accounts. Full examples are in OpenAPI and lesson 05.
+
+The fake inbox is accessible only through the injected mailbox object's read() method in trusted tests/debugging. There is intentionally no public inbox or code logging. For the complete request/verify walkthrough use the PostgreSQL acceptance test, which creates its own app/mailbox and retrieves code internally. A standalone curl user cannot retrieve a code from the demo server; real mailbox delivery is a later integration.
+
+## HTTP behavior and integration limits
+
+Request and verification routes validate schemas and emit application/problem+json errors. Unknown fields are rejected before Fastify strips them. Expired/used/incorrect/locked codes receive the same 401 INVALID_OTP response. New-account profile errors return 400 or 403 and roll back account creation/consumption. Existing users need only email/code; their stored profiles are not overwritten. Normal startup without configured providers returns 503 readiness and OTP dependency errors; liveness remains available.
+
+The explicit demo returns `{ "accessToken": "local-identity-fixture-not-a-jwt", "expiresIn": 0, "tokenType": "Bearer" }` after successful verification. This only matches the Session response shape for contract demonstration. It cannot authenticate to Groups or any API. No JWT signing, cookie, refresh token, admin challenge or logout is implemented. Admin verification requests fail closed with 503. NA-A02 must replace the fixture and atomically integrate durable sessions. Production provider wiring is not enabled.
+
+Read [VERIFIED_CONTACT.md](VERIFIED_CONTACT.md) before integration with Pavi; it records implemented contact fields and the pending token mapping/agreement. Read [lesson 05](../../learning/services/identity/05-http-registration.md) for Fastify syntax, exact request flow and step-by-step modifications.
+
+Current connected verification: 90 focused tests passed, including 13 PostgreSQL acceptance cases, 12 route checks and six service probe checks. These counts supersede earlier increment counts above. Local runtime is Node 22.14.0; production/Node 24 and hosted CI results must be recorded separately. NA-A01 local implementation criteria are demonstrated; Pavi's review/contact agreement and confirmed production defaults remain open acceptance items.

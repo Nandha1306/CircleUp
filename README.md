@@ -6,6 +6,8 @@ This is the local starter for two MVP sprints. The [Excel tracker](docs%20v2/Cir
 
 ## Start locally
 
+For the connected Identity OTP/registration demo, follow the [Identity setup guide](services/identity/README.md#run-the-connected-na-a01-demo). It uses PostgreSQL and a guarded fake mailbox; its session-shaped response is a development fixture, not real authentication.
+
 For real gateway integration, follow the [local APISIX setup](gateway/README.md). Generate local certificates, start the stack, then run the web or admin app in gateway mode. Default client mode uses the existing mock API.
 
 Use Node 24 and pnpm 10.28.2. From the repository root run these commands in order.
