@@ -13,3 +13,8 @@
 !apps/mobile/package.json
 **/node_modules/
 **/dist/
+!services/groups/migrations/
+!services/groups/migrations/*.sql
+!docs v2/
+docs v2/**
+!docs v2/internal.proto
