@@ -1,6 +1,11 @@
 import { createRoot } from 'react-dom/client';
 import { Shell } from '../../packages/browser/Shell';
+import { Editor } from './features/policies/Editor';
 
-createRoot(document.getElementById('root')!).render(
-  <Shell admin pages={{ Overview: <p>Administrator workspace</p> }}/>,
-);
+createRoot(document.getElementById('root')!).render(<Shell admin pages={{
+  Identity: <Editor domain="identity"/>,
+  Groups: <Editor domain="groups"/>,
+  Media: <Editor domain="media"/>,
+  Location: <Editor domain="location"/>,
+
+}}/>);
