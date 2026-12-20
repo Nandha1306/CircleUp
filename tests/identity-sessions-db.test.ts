@@ -75,7 +75,7 @@ describe.skipIf(process.env.IDENTITY_DB_TEST !== '1')('NA-A02 durable sessions a
     expect(JSON.stringify(rows)).not.toContain(result.refreshToken);
     const restarted = new SessionService(new SessionRepository(pool), keys.tokens, () => now);
     expect(await restarted.authenticate(result.accessToken)).toEqual(identity);
-    expect((await pool.query('SELECT version FROM identity.schema_migrations ORDER BY version')).rows).toEqual([{ version: 1 }, { version: 2 }]);
+    expect((await pool.query('SELECT version FROM identity.schema_migrations ORDER BY version')).rows).toEqual([{ version: 1 }, { version: 2 }, { version: 3 }]);
   });
 
   it('commits rotation and replay revocation including the replacement generation', async () => {

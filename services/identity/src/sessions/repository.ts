@@ -1,5 +1,7 @@
 // Pool shares connections; PoolClient is one reserved connection used for a transaction.
 import type { Pool, PoolClient } from 'pg';
+import { randomUUID } from 'node:crypto';
+import { enqueueRevocation } from '../events/repository.js';
 import type { RefreshRecord, SessionRecord, SessionWriter } from './types.js';
 
 interface LockedRefresh {
@@ -68,12 +70,22 @@ export class SessionQueries implements SessionWriter {
   }
 
   /** Persist revocation for this login only; unrelated device sessions remain active. */
-  async revoke(sessionId: string, now: Date): Promise<void> {
-    // COALESCE preserves the first revocation time if another request already revoked it.
-    await this.client.query(
-      'UPDATE identity.sessions SET revoked_at=COALESCE(revoked_at,$2) WHERE id=$1',
+  async revoke(sessionId: string, now: Date, requestId: string = randomUUID()): Promise<void> {
+    // Only the first transition queues an event, including when revocations race.
+    const changed = await this.client.query<{ accountId: string }>(
+      `UPDATE identity.sessions SET revoked_at=$2 WHERE id=$1 AND revoked_at IS NULL
+       RETURNING account_id AS "accountId"`,
       [sessionId, now],
     );
+    const account = changed.rows[0];
+    if (!account) return;
+
+    await enqueueRevocation(this.client, {
+      id: randomUUID(),
+      type: 'account.revoked', version: 1, source: 'identity',
+      occurredAt: now.toISOString(), subject: account.accountId, requestId,
+      data: { userId: account.accountId, sessionId },
+    });
   }
 }
 
@@ -87,6 +99,7 @@ export class SessionRepository {
     // LIMIT 0 checks that tables/columns are accessible without fetching credential rows.
     await this.pool.query('SELECT id FROM identity.sessions LIMIT 0');
     await this.pool.query('SELECT digest FROM identity.refresh_credentials LIMIT 0');
+    await this.pool.query('SELECT id FROM identity.event_outbox LIMIT 0');
   }
 
   /** Read current family state so a valid JWT signature cannot bypass logout/replay revocation. */
