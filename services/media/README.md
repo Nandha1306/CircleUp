@@ -1,11 +1,11 @@
-# Media — MO-A02 policy and reservations
+# Media — MO-A02 policy/reservations and MO-A03 upload/completion
 
 Read the short [study guide](STUDY.md) for the problem, request flow and file map.
 
-This is the local continuation of PR #2 on `feat/mk-03-media-reservations`.
-The MK-03 reservation increment is retained; current task IDs are MO-A02 and
-MO-A03. Media owns PostgreSQL policy and quota decisions. No Rules service or
-GetEffectivePolicy RPC is used.
+MO-A02 is PR #2 on `feat/mk-03-media-reservations`. MO-A03 is a separate local
+branch, `feat/mo-a03-media-upload-completion`, stacked on its unmerged head
+`dd80b92`. Merge/review that dependency before integrating this branch; do not
+copy feature changes onto main. Media owns PostgreSQL policy and quota decisions.
 
 ## Request and data flow
 
@@ -48,15 +48,72 @@ Shared transaction locks permit reservations across groups concurrently; an
 exclusive policy-edit lock prevents committed edits racing stale reservation
 decisions. Quota mutations and expiry lock each album row. Lowering quota keeps
 usage intact and blocks allocations until they fit. Disabling Media blocks new
-and retried reservations. Future approved-photo reads must retain membership
-checks. MO-A03 must recheck policy during byte upload/completion.
+and retried reservations, byte uploads and completion. Future approved-photo
+reads must retain membership checks.
+
+## MO-A03 private upload and completion
+
+After reserving the exact file length, PUT raw bytes to the returned `uploadUrl`
+with bearer authorization, its `Upload-Token`, and the reserved image MIME type.
+JPEG, PNG and WebP are supported. Membership is checked before buffering, and
+the body has a hard 12 MiB ceiling matching APISIX; Media policy may be smaller.
+Reservations also enforce that ceiling to avoid granting an unusable upload.
+The handler buffers one bounded file, rather than streaming it. Allow for this
+per-request memory and cap concurrent requests at deployment.
+
+Upload checks the caller, reservation expiry, token, current enabled/image-size
+policy, actual length, MIME type and container signature. Identical retries
+return 204; changed bytes return 409. A bad payload leaves the reservation
+available for correction until expiry. Container signatures are not proof of
+a safe image: MO-A04 still needs full decoding, pixel limits and EXIF removal.
+
+POST `/v1/groups/<group>/photos/<photo>/complete` with bearer authorization and a
+16–512 character `Idempotency-Key`; send no body. A current member must also be
+the original uploader. Media verifies the private original against its recorded
+length and checksum. It moves reserved bytes to used, marks the photo submitted,
+inserts one `photo.submitted` outbox event and saves the completion receipt in
+one transaction. An outbox/receipt failure rolls back all database changes.
+Same-key retries replay 202; a different key for that photo still creates no
+second job. Reusing a key for another photo returns 409. Membership and enabled
+policy are checked on retries as well. A successful receipt remains a record
+of acceptance even if later worker processing changes the photo status.
+
+Policy reads take the shared policy lock and mutations lock album before photo,
+matching reservation/expiry lock order. Completion rechecks the current image
+limit before first submission. Lowering group quota blocks new allocations;
+completion transfers bytes already counted in `used + reserved`, adding no new
+allocation. The album lock is held during bounded storage I/O, so uploads in one
+group serialize. A remote provider must implement transport timeouts and should
+be reviewed for this throughput trade-off before production use.
+
+The guarded demo uses `FilePrivateObjects`, rooted at `MEDIA_OBJECT_ROOT`
+(default `.tmp/media-objects`). Only Media may write this private directory;
+do not mount it in a public web server. Keys are server-generated, path-checked
+and never returned as public URLs. Staging plus an atomic hard link publishes
+an immutable original; the filesystem must support hard links. An identical
+upload can recover after bytes were written but the DB response was lost.
+This local adapter is development evidence; production durable storage,
+power-loss durability/backup and provider integration remain pending.
+
+Every 30 seconds, expiry releases reserved quota once and marks objects for
+deletion. Deletion failures retain their marker and retry after restart. Each
+sweep deletes at most 100 expired originals, including their interrupted staging
+files. New reservations also reclaim expired quota. Original files for submitted
+photos are retained for MO-A04; that worker must handle terminal cleanup,
+including leftover staging files after an interrupted submission. No original
+download endpoint is exposed. Valkey delivery and worker processing are separate
+from committing a durable database outbox row.
 
 ## Files, migrations and configuration
 
 - `migrations/001-reservations.sql`: albums and reservation metadata.
 - `migrations/002-policies.sql`: policy, audit, outbox and retry receipts.
+- `migrations/003-upload-completion.sql`: upload metadata, completion receipts,
+  cleanup markers and the unique submission-job index.
 - `policies.ts`: validation, inheritance, versions and atomic edits.
 - `reservations.ts`: locked quota accounting, grants and expiry.
+- `objects.ts`, `uploads.ts`: private file adapter, bounded upload, completion
+  transaction and retryable expired-object deletion.
 - `access.ts`, `routes.ts`: provider boundaries and HTTP problem responses.
 - `server.ts`, `database.ts`: lifecycle, bounded DB connections and cleanup.
 - `swagger.ts`, `demo.ts`: local review UI and guarded fixture adapters.
@@ -107,13 +164,15 @@ Use the GET version rather than assuming `v1`. Authorize `bearerAuth` with
 
 Expect two grants within the configured 20 MB quota and 409 on the third.
 Repeat the same key/body for the same grant; change the body with that key for
-409. The upload URL intentionally has no handler yet: private keys are allocated,
-not stored images. Grants expire after 15 minutes. Cleanup runs every 30 seconds
-and during new reservations; failed allocations roll back quota.
+409. For an actual upload reserve the exact local image byte count, PUT that
+file using its grant, then complete as described above. Swagger exposes all
+three steps. Grants expire after 15 minutes; failed allocations roll back quota.
 
 `/healthz` is process liveness. `/readyz` requires configured adapters and the
-reservation, policy, audit, outbox and receipt tables; missing migrations or DB
-failures produce 503. If readiness fails, check the database and migrations.
+reservation, policy, audit, outbox and receipt tables plus configured private
+storage; missing migrations, DB failures or unwritable storage produce 503.
+The normal server remains unconfigured/fail-closed without real adapters.
+If readiness fails, check the database, migrations and storage permissions.
 Disabled-policy 403 needs an authorized edit, not a restart. A stale edit needs
 a reload, and a changed request needs a fresh key. Never expose DB errors,
 credentials or coordinates in logs or review screenshots.
@@ -149,6 +208,20 @@ the lockfile. These are author-run results; hosted CI and independent review of
 the new changes remain pending. The 17 December demo remains earlier evidence.
 
 Real Identity/Groups adapters, scoped admin/MFA proof, Valkey delivery,
-independent review and deployed integration remain pending. MO-A03 adds upload,
-completion and submission jobs, MO-A04 image processing, and MO-A05 album and
-download screens. This increment does not establish full Stage A completion.
+independent review and deployed integration remain pending. MO-A03's initial
+local implementation adds upload/completion and durable job records. Migration
+3 was applied to the dedicated local DB on 20 December; all 20 PostgreSQL tests
+passed, including HTTP reserve/upload/complete, concurrent same/different-key
+completion retries, quota movement, outbox rollback, missing originals,
+disabled/lowered policy and expiry deletion recovery. `pnpm check` passed with
+26 ordinary tests on Node 24. The MO-A03 Media Docker image also built and its
+actual runtime passed mTLS probes: health 200, unconfigured readiness 503 and
+unknown route 404, with no public container ports. This checks bundle startup
+and fail-closed readiness; it is not gateway-to-upload acceptance. The PostgreSQL suite is opt-in and is not run by
+ordinary hosted CI. Tests use temporary storage and their own groups/organization;
+they never reset global policy or delete another feature's files.
+
+MO-A03 remains In progress pending provider/gateway acceptance, Valkey delivery
+and independent review. MO-A04 is image processing; MO-A05 is album/download
+screens. Native mobile/device testing is explicitly deferred. No claim of full
+Stage A completion is made.

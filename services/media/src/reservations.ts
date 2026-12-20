@@ -3,6 +3,7 @@ import type { Pool, PoolClient } from 'pg';
 import { MediaError } from './errors.js';
 import { PolicyStore, type PolicyContext } from './policies.js';
 import { lockPolicies, transaction } from './transaction.js';
+import { uploadBodyLimit } from './objects.js';
 export { MediaError } from './errors.js';
 
 export interface PhotoInput {
@@ -18,7 +19,7 @@ export interface Upload {
   expiresAt: string;
 }
 
-// This adapter generates private keys only. No bytes are accepted in MK-03.
+// Reservations allocate private keys; the upload adapter writes the actual bytes.
 export class FakeObjectStorage {
   key(groupId: string, photoId: string) {
     return `private/groups/${groupId}/photos/${photoId}/original`;
@@ -36,7 +37,7 @@ export class ReservationStore {
   private async expire(client: PoolClient, groupId: string, now: Date) {
     await client.query(`
       WITH released AS (
-        UPDATE media.photo_reservations SET status = 'expired'
+        UPDATE media.photo_reservations SET status = 'expired', storage_cleanup_pending = true
         WHERE group_id = $1 AND status = 'reserved' AND expires_at <= $2
         RETURNING bytes
       )
@@ -55,7 +56,7 @@ export class ReservationStore {
       const policy = await new PolicyStore(this.pool).effective(client, context);
       // Recheck on retries as well: disabled Media cannot reissue a grant.
       if (!policy.enabled) throw new MediaError(403, 'MEDIA_DISABLED', 'Media uploads are disabled');
-      if (input.bytes > policy.imageMaxBytes) throw new MediaError(413, 'IMAGE_TOO_LARGE', 'Declared image size exceeds policy');
+      if (input.bytes > Math.min(policy.imageMaxBytes, uploadBodyLimit)) throw new MediaError(413, 'IMAGE_TOO_LARGE', 'Declared image size exceeds policy or transport limit');
       // Idempotency is scoped to caller + operation, including across groups.
       await client.query('SELECT pg_advisory_xact_lock(hashtextextended($1, 0))', [`reservePhoto:${userId}:${key}`]);
       const previous = await client.query(`SELECT * FROM media.photo_reservations
@@ -97,9 +98,9 @@ export class ReservationStore {
     return { photoId: id, uploadUrl: `/v1/groups/${group}/photos/${id}/upload`, uploadToken: token, expiresAt: expires.toISOString() };
   }
 
-  async expireReservations() {
+  async expireReservations(groupId?: string) {
     const groups = await this.pool.query(`SELECT DISTINCT group_id FROM media.photo_reservations
-      WHERE status = 'reserved' AND expires_at <= $1`, [this.now()]);
+      WHERE status = 'reserved' AND expires_at <= $1 AND ($2::uuid IS NULL OR group_id = $2)`, [this.now(), groupId ?? null]);
     for (const { group_id } of groups.rows) {
       await transaction(this.pool, async (client) => {
         await client.query('SELECT group_id FROM media.albums WHERE group_id = $1 FOR UPDATE', [group_id]);
@@ -110,7 +111,7 @@ export class ReservationStore {
 
   async ready() {
     await this.pool.query('SELECT group_id FROM media.albums LIMIT 0');
-    await this.pool.query('SELECT id FROM media.photo_reservations LIMIT 0');
+    await this.pool.query('SELECT id, storage_cleanup_pending FROM media.photo_reservations LIMIT 0');
     await this.pool.query('SELECT id FROM media.policies LIMIT 0');
     await this.pool.query('SELECT id FROM media.policy_audit LIMIT 0');
     await this.pool.query('SELECT id FROM media.outbox LIMIT 0');

@@ -19,7 +19,8 @@ export function createService(name: string, register: (app: FastifyInstance) => 
         rejectUnauthorized: true,
       }, handler);
     },
-    logger: process.env.NODE_ENV === 'test' ? false : { redact: ['req.headers.authorization', 'req.headers.cookie'] },
+    // Upload grants are credentials too; keep them out of structured HTTP logs.
+    logger: process.env.NODE_ENV === 'test' ? false : { redact: ['req.headers.authorization', 'req.headers.cookie', 'req.headers["upload-token"]'] },
   });
   app.get('/healthz', () => ({ service: name, status: 'ok' }));
   app.get('/readyz', () => ({ service: name, status: 'ready' }));

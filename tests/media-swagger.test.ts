@@ -11,7 +11,8 @@ it('serves the current reservation and owned-policy contracts with local UI asse
   const app = createService('media', registerSwagger);
   try {
     const spec = (await app.inject('/openapi.json')).json();
-    expect(Object.keys(spec.paths)).toEqual(['/groups/{groupId}/photos', '/admin/policies/media']);
+    expect(Object.keys(spec.paths)).toEqual(['/groups/{groupId}/photos', '/admin/policies/media',
+      '/groups/{groupId}/photos/{photoId}/upload', '/groups/{groupId}/photos/{photoId}/complete']);
     expect(Object.keys(spec.paths['/admin/policies/media'])).toEqual(['get', 'put']);
     expect(Object.keys(spec.paths['/groups/{groupId}/photos'])).toEqual(['post']);
     expect(spec.servers).toEqual([{ url: '/v1', description: 'Local Media demo' }]);

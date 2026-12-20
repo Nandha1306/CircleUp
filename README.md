@@ -33,8 +33,10 @@ The mock returns examples without storing mutations. Use local image fixtures fo
 
 ## Feature ownership
 
-Mohan's [Media policy and reservations guide](services/media/README.md) explains
-MO-A02 migrations, local Swagger review, quota tests and remaining integration.
+Mohan's [Media guide](services/media/README.md) explains MO-A02 policy/reservations
+and MO-A03 private upload/completion, local Swagger review, migrations, quota
+tests and remaining integration. The [short study notes](services/media/STUDY.md)
+map each increment to its changed files and verification.
 
 | Owner | Entry points | Reviewer |
 | --- | --- | --- |

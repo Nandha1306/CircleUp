@@ -88,8 +88,8 @@ describe.skipIf(process.env.MEDIA_DB_TEST !== '1')('Media PostgreSQL invariants'
     await timed.reserve(user, id, idem, photo, policy);
     clock = new Date(clock.getTime() + 1001);
     const restarted = new ReservationStore(pool, undefined, () => clock, 1000);
-    await restarted.expireReservations();
-    await restarted.expireReservations();
+    await restarted.expireReservations(id);
+    await restarted.expireReservations(id);
     await expect(restarted.reserve(user, id, idem, photo, policy)).rejects.toMatchObject({ code: 'RESERVATION_EXPIRED' });
     await restarted.reserve(user, id, key(), photo, policy);
     const row = (await pool.query('SELECT reserved_bytes FROM media.albums WHERE group_id = $1', [id])).rows[0];
@@ -237,7 +237,8 @@ describe.skipIf(process.env.MEDIA_DB_TEST !== '1')('Media PostgreSQL invariants'
         payload: { ...payload, expectedVersion: 'v1', values: { ...limits, enabled: false } } });
       expect(disabled.statusCode).toBe(200);
       expect((await app.inject(reservation)).json().code).toBe('MEDIA_DISABLED');
-      expect((await app.inject('/readyz')).statusCode).toBe(200);
+      // Policy/reservation adapters alone no longer establish upload readiness.
+      expect((await app.inject('/readyz')).statusCode).toBe(503);
     } finally { await app.close(); vi.unstubAllEnvs(); }
   });
 });

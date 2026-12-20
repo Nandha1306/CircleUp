@@ -27,7 +27,7 @@ async function main() {
             CREATE TABLE IF NOT EXISTS media.schema_migrations (version integer PRIMARY KEY, applied_at timestamptz NOT NULL DEFAULT now())`);
           // Append migrations; do not replay or rewrite an already applied schema.
           const appliedNow: number[] = [];
-          for (const [version, file] of [[1, '001-reservations.sql'], [2, '002-policies.sql']] as const) {
+          for (const [version, file] of [[1, '001-reservations.sql'], [2, '002-policies.sql'], [3, '003-upload-completion.sql']] as const) {
             const applied = await client.query('SELECT version FROM media.schema_migrations WHERE version = $1', [version]);
             if (applied.rowCount) continue;
             await client.query(readFileSync(`services/media/migrations/${file}`, 'utf8'));
