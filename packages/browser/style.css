@@ -1,0 +1,24 @@
+.cu-shell {
+  max-width: 56rem;
+  margin: 4vh auto;
+  padding: clamp(1rem, 4vw, 2.5rem);
+  font: 1rem/1.55 system-ui, sans-serif;
+  color: #15344c;
+  overflow-wrap: anywhere;
+}
+.cu-shell > header { border-bottom: 1px solid #cedae1; padding-bottom: 1rem; margin-bottom: 1rem }
+.cu-shell strong { font-size: 1.25rem; letter-spacing: -.035em }
+.cu-shell nav { display: flex; flex-wrap: wrap; gap: .5rem; margin-bottom: 1rem }
+.cu-shell nav button {
+  background: #00665f;
+  color: white;
+  border: 1px solid #00665f;
+  font: inherit;
+  padding: .6rem 1rem;
+  border-radius: .5rem;
+  cursor: pointer;
+  margin: 0;
+}
+.cu-shell nav button[aria-pressed=false] { background: white; color: #15344c }
+.cu-shell :focus-visible { outline: 3px solid #b35b06; outline-offset: 3px }
+.cu-shell h1 { font-size: 1.65rem; margin-top: 0 }

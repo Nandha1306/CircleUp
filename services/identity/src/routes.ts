@@ -135,7 +135,7 @@ export function register(app: FastifyInstance, dependencies?: IdentityDependenci
     const token = refreshCredential(request, client, request.body);
 
     try {
-      const result = await dependencies.sessions.refresh(token);
+      const result = await dependencies.sessions.refresh(token, request.id);
       return sendSession(reply, result, client);
     } catch (error) {
       if (client === 'web' && error instanceof IdentityError && error.status === 401) {
@@ -154,7 +154,7 @@ export function register(app: FastifyInstance, dependencies?: IdentityDependenci
     const token = accessCredential(request, client);
 
     try {
-      await dependencies.sessions.logout(token);
+      await dependencies.sessions.logout(token, request.id);
     } finally {
       if (client === 'web') clearSession(reply);
     }

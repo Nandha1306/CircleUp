@@ -1,5 +1,6 @@
 // Reusable migration entry point; no migration runs implicitly when the HTTP server starts.
 import { readFileSync } from 'node:fs';
+import { join } from 'node:path';
 import type { Pool } from 'pg';
 
 /** Apply missing Identity schema versions once in the dedicated database, rolling back the whole migration on failure. */
@@ -16,6 +17,7 @@ export async function migrateIdentity(pool: Pool): Promise<void> {
     const migrations = [
       '001_identity_registration.sql',
       '002_identity_sessions.sql',
+      '003_identity_event_outbox.sql',
     ];
 
     for (const [index, file] of migrations.entries()) {
@@ -27,7 +29,10 @@ export async function migrateIdentity(pool: Pool): Promise<void> {
 
       if (applied.rowCount) continue;
 
-      await client.query(readFileSync(new URL(`../../migrations/${file}`, import.meta.url), 'utf8'));
+      const location = process.env.IDENTITY_MIGRATIONS_DIR
+        ? join(process.env.IDENTITY_MIGRATIONS_DIR, file)
+        : new URL(`../../migrations/${file}`, import.meta.url);
+      await client.query(readFileSync(location, 'utf8'));
       await client.query('INSERT INTO identity.schema_migrations VALUES ($1)', [version]);
     }
     await client.query('COMMIT');

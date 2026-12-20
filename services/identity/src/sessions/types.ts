@@ -48,9 +48,9 @@ export interface SessionOperations {
   /** Create a login inside registration's transaction. */
   create(account: VerifiedAccount, writer: SessionWriter): Promise<SessionCredentials>;
   /** Replace an unused refresh credential or persist revocation after replay. */
-  refresh(token: string): Promise<SessionCredentials>;
+  refresh(token: string, requestId?: string): Promise<SessionCredentials>;
   /** Verify the access token and confirm its stored login remains active. */
   authenticate(token: string): Promise<AccessIdentity>;
   /** Revoke the login identified by the supplied access token. */
-  logout(token: string): Promise<void>;
+  logout(token: string, requestId?: string): Promise<void>;
 }
