@@ -1,5 +1,6 @@
 // Shared business contracts. HTTP and application code do not import a concrete PostgreSQL adapter.
 import type { OtpChallenge, OtpIssuer } from '../otp-rules.js';
+import type { SessionWriter } from '../sessions/types.js';
 
 export interface RegistrationProfile {
   displayName: string;
@@ -8,14 +9,34 @@ export interface RegistrationProfile {
   consentVersion: string;
 }
 
-export interface AccountIdentity { id: string; email: string }
-export interface VerifiedAccount extends AccountIdentity { emailVerified: true }
-export interface SessionResponse { accessToken: string; expiresIn: number; tokenType: 'Bearer' }
-export type SessionFactory = (account: VerifiedAccount) => SessionResponse;
-export interface RegistrationPolicy { ageMin: number; ageMax: number; version: number }
+export interface AccountIdentity {
+  id: string;
+  email: string;
+}
+
+export interface VerifiedAccount extends AccountIdentity {
+  emailVerified: true;
+}
+export interface SessionResponse {
+  accessToken: string;
+  expiresIn: number;
+  tokenType: 'Bearer';
+  refreshToken?: string;
+  // Internal transport metadata; HTTP JSON must omit this field.
+  refreshExpiresIn?: number;
+}
+export type SessionFactory = (
+  account: VerifiedAccount,
+  transaction: SessionWriter,
+) => SessionResponse | Promise<SessionResponse>;
+export interface RegistrationPolicy {
+  ageMin: number;
+  ageMax: number;
+  version: number;
+}
 
 /** Only these operations are available inside a locked registration transaction. */
-export interface RegistrationTransaction {
+export interface RegistrationTransaction extends SessionWriter {
   findChallenge(email: string): Promise<OtpChallenge | undefined>;
   saveChallenge(email: string, challenge: OtpChallenge): Promise<void>;
   saveAttempts(email: string, attempts: number): Promise<void>;

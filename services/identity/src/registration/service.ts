@@ -3,13 +3,23 @@ import { randomUUID } from 'node:crypto';
 import { OtpRules, type OtpIssueResult, type OtpOptions } from '../otp-rules.js';
 import { checkRegistrationAge } from '../registration-age-policy.js';
 import { IdentityError } from './errors.js';
-import type { RegistrationOperations, RegistrationProfile, RegistrationRepository, SessionFactory, SessionResponse } from './types.js';
+import type {
+  RegistrationOperations,
+  RegistrationProfile,
+  RegistrationRepository,
+  SessionFactory,
+  SessionResponse,
+} from './types.js';
 
 export class RegistrationService implements RegistrationOperations {
   private readonly otp: OtpRules;
 
   /** Receive storage through its interface and configure shared OTP rules with the service secret. */
-  constructor(private readonly repository: RegistrationRepository, secret: Buffer, options: OtpOptions = {}) {
+  constructor(
+    private readonly repository: RegistrationRepository,
+    secret: Buffer,
+    options: OtpOptions = {},
+  ) {
     this.otp = new OtpRules(secret, options);
   }
 
@@ -24,7 +34,9 @@ export class RegistrationService implements RegistrationOperations {
   }
 
   /** Delegate dependency readiness to storage rather than mixing it into business rules. */
-  async ready(): Promise<void> { await this.repository.ready(); }
+  async ready(): Promise<void> {
+    await this.repository.ready();
+  }
 
   /** Prepare through shared rules and persist inside the lock before returning delivery digits. */
   async issue(email: string): Promise<OtpIssueResult> {
@@ -40,14 +52,19 @@ export class RegistrationService implements RegistrationOperations {
   /** Check a new account's profile before any account is inserted. */
   private requireProfile(profile?: RegistrationProfile): RegistrationProfile {
     if (!profile || !profile.displayName.trim() || profile.displayName.length > 80 ||
-        !/^[A-Z]{2}$/.test(profile.region) || !profile.consentVersion.trim() || profile.consentVersion.length > 40) {
+      !/^[A-Z]{2}$/.test(profile.region) || !profile.consentVersion.trim() || profile.consentVersion.length > 40) {
       throw new IdentityError(400, 'PROFILE_REQUIRED', 'A valid profile is required for registration');
     }
     return profile;
   }
 
   /** Keep verification, signup and consumption atomic while preserving failed-attempt commits. */
-  async verify(email: string, code: string, profile: RegistrationProfile | undefined, session: SessionFactory): Promise<SessionResponse> {
+  async verify(
+    email: string,
+    code: string,
+    profile: RegistrationProfile | undefined,
+    session: SessionFactory,
+  ): Promise<SessionResponse> {
     const key = this.emailKey(email);
     const response = await this.repository.transaction(key, async (transaction) => {
       const now = new Date(this.otp.timestamp());
@@ -56,7 +73,9 @@ export class RegistrationService implements RegistrationOperations {
       const failuresBefore = challenge?.failedAttempts;
       const decision = this.otp.verify(key, code, challenge);
       if (!decision.verified) {
-        if (challenge && challenge.failedAttempts !== failuresBefore) await transaction.saveAttempts(key, challenge.failedAttempts);
+        if (challenge && challenge.failedAttempts !== failuresBefore) {
+          await transaction.saveAttempts(key, challenge.failedAttempts);
+        }
         // Returning commits wrong attempts; throwing here would undo them.
         return undefined;
       }
@@ -69,11 +88,14 @@ export class RegistrationService implements RegistrationOperations {
         });
         if (!age.eligible) throw new IdentityError(age.reason === 'INVALID_DATE_OF_BIRTH' ? 400 : 403,
           age.reason, 'Registration date of birth does not satisfy the policy');
-        account = { id: randomUUID(), email: key };
+        account = {
+          id: randomUUID(),
+          email: key,
+        };
         await transaction.insertAccount(account, validProfile, now, policy.version);
       }
-      // The response factory stays synchronous/side-effect-free; real sessions must join this transaction in NA-A02.
-      const result = session({ ...account, emailVerified: true });
+      // Session writes share this transaction; a signing/storage failure also rolls back signup.
+      const result = await session({ ...account, emailVerified: true }, transaction);
       if (!result.accessToken || result.tokenType !== 'Bearer' || !Number.isSafeInteger(result.expiresIn) || result.expiresIn < 0) {
         throw new Error('Invalid session response');
       }
