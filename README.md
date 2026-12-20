@@ -63,3 +63,6 @@ The revised [docs v2 baseline](docs%20v2/README.md) defines service-owned polici
 [Group map demo and testing guide](learning/PA-A06-group-maps.md)
 
 [Run the local join and map timing checks](learning/PA-A07-timing.md)
+
+
+[Browser setup](packages/browser/README.md) | [Browser lessons](learning/browser/README.md)

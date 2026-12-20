@@ -3,12 +3,12 @@ import React from 'react';
 import { createRoot } from 'react-dom/client';
 import { Groups } from '../../packages/groups-ui/Groups';
 import './groups.css';
-const token = location.hash.slice(1);
-if (token && location.pathname === '/join') history.replaceState(null, '', '/');
-createRoot(document.getElementById('root')!).render(
-  <main>
-    <h1>CircleUp</h1>
-    {import.meta.env.DEV ? (
+import { Workspace, takeInvite } from '../../packages/browser/Workspace';
+
+const token = takeInvite(new URL(location.href), () => history.replaceState(null, '', '/'));
+
+// Preserve the owner's account switcher, local transport, controls and Park renderer.
+const demo = import.meta.env.DEV ? (
       <Groups
         MapView={Park}
         initial={token}
@@ -26,8 +26,14 @@ createRoot(document.getElementById('root')!).render(
           </button>
         )}
       />
-    ) : (
-      <p>Stage A · Member web workspace</p>
-    )}
+) : null;
+
+createRoot(document.getElementById('root')!).render(
+  <main className="cu-shell">
+    <header><strong>CircleUp</strong> / Members</header>
+    <Workspace initial={token ? 'Groups' : 'Overview'} pages={{
+      Overview: <p>Welcome to CircleUp.</p>,
+      ...(demo && { Groups: demo }),
+    }}/>
   </main>,
 );
