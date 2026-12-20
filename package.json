@@ -3,6 +3,9 @@
   "private": true,
   "packageManager": "pnpm@10.28.2",
   "scripts": {
+    "identity:publish": "node --env-file=.env.identity.local --env-file=.env.events.local --import tsx services/identity/src/events/worker.ts",
+    "realtime:events:migrate": "node --env-file=.env.events.local --import tsx services/realtime/src/events/migrate.ts",
+    "realtime:consume": "node --env-file=.env.events.local --import tsx services/realtime/src/events/worker.ts",
     "identity:setup": "node scripts/identity/setup-local.mjs",
     "identity:migrate": "node --env-file=.env.identity.local --import tsx services/identity/src/cli.ts migrate",
     "identity:demo": "node --env-file=.env.identity.local --import tsx services/identity/src/cli.ts demo",
@@ -24,6 +27,7 @@
   },
   "dependencies": {
     "fastify": "^5.7.0",
+    "ioredis": "^5.11.1",
     "react": "19.3.0",
     "react-dom": "19.3.0"
   },
