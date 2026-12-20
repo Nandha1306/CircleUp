@@ -51,7 +51,7 @@ describe('session HTTP request protection', () => {
         'x-circleup-client': 'web', origin: 'https://web.example', cookie: `circleup_refresh=${result.refreshToken}`,
       } });
       expect(response.statusCode).toBe(200);
-      expect(sessions.refresh).toHaveBeenCalledWith(result.refreshToken);
+      expect(sessions.refresh).toHaveBeenCalledWith(result.refreshToken, expect.any(String));
       expect(response.json()).toEqual({ accessToken: result.accessToken, expiresIn: 900, tokenType: 'Bearer' });
       const cookies = response.headers['set-cookie'] as string[];
       expect(cookies[0]).toContain('Path=/v1;');
@@ -97,12 +97,12 @@ describe('session HTTP request protection', () => {
         'x-circleup-client': 'mobile', authorization: 'Bearer mobile-access',
       } });
       expect(mobile.statusCode).toBe(204);
-      expect(sessions.logout).toHaveBeenCalledWith('mobile-access');
+      expect(sessions.logout).toHaveBeenCalledWith('mobile-access', expect.any(String));
       const web = await app.inject({ method: 'DELETE', url: '/v1/auth/session', headers: {
         'x-circleup-client': 'web', origin: 'https://web.example', cookie: 'circleup_access=web-access',
       } });
       expect(web.statusCode).toBe(204);
-      expect(sessions.logout).toHaveBeenCalledWith('web-access');
+      expect(sessions.logout).toHaveBeenCalledWith('web-access', expect.any(String));
       expect(web.headers['set-cookie']).toHaveLength(2);
       expect((await app.inject({ method: 'DELETE', url: '/v1/auth/session', headers: {
         'x-circleup-client': 'web', origin: 'https://web.example', cookie: 'circleup_access=web-access',

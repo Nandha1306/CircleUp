@@ -97,7 +97,7 @@ export class SessionService implements SessionOperations {
   }
 
   /** Rotate once under the family lock; replay revocation must commit before the HTTP error. */
-  async refresh(token: string): Promise<SessionCredentials> {
+  async refresh(token: string, requestId: string = randomUUID()): Promise<SessionCredentials> {
     // Reject malformed input before attempting a database lookup; this does not establish validity.
     if (!/^[A-Za-z0-9_-]{43}$/.test(token)) throw unauthorized();
 
@@ -112,7 +112,7 @@ export class SessionService implements SessionOperations {
 
       if (refresh.usedAt) {
         // Reuse invalidates the whole family, including any newer credential already issued.
-        await queries.revoke(session.id, now);
+        await queries.revoke(session.id, now, requestId);
         return undefined;
       }
 
@@ -155,11 +155,11 @@ export class SessionService implements SessionOperations {
   }
 
   /** Revoke the current family; valid signed tokens from other logins are unaffected. */
-  async logout(token: string): Promise<void> {
+  async logout(token: string, requestId: string = randomUUID()): Promise<void> {
     const identity = await this.authenticate(token);
 
     await this.repository.transaction(async (queries) => {
-      await queries.revoke(identity.sessionId, new Date(this.now()));
+      await queries.revoke(identity.sessionId, new Date(this.now()), requestId);
     });
   }
 }

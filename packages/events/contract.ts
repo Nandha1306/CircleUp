@@ -1,0 +1,30 @@
+import { readFileSync } from 'node:fs';
+import Ajv from 'ajv/dist/2020.js';
+import addFormats from 'ajv-formats';
+
+export interface RevocationEvent {
+  id: string;
+  type: 'account.revoked';
+  version: 1;
+  source: 'identity';
+  occurredAt: string;
+  subject: string;
+  requestId: string;
+  data: { userId: string; sessionId: string };
+}
+
+const ajv = new Ajv({ strict: false });
+addFormats(ajv);
+const validate = ajv.compile(JSON.parse(readFileSync('docs v2/valkey-events.schema.json', 'utf8')));
+
+/** Validate the existing envelope and session-scoped meaning without returning private payloads in errors. */
+export function revocationEvent(value: unknown): RevocationEvent {
+  if (!validate(value)) throw new Error('INVALID_EVENT');
+  const event = value as RevocationEvent;
+  if (event.type !== 'account.revoked' || event.source !== 'identity' ||
+      event.subject !== event.data.userId || event.requestId.length > 200 ||
+      Buffer.byteLength(JSON.stringify(value)) > 16_384) {
+    throw new Error('INVALID_EVENT');
+  }
+  return event;
+}
