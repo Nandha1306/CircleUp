@@ -1,3 +1,4 @@
+import { Park } from './Park';
 import React from 'react';
 import { ScrollView, Text, TextInput, Button } from 'react-native';
 import { Groups } from '../../packages/groups-ui/Groups';
@@ -11,6 +12,7 @@ export default function App() {
       </Text>
       {__DEV__ ? (
         <Groups
+          MapView={Park}
           origin="http://127.0.0.1:8102"
           Line={({ text }) => (
             <Text
