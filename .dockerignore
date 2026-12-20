@@ -21,3 +21,8 @@
 !docs v2/
 docs v2/**
 !docs v2/internal.proto
+!docs v2/valkey-events.schema.json
+!services/realtime/migrations/
+!services/realtime/migrations/*.sql
+!services/identity/migrations/
+!services/identity/migrations/*.sql
