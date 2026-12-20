@@ -8,6 +8,7 @@
 - Prefer minimal, targeted changes.
 - Reuse existing utilities and components.
 - Avoid unnecessary dependencies.
+- Keep code readable: expand long signatures, conditions and nested objects across lines; separate logical steps with blank lines.
 - Do not modify unrelated services or features.
 
 ## 2. Learning Requirements
