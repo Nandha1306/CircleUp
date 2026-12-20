@@ -55,7 +55,7 @@ export class OtpRules {
     this.settings = { ...(options.settings ?? DEVELOPMENT_OTP_SETTINGS) };
     const { lifetimeMs, maxAttempts, resendCooldownMs } = this.settings;
     if (![lifetimeMs, maxAttempts, resendCooldownMs].every(Number.isSafeInteger) ||
-        lifetimeMs <= 0 || maxAttempts <= 0 || resendCooldownMs < 0) {
+      lifetimeMs <= 0 || maxAttempts <= 0 || resendCooldownMs < 0) {
       throw new Error('OTP settings require positive integer lifetime/attempts and non-negative integer cooldown');
     }
     this.now = options.now ?? Date.now;
@@ -66,7 +66,7 @@ export class OtpRules {
   timestamp(): number {
     const now = this.now();
     if (!Number.isSafeInteger(now) || now < 0 ||
-        !Number.isSafeInteger(now + Math.max(this.settings.lifetimeMs, this.settings.resendCooldownMs))) {
+      !Number.isSafeInteger(now + Math.max(this.settings.lifetimeMs, this.settings.resendCooldownMs))) {
       throw new Error('OTP clock must return a safe non-negative epoch-millisecond timestamp');
     }
     return now;
@@ -98,10 +98,12 @@ export class OtpRules {
     if (code === undefined) throw new Error('OTP generator repeatedly returned the previous code');
     const id = randomUUID();
     const expiresAt = now + this.settings.lifetimeMs;
-    return { issued: true, code, expiresAt, challenge: {
-      id, digest: this.digest(email, id, code), expiresAt,
-      resendAt: now + this.settings.resendCooldownMs, failedAttempts: 0, consumed: false,
-    } };
+    return {
+      issued: true, code, expiresAt, challenge: {
+        id, digest: this.digest(email, id, code), expiresAt,
+        resendAt: now + this.settings.resendCooldownMs, failedAttempts: 0, consumed: false,
+      }
+    };
   }
 
   /** Apply lifecycle checks, then change only this challenge's attempts or consumed state. No I/O occurs here. */
@@ -112,10 +114,12 @@ export class OtpRules {
     if (now >= challenge.expiresAt) return { verified: false, reason: 'EXPIRED' };
     if (challenge.failedAttempts >= this.settings.maxAttempts) return { verified: false, reason: 'ATTEMPTS_EXHAUSTED' };
     if (typeof code !== 'string' || !/^\d{6}$/.test(code) ||
-        !timingSafeEqual(challenge.digest, this.digest(email, challenge.id, code))) {
+      !timingSafeEqual(challenge.digest, this.digest(email, challenge.id, code))) {
       challenge.failedAttempts++;
-      return { verified: false, reason: challenge.failedAttempts >= this.settings.maxAttempts
-        ? 'ATTEMPTS_EXHAUSTED' : 'INVALID_CODE' };
+      return {
+        verified: false, reason: challenge.failedAttempts >= this.settings.maxAttempts
+          ? 'ATTEMPTS_EXHAUSTED' : 'INVALID_CODE'
+      };
     }
     challenge.consumed = true;
     return { verified: true };

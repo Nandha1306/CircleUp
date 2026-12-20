@@ -13,8 +13,8 @@ export const DEVELOPMENT_REGISTRATION_AGE_POLICY: RegistrationAgePolicy = Object
 /** Reject invalid configuration before using it to allow or deny registration. */
 export function validateRegistrationAgePolicy(policy: RegistrationAgePolicy): void {
   if (!Number.isSafeInteger(policy.registrationAgeMin) ||
-      !Number.isSafeInteger(policy.registrationAgeMax) ||
-      policy.registrationAgeMin < 1 || policy.registrationAgeMax < policy.registrationAgeMin) {
+    !Number.isSafeInteger(policy.registrationAgeMax) ||
+    policy.registrationAgeMin < 1 || policy.registrationAgeMax < policy.registrationAgeMin) {
     throw new Error('Registration ages must be positive whole numbers, with minimum no greater than maximum');
   }
 }

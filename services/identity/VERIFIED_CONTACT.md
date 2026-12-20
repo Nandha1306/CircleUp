@@ -16,9 +16,9 @@ interface VerifiedAccount {
 
 emailVerified is true only after the challenge succeeds. DOB, consent details and calculated age are not forwarded. Email keys trim surrounding whitespace and lowercase the DNS domain, preserving local-part case. Groups must use the same agreed comparison rule when binding email invitations.
 
-## Proposed NA-A02 token mapping
+## Implemented NA-A02 token mapping; consumer agreement pending
 
-Identity's real session issuer should map id to JWT sub, email to email, and emailVerified to email_verified. Groups must validate signature, trusted issuer/audience, expiry and session revocation before trusting these fields. Never trust caller-supplied identity headers. The current demo string is not a JWT and cannot establish membership or verified-contact authorization.
+The configured local session issuer maps id to JWT sub, email to email, and emailVerified to email_verified=true. sid identifies the login family. Tokens use configured ES256 keys, issuer/audience and key ID, with typ at+jwt. Groups must validate these, expiry and active-session/revocation policy before trusting the fields. Never trust caller-supplied identity headers. The old unsigned demo token is rejected by the new verifier. This implementation does not itself wire Groups REST authentication or record Pavi's agreement.
 
 Phone claims must not be populated from unverified profile input. Phone verification is separate work. Groups owns join-age policy and requests only the eligibility decision through CheckJoinEligibility; it must not fetch DOB directly or query Identity's database.
 

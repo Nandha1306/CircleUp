@@ -8,6 +8,7 @@
 - Prefer minimal, targeted changes.
 - Reuse existing utilities and components.
 - Avoid unnecessary dependencies.
+- Keep code readable: expand long signatures, conditions and nested objects across lines; separate logical steps with blank lines.
 - Do not modify unrelated services or features.
 
 ## 2. Learning Requirements
@@ -17,6 +18,8 @@
 - Do not rewrite entire guides for small changes.
 - Explain unfamiliar TypeScript and framework concepts.
 - Explain meaningful functions and important input-to-output flows.
+- Explain both what the code syntax does and why the business logic and execution order are needed.
+- Keep service lessons in numeric reading order with a README path, Previous/Next links and a before/after map when tasks extend an existing flow.
 - In learning guides, place relevant actual code excerpts beside their explanations. Walk through meaningful blocks and unfamiliar syntax so the reader can follow the code and reasoning together; keep excerpts synchronized with source changes.
 - Use simple, beginner-friendly language.
 - Assume Nandha is new to TypeScript and Fastify: introduce syntax before using it, expand shorthand with equivalent beginner examples where helpful, and trace concrete values through the code. Separate language concepts, framework behavior and project business rules. Explain technical terms on first use.

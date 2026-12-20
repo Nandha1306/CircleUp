@@ -1,5 +1,16 @@
 // Fastify boundary: validate HTTP input and translate internal decisions into contract responses.
 import type { FastifyError, FastifyInstance } from 'fastify';
+import cookie from '@fastify/cookie';
+import cors from '@fastify/cors';
+import { refreshSchema, requestOtpSchema, verifyOtpSchema } from './http-schemas.js';
+import type { SessionOperations } from './sessions/types.js';
+import {
+  accessCredential,
+  clearSession,
+  refreshCredential,
+  sendSession,
+  sessionClient,
+} from './sessions/transport.js';
 import type { OtpDelivery } from './otp-delivery.js';
 import { RequestEmailOtp } from './request-email-otp.js';
 import { IdentityError } from './registration/errors.js';
@@ -9,18 +20,35 @@ export interface IdentityDependencies {
   registration: RegistrationOperations;
   delivery: OtpDelivery;
   session: SessionFactory;
+  sessions?: SessionOperations;
+  webOrigin?: string;
 }
 
 /** Check unknown keys before Fastify's default validator can strip them from the body. */
 function assertProperties(value: unknown, allowed: string[]): void {
   if (value && typeof value === 'object' && !Array.isArray(value) &&
-      Object.keys(value).some((key) => !allowed.includes(key))) {
+    Object.keys(value).some((key) => !allowed.includes(key))) {
     throw new IdentityError(400, 'INVALID_REQUEST', 'Unexpected request property');
   }
 }
 
-/** Keep HTTP validation/response mapping here and account transactions in the store. */
+/** Keep HTTP response mapping here; service/repository modules own registration transactions. */
 export function register(app: FastifyInstance, dependencies?: IdentityDependencies) {
+  app.register(cookie);
+  app.addHook('onRequest', async (request, reply) => {
+    if (request.url.startsWith('/v1/auth/')) reply.header('Cache-Control', 'no-store');
+  });
+
+  if (dependencies?.sessions) {
+    if (!dependencies.webOrigin) throw new Error('Web origin is required for sessions');
+
+    app.register(cors, {
+      origin: dependencies.webOrigin,
+      credentials: true,
+      methods: ['POST', 'DELETE', 'OPTIONS'],
+      allowedHeaders: ['Content-Type', 'Authorization', 'X-CircleUp-Client'],
+    });
+  }
   const requestOtp = dependencies ? new RequestEmailOtp(dependencies.registration, dependencies.delivery) : undefined;
 
   // Convert expected and unexpected failures into stable Problem JSON without leaking provider details.
@@ -28,9 +56,11 @@ export function register(app: FastifyInstance, dependencies?: IdentityDependenci
     const known = error instanceof IdentityError;
     const status = known ? error.status : error.statusCode && error.statusCode < 500 ? error.statusCode : 503;
     // Never return database/provider messages, submitted codes, profile data or connection details.
-    reply.code(status).type('application/problem+json').send({ type: `urn:circleup:error:${status}`,
+    reply.code(status).type('application/problem+json').send({
+      type: `urn:circleup:error:${status}`,
       title: known ? error.message : status < 500 ? 'Invalid request' : 'Identity is unavailable',
-      status, code: known ? error.code : status < 500 ? 'INVALID_REQUEST' : 'DEPENDENCY_UNAVAILABLE', requestId: request.id });
+      status, code: known ? error.code : status < 500 ? 'INVALID_REQUEST' : 'DEPENDENCY_UNAVAILABLE', requestId: request.id
+    });
   });
 
   // Intercept readiness only; ordinary requests and the shared liveness endpoint continue normally.
@@ -39,18 +69,17 @@ export function register(app: FastifyInstance, dependencies?: IdentityDependenci
     try {
       if (!dependencies) throw new Error('Identity dependencies missing');
       await dependencies.registration.ready();
+      await dependencies.sessions?.ready();
     } catch {
       return reply.code(503).send({ service: 'identity', status: 'not-ready' });
     }
   });
 
-  // Runtime schemas validate actual JSON; TypeScript Body types alone cannot validate client input.
-  const email = { type: 'string', format: 'email', maxLength: 254 };
   // Request handler: issue and deliver a code, then acknowledge without revealing account existence.
   app.post<{ Body: { email: string } }>('/v1/auth/otp/request', {
     // Reject unknown keys before Fastify's schema validator can remove them.
     preValidation: async (request) => { assertProperties(request.body, ['email']); },
-    schema: { body: { type: 'object', required: ['email'], additionalProperties: false, properties: { email } } },
+    schema: requestOtpSchema,
   }, async (request, reply) => {
     if (!requestOtp) throw new IdentityError(503, 'DEPENDENCY_UNAVAILABLE', 'Identity is unavailable');
     const result = await requestOtp.request(request.body.email);
@@ -72,15 +101,64 @@ export function register(app: FastifyInstance, dependencies?: IdentityDependenci
       assertProperties(request.body, ['email', 'code', 'profile', 'admin']);
       if (request.body) assertProperties(request.body.profile, ['displayName', 'dateOfBirth', 'region', 'consentVersion']);
     },
-    schema: { body: { type: 'object', required: ['email', 'code'], additionalProperties: false,
-      properties: { email, code: { type: 'string', pattern: '^[0-9]{6}$' }, admin: { type: 'boolean' },
-        profile: { type: 'object', required: ['displayName', 'dateOfBirth', 'region', 'consentVersion'], additionalProperties: false,
-          properties: { displayName: { type: 'string', minLength: 1, maxLength: 80 },
-            dateOfBirth: { type: 'string', format: 'date' }, region: { type: 'string', pattern: '^[A-Z]{2}$' },
-            consentVersion: { type: 'string', minLength: 1, maxLength: 40 } } } } } },
-  }, async (request) => {
+    schema: verifyOtpSchema,
+  }, async (request, reply) => {
     if (!dependencies) throw new IdentityError(503, 'DEPENDENCY_UNAVAILABLE', 'Identity is unavailable');
     if (request.body.admin) throw new IdentityError(503, 'ADMIN_MFA_UNAVAILABLE', 'Admin MFA is not configured');
-    return dependencies.registration.verify(request.body.email, request.body.code, request.body.profile, dependencies.session);
+    const client = dependencies.sessions
+      ? sessionClient(request, dependencies.webOrigin!)
+      : undefined;
+    const result = await dependencies.registration.verify(
+      request.body.email,
+      request.body.code,
+      request.body.profile,
+      dependencies.session,
+    );
+
+    return client ? sendSession(reply, result, client) : result;
+  });
+
+  // Both routes remain visible but fail closed when real session providers are absent.
+  app.post<{ Body: { refreshToken?: string } | undefined }>('/v1/auth/session/refresh', {
+    preValidation: async (request) => {
+      // A cookie-only browser refresh has no JSON body; validate it as an empty object.
+      if (request.body === undefined) request.body = {};
+      assertProperties(request.body, ['refreshToken']);
+    },
+    schema: refreshSchema,
+  }, async (request, reply) => {
+    if (!dependencies?.sessions) {
+      throw new IdentityError(503, 'DEPENDENCY_UNAVAILABLE', 'Identity is unavailable');
+    }
+
+    const client = sessionClient(request, dependencies.webOrigin!);
+    const token = refreshCredential(request, client, request.body);
+
+    try {
+      const result = await dependencies.sessions.refresh(token);
+      return sendSession(reply, result, client);
+    } catch (error) {
+      if (client === 'web' && error instanceof IdentityError && error.status === 401) {
+        clearSession(reply);
+      }
+      throw error;
+    }
+  });
+
+  app.delete('/v1/auth/session', async (request, reply) => {
+    if (!dependencies?.sessions) {
+      throw new IdentityError(503, 'DEPENDENCY_UNAVAILABLE', 'Identity is unavailable');
+    }
+
+    const client = sessionClient(request, dependencies.webOrigin!);
+    const token = accessCredential(request, client);
+
+    try {
+      await dependencies.sessions.logout(token);
+    } finally {
+      if (client === 'web') clearSession(reply);
+    }
+
+    return reply.code(204).send();
   });
 }

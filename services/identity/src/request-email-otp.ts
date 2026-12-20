@@ -13,7 +13,7 @@ export class RequestEmailOtp {
   constructor(
     private readonly otp: OtpIssuer,
     private readonly delivery: OtpDelivery,
-  ) {}
+  ) { }
 
   /** Await issuance, skip sending during cooldown, then deliver without returning code digits to the caller. */
   async request(email: string): Promise<RequestEmailOtpResult> {

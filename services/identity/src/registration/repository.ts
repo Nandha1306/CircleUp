@@ -1,21 +1,41 @@
 // PostgreSQL adapter: SQL, record mapping and transaction lifecycle only; no OTP or age decisions.
 import type { Pool, PoolClient } from 'pg';
+import { SessionQueries } from '../sessions/repository.js';
+import type { RefreshRecord, SessionRecord } from '../sessions/types.js';
 import type { OtpChallenge } from '../otp-rules.js';
 import type { AccountIdentity, RegistrationPolicy, RegistrationProfile, RegistrationRepository, RegistrationTransaction } from './types.js';
 
 interface ChallengeRow {
-  id: string; digest: Buffer; expires_at: Date; resend_at: Date; failed_attempts: number; consumed: boolean;
+  id: string;
+  digest: Buffer;
+  expires_at: Date;
+  resend_at: Date;
+  failed_attempts: number;
+  consumed: boolean;
 }
 
 class PostgresRegistrationTransaction implements RegistrationTransaction {
   /** Keep every statement on the connection already locked by the repository. */
-  constructor(private readonly client: PoolClient) {}
+  constructor(private readonly client: PoolClient) { }
+
+  /** Save the initial login on this registration connection, before account/OTP commit. */
+  async createSession(session: SessionRecord, refresh: RefreshRecord): Promise<void> {
+    await new SessionQueries(this.client).createSession(session, refresh);
+  }
 
   /** Map SQL timestamp/column names to the shared OTP record; do not evaluate the code here. */
   async findChallenge(email: string): Promise<OtpChallenge | undefined> {
     const row = (await this.client.query<ChallengeRow>('SELECT * FROM identity.email_challenges WHERE email=$1', [email])).rows[0];
-    return row ? { id: row.id, digest: row.digest, expiresAt: row.expires_at.getTime(),
-      resendAt: row.resend_at.getTime(), failedAttempts: row.failed_attempts, consumed: row.consumed } : undefined;
+    if (!row) return undefined;
+
+    return {
+      id: row.id,
+      digest: row.digest,
+      expiresAt: row.expires_at.getTime(),
+      resendAt: row.resend_at.getTime(),
+      failedAttempts: row.failed_attempts,
+      consumed: row.consumed,
+    };
   }
 
   /** Insert or replace the prepared challenge, including its reset attempts and consumed flag. */
@@ -24,8 +44,8 @@ class PostgresRegistrationTransaction implements RegistrationTransaction {
       VALUES ($1,$2,$3,$4,$5,$6,$7) ON CONFLICT(email) DO UPDATE SET id=EXCLUDED.id,
       digest=EXCLUDED.digest,expires_at=EXCLUDED.expires_at,resend_at=EXCLUDED.resend_at,
       failed_attempts=EXCLUDED.failed_attempts,consumed=EXCLUDED.consumed`,
-    [email, challenge.id, challenge.digest, new Date(challenge.expiresAt), new Date(challenge.resendAt),
-      challenge.failedAttempts, challenge.consumed]);
+      [email, challenge.id, challenge.digest, new Date(challenge.expiresAt), new Date(challenge.resendAt),
+        challenge.failedAttempts, challenge.consumed]);
   }
 
   /** Persist the count decided by shared rules while this email remains transaction-locked. */
@@ -55,13 +75,13 @@ class PostgresRegistrationTransaction implements RegistrationTransaction {
   async insertAccount(account: AccountIdentity, profile: RegistrationProfile, now: Date, policyVersion: number): Promise<void> {
     await this.client.query(`INSERT INTO identity.accounts(id,email,email_verified_at,display_name,date_of_birth,
       region,consent_version,registration_policy_version) VALUES ($1,$2,$3,$4,$5,$6,$7,$8)`,
-    [account.id, account.email, now, profile.displayName.trim(), profile.dateOfBirth, profile.region, profile.consentVersion, policyVersion]);
+      [account.id, account.email, now, profile.displayName.trim(), profile.dateOfBirth, profile.region, profile.consentVersion, policyVersion]);
   }
 }
 
 export class PostgresRegistrationRepository implements RegistrationRepository {
   /** Reuse the service's dedicated pool; the owner still closes it at shutdown. */
-  constructor(private readonly pool: Pool) {}
+  constructor(private readonly pool: Pool) { }
 
   /** Confirm required tables and the global policy exist before reporting readiness. */
   async ready(): Promise<void> {

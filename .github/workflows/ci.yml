@@ -105,8 +105,8 @@ jobs:
           node-version-file: .nvmrc
       - run: npm install -g pnpm@10.28.2
       - run: pnpm install --frozen-lockfile
-      - name: Verify migrations and atomic registration against PostgreSQL
-        run: pnpm exec vitest run tests/identity-registration-db.test.ts
+      - name: Verify registration, sessions, HTTPS cookies and private eligibility
+        run: pnpm exec vitest run tests/identity-registration-db.test.ts tests/identity-sessions-db.test.ts
   # Build each service's Docker image in a separate matrix job.
   images:
     runs-on: ubuntu-latest

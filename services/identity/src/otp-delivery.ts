@@ -17,7 +17,7 @@ export class FakeOtpMailbox implements OtpDelivery {
   /** Prevent the plaintext fake inbox from being created or used outside explicit local/test mode. */
   private assertLocal(): void {
     if (process.env.NODE_ENV === 'production' ||
-        (process.env.NODE_ENV !== 'test' && process.env.CIRCLEUP_LOCAL !== '1')) {
+      (process.env.NODE_ENV !== 'test' && process.env.CIRCLEUP_LOCAL !== '1')) {
       throw new Error('Fake OTP mailbox requires test or non-production local mode');
     }
   }
