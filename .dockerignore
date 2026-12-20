@@ -16,3 +16,7 @@
 !scripts/
 !scripts/gateway/
 !scripts/gateway/fixture.mjs
+!services/media/testing/
+!services/media/testing/**
+!docs v2/
+!docs v2/internal.proto

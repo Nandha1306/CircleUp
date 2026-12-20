@@ -5,12 +5,15 @@ import { membershipContext, peerCall, type MediaAccess } from './access.js';
 import { uploadBodyLimit } from './objects.js';
 import type { UploadStore } from './uploads.js';
 import type { PolicyContext } from './policies.js';
+import type { OutboxDispatcher } from './outbox.js';
 
 export interface MediaDependencies {
   store: ReservationStore;
   policies: PolicyStore;
   access: MediaAccess;
   uploads?: UploadStore;
+  outbox?: OutboxDispatcher;
+  membershipPeer?: { ready(): Promise<void> };
 }
 
 // Share problem responses across policy and reservation handlers. Provider and
@@ -38,6 +41,8 @@ export function register(app: FastifyInstance, dependencies?: MediaDependencies)
       if (!dependencies?.uploads) throw new Error('Media dependencies not configured');
       await dependencies.store.ready();
       await dependencies.uploads.ready();
+      await dependencies.outbox?.ready();
+      await dependencies.membershipPeer?.ready();
     } catch {
       return reply.code(503).send({ service: 'media', status: 'not-ready' });
     }

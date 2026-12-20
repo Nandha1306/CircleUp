@@ -7,6 +7,10 @@ import { MediaError } from './errors.js';
 export const uploadBodyLimit = 12 * 1024 * 1024;
 export const contentHash = (bytes: Buffer) => createHash('sha256').update(bytes).digest('hex');
 
+export function assertPrivateKey(key: string) {
+  if (!/^private\/groups\/[0-9a-f-]{36}\/photos\/[0-9a-f-]{36}\/original$/.test(key)) throw new Error('Invalid private object key');
+}
+
 export interface PrivateObjects {
   ready(): Promise<void>;
   put(key: string, bytes: Buffer): Promise<void>;
@@ -25,9 +29,7 @@ export class FilePrivateObjects implements PrivateObjects {
   constructor(root: string) { this.root = resolve(root); }
 
   private path(key: string) {
-    if (!/^private\/groups\/[0-9a-f-]{36}\/photos\/[0-9a-f-]{36}\/original$/.test(key)) {
-      throw new Error('Invalid private object key');
-    }
+    assertPrivateKey(key);
     return resolve(this.root, key);
   }
 

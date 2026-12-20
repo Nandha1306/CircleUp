@@ -18,8 +18,8 @@ have a two-second application deadline; real adapters must also implement
 transport deadlines/cancellation.
 
 `access.ts` defines the adapter contract. The demo uses guarded Identity/Groups
-fixtures. Real token/session verification, scoped admin MFA and mTLS membership
-clients remain integration dependencies. Demo mode requires `CIRCLEUP_LOCAL=1`,
+fixtures. Real token/session verification, scoped admin MFA and deployed mTLS
+membership access remain integration dependencies. Demo mode requires `CIRCLEUP_LOCAL=1`,
 refuses production and binds loopback. The normal server without production
 adapters stays not ready and never falls back to fixtures.
 
@@ -34,8 +34,8 @@ A missing override has version `v0`. Existing rows use `v1`, `v2`, etc.
 Stale edits return 409. Retrying the same actor/key and normalized request
 returns the original response; changed payloads return 409. The transaction
 writes policy, before/after audit, schema-valid `policy.changed` outbox event
-and retry receipt together. Pending outbox delivery to Valkey is follow-up work;
-persisting an event does not publish it.
+and retry receipt together. The optional dispatcher publishes committed rows to
+the producer's TLS Valkey stream; persisting an event alone does not publish it.
 
 Reservations resolve individual keys in organization > region > global order.
 PUT replaces all values at its selected scope. Admin GET shows the selected row
@@ -95,14 +95,59 @@ upload can recover after bytes were written but the DB response was lost.
 This local adapter is development evidence; production durable storage,
 power-loss durability/backup and provider integration remain pending.
 
+`S3PrivateObjects` provides the durable-provider boundary. It uses the standard
+AWS SDK credential chain, trusted HTTPS, bounded streamed reads and conditional
+`If-None-Match: *` writes. Identical retries compare checksums, while different
+originals return 409. Configure a **private** bucket with Block Public Access
+(where supported), least-privilege object access, encryption and backup/restore
+policy through DevOps. Startup checks access to an existing bucket; it never
+creates a deployment bucket or changes its access policy. Readiness is not a
+substitute for an independent bucket privacy/configuration review.
+
+`GrpcMembership` calls the existing CheckMembership contract over mTLS with a
+1.5-second transport deadline. It never trusts browser identity headers.
+Identity/session and scoped-admin/MFA integration still need the owners' handoff;
+the ordinary production server therefore stays unconfigured/fail-closed.
+
+`OutboxDispatcher` locks small batches with `FOR UPDATE SKIP LOCKED`, sends
+envelopes as the `event` JSON field in `media.events`, then records `published_at`.
+Failed sends remain pending. If transport succeeds but the database commit is
+lost, retry may deliver the same envelope ID again. This is at-least-once
+delivery: the MO-A04 consumer must deduplicate before ACK. The dispatcher does
+not trim the stream or silently discard failed rows. Multiple instances may
+dispatch concurrently; use a bounded batch and transport deadlines.
+
+In guarded local demo mode only, optional provider configuration is:
+
+```text
+MEDIA_S3_ENDPOINT=https://configured-private-s3-host
+MEDIA_S3_BUCKET=your-private-bucket
+AWS_REGION=your-region
+MEDIA_S3_CA_FILE=path/to/provider-ca.pem
+MEDIA_VALKEY_URL=rediss://configured-private-valkey-host:6379
+MEDIA_VALKEY_CA_FILE=path/to/valkey-ca.pem
+MEDIA_VALKEY_CERT_FILE=path/to/media-client-cert.pem
+MEDIA_VALKEY_KEY_FILE=path/to/media-client-key.pem
+MEDIA_GROUPS_GRPC_ADDRESS=configured-groups-host:9102
+MEDIA_GROUPS_CA_FILE=path/to/ca.pem
+MEDIA_GROUPS_CERT_FILE=path/to/media-client-cert.pem
+MEDIA_GROUPS_KEY_FILE=path/to/media-client-key.pem
+```
+
+These are illustrative names, not provisioned addresses. Keep credentials in
+the workload/environment credential provider and ignored local environment;
+never in public client settings or Git. Omit a CA override only when the normal
+system trust store already trusts the provider. Certificate checks stay enabled.
+Plaintext providers are permitted only on loopback in explicit local mode.
+
 Every 30 seconds, expiry releases reserved quota once and marks objects for
 deletion. Deletion failures retain their marker and retry after restart. Each
 sweep deletes at most 100 expired originals, including their interrupted staging
 files. New reservations also reclaim expired quota. Original files for submitted
 photos are retained for MO-A04; that worker must handle terminal cleanup,
 including leftover staging files after an interrupted submission. No original
-download endpoint is exposed. Valkey delivery and worker processing are separate
-from committing a durable database outbox row.
+download endpoint is exposed. Configured Valkey delivery runs independently of
+API completion. Worker processing is separate from transport acceptance.
 
 ## Files, migrations and configuration
 
@@ -114,6 +159,10 @@ from committing a durable database outbox row.
 - `reservations.ts`: locked quota accounting, grants and expiry.
 - `objects.ts`, `uploads.ts`: private file adapter, bounded upload, completion
   transaction and retryable expired-object deletion.
+- `s3-objects.ts`, `membership-grpc.ts`, `outbox.ts`: private provider adapters,
+  bounded mTLS RPC and concurrent/retryable stream dispatch.
+- [`testing/README.md`](testing/README.md): isolated gateway/provider acceptance,
+  fixture boundaries, cleanup and deployed handoff requirements.
 - `access.ts`, `routes.ts`: provider boundaries and HTTP problem responses.
 - `server.ts`, `database.ts`: lifecycle, bounded DB connections and cleanup.
 - `swagger.ts`, `demo.ts`: local review UI and guarded fixture adapters.
@@ -182,6 +231,7 @@ credentials or coordinates in logs or review screenshots.
 ```sh
 pnpm check
 pnpm media:test:db
+pnpm media:integration
 ```
 
 Ordinary tests do not connect to PostgreSQL. The explicit DB suite creates
@@ -207,8 +257,8 @@ A frozen-lockfile install restored missing mobile dependencies without changing
 the lockfile. These are author-run results; hosted CI and independent review of
 the new changes remain pending. The 17 December demo remains earlier evidence.
 
-Real Identity/Groups adapters, scoped admin/MFA proof, Valkey delivery,
-independent review and deployed integration remain pending. MO-A03's initial
+Real Identity/session authorization, scoped admin/MFA proof, deployed Groups/
+storage/Valkey configuration and independent review remain pending. MO-A03's initial
 local implementation adds upload/completion and durable job records. Migration
 3 was applied to the dedicated local DB on 20 December; all 20 PostgreSQL tests
 passed, including HTTP reserve/upload/complete, concurrent same/different-key
@@ -221,7 +271,18 @@ and fail-closed readiness; it is not gateway-to-upload acceptance. The PostgreSQ
 ordinary hosted CI. Tests use temporary storage and their own groups/organization;
 they never reset global policy or delete another feature's files.
 
-MO-A03 remains In progress pending provider/gateway acceptance, Valkey delivery
-and independent review. MO-A04 is image processing; MO-A05 is album/download
-screens. Native mobile/device testing is explicitly deferred. No claim of full
-Stage A completion is made.
+The provider follow-up adds 3 real PostgreSQL outbox tests (23 total) and two
+provider-configuration regression tests (28 ordinary tests total). The local
+gateway acceptance run passed on 20 December: actual APISIX HTTPS/upstream mTLS,
+membership gRPC transport, private filesystem uploads, eight completion retries
+producing one stream event/quota transfer, expiry deletion, Valkey outage/restart
+delivery, and 10 MB synthetic upload plus oversize rejection. The actual AWS SDK
+also passed the local S3 HTTPS wire fixture. See the testing guide for the
+fixture boundaries and the unverified optional real-S3 profile. Hosted CI does
+not run these opt-in provider/database tests automatically.
+
+MO-A03's deployed acceptance and independent review remain pending. Mohan
+confirmed there is no DevOps integration handoff yet; do not invent production
+Identity/session endpoints. MO-A04 is image processing; MO-A05 is album/download
+screens. Native mobile testing has resumed in an isolated Mobile branch checkout;
+its device evidence is separate. No claim of full Stage A completion is made.

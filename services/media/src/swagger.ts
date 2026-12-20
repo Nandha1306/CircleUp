@@ -11,7 +11,7 @@ export function registerSwagger(app: FastifyInstance) {
   const path = '/groups/{groupId}/photos';
   const reservation = spec.paths[path].post;
   spec.info = { ...spec.info, title: 'CircleUp Media · MO-A03 local demo',
-    description: `Real PostgreSQL policy, reservations, private filesystem upload and completion outbox; fixture Identity/Groups. Group: ${demoGroup}. Member token: ${demoToken}. Admin token: ${demoAdminToken}. Enable policy, reserve exact bytes, PUT with Upload-Token, then complete with Idempotency-Key. Grants expire after 15 minutes. Worker and Valkey delivery remain pending.` };
+    description: `Real PostgreSQL policy, reservations, configured private storage and completion outbox; local Identity/Groups fixtures unless a membership peer is configured. Group: ${demoGroup}. Member token: ${demoToken}. Admin token: ${demoAdminToken}. Enable policy, reserve exact bytes, PUT with Upload-Token, then complete with Idempotency-Key. Grants expire after 15 minutes. Valkey delivery needs its provider configuration; image-worker processing remains pending.` };
   spec.servers = [{ url: '/v1', description: 'Local Media demo' }];
   const photo = '/groups/{groupId}/photos/{photoId}';
   spec.paths = { [path]: { post: reservation }, '/admin/policies/media': spec.paths['/admin/policies/media'],

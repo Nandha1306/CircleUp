@@ -1,5 +1,45 @@
 # Media study notes — MO-A03 and MO-A02
 
+## MO-A03 provider/gateway follow-up — 20 December
+
+Upload/completion now has an S3-compatible adapter, the documented mTLS
+membership client, and actual TLS Valkey delivery. The normal production
+composition still waits for verified Identity/session and admin-MFA adapters;
+it never substitutes test credentials. Mohan confirmed no DevOps handoff exists.
+
+Follow the new part: Groups returns a membership decision over a bounded mTLS
+RPC; Media reserves/uploads/completes using its existing policy and quota locks.
+The completion transaction writes one event. A dispatcher locks pending outbox
+rows, publishes their envelopes to `media.events`, then marks delivery. Failed
+transport keeps the row pending. A lost DB commit may redeliver the same event
+ID, so the next worker must deduplicate before ACK.
+
+| Follow-up file | What to study |
+| --- | --- |
+| `src/s3-objects.ts` | Standard AWS SDK, trusted HTTPS, conditional immutable writes, bounded streamed reads |
+| `src/membership-grpc.ts` | Existing protobuf contract, verified client certificates, 1.5-second transport deadline |
+| `src/outbox.ts` | TLS queue client, SKIP LOCKED dispatch and stable-ID recovery |
+| `src/server.ts`, `src/routes.ts` | Optional local provider composition, readiness and graceful shutdown |
+| `testing/server.ts`, `testing/compose.yaml`, `testing/Dockerfile` | Separate integration image; synthetic Identity/Groups decisions cannot enable production fixtures |
+| `testing/s3-contract.ts` | Actual SDK over a TLS wire fixture; protocol checks are separate from a real bucket/IAM proof |
+| `../../scripts/media-integration.ts` | Isolated gateway/queue tests and cleanup restricted to the random test actor/group |
+| `../../tests/media-outbox-db.test.ts` | Concurrent dispatch, failed sends and a lost commit after transport acceptance |
+| `../../tests/media-provider-config.test.ts` | Production refuses plaintext and malformed URLs cannot leak credential-bearing inputs |
+| `Dockerfile`, `../../.dockerignore`, `../../package.json`, lockfile | Packaged protobuf, cached dependency layer and established SDK/client libraries |
+
+Local evidence: 28 ordinary tests and 23 PostgreSQL tests; actual APISIX HTTPS,
+upstream mTLS and membership gRPC; private filesystem original/retry/expiry;
+eight completions produce one stream event/quota transfer; Valkey outage and
+restart recover pending work; 10 MB synthetic upload and size limits pass.
+The S3 HTTPS wire fixture also passes. See [the acceptance guide](testing/README.md)
+for exact commands, fixture boundaries and cleanup.
+
+Pending: real S3-provider profile (image transfer stalled), deployed Identity/
+Groups/storage/Valkey handoff, independent review, and MO-A04 worker processing.
+Mobile automated tests resumed on its separate branch; emulator image/native
+UI testing is blocked by interrupted downloads. Nothing in this follow-up is
+pushed and no new PR is raised.
+
 ## MO-A03: what changed on 20 December
 
 The reservation previously returned an upload grant without accepting bytes.
@@ -41,16 +81,15 @@ An outbox row is a durable intent to publish; it is not proof of Valkey delivery
 | `../../tests/media-db.test.ts`, `media-swagger.test.ts` | Isolated expiry and updated Swagger contract coverage |
 | `../../.env.example`, `../../README.md`, `README.md` | Storage configuration and run/study links |
 
-Verification: Node 24 `pnpm check` (26 ordinary tests), migration 3 and
+Initial verification before the provider follow-up: Node 24 `pnpm check` (26 ordinary tests), migration 3 and
 `pnpm media:test:db` (20 real PostgreSQL tests). The DB suite also verifies
 schema-valid `photo.submitted` events and revoked-membership denial on retries.
 The Media Docker image built; its actual mTLS runtime returned health 200,
 unconfigured readiness 503 and unknown route 404. No public ports were opened.
 The run guide explains commands, storage permissions and current trade-offs.
 
-Pending: production private storage, real Identity/Groups integration, Valkey
-delivery, gateway acceptance and review. Image decoding/EXIF/thumbnails belong
-to MO-A04. Original images stay private. Native mobile testing remains pending.
+Current pending work is listed in the provider follow-up above. Image decoding,
+EXIF removal and thumbnails belong to MO-A04. Original images stay private.
 
 ## MO-A02: previous increment
 
