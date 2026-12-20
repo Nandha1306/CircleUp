@@ -102,7 +102,24 @@ importers:
         specifier: 8.23.1
         version: 8.23.1
 
-  services/location: {}
+  services/location:
+    dependencies:
+      '@fastify/cors':
+        specifier: 11.4.3
+        version: 11.4.3
+      '@grpc/grpc-js':
+        specifier: ^1.14.7
+        version: 1.14.7
+      '@grpc/proto-loader':
+        specifier: ^0.8.1
+        version: 0.8.1
+      pg:
+        specifier: 8.23.1
+        version: 8.23.1
+    devDependencies:
+      '@types/pg':
+        specifier: 8.23.1
+        version: 8.23.1
 
   services/media: {}
 
