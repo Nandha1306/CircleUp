@@ -37,3 +37,30 @@ access, network loss and recovery. Admin controls are web only.
    expect a conflict on the stale version. Verify the audit actor, reason
    and timestamp. Disable one feature, confirm other domains still work
    and restore the original policy with its latest version.
+
+## Mohan review — local notes only
+
+- [PR #7](https://github.com/Nandha1306/CircleUp/pull/7) at 2ce4eee.
+  Integration blocker against Identity on release at 142825f.
+  apps/mobile/features/auth/api.ts lines 59–60 omit X-CircleUp-Client.
+  services/identity/src/sessions/transport.ts lines 22–30 require mobile
+  without browser cookies or Origin. Mohan should set the mobile header
+  for verification, refresh and logout and assert it in transport tests.
+  Confirm on Android with the session-enabled Identity service.
+- [PR #2](https://github.com/Nandha1306/CircleUp/pull/2) at dd80b92.
+  services/media/src/reservations.ts rechecks feature enablement and
+  image limits before replay. services/media/src/server.ts constructs
+  the store and access adapter only in demo mode. Real membership,
+  scoped admin access and storage remain integration dependencies.
+  Mohan should demonstrate authorized and denied reservations with the
+  real adapters before counting this as end-to-end evidence.
+
+## Demo decision
+
+Show local Identity with the fixture mailbox. Label Groups, Maps, admin
+and inbox demonstrations as fixtures. Demonstrate the offline worker
+separately from the browser. Do not claim verified live delivery or
+cross-platform acceptance until the run sheet passes on a shared candidate.
+
+Niviya must recheck the PR heads before posting findings and capture
+redacted demo evidence. Review notes are local only.
