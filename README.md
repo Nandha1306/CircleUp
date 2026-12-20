@@ -1,8 +1,12 @@
 # CircleUp · Stage A
 
+Start with the [learning handbook](learning/README.md) for beginner explanations, service guides and practical exercises. Every implementation change must update its matching lesson so you can explain and modify the code independently.
+
 This is the local starter for two MVP sprints. The [Excel tracker](docs%20v2/CircleUp%20-%20Stage%20A%20-%20Team%20and%20DevOps.xlsx) is the current source of ownership, estimates and story IDs. Earlier planning documents use the previous split.
 
 ## Start locally
+
+For the connected Identity OTP/registration demo, follow the [Identity setup guide](services/identity/README.md#run-the-connected-na-a01-demo). It uses PostgreSQL and a guarded fake mailbox; its session-shaped response is a development fixture, not real authentication.
 
 For real gateway integration, follow the [local APISIX setup](gateway/README.md). Generate local certificates, start the stack, then run the web or admin app in gateway mode. Default client mode uses the existing mock API.
 

@@ -1,3 +1,4 @@
+import { joinChecker } from './eligibility.js';
 import type { FastifyInstance, FastifyRequest } from 'fastify';
 import { randomBytes, createHash } from 'node:crypto';
 import type { PoolClient } from 'pg';
@@ -82,6 +83,7 @@ function policyView(row: Record<string, unknown>) {
   };
 }
 export function registerActions(app: FastifyInstance) {
+  const eligible = joinChecker(app);
   app.get(admin, async (r) => {
     if (!actor(r)?.admin) fail(403);
     const q = r.query as Record<string, string>;
@@ -302,7 +304,7 @@ export function registerActions(app: FastifyInstance) {
             } = await db.query(
               'SELECT * FROM group_policy WHERE singleton FOR SHARE',
             );
-            if (u.age < p.min_age || u.age > p.max_age) fail(403);
+            if (!(await eligible(u, p))) fail(403);
             const {
               rows: [count],
             } = await db.query(
@@ -317,10 +319,12 @@ export function registerActions(app: FastifyInstance) {
             if (!added.rowCount) fail(409);
             await bump(db, id);
           }
-          await db.query(
-            'UPDATE group_invites SET decision=$1,decided_by=$2 WHERE id=$3',
+          // An invitation can expire during the RPC. Roll back the membership too.
+          const consumed = await db.query(
+            'UPDATE group_invites SET decision=$1,decided_by=$2 WHERE id=$3 AND expires_at>clock_timestamp()',
             [decision, u.id, i.id],
           );
+          if (!consumed.rowCount) fail(404);
         });
         return preview ?? reply.code(204).send();
       },

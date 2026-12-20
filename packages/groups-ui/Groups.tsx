@@ -37,6 +37,7 @@ export function Groups({
   return (
     <>
       <Line text={'Local demo · User ' + account} />
+      <Line text={'user' + account + '@example.test · +1202555010' + account} />
       {[1, 2, 3]
         .filter((n) => n !== account)
         .map((n) => (
@@ -95,7 +96,10 @@ function Panel({
       throw new Error(
         (
           {
-            403: 'This account is not eligible.',
+            403: invite
+              ? 'Check the invited email or phone and switch to the matching demo user. Joining also requires age eligibility.'
+              : 'This action requires permission.',
+            503: 'Service unavailable. Please try again shortly.',
             404: 'Group or invite unavailable.',
             409: 'Group full, invite used or ownership change required.',
           } as Record<number, string>
