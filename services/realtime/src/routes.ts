@@ -5,6 +5,7 @@ import type { TicketService } from './tickets.js';
 import type { MembershipProvider } from './membership.js';
 import { SocketConnection } from './socket.js';
 import { Admission } from './admission.js';
+import type { ReplayStore } from './replay.js';
 
 export interface RealtimeDependencies {
   verifier: ActorVerifier;
@@ -14,6 +15,8 @@ export interface RealtimeDependencies {
   ready(): Promise<void>;
   close(): Promise<void>;
   handshakeMs?: number;
+  replay?: ReplayStore;
+  pollMs?: number;
 }
 
 /** Configure providers explicitly; unconfigured shared probes expose no credential endpoints. */
@@ -64,7 +67,7 @@ export function register(app: FastifyInstance, dependencies?: RealtimeDependenci
       },
     }, socket => {
       const connection = new SocketConnection(socket, dependencies.tickets, dependencies.membership,
-        () => connections.delete(connection), dependencies.handshakeMs);
+        () => connections.delete(connection), dependencies.handshakeMs, dependencies.replay, dependencies.pollMs);
       connections.add(connection);
     });
   });

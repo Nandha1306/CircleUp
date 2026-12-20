@@ -2,6 +2,7 @@ import type { WebSocket, RawData } from 'ws';
 import { RealtimeError, uuid, type Actor } from './auth.js';
 import type { TicketService } from './tickets.js';
 import type { MembershipProvider } from './membership.js';
+import { parseCursor, type ReplayStore } from './replay.js';
 
 type Frame = { type: 'authenticate'; ticket: string } |
   { type: 'subscribe'; groupId: string; cursor?: string } |
@@ -16,8 +17,10 @@ export function frame(body: string): Frame {
   if (Object.keys(value).some(key => !allowed.includes(key))) throw new RealtimeError(400, 'INVALID_FRAME');
   if (value.type === 'authenticate' && typeof value.ticket === 'string' && value.ticket.length === 43) return value;
   if (['subscribe', 'unsubscribe'].includes(value.type) && typeof value.groupId === 'string' && uuid.test(value.groupId)) {
+    value.groupId = value.groupId.toLowerCase();
     if (value.type === 'unsubscribe' && value.cursor !== undefined) throw new RealtimeError(400, 'INVALID_FRAME');
-    if (value.cursor !== undefined && (typeof value.cursor !== 'string' || !/^\d{1,20}-\d{1,20}$/.test(value.cursor))) {
+    if (value.cursor !== undefined && (typeof value.cursor !== 'string' || value.cursor.length > 120 ||
+        !parseCursor(value.cursor) && !/^\d{1,20}-\d{1,20}$/.test(value.cursor))) {
       throw new RealtimeError(400, 'INVALID_FRAME');
     }
     return value;
@@ -34,6 +37,9 @@ export class SocketConnection {
   private chain = Promise.resolve();
   private readonly timer: NodeJS.Timeout;
   private expiryTimer?: NodeJS.Timeout;
+  private pollTimer?: NodeJS.Timeout;
+  private readonly heartbeat: NodeJS.Timeout;
+  private readonly bookmarks = new Map<string, { cursor?: string; catchup: number; ready: boolean }>();
 
   /** Register listeners immediately and start the deadline before awaiting external providers. */
   constructor(
@@ -42,12 +48,19 @@ export class SocketConnection {
     private readonly membership: MembershipProvider,
     private readonly finished: () => void,
     handshakeMs = 5000,
+    private readonly replay?: ReplayStore,
+    private readonly pollMs = 1000,
   ) {
     this.timer = setTimeout(() => this.fail('AUTHENTICATION_TIMEOUT', 1008), handshakeMs);
     // Install listeners synchronously, before ticket/storage awaits can lose a frame.
     socket.on('message', (data, binary) => this.enqueue(data, binary));
     socket.once('close', () => this.cleanup());
     socket.once('error', () => this.cleanup());
+    this.heartbeat = setInterval(() => {
+      if (this.actor) this.send({ type: 'heartbeat' });
+    }, 10_000);
+    this.heartbeat.unref();
+    if (replay) this.schedule();
   }
 
   /** Reject overload rather than retaining an unbounded backlog of asynchronous RPCs. */
@@ -81,6 +94,7 @@ export class SocketConnection {
     if (message.type === 'authenticate') throw new RealtimeError(400, 'ALREADY_AUTHENTICATED');
     if (message.type === 'unsubscribe') {
       this.subscriptions.delete(message.groupId);
+      this.bookmarks.delete(message.groupId);
       this.send({ type: 'unsubscribed', groupId: message.groupId });
       return;
     }
@@ -96,9 +110,61 @@ export class SocketConnection {
     }
     this.subscriptions.add(message.groupId);
     this.send({ type: 'subscribed', groupId: message.groupId, revision: String(decision.revision) });
-    if (message.cursor !== undefined) {
+    if (this.replay) {
+      this.bookmarks.set(message.groupId, { cursor: message.cursor, catchup: 0, ready: false });
+      await this.deliver(message.groupId);
+    } else if (message.cursor !== undefined) {
       // A05 supplies history; this explicit outcome never pretends a cursor was replayed.
       this.send({ type: 'resync_required', groupId: message.groupId, code: 'REPLAY_UNAVAILABLE' });
+    }
+  }
+
+  /** Poll the same ordered log for catch-up and live work; there is no listener handoff gap. */
+  private schedule(): void {
+    if (this.closed) return;
+    this.pollTimer = setTimeout(() => {
+      if (this.closed) return;
+      if (this.queued >= 8) { this.schedule(); return; }
+      this.queued++;
+      this.chain = this.chain.then(async () => {
+        for (const groupId of this.bookmarks.keys()) {
+          if (this.closed) break;
+          await this.deliver(groupId);
+        }
+      }).catch(() => this.fail('DEPENDENCY_UNAVAILABLE', 1011)).finally(() => {
+        this.queued--;
+        this.schedule();
+      });
+    }, this.pollMs);
+  }
+
+  /** Reauthorize every batch, then advance only through contiguous retained pages. */
+  private async deliver(groupId: string): Promise<void> {
+    const bookmark = this.bookmarks.get(groupId);
+    if (!bookmark || !this.actor || !this.replay || this.closed) return;
+    await this.tickets.active(this.actor);
+    const decision = await this.membership.check(groupId, this.actor.userId);
+    if (this.closed) return;
+    if (!decision.active || ![1, 2].includes(decision.role) || !decision.groupFeaturesAvailable) {
+      this.fail('SUBSCRIPTION_DENIED', 1008);
+      return;
+    }
+    let page = await this.replay.read(groupId, bookmark.cursor);
+    if (this.closed) return;
+    if (!bookmark.ready && bookmark.catchup + page.events.length > 500) {
+      page = await this.replay.read(groupId);
+      if (this.closed) return;
+    }
+    if (page.resync) {
+      this.send({ type: 'resync_required', groupId, cursor: page.cursor, code: 'SNAPSHOT_REQUIRED' });
+    } else {
+      for (const event of page.events) this.send({ type: 'event', ...event });
+      bookmark.catchup += page.events.length;
+    }
+    bookmark.cursor = page.cursor;
+    if (!page.more && (!bookmark.ready || page.resync)) {
+      this.send({ type: 'ready', groupId, cursor: page.cursor });
+      bookmark.ready = true;
     }
   }
 
@@ -128,6 +194,9 @@ export class SocketConnection {
     this.closed = true;
     clearTimeout(this.timer);
     clearTimeout(this.expiryTimer);
+    clearTimeout(this.pollTimer);
+    clearInterval(this.heartbeat);
+    this.bookmarks.clear();
     this.subscriptions.clear();
     this.finished();
   }
