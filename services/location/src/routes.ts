@@ -114,7 +114,8 @@ export function register(app: FastifyInstance) {
                 ? new Failure(404, 'Unknown group')
                 : err,
             );
-          resolve(m);
+          // Normalize once for both policy lookup and persisted share/pin owners.
+          resolve({ ...m, organizationId: m.organizationId?.toLowerCase() });
         },
       ),
     );
@@ -408,6 +409,9 @@ async function policy(db: pg.PoolClient, req: FastifyRequest) {
     (scope.type === 'organization' && uuid.test(scope.id ?? ''))
   ))
     throw new Failure(400, 'Invalid scope');
+  // PostgreSQL compares scope keys as text. Normalize GET and PUT before
+  // key construction, retry fingerprinting, audit and outbox writes.
+  if (scope.type === 'organization') scope.id = scope.id?.toLowerCase();
   const key = scopeKey(scope);
   const row = (
     await db.query(
@@ -452,7 +456,7 @@ async function policy(db: pg.PoolClient, req: FastifyRequest) {
       await db.query(
         action +
           ` WHERE NOT (SELECT (settings->>'enabled')::boolean FROM location_policy
-WHERE scope IN ('global','region:'||region,'organization:'||org)
+WHERE scope IN ('global','region:'||region,'organization:'||lower(org))
 ORDER BY CASE WHEN scope='global' THEN 0 WHEN scope LIKE 'region:%' THEN 1 ELSE 2 END DESC LIMIT 1)`,
       );
     }

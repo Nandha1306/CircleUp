@@ -53,3 +53,5 @@ Build from the root with `docker build -f services/groups/Dockerfile -t circleup
 The revised [docs v2 baseline](docs%20v2/README.md) defines service-owned policies and the 21 December Stage A deadline. Use its Excel tracker for the current plan.
 
 [Local Location service setup and verification](services/location/README.md)
+
+[How organization IDs affect location sharing](learning/PA-A05-location-policy.md)

@@ -9,11 +9,13 @@ Keep pnpm dev groups running with its own database. Use a separate database for 
 
 For a fresh local database on the existing development Postgres container, run once.
 Skip createdb if the database exists. Apply migration 001 only once.
+For an existing database with 001 already installed, stop Location and run only the 002 command below. See the [organization policy guide](../../learning/PA-A05-location-policy.md) for conflict handling.
 
 ```powershell
 docker start circleup-groups-db
 docker exec circleup-groups-db createdb -U groups_user circleup_location
 Get-Content -Raw services/location/migrations/001_location.sql | docker exec -i circleup-groups-db psql -v ON_ERROR_STOP=1 -U groups_user -d circleup_location
+Get-Content -Raw services/location/migrations/002_organization_scope.sql | docker exec -i circleup-groups-db psql -v ON_ERROR_STOP=1 -U groups_user -d circleup_location
 ```
 
 In a new terminal run the service. This example reuses the local development role.

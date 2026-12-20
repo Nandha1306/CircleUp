@@ -149,6 +149,58 @@ it.skipIf(!process.env.GROUPS_TEST_URL)(
       ).toBe(200);
       expect((await write(active, 1)).statusCode).toBe(409);
       expect((await snapshot()).pins).toEqual([]);
+      // Groups returns UUIDs in lowercase. An uppercase admin edit must stop
+      // existing shares and prevent a new one even when global sharing is on.
+      const org = 'abcdef12-3456-4789-abcd-123456789abc';
+      await db.query('UPDATE groups SET organization_id=$1 WHERE id=$2', [
+        org,
+        gid,
+      ]);
+      const live = await start();
+      expect(live.statusCode).toBe(201);
+      const orgEdit = {
+        ...edit,
+        scope: { type: 'organization', id: org.toUpperCase() },
+        expectedVersion: 'v0',
+      };
+      const saved = await call('PUT', admin, orgEdit, 'admin');
+      expect(saved.statusCode, saved.body).toBe(200);
+      for (const id of [org, org.toUpperCase()]) {
+        const read = await call(
+          'GET',
+          admin + '?scopeType=organization&scopeId=' + id,
+          undefined,
+          'admin',
+        );
+        expect(read.statusCode, read.body).toBe(200);
+        expect(read.json()).toEqual({
+          scope: { type: 'organization', id: org },
+          version: 'v1',
+          values: edit.values,
+        });
+      }
+      expect((await start()).statusCode).toBe(403);
+      const lowerEdit = {
+        ...orgEdit,
+        scope: { type: 'organization', id: org },
+      };
+      expect((await call('PUT', admin, lowerEdit, 'admin')).statusCode).toBe(
+        409,
+      );
+      const enabled = await call(
+        'PUT',
+        admin,
+        {
+          ...lowerEdit,
+          expectedVersion: 'v1',
+          values: { ...edit.values, enabled: true },
+        },
+        'admin',
+      );
+      expect(enabled.statusCode).toBe(200);
+      expect((await write('/shares/' + live.json().id, 1)).statusCode).toBe(
+        409,
+      );
       const revoked = '/shares/' + (await start()).json().id;
       await db.query(
         "UPDATE memberships SET status='removed' WHERE role='owner'",
