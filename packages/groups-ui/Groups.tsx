@@ -1,3 +1,5 @@
+import { Location } from '../location-ui/Location';
+import type { MapProps } from '../location-ui/model';
 import React, { useState, useEffect, type ComponentType } from 'react';
 type Group = {
   id: string;
@@ -8,6 +10,7 @@ type Group = {
 };
 type Member = { userId: string; role: string };
 type Controls = {
+  MapView: ComponentType<MapProps>;
   origin: string;
   Button: ComponentType<{
     label: string;
@@ -23,6 +26,7 @@ type Controls = {
   initial?: string;
 };
 export function Groups({
+  MapView,
   origin,
   Button,
   Field,
@@ -46,13 +50,14 @@ export function Groups({
         ))}
       <Panel
         key={account}
-        {...{ account, origin, Button, Field, Line, initial }}
+        {...{ account, MapView, origin, Button, Field, Line, initial }}
       />
     </>
   );
 }
 function Panel({
   account,
+  MapView,
   origin,
   Button,
   Field,
@@ -150,6 +155,9 @@ function Panel({
       })}
       {active && (
         <>
+          {active.status === 'active' && (
+            <Location key={id} {...{ id, account, MapView, Line, Button }} />
+          )}
           <Line text={active.name + ' · Members'} />
           {members.map((m) => (
             <React.Fragment key={m.userId}>
