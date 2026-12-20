@@ -66,3 +66,5 @@ The revised [docs v2 baseline](docs%20v2/README.md) defines service-owned polici
 
 
 [Browser setup](packages/browser/README.md) | [Browser lessons](learning/browser/README.md)
+
+[Stage A regression matrix](tests/NI-STAGE-A.md)

@@ -13,3 +13,5 @@ Interception checks the browser request shape and rendering. Repeat with
 the owners before recording a live write or a durable audit row.
 
 Next [Run the apps](../../packages/browser/README.md)
+
+[Stage A regression matrix](../../tests/NI-STAGE-A.md)
