@@ -61,3 +61,5 @@ The revised [docs v2 baseline](docs%20v2/README.md) defines service-owned polici
 [How organization IDs affect location sharing](learning/PA-A05-location-policy.md)
 
 [Group map demo and testing guide](learning/PA-A06-group-maps.md)
+
+[Run the local join and map timing checks](learning/PA-A07-timing.md)
