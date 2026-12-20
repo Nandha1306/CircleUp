@@ -9,6 +9,7 @@ FROM node:24-bookworm-slim
 WORKDIR /app
 ENV NODE_ENV=production
 COPY --from=build /out/server.mjs ./
+COPY ["docs v2/internal.proto", "docs v2/internal.proto"]
 USER node
-EXPOSE 8101
+EXPOSE 8101 9101
 CMD ["node", "server.mjs"]
