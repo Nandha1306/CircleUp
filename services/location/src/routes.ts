@@ -1,6 +1,466 @@
-import type { FastifyInstance } from 'fastify';
+import type { FastifyInstance, FastifyRequest } from 'fastify';
+import { readFileSync } from 'node:fs';
+import { createHash } from 'node:crypto';
+import pg from 'pg';
+import cors from '@fastify/cors';
+import * as grpc from '@grpc/grpc-js';
+import { loadSync } from '@grpc/proto-loader';
+
+type Member = {
+  active: boolean;
+  groupFeaturesAvailable: boolean;
+  region: string;
+  organizationId: string;
+};
+type Scope = { type: string; id?: string };
+type Policy = {
+  enabled: boolean;
+  maxShareSeconds: number;
+  pinLifetimeSeconds: number;
+};
+type Edit = {
+  scope: Scope;
+  expectedVersion: string;
+  values: Policy;
+  reason: string;
+};
+class Failure extends Error {
+  constructor(
+    public code: number,
+    message: string,
+  ) {
+    super(message);
+  }
+}
+const uuid = /^[a-f0-9]{8}-(?:[a-f0-9]{4}-){3}[a-f0-9]{12}$/i;
+const scopeKey = (s: Scope) =>
+  s.type === 'global' ? 'global' : s.type + ':' + s.id;
+
+// Hide expired data on reads even if physical cleanup is delayed.
+async function cleanup(db: pg.Pool | pg.PoolClient) {
+  await db.query(
+    'UPDATE location_shares SET stopped=true WHERE NOT stopped AND ends<=clock_timestamp()',
+  );
+  await db.query(
+    'DELETE FROM location_points WHERE expires<=clock_timestamp() OR share IN (SELECT id FROM location_shares WHERE stopped)',
+  );
+  await db.query('DELETE FROM location_pins WHERE expires<=clock_timestamp()');
+}
 
 export function register(app: FastifyInstance) {
-  // Add location handlers here after agreeing the OpenAPI slice with its consumer.
-  void app;
+  const url = process.env.LOCATION_DATABASE_URL;
+  const pool = url
+    ? new pg.Pool({ connectionString: url, connectionTimeoutMillis: 2000 })
+    : undefined;
+  app.addHook('onRequest', async (req, reply) => {
+    if (req.routeOptions.url === '/readyz') {
+      try {
+        if (!pool) throw Error();
+        const ready = await pool.query(
+          "SELECT 1 FROM location_policy WHERE scope='global' AND to_regclass('location_shares') IS NOT NULL AND to_regclass('location_points') IS NOT NULL AND to_regclass('location_pins') IS NOT NULL",
+        );
+        if (!ready.rowCount || process.env.CIRCLEUP_LOCAL !== '1')
+          throw Error();
+      } catch {
+        return reply.code(503).send({ status: 'unavailable' });
+      }
+    }
+  });
+  app.addHook('onClose', async () => {
+    await pool?.end();
+  });
+  // The release only provides synthetic identities. Do not accept them in production.
+  if (
+    process.env.CIRCLEUP_LOCAL !== '1' ||
+    process.env.NODE_ENV === 'production'
+  )
+    return;
+  app.register(cors, {
+    origin: ['http://localhost:5173', 'http://127.0.0.1:5173'],
+    methods: ['GET', 'POST', 'PUT', 'DELETE'],
+  });
+  const schemas = JSON.parse(readFileSync('docs v2/openapi.json', 'utf8'))
+    .components.schemas;
+  const service = loadSync('docs v2/internal.proto')[
+    'circleup.internal.v1.MembershipService'
+  ] as grpc.ServiceDefinition;
+  const Client = grpc.makeGenericClientConstructor(
+    service,
+    'MembershipService',
+  );
+  const port = Number(process.env.LOCATION_GROUPS_PORT || 9102);
+  const client = new Client(
+    '127.0.0.1:' + port,
+    grpc.credentials.createInsecure(),
+  );
+  const timer = setInterval(() => {
+    if (pool)
+      void cleanup(pool).catch(() => app.log.warn('Location cleanup failed'));
+  }, 15000);
+  timer.unref();
+  app.addHook('onClose', async () => {
+    clearInterval(timer);
+    client.close();
+  });
+  function membership(groupId: string, userId: string) {
+    return new Promise<Member>((resolve, reject) =>
+      client.CheckMembership(
+        { groupId, userId },
+        { deadline: Date.now() + 1200 },
+        (err: grpc.ServiceError | null, m: Member) => {
+          if (err)
+            return reject(
+              err.code === grpc.status.NOT_FOUND
+                ? new Failure(404, 'Unknown group')
+                : err,
+            );
+          // Normalize once for both policy lookup and persisted share/pin owners.
+          resolve({ ...m, organizationId: m.organizationId?.toLowerCase() });
+        },
+      ),
+    );
+  }
+  const base = '/v1/groups/:groupId/location';
+  const admin = '/v1/admin/policies/location';
+  const routes = [
+    ['POST', base + '/shares', 'ShareInput'],
+    ['PUT', base + '/shares/:shareId/point', 'Point'],
+    ['DELETE', base + '/shares/:shareId'],
+    ['GET', base],
+    ['POST', base + '/pins', 'PinInput'],
+    ['GET', admin],
+    ['PUT', admin, 'LocationPolicyUpdate'],
+  ] as const;
+  for (const [method, path, model] of routes) {
+    const policyRoute = path === admin;
+    const body =
+      model === 'LocationPolicyUpdate'
+        ? {
+            ...schemas.LocationPolicyUpdate,
+            properties: {
+              ...schemas.LocationPolicyUpdate.properties,
+              values: schemas.LocationPolicy,
+              // Validate the discriminator explicitly below. Fastify strips fields
+              // while trying oneOf branches and can otherwise discard a region ID.
+              scope: {
+                type: 'object',
+                required: ['type'],
+                properties: {
+                  type: { type: 'string' },
+                  id: { type: 'string' },
+                },
+                additionalProperties: false,
+              },
+            },
+          }
+        : model
+          ? schemas[model]
+          : undefined;
+    app.route({
+      method,
+      url: path,
+      schema: body ? { body } : {},
+      async handler(req, reply) {
+        reply.header('Cache-Control', 'no-store');
+        const auth = req.headers.authorization;
+        const n = /^Bearer local-([1-4])$/.exec(auth ?? '')?.[1];
+        const uid = n
+          ? 'xxxxxxxx-xxxx-4xxx-8xxx-xxxxxxxxxxxx'.replaceAll('x', n)
+          : '';
+        const { groupId: gid, shareId: sid } = req.params as Record<
+          string,
+          string
+        >;
+        let db: pg.PoolClient | undefined;
+        try {
+          if (policyRoute ? auth !== 'Bearer local-admin' : !uid)
+            throw new Failure(auth ? 403 : 401, 'Access denied');
+          if (!policyRoute && (!uuid.test(gid) || (sid && !uuid.test(sid))))
+            throw new Failure(400, 'Invalid ID');
+          if (!pool) throw Error();
+          // An owner can always stop sending, including during a membership outage.
+          const member =
+            policyRoute || method === 'DELETE'
+              ? undefined
+              : await membership(gid, uid);
+          db = await pool.connect();
+          await db.query('BEGIN');
+          // Serialize policy edits against starts and point writes. Row locks order stop vs update.
+          await db.query(
+            'LOCK TABLE location_policy IN ' +
+              (policyRoute && method === 'PUT' ? 'EXCLUSIVE' : 'SHARE') +
+              ' MODE',
+          );
+          let result: unknown;
+          if (policyRoute) {
+            result = await policy(db, req);
+          } else if (method === 'DELETE') {
+            const stopped = await db.query(
+              'UPDATE location_shares SET stopped=true WHERE gid=$1 AND id=$2 AND uid=$3',
+              [gid, sid, uid],
+            );
+            if (!stopped.rowCount) throw new Failure(404, 'Unknown share');
+            await db.query('DELETE FROM location_points WHERE share=$1', [sid]);
+          } else if (member) {
+            if (!member.active || !member.groupFeaturesAvailable) {
+              await revoke(db, gid, uid);
+              await db.query('COMMIT');
+              throw new Failure(403, 'Membership required');
+            }
+            const settings = (
+              await db.query(
+                "SELECT settings FROM location_policy WHERE scope=ANY($1) ORDER BY CASE scope WHEN 'global' THEN 0 WHEN $2 THEN 1 ELSE 2 END",
+                [
+                  [
+                    'global',
+                    'region:' + member.region,
+                    'organization:' + member.organizationId,
+                  ],
+                  'region:' + member.region,
+                ],
+              )
+            ).rows;
+            const config = Object.assign(
+              {},
+              ...settings.map((r) => r.settings),
+            ) as Policy;
+            if (!config.enabled) throw new Failure(403, 'Sharing disabled');
+            if (method === 'GET') {
+              const owners = (
+                await db.query(
+                  'SELECT uid FROM location_shares WHERE gid=$1 AND NOT stopped UNION SELECT uid FROM location_pins WHERE gid=$1',
+                  [gid],
+                )
+              ).rows;
+              // A removed member must disappear from other members' snapshots too.
+              for (const { uid: owner } of owners) {
+                const m = await membership(gid, owner);
+                if (!m.active || !m.groupFeaturesAvailable)
+                  await revoke(db, gid, owner);
+              }
+              const shares = await db.query(
+                'SELECT id,uid AS "userId",ends AS "endsAt",point AS "latestPoint" FROM location_shares LEFT JOIN location_points ON share=id AND expires>clock_timestamp() WHERE gid=$1 AND NOT stopped AND ends>clock_timestamp()',
+                [gid],
+              );
+              const pins = await db.query(
+                'SELECT id,uid AS "userId",position,expires AS "expiresAt" FROM location_pins WHERE gid=$1 AND expires>clock_timestamp()',
+                [gid],
+              );
+              result = {
+                shares: shares.rows
+                  .filter((r) => owners.some((o) => o.uid === r.userId))
+                  .map((r) => ({
+                    ...r,
+                    latestPoint: r.latestPoint ?? undefined,
+                  })),
+                pins: pins.rows.filter((r) =>
+                  owners.some((o) => o.uid === r.userId),
+                ),
+              };
+            } else if (method === 'PUT') {
+              const { sequence } = req.body as { sequence: number };
+              if (!Number.isSafeInteger(sequence))
+                throw new Failure(400, 'Invalid sequence');
+              const row = (
+                await db.query(
+                  'SELECT seq,stopped,ends FROM location_shares WHERE gid=$1 AND id=$2 AND uid=$3 FOR UPDATE',
+                  [gid, sid, uid],
+                )
+              ).rows[0];
+              if (!row) throw new Failure(404, 'Unknown share');
+              if (
+                row.stopped ||
+                !(
+                  await db.query(
+                    'SELECT 1 FROM location_shares WHERE id=$1 AND ends>clock_timestamp()',
+                    [sid],
+                  )
+                ).rowCount
+              )
+                throw new Failure(409, 'Share ended');
+              if (sequence > Number(row.seq)) {
+                await db.query(
+                  'UPDATE location_shares SET seq=$2 WHERE id=$1',
+                  [sid, sequence],
+                );
+                await db.query(
+                  "INSERT INTO location_points VALUES($1,$2,least($3::timestamptz,clock_timestamp()+interval '60 seconds')) ON CONFLICT(share) DO UPDATE SET point=excluded.point,expires=excluded.expires",
+                  [sid, req.body, row.ends],
+                );
+              }
+            } else {
+              const pin = model === 'PinInput';
+              const args = [gid, uid, member.region, member.organizationId];
+              result = await repeat(db, req, uid, path, async () => {
+                if (pin)
+                  return (
+                    await db!.query(
+                      `INSERT INTO location_pins(gid,uid,region,org,position,expires) VALUES($1,$2,$3,$4,$5,clock_timestamp()+$6*interval '1 second') RETURNING id,uid AS "userId",expires AS "expiresAt"`,
+                      [...args, req.body, config.pinLifetimeSeconds],
+                    )
+                  ).rows[0];
+                const duration = (req.body as { durationSeconds: number })
+                  .durationSeconds;
+                if (duration > config.maxShareSeconds)
+                  throw new Failure(400, 'Duration exceeds policy');
+                await db!.query(
+                  'UPDATE location_shares SET stopped=true WHERE gid=$1 AND uid=$2 AND ends<=clock_timestamp() AND NOT stopped',
+                  [gid, uid],
+                );
+                return (
+                  await db!.query(
+                    `INSERT INTO location_shares(gid,uid,region,org,ends) VALUES($1,$2,$3,$4,clock_timestamp()+$5*interval '1 second') RETURNING id,uid AS "userId",ends AS "endsAt"`,
+                    [...args, duration],
+                  )
+                ).rows[0];
+              });
+              if (pin) result = { ...(result as object), position: req.body };
+            }
+          }
+          await db.query('COMMIT');
+          return reply
+            .code(method === 'POST' ? 201 : result ? 200 : 204)
+            .send(result);
+        } catch (e) {
+          await db?.query('ROLLBACK').catch(() => {});
+          const status =
+            e instanceof Failure
+              ? e.code
+              : (e as { code?: string }).code === '23505'
+                ? 409
+                : 503;
+          return reply
+            .code(status)
+            .type('application/problem+json')
+            .send({
+              status,
+              title:
+                e instanceof Failure
+                  ? e.message
+                  : status === 409
+                    ? 'Already sharing'
+                    : 'Location unavailable',
+            });
+        } finally {
+          db?.release();
+        }
+      },
+    });
+  }
+}
+
+async function revoke(db: pg.PoolClient, gid: string, uid: string) {
+  await db.query(
+    'WITH revoked AS (UPDATE location_shares SET stopped=true WHERE gid=$1 AND uid=$2 AND NOT stopped RETURNING id) DELETE FROM location_points WHERE share IN (SELECT id FROM revoked)',
+    [gid, uid],
+  );
+  await db.query('DELETE FROM location_pins WHERE gid=$1 AND uid=$2', [
+    gid,
+    uid,
+  ]);
+}
+
+// Lock the retry key before checking it so two simultaneous requests agree.
+async function repeat(
+  db: pg.PoolClient,
+  req: FastifyRequest,
+  actor: string,
+  op: string,
+  run: () => Promise<object>,
+) {
+  const key = req.headers['idempotency-key'];
+  if (typeof key !== 'string' || key.length < 16 || key.length > 512)
+    throw new Failure(400, 'Invalid retry key');
+  const args = [actor, op, key];
+  await db.query('SELECT pg_advisory_xact_lock(hashtext($1))', [
+    JSON.stringify(args),
+  ]);
+  const fingerprint = createHash('sha256')
+    .update(JSON.stringify([req.params, req.body]))
+    .digest('hex');
+  const prior = (
+    await db.query(
+      'SELECT fingerprint,result FROM location_requests WHERE actor=$1 AND operation=$2 AND key=$3',
+      args,
+    )
+  ).rows[0];
+  if (prior) {
+    if (prior.fingerprint !== fingerprint)
+      throw new Failure(409, 'Retry payload changed');
+    return prior.result;
+  }
+  const result = await run();
+  await db.query('INSERT INTO location_requests VALUES($1,$2,$3,$4,$5)', [
+    ...args,
+    fingerprint,
+    result,
+  ]);
+  return result;
+}
+
+// Local admin fixture owns all scopes. New overrides start at v0.
+async function policy(db: pg.PoolClient, req: FastifyRequest) {
+  const edit = req.body as Edit;
+  const q = req.query as { scopeType: string; scopeId?: string };
+  const scope = edit?.scope ?? { type: q.scopeType, id: q.scopeId };
+  if (!(
+    (scope.type === 'global' && scope.id === undefined) ||
+    (scope.type === 'region' && /^[A-Z]{2}$/.test(scope.id ?? '')) ||
+    (scope.type === 'organization' && uuid.test(scope.id ?? ''))
+  ))
+    throw new Failure(400, 'Invalid scope');
+  // PostgreSQL compares scope keys as text. Normalize GET and PUT before
+  // key construction, retry fingerprinting, audit and outbox writes.
+  if (scope.type === 'organization') scope.id = scope.id?.toLowerCase();
+  const key = scopeKey(scope);
+  const row = (
+    await db.query(
+      'SELECT settings,version FROM location_policy WHERE scope=$1',
+      [key],
+    )
+  ).rows[0];
+  const version = row?.version ?? 0;
+  if (req.method === 'GET') {
+    if (!row) throw new Failure(404, 'No override');
+    return { scope, version: 'v' + version, values: row.settings };
+  }
+  return repeat(db, req, 'local-admin', 'policy', async () => {
+    const { values, reason } = edit;
+    if (edit.expectedVersion !== 'v' + version)
+      throw new Failure(409, 'Stale policy');
+    if (
+      !reason.trim() ||
+      values.maxShareSeconds < 60 ||
+      values.maxShareSeconds > 28800 ||
+      !Number.isSafeInteger(values.pinLifetimeSeconds) ||
+      values.pinLifetimeSeconds > 2147483647
+    )
+      throw new Failure(400, 'Invalid policy');
+    const args = [key, version + 1, values];
+    await db.query(
+      'INSERT INTO location_policy VALUES($1,$2,$3) ON CONFLICT(scope) DO UPDATE SET settings=excluded.settings,version=excluded.version',
+      args,
+    );
+    await db.query(
+      "INSERT INTO location_audit(scope,version,settings,reason,actor) VALUES($1,$2,$3,$4,'local-admin')",
+      [...args, reason],
+    );
+    const view = { scope, version: 'v' + (version + 1), values };
+    await db.query('INSERT INTO location_outbox(payload) VALUES($1)', [view]);
+    // Re-evaluate effective settings so narrower overrides survive broader changes.
+    for (const table of ['location_shares', 'location_pins']) {
+      const action =
+        table === 'location_shares'
+          ? 'UPDATE location_shares SET stopped=true'
+          : 'DELETE FROM location_pins';
+      await db.query(
+        action +
+          ` WHERE NOT (SELECT (settings->>'enabled')::boolean FROM location_policy
+WHERE scope IN ('global','region:'||region,'organization:'||lower(org))
+ORDER BY CASE WHEN scope='global' THEN 0 WHEN scope LIKE 'region:%' THEN 1 ELSE 2 END DESC LIMIT 1)`,
+      );
+    }
+    await cleanup(db);
+    return view;
+  });
 }
