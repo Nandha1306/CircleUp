@@ -7,8 +7,10 @@ import {
   getGroupById,
 } from './repositories/group.repository.js';
 
-import { checkDatabaseConnection, policy } from './db.js';
+import { checkDatabaseConnection, policy, getPool } from './db.js';
 import { actor, registerActions } from './actions.js';
+import { installMembers, memberMode } from '../../../packages/member-auth/requests.js';
+import { producerEnabled } from '../../../packages/events/producer.js';
 interface CreateGroupBody {
   name: string;
   currency?: string;
@@ -19,19 +21,21 @@ interface GroupParams {
 }
 
 export function register(app: FastifyInstance) {
+  const realMembers = memberMode();
+  if (realMembers) installMembers(app);
   app.addHook('onRequest', async (request, reply) => {
     if (request.routeOptions.url === '/readyz') {
       try {
         await checkDatabaseConnection();
+        if (producerEnabled()) await getPool().query('SELECT id FROM group_event_outbox LIMIT 0');
       } catch {
         return reply.code(503).send({ status: 'unavailable' });
       }
     }
   });
-  // Prevent mock endpoints from running outside local development
+  // Enable deployed APIs only with real member verification; retain isolated local fixtures.
   if (
-    process.env.CIRCLEUP_LOCAL !== '1' ||
-    process.env.NODE_ENV === 'production'
+    !realMembers && (process.env.CIRCLEUP_LOCAL !== '1' || process.env.NODE_ENV === 'production')
   ) {
     return;
   }
@@ -40,6 +44,7 @@ export function register(app: FastifyInstance) {
       'http://127.0.0.1:8085',
       'http://localhost:5173',
       'http://127.0.0.1:5173',
+      ...(process.env.MEMBER_WEB_ORIGIN ? [process.env.MEMBER_WEB_ORIGIN] : []),
     ],
     methods: ['GET', 'POST', 'PUT', 'DELETE', 'OPTIONS'],
   });

@@ -1351,6 +1351,61 @@
       ],
       "additionalProperties": false,
       "description": "events.events -> Realtime, audit, affected domain sessions"
+    },
+    {
+      "type": "object",
+      "properties": {
+        "id": {
+          "type": "string",
+          "format": "uuid"
+        },
+        "type": {
+          "const": "location.changed"
+        },
+        "version": {
+          "const": 1
+        },
+        "source": {
+          "const": "location"
+        },
+        "occurredAt": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "subject": {
+          "type": "string",
+          "format": "uuid"
+        },
+        "requestId": {
+          "type": "string",
+          "minLength": 1
+        },
+        "data": {
+          "type": "object",
+          "properties": {
+            "groupId": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          "required": [
+            "groupId"
+          ],
+          "additionalProperties": false
+        }
+      },
+      "required": [
+        "id",
+        "type",
+        "version",
+        "source",
+        "occurredAt",
+        "subject",
+        "requestId",
+        "data"
+      ],
+      "additionalProperties": false,
+      "description": "location.events -> Realtime: reload the authorized current snapshot; no coordinates in replay"
     }
   ],
   "examples": [

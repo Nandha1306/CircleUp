@@ -8,15 +8,15 @@ const valid = validator.compile(JSON.parse(readFileSync('docs v2/valkey-events.s
 
 /** Select replay-safe metadata only after validating the existing producer contract. */
 export function groupInvalidation(input: unknown): {
-  id: string; groupId: string; kind: 'membership.changed' | 'share.stopped';
+  id: string; groupId: string; kind: 'membership.changed' | 'share.stopped' | 'snapshot.changed';
 } {
   const serialized = JSON.stringify(input);
   if (typeof serialized !== 'string' || Buffer.byteLength(serialized) > 16_384) throw new Error('INVALID_GROUP_EVENT');
   if (!valid(input)) throw new Error('INVALID_GROUP_EVENT');
-  const event = input as { id: string; type: 'membership.changed' | 'share.stopped'; source: string; data: { groupId: string } };
+  const event = input as { id: string; type: 'membership.changed' | 'share.stopped' | 'location.changed'; source: string; data: { groupId: string } };
   if (event.type === 'membership.changed' && event.source === 'groups' ||
-      event.type === 'share.stopped' && event.source === 'location') {
-    return { id: event.id.toLowerCase(), groupId: event.data.groupId.toLowerCase(), kind: event.type };
+      ['share.stopped', 'location.changed'].includes(event.type) && event.source === 'location') {
+    return { id: event.id.toLowerCase(), groupId: event.data.groupId.toLowerCase(), kind: event.type === 'location.changed' ? 'snapshot.changed' : event.type };
   }
   throw new Error('UNSUPPORTED_GROUP_EVENT');
 }

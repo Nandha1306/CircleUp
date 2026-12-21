@@ -5913,6 +5913,11 @@
           },
           "latestPoint": {
             "$ref": "#/components/schemas/Point"
+          },
+          "latestPointExpiresAt": {
+            "type": "string",
+            "format": "date-time",
+            "description": "Deadline of the returned latest point, allowing clients to hide stale coordinates while disconnected. Present only when latestPoint is present."
           }
         },
         "required": [

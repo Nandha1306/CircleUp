@@ -24,11 +24,20 @@
     "web": "vite apps/web --port 5173",
     "admin": "vite apps/admin --port 5174",
     "mobile": "pnpm --filter @circleup/mobile start",
-    "realtime:serve": "node --env-file=.env.realtime.local --import tsx services/realtime/src/server.ts"
+    "realtime:serve": "node --env-file=.env.realtime.local --import tsx services/realtime/src/server.ts",
+    "groups:migrate": "node --env-file=.env.groups.local --import tsx packages/events/domain-cli.ts groups",
+    "location:migrate": "node --env-file=.env.location.local --import tsx packages/events/domain-cli.ts location",
+    "groups:serve": "node --env-file=.env.groups.local --import tsx services/groups/src/server.ts",
+    "location:serve": "node --env-file=.env.location.local --import tsx services/location/src/server.ts",
+    "groups:publish": "node --env-file=.env.groups.local --env-file=.env.events.local --import tsx packages/events/producer-worker.ts groups",
+    "location:publish": "node --env-file=.env.location.local --env-file=.env.events.local --import tsx packages/events/producer-worker.ts location",
+    "realtime:groups": "node --env-file=.env.realtime.local --env-file=.env.events.local --import tsx services/realtime/src/group-feed-worker.ts",
+    "web:member": "vite apps/web --port 5173 --mode member"
   },
   "dependencies": {
     "fastify": "^5.7.0",
     "ioredis": "^5.11.1",
+    "jose": "^6.3.1",
     "react": "19.3.0",
     "react-dom": "19.3.0"
   },
@@ -45,8 +54,8 @@
     "ajv-formats": "^3.0.1",
     "esbuild": "^0.27.2",
     "eslint": "^9.39.0",
-    "jose": "^6.3.1",
     "pg": "8.23.1",
+    "playwright-core": "^1.66.1",
     "protobufjs": "^7.5.6",
     "tsx": "^4.21.0",
     "typescript": "~5.9.3",

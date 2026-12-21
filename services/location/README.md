@@ -1,11 +1,14 @@
-# Local Location service (PA-A05)
+# Location service (PA-A05 and A05 integration)
 
 Use synthetic data only. Run from the repository root with the release Node and pnpm versions.
 The local server listens on 127.0.0.1:8105. It reads the OpenAPI request schemas
 and calls Groups CheckMembership on loopback port 9102 (override with LOCATION_GROUPS_PORT).
 Keep pnpm dev groups running with its own database. Use a separate database for Location.
 
-## Setup in PowerShell
+For verified member mode and live delivery, use the A05 section below. The following
+older setup is the explicitly separate local identity fixture.
+
+## Legacy fixture setup in PowerShell
 
 For a fresh local database on the existing development Postgres container, run once.
 Skip createdb if the database exists. Apply migration 001 only once.
@@ -57,7 +60,27 @@ bounded by share expiry. Snapshots filter immediately. Physical cleanup runs eve
 15 seconds while the service runs. Pins default to 86400 seconds. No location history
 is exposed. Retry fingerprints and stopped share metadata currently have no pruning job.
 
-This local increment lacks production authentication, scoped admin credentials,
-Valkey, live socket delivery, outbox dispatch and proactive membership events.
-Access is checked on requests. A removal and rejoin between checks can go undetected.
-Do not use real locations. Production endpoints remain disabled.
+Real member mode is selected by MEMBER_JWT_PUBLIC_KEY_FILE and verifies Identity access tokens.
+The local identity fixture is rejected in that mode; deployed APIs require real verification.
+Scoped admin credentials and proactive cross-service revocation remain A06 work.
+The map continues using explicitly selected simulated positions, with no device GPS collection.
+
+## A05 actual event delivery
+
+Copy config.example.env into ignored .env.location.local and configure your own database role.
+Run pnpm location:migrate once before starting pnpm location:serve. The migration runner
+checks database ownership, records versions and adopts existing baseline tables only after probes.
+Location migration 002 normalizes policy scope casing; stop Location and resolve any reported
+duplicate organization policies before running it. Migrations never run automatically on API startup.
+
+Run pnpm location:publish in a separate terminal with .env.events.local configured.
+The new location_event_outbox is distinct from the existing policy/audit outbox. Pin, share,
+point, stop, policy and cleanup changes append location.changed on their business transaction.
+Only group ID and envelope metadata enter the event; coordinates remain in the authorized snapshot.
+The publisher retries stable IDs until stream publication is confirmed. Realtime's separate
+realtime:groups worker translates these events into snapshot invalidations.
+
+Local membership RPC defaults to loopback:9102. Deployment uses LOCATION_GROUPS_TARGET
+and client ca.pem/key.pem/cert.pem in LOCATION_GROUPS_TLS_DIR (default /run/tls), with mutual TLS.
+Direct local browser calls can use CIRCLEUP_LOCAL_TLS_DIR and MEMBER_WEB_ORIGIN matching
+the HTTPS member UI. See the [integration learning guide](../../learning/services/realtime/10-member-screens-and-verification.md).

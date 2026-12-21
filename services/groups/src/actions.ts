@@ -4,9 +4,16 @@ import { randomBytes, createHash } from 'node:crypto';
 import type { PoolClient } from 'pg';
 import { getPool, policy } from './db.js';
 import { getGroupById } from './repositories/group.repository.js';
+import { memberFor, memberMode } from '../../../packages/member-auth/requests.js';
+import { queueGroupChange } from '../../../packages/events/producer.js';
 
 // Registered only for loopback development. Contacts come from fixtures, never the invite response.
 export function actor(r: FastifyRequest) {
+  if (memberMode()) {
+    const member = memberFor(r);
+    if (!member?.email) return;
+    return { id: member.userId, email: member.email, phone: undefined, age: undefined, admin: false };
+  }
   const n = /^Bearer local-([1-4])$/.exec(r.headers.authorization ?? '')?.[1];
   if (!n) return;
   return {
@@ -52,11 +59,13 @@ async function lock(db: PoolClient, id: string) {
   if (!g || g.is_disabled) fail(404);
   return g;
 }
-async function bump(db: PoolClient, id: string) {
-  await db.query(
-    'UPDATE groups SET membership_revision=membership_revision+1,updated_at=now() WHERE id=$1',
+/** Advance membership version and persist its invalidation before the caller commits. */
+async function bump(db: PoolClient, id: string, userId: string, action: 'joined' | 'removed' | 'left' | 'transferred') {
+  const result = await db.query(
+    'UPDATE groups SET membership_revision=membership_revision+1,updated_at=now() WHERE id=$1 RETURNING membership_revision',
     [id],
   );
+  await queueGroupChange(db, 'groups', id, { userId, action, revision: Number(result.rows[0].membership_revision) });
 }
 const base = '/v1/groups/:groupId';
 const admin = '/v1/admin/policies/groups';
@@ -239,7 +248,7 @@ export function registerActions(app: FastifyInstance) {
             [id, target],
           );
           if (!result.rowCount) fail(409);
-          await bump(db, id);
+          await bump(db, id, target, path === 'owner' ? 'transferred' : path === 'membership' ? 'left' : 'removed');
         });
         if (invite) return reply.code(201).send(invite);
         if (path === 'owner')
@@ -317,7 +326,7 @@ export function registerActions(app: FastifyInstance) {
               [id, u.id],
             );
             if (!added.rowCount) fail(409);
-            await bump(db, id);
+            await bump(db, id, u.id, 'joined');
           }
           // An invitation can expire during the RPC. Roll back the membership too.
           const consumed = await db.query(

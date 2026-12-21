@@ -1,10 +1,13 @@
 import type { FastifyInstance, FastifyRequest } from 'fastify';
 import { readFileSync } from 'node:fs';
+import { join } from 'node:path';
 import { createHash } from 'node:crypto';
 import pg from 'pg';
 import cors from '@fastify/cors';
 import * as grpc from '@grpc/grpc-js';
 import { loadSync } from '@grpc/proto-loader';
+import { installMembers, memberFor, memberMode } from '../../../packages/member-auth/requests.js';
+import { queueGroupChange, producerEnabled } from '../../../packages/events/producer.js';
 
 type Member = {
   active: boolean;
@@ -38,6 +41,18 @@ const scopeKey = (s: Scope) =>
 
 // Hide expired data on reads even if physical cleanup is delayed.
 async function cleanup(db: pg.Pool | pg.PoolClient) {
+  if (db instanceof pg.Pool) {
+    const client = await db.connect();
+    try { await client.query('BEGIN'); await cleanup(client); await client.query('COMMIT'); }
+    catch (error) { await client.query('ROLLBACK'); throw error; }
+    finally { client.release(); }
+    return;
+  }
+  const affected = producerEnabled() ? (await db.query(
+    `SELECT gid FROM location_shares WHERE NOT stopped AND ends<=clock_timestamp()
+     UNION SELECT s.gid FROM location_points p JOIN location_shares s ON s.id=p.share WHERE p.expires<=clock_timestamp()
+     UNION SELECT gid FROM location_pins WHERE expires<=clock_timestamp()`,
+  )).rows : [];
   await db.query(
     'UPDATE location_shares SET stopped=true WHERE NOT stopped AND ends<=clock_timestamp()',
   );
@@ -45,9 +60,12 @@ async function cleanup(db: pg.Pool | pg.PoolClient) {
     'DELETE FROM location_points WHERE expires<=clock_timestamp() OR share IN (SELECT id FROM location_shares WHERE stopped)',
   );
   await db.query('DELETE FROM location_pins WHERE expires<=clock_timestamp()');
+  for (const row of affected) await queueGroupChange(db, 'location', row.gid);
 }
 
 export function register(app: FastifyInstance) {
+  const realMembers = memberMode();
+  if (realMembers) installMembers(app);
   const url = process.env.LOCATION_DATABASE_URL;
   const pool = url
     ? new pg.Pool({ connectionString: url, connectionTimeoutMillis: 2000 })
@@ -59,8 +77,9 @@ export function register(app: FastifyInstance) {
         const ready = await pool.query(
           "SELECT 1 FROM location_policy WHERE scope='global' AND to_regclass('location_shares') IS NOT NULL AND to_regclass('location_points') IS NOT NULL AND to_regclass('location_pins') IS NOT NULL",
         );
-        if (!ready.rowCount || process.env.CIRCLEUP_LOCAL !== '1')
+        if (!ready.rowCount || (!realMembers && process.env.CIRCLEUP_LOCAL !== '1'))
           throw Error();
+        if (producerEnabled()) await pool.query('SELECT id FROM location_event_outbox LIMIT 0');
       } catch {
         return reply.code(503).send({ status: 'unavailable' });
       }
@@ -69,14 +88,14 @@ export function register(app: FastifyInstance) {
   app.addHook('onClose', async () => {
     await pool?.end();
   });
-  // The release only provides synthetic identities. Do not accept them in production.
+  // Production requires a configured public verifier; synthetic identities remain local only.
   if (
-    process.env.CIRCLEUP_LOCAL !== '1' ||
-    process.env.NODE_ENV === 'production'
+    !realMembers && (process.env.CIRCLEUP_LOCAL !== '1' || process.env.NODE_ENV === 'production')
   )
     return;
   app.register(cors, {
-    origin: ['http://localhost:5173', 'http://127.0.0.1:5173'],
+    origin: ['http://localhost:5173', 'http://127.0.0.1:5173',
+      ...(process.env.MEMBER_WEB_ORIGIN ? [process.env.MEMBER_WEB_ORIGIN] : [])],
     methods: ['GET', 'POST', 'PUT', 'DELETE'],
   });
   const schemas = JSON.parse(readFileSync('docs v2/openapi.json', 'utf8'))
@@ -89,9 +108,17 @@ export function register(app: FastifyInstance) {
     'MembershipService',
   );
   const port = Number(process.env.LOCATION_GROUPS_PORT || 9102);
+  const local = process.env.CIRCLEUP_LOCAL === '1' && process.env.NODE_ENV !== 'production';
+  const tlsDirectory = process.env.LOCATION_GROUPS_TLS_DIR;
+  // The production Groups server requires mutual TLS; plaintext is only a local fixture option.
+  const credentials = local && !tlsDirectory ? grpc.credentials.createInsecure() : (() => {
+    const directory = tlsDirectory ?? '/run/tls';
+    return grpc.credentials.createSsl(readFileSync(join(directory, 'ca.pem')),
+      readFileSync(join(directory, 'key.pem')), readFileSync(join(directory, 'cert.pem')));
+  })();
   const client = new Client(
-    '127.0.0.1:' + port,
-    grpc.credentials.createInsecure(),
+    process.env.LOCATION_GROUPS_TARGET ?? (local ? '127.0.0.1:' + port : 'groups:9102'),
+    credentials,
   );
   const timer = setInterval(() => {
     if (pool)
@@ -164,7 +191,7 @@ export function register(app: FastifyInstance) {
         reply.header('Cache-Control', 'no-store');
         const auth = req.headers.authorization;
         const n = /^Bearer local-([1-4])$/.exec(auth ?? '')?.[1];
-        const uid = n
+        const uid = realMembers ? memberFor(req)?.userId ?? '' : n
           ? 'xxxxxxxx-xxxx-4xxx-8xxx-xxxxxxxxxxxx'.replaceAll('x', n)
           : '';
         const { groupId: gid, shareId: sid } = req.params as Record<
@@ -173,7 +200,7 @@ export function register(app: FastifyInstance) {
         >;
         let db: pg.PoolClient | undefined;
         try {
-          if (policyRoute ? auth !== 'Bearer local-admin' : !uid)
+          if (policyRoute ? realMembers || auth !== 'Bearer local-admin' : !uid)
             throw new Failure(auth ? 403 : 401, 'Access denied');
           if (!policyRoute && (!uuid.test(gid) || (sid && !uuid.test(sid))))
             throw new Failure(400, 'Invalid ID');
@@ -201,6 +228,7 @@ export function register(app: FastifyInstance) {
             );
             if (!stopped.rowCount) throw new Failure(404, 'Unknown share');
             await db.query('DELETE FROM location_points WHERE share=$1', [sid]);
+            await queueGroupChange(db, 'location', gid);
           } else if (member) {
             if (!member.active || !member.groupFeaturesAvailable) {
               await revoke(db, gid, uid);
@@ -239,7 +267,7 @@ export function register(app: FastifyInstance) {
                   await revoke(db, gid, owner);
               }
               const shares = await db.query(
-                'SELECT id,uid AS "userId",ends AS "endsAt",point AS "latestPoint" FROM location_shares LEFT JOIN location_points ON share=id AND expires>clock_timestamp() WHERE gid=$1 AND NOT stopped AND ends>clock_timestamp()',
+                'SELECT id,uid AS "userId",ends AS "endsAt",point AS "latestPoint",location_points.expires AS "latestPointExpiresAt" FROM location_shares LEFT JOIN location_points ON share=id AND expires>clock_timestamp() WHERE gid=$1 AND NOT stopped AND ends>clock_timestamp()',
                 [gid],
               );
               const pins = await db.query(
@@ -252,6 +280,7 @@ export function register(app: FastifyInstance) {
                   .map((r) => ({
                     ...r,
                     latestPoint: r.latestPoint ?? undefined,
+                    latestPointExpiresAt: r.latestPointExpiresAt ?? undefined,
                   })),
                 pins: pins.rows.filter((r) =>
                   owners.some((o) => o.uid === r.userId),
@@ -287,18 +316,22 @@ export function register(app: FastifyInstance) {
                   "INSERT INTO location_points VALUES($1,$2,least($3::timestamptz,clock_timestamp()+interval '60 seconds')) ON CONFLICT(share) DO UPDATE SET point=excluded.point,expires=excluded.expires",
                   [sid, req.body, row.ends],
                 );
+                await queueGroupChange(db, 'location', gid);
               }
             } else {
               const pin = model === 'PinInput';
               const args = [gid, uid, member.region, member.organizationId];
               result = await repeat(db, req, uid, path, async () => {
-                if (pin)
-                  return (
+                if (pin) {
+                  const result = (
                     await db!.query(
                       `INSERT INTO location_pins(gid,uid,region,org,position,expires) VALUES($1,$2,$3,$4,$5,clock_timestamp()+$6*interval '1 second') RETURNING id,uid AS "userId",expires AS "expiresAt"`,
                       [...args, req.body, config.pinLifetimeSeconds],
                     )
                   ).rows[0];
+                  await queueGroupChange(db!, 'location', gid);
+                  return result;
+                }
                 const duration = (req.body as { durationSeconds: number })
                   .durationSeconds;
                 if (duration > config.maxShareSeconds)
@@ -307,12 +340,14 @@ export function register(app: FastifyInstance) {
                   'UPDATE location_shares SET stopped=true WHERE gid=$1 AND uid=$2 AND ends<=clock_timestamp() AND NOT stopped',
                   [gid, uid],
                 );
-                return (
+                const result = (
                   await db!.query(
                     `INSERT INTO location_shares(gid,uid,region,org,ends) VALUES($1,$2,$3,$4,clock_timestamp()+$5*interval '1 second') RETURNING id,uid AS "userId",ends AS "endsAt"`,
                     [...args, duration],
                   )
                 ).rows[0];
+                await queueGroupChange(db!, 'location', gid);
+                return result;
               });
               if (pin) result = { ...(result as object), position: req.body };
             }
@@ -425,6 +460,9 @@ async function policy(db: pg.PoolClient, req: FastifyRequest) {
     return { scope, version: 'v' + version, values: row.settings };
   }
   return repeat(db, req, 'local-admin', 'policy', async () => {
+    const affected = producerEnabled() ? (await db.query(
+      'SELECT gid FROM location_shares UNION SELECT gid FROM location_pins',
+    )).rows : [];
     const { values, reason } = edit;
     if (edit.expectedVersion !== 'v' + version)
       throw new Failure(409, 'Stale policy');
@@ -461,6 +499,7 @@ ORDER BY CASE WHEN scope='global' THEN 0 WHEN scope LIKE 'region:%' THEN 1 ELSE 
       );
     }
     await cleanup(db);
+    for (const row of affected) await queueGroupChange(db, 'location', row.gid);
     return view;
   });
 }
