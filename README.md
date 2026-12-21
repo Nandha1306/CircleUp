@@ -10,6 +10,9 @@ For the connected Identity OTP/registration demo, follow the [Identity setup gui
 
 For real gateway integration, follow the [local APISIX setup](gateway/README.md). Generate local certificates, start the stack, then run the web or admin app in gateway mode. Default client mode uses the existing mock API.
 
+The [mobile login guide](apps/mobile/README.md) covers MO-A01 configuration,
+session flow, Android/mock setup, navigation slots and its short study guide.
+
 Use Node 24 and pnpm 10.28.2. From the repository root run these commands in order.
 
 ```sh
