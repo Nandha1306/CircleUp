@@ -1,3 +1,4 @@
+import type { Principal } from './auth.js';
 import type { FastifyInstance } from 'fastify';
 import { markRead, savePrefs, saveDevice, type Prefs, type Device } from './repositories/writes.js';
 
@@ -24,13 +25,13 @@ function device(body: unknown): body is Device {
     && typeof sub.p256dh === 'string' && typeof sub.auth === 'string';
 }
 
-export function registerWrites(app: FastifyInstance, localUser: () => string | undefined) {
+export function registerWrites(app: FastifyInstance, authenticate: Principal) {
   // All writes use the same trusted principal as the reader. Never accept an owner from JSON.
   for (const path of ['/v1/notifications/:id/read','/v1/notifications/devices/:id','/v1/notifications/preferences']) {
     app.put<{Params:{id?:string}}>(path, async (request,reply) => {
       const problem = (status:number,title:string) => reply.code(status).type('application/problem+json')
         .send({type:'urn:circleup:error:' + status,title,status,code:'HTTP_' + status,requestId:request.id});
-      const user = localUser();
+      const user = await authenticate(request);
       if (!user) return problem(401,'Authentication required');
       const {id} = request.params;
       if (id !== undefined && !uuid.test(id)) return problem(400,'Invalid identifier');

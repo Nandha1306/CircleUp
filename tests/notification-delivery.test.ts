@@ -1,6 +1,7 @@
 import Fastify from 'fastify';
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 import { register } from '../services/notifications/src/routes.js';
+import { deliver, localMailbox, processOne, receive, type Job } from '../services/notifications/src/delivery.js';
 
 // Exercise HTTP and adapter behavior without touching a developer database.
 const query = vi.hoisted(() => vi.fn());
@@ -75,6 +76,40 @@ it('replaces mobile credentials on web registration and handles owner conflict',
     expect((await app.inject({method:'PUT',url:device,payload})).statusCode).toBe(status);
   expect(query).toHaveBeenCalledWith(expect.stringContaining('notification_devices.user_id=excluded.user_id'),
     [id,user,'web',null,'https://example.org','key','auth']);
+});
+
+const job:Job = {event_id:id,kind:'otp.requested',reference_id:user,attempts:1};
+const letter = {recipient:'a@example.org',subject:'Test',text:'fixture',expiresAt:Date.now()+60000};
+
+it('queues references only and recognizes a duplicate receipt',async () => {
+  const event = {id,type:'otp.requested',source:'identity',version:1,data:{deliveryId:user}} as const;
+  query.mockResolvedValueOnce({rowCount:1}).mockResolvedValueOnce({rowCount:0});
+  expect(await receive(event)).toBe('queued');
+  expect(await receive(event)).toBe('duplicate');
+  expect(query).toHaveBeenCalledWith(expect.stringContaining('ON CONFLICT DO NOTHING'),[id,event.type,user]);
+  expect(await receive({id,type:'invite.created',source:'groups',version:1,
+    data:{inviteId:user,channel:'link'}})).toBe('ignored');
+  expect(query).toHaveBeenCalledTimes(2);
+});
+
+it('deduplicates repeated delivery in the local mailbox',async () => {
+  const box = localMailbox();
+  for (const attempts of [1,2])
+    expect(await deliver({...job,attempts},async () => letter,box)).toBe('sent');
+  expect(box.read(letter.recipient)).toEqual([letter]);
+  expect(box.read('someone@example.org')).toEqual([]);
+  vi.stubEnv('NODE_ENV','production');
+  expect(() => box.read(letter.recipient)).toThrow();
+});
+
+it('retries provider errors, caps attempts and drops expired mail',async () => {
+  const mail = {send:vi.fn().mockRejectedValue(Error('offline'))};
+  query.mockResolvedValueOnce({rows:[job]});
+  expect(await processOne(async () => letter,mail)).toBe('pending');
+  expect(query.mock.calls[1][1]).toEqual([id,1,'pending']);
+  expect(await deliver({...job,attempts:3},async () => letter,mail)).toBe('failed');
+  expect(await deliver(job,async () => ({...letter,expiresAt:0}),mail)).toBe('failed');
+  expect(mail.send).toHaveBeenCalledTimes(2);
 });
 
 it.each(['production','staging'])('rejects fixed identity in %s even with local flag',async mode => {
