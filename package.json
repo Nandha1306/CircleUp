@@ -26,7 +26,14 @@
     "media:storage": "node --import tsx scripts/media-storage.ts",
     "media:worker": "node --env-file=.env.local --import tsx services/media/src/worker.ts",
     "media:test:worker": "node --env-file=.env.local --import tsx scripts/media-worker-tests.ts",
-    "media:album:demo": "node --env-file=.env.local --import tsx scripts/media-album-demo.ts"
+    "media:album:demo": "node --env-file=.env.local --import tsx scripts/media-album-demo.ts",
+    "identity:publish": "node --env-file=.env.identity.local --env-file=.env.events.local --import tsx services/identity/src/events/worker.ts",
+    "realtime:events:migrate": "node --env-file=.env.events.local --import tsx services/realtime/src/events/migrate.ts",
+    "realtime:consume": "node --env-file=.env.events.local --import tsx services/realtime/src/events/worker.ts",
+    "identity:setup": "node scripts/identity/setup-local.mjs",
+    "identity:migrate": "node --env-file=.env.identity.local --import tsx services/identity/src/cli.ts migrate",
+    "identity:demo": "node --env-file=.env.identity.local --import tsx services/identity/src/cli.ts demo",
+    "realtime:serve": "node --env-file=.env.realtime.local --import tsx services/realtime/src/server.ts"
   },
   "dependencies": {
     "@aws-sdk/client-s3": "^3.1194.0",
@@ -38,12 +45,13 @@
     "react-dom": "19.3.0",
     "redis": "^6.4.0",
     "sharp": "^0.35.6",
-    "swagger-ui-dist": "^5.36.0"
+    "swagger-ui-dist": "^5.36.0",
+    "ioredis": "^5.11.1"
   },
   "devDependencies": {
     "@apidevtools/swagger-parser": "^12.1.0",
     "@types/node": "^24.0.0",
-    "@types/pg": "^8.23.1",
+    "@types/pg": "8.23.1",
     "@types/react": "^19.2.0",
     "@types/react-dom": "^19.2.0",
     "@types/swagger-ui-dist": "^3.30.6",
@@ -56,6 +64,9 @@
     "typescript": "~5.9.3",
     "typescript-eslint": "^8.50.0",
     "vite": "^6.4.1",
-    "vitest": "^3.2.6"
+    "vitest": "^3.2.6",
+    "@types/ws": "^8.18.2",
+    "jose": "^6.3.1",
+    "ws": "^8.23.2"
   }
 }

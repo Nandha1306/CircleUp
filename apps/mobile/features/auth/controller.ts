@@ -39,10 +39,16 @@ export class LoginController {
 
   // A lost refresh response might already have consumed the rotating token.
   // Require sign-in after a failed refresh instead of blindly replaying it.
+  private renewal?: { current: Session; promise: Promise<Session> };
   private async renew(current: Session) {
     if (!current.refreshToken) throw new ApiError(401, 'SESSION_EXPIRED', 'Your session expired. Please sign in again.');
-    try { return await this.api.refresh(current.refreshToken); }
-    catch { throw new ApiError(401, 'SESSION_EXPIRED', 'Your session could not be renewed. Please sign in again.'); }
+    if (this.renewal?.current === current) return this.renewal.promise;
+    const promise = this.api.refresh(current.refreshToken).catch(() => {
+      throw new ApiError(401, 'SESSION_EXPIRED', 'Your session could not be renewed. Please sign in again.');
+    });
+    this.renewal = { current, promise };
+    try { return await promise; }
+    finally { if (this.renewal?.promise === promise) this.renewal = undefined; }
   }
 
   async requestCode(email: string, profile?: Profile) {

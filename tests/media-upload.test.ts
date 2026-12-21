@@ -15,6 +15,29 @@ afterEach(() => vi.unstubAllEnvs());
 const jpeg = Buffer.from('ffd8ff010203', 'hex');
 
 describe('Private upload boundary', () => {
+  it('removes each processed variant without deleting its siblings and tolerates repeated cleanup', async () => {
+    const root = await mkdtemp(join(tmpdir(), 'circleup-variants-'));
+    const objects = new FilePrivateObjects(root);
+    const base = `private/groups/${randomUUID()}/photos/${randomUUID()}/`;
+    try {
+      for (const variant of ['original', 'approved', 'thumbnail']) {
+        await objects.put(base + variant, jpeg);
+      }
+      await objects.remove(base + 'approved');
+      expect(await objects.read(base + 'approved')).toBeUndefined();
+      expect(await objects.read(base + 'original')).toEqual(jpeg);
+      expect(await objects.read(base + 'thumbnail')).toEqual(jpeg);
+      await objects.remove(base + 'thumbnail');
+      await objects.remove(base + 'thumbnail');
+      await objects.remove(base + 'original');
+      for (const variant of ['original', 'approved', 'thumbnail']) {
+        expect(await objects.read(base + variant)).toBeUndefined();
+      }
+    } finally {
+      await rm(root, { recursive: true, force: true });
+    }
+  });
+
   it('publishes whole immutable originals, rejects traversal, and removes expired staging files', async () => {
     const root = await mkdtemp(join(tmpdir(), 'circleup-objects-'));
     const objects = new FilePrivateObjects(root);

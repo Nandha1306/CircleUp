@@ -83,14 +83,13 @@ export class FilePrivateObjects implements PrivateObjects {
 
   async remove(key: string) {
     const path = this.path(key);
-    const target = basename(path);
-    // Expired reservations never revive. Remove their original and any staging
-    // files left by a crashed upload, without touching another photo directory.
+    // Delete the requested variant. Terminal-photo cleanup may also reclaim
+    // staging files left by a crashed write, within this photo directory only.
     let files: string[];
     try { files = await readdir(dirname(path)); }
     catch (error) { if (hasCode(error, 'ENOENT')) return; throw error; }
     for (const name of files) {
-      if (name !== target && !/^\.pending-[0-9a-f-]{36}$/.test(name)) continue;
+      if (name !== basename(path) && !/^\.pending-[0-9a-f-]{36}$/.test(name)) continue;
       await unlink(resolve(dirname(path), name)).catch(error => { if (!hasCode(error, 'ENOENT')) throw error; });
     }
   }

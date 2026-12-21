@@ -217,6 +217,19 @@ describe('Mobile sign-in state and sessions', () => {
 
 
 describe('Media session bridge',()=>{
+  it('shares refresh rotation between group loading and album requests', async () => {
+    const { api, controller, advance } = setup();
+    await signIn(controller);
+    advance(901000);
+    let finish!: (value: Session) => void;
+    vi.mocked(api.refresh).mockImplementationOnce(() => new Promise(resolve => { finish = resolve; }));
+    const groups = controller.loadGroups();
+    const token = controller.accessToken();
+    finish({ ...session, accessToken: 'combined-access' });
+    await groups;
+    expect(await token).toBe('combined-access');
+    expect(api.refresh).toHaveBeenCalledTimes(1);
+  });
   it('shares one refresh across concurrent album requests',async()=>{
     const {api,controller,advance}=setup();await signIn(controller);advance(901000);
     expect(await Promise.all([controller.accessToken(),controller.accessToken()])).toEqual(['rotated-access','rotated-access']);expect(api.refresh).toHaveBeenCalledTimes(1);
