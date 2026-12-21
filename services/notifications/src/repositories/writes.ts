@@ -1,0 +1,33 @@
+import { getPool } from '../db.js';
+
+export type Prefs = {email:boolean; push:boolean; mutedGroupIds:string[]};
+export type Device = {platform:'web'; webPush:{endpoint:string; p256dh:string; auth:string}}
+  | {platform:'android'|'ios'; token:string};
+
+export function markRead(user:string, id:string) {
+  return getPool().query(
+    'UPDATE notifications SET is_read=true WHERE user_id=$1 AND id=$2',[user,id]);
+}
+
+export function savePrefs(user:string, body:Prefs) {
+  return getPool().query(`
+    INSERT INTO notification_preferences(user_id,email_enabled,push_enabled,muted_group_ids)
+    VALUES ($1,$2,$3,$4) ON CONFLICT (user_id) DO UPDATE SET
+      email_enabled=excluded.email_enabled, push_enabled=excluded.push_enabled,
+      muted_group_ids=excluded.muted_group_ids, updated_at=now()
+    RETURNING email_enabled AS email,push_enabled AS push,muted_group_ids AS "mutedGroupIds"`,
+    [user,body.email,body.push,body.mutedGroupIds]);
+}
+
+export function saveDevice(user:string, id:string, body:Device) {
+  // Clear obsolete credentials on platform changes and prevent device takeover.
+  const credentials = body.platform === 'web'
+    ? [null,body.webPush.endpoint,body.webPush.p256dh,body.webPush.auth]
+    : [body.token,null,null,null];
+  return getPool().query(`
+    INSERT INTO notification_devices(device_id,user_id,platform,token,endpoint,p256dh,auth)
+    VALUES ($1,$2,$3,$4,$5,$6,$7) ON CONFLICT (device_id) DO UPDATE SET
+      platform=excluded.platform, token=excluded.token, endpoint=excluded.endpoint,
+      p256dh=excluded.p256dh, auth=excluded.auth, updated_at=now()
+    WHERE notification_devices.user_id=excluded.user_id`,[id,user,body.platform,...credentials]);
+}
