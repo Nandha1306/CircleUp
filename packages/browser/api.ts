@@ -31,7 +31,7 @@ const cookieRoutes = new Set(['/auth/otp/request','/auth/otp/verify','/auth/admi
   '/auth/session/refresh','/auth/session']);
 
 // Identity sets HttpOnly cookies. Never persist OTPs or tokens in browser storage.
-export async function api<T>(path: string, method = 'GET', body?: unknown): Promise<T> {
+export async function api<T>(path: string, method = 'GET', body?: unknown, key?: string): Promise<T> {
   const current = session;
   const protectedRoute = !cookieRoutes.has(path);
   if (protectedRoute && (!current || current.until <= Date.now())) {
@@ -44,6 +44,7 @@ export async function api<T>(path: string, method = 'GET', body?: unknown): Prom
       ...(protectedRoute && current && {Authorization:'Bearer ' + current.token}),
       'X-CircleUp-Client': 'web',
       ...(body !== undefined && { 'Content-Type': 'application/json' }),
+      ...(key && { 'Idempotency-Key': key }),
     },
     body: JSON.stringify(body),
   });
@@ -63,6 +64,7 @@ export class HttpError extends Error {
       400: 'Check your entries and try again.',
       401: 'Check your code or sign in again.',
       403: 'Access denied for this account or scope.',
+      409: 'Version or request conflict. Reload and review before saving.',
       429: 'Too many attempts. Wait before trying again.',
     } as Record<number,string>)[status] ?? 'Request failed (' + status + ').');
   }

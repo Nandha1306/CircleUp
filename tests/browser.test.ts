@@ -1,5 +1,5 @@
 import { afterEach, expect, it, vi } from 'vitest';
-import { api, challengeId, HttpError, clearSession, setSession } from '../packages/browser/api';
+import { api, challengeId, feedback, HttpError, clearSession, setSession } from '../packages/browser/api';
 
 afterEach(() => { clearSession(); vi.useRealTimers(); vi.unstubAllGlobals(); });
 const login = (accessToken:string) => setSession({accessToken,tokenType:'Bearer',expiresIn:60});
@@ -20,7 +20,15 @@ it('uses the web cookie transport without a body credential',async () => {
   }));
 });
 
-
+it('reports a policy conflict without retrying the mutation',async () => {
+  const request = vi.fn().mockResolvedValue(new Response(null,{status:409}));
+  vi.stubGlobal('fetch',request);
+  login('admin');
+  const result = await api('/admin/policies/groups','PUT',{expectedVersion:'v1'},'test-key').catch(feedback);
+  expect(result).toMatch(/conflict/);
+  expect(request).toHaveBeenCalledTimes(1);
+  expect(request.mock.calls[0][1].headers['Idempotency-Key']).toBe('test-key');
+});
 
 it('rotates bearer credentials and clears them on unauthorized requests',async () => {
   let required = 'first';
