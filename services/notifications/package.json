@@ -3,7 +3,8 @@
   "private": true,
   "type": "module",
   "scripts": {
-    "dev": "tsx src/server.ts"
+    "dev": "tsx src/server.ts",
+    "worker:fixture": "node --import tsx worker-fixture.mjs"
   },
   "dependencies": {
     "pg": "^8.23.1",
