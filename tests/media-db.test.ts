@@ -96,6 +96,59 @@ describe.skipIf(process.env.MEDIA_DB_TEST !== '1')('Media PostgreSQL invariants'
     expect(row.reserved_bytes).toBe('10000000');
   });
 
+  it('reclaims quota that expires while waiting for the album lock and starts a fresh TTL', async () => {
+    const id = group();
+    const startedAt = new Date();
+    let clock = startedAt;
+    const ttlMs = 1000;
+    const timed = new ReservationStore(pool, undefined, () => clock, ttlMs);
+    const first = await timed.reserve(user, id, key(), photo, policy);
+    const second = await timed.reserve(user, id, key(), photo, policy);
+    const blocker = await pool.connect();
+
+    await blocker.query('BEGIN');
+    try {
+      await blocker.query('SELECT group_id FROM media.albums WHERE group_id = $1 FOR UPDATE', [id]);
+      const {pid} = (await blocker.query('SELECT pg_backend_pid() AS pid')).rows[0];
+      // Convert rejection to a value so a failing assertion cannot leave an
+      // unhandled promise while the blocked transaction is being released.
+      const waiting = timed.reserve(user, id, key(), photo, policy).then(
+        upload => ({upload}),
+        error => ({error}),
+      );
+      try {
+        await vi.waitFor(async () => {
+          const blocked = await pool.query(`SELECT 1 FROM pg_stat_activity
+            WHERE datname = current_database() AND $1 = ANY(pg_blocking_pids(pid))`, [pid]);
+          expect(blocked.rowCount).toBe(1);
+        }, {timeout: 3000});
+
+        // No wall-clock sleep: move past expiry only after PostgreSQL proves
+        // the reservation request is waiting on the held album row.
+        clock = new Date(startedAt.getTime() + ttlMs + 1);
+        await blocker.query('COMMIT');
+        const outcome = await waiting;
+        if ('error' in outcome) throw outcome.error;
+        expect(outcome.upload.expiresAt).toBe(new Date(clock.getTime() + ttlMs).toISOString());
+
+        const album = await pool.query('SELECT reserved_bytes FROM media.albums WHERE group_id = $1', [id]);
+        expect(album.rows[0].reserved_bytes).toBe('10000000');
+        const expired = await pool.query(`SELECT status, storage_cleanup_pending FROM media.photo_reservations
+          WHERE id = ANY($1::uuid[])`, [[first.photoId, second.photoId]]);
+        expect(expired.rows).toEqual([
+          {status: 'expired', storage_cleanup_pending: true},
+          {status: 'expired', storage_cleanup_pending: true},
+        ]);
+      } finally {
+        await blocker.query('ROLLBACK');
+        await waiting;
+      }
+    } finally {
+      await blocker.query('ROLLBACK');
+      blocker.release();
+    }
+  });
+
   it('counts existing used bytes and rolls back failed allocations', async () => {
     const id = group();
     await pool.query('INSERT INTO media.albums(group_id, used_bytes) VALUES ($1, 15000000)', [id]);
