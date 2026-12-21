@@ -133,3 +133,9 @@ preview interaction still needs the deferred device acceptance.
 Review screenshots (synthetic illustrations and group data only):
 [desktop](evidence/web-desktop.png) and [390 px web layout](evidence/web-responsive.png).
 These are browser views, not native device screenshots.
+
+PR preparation checked the current A01 review: PR #7 merged into release, not
+main. A05 now includes its required X-CircleUp-Client: mobile auth header and
+regression assertion. Both native and web currently use that in-memory bearer
+transport; cookie-based web session integration is separate deployed acceptance.
+A04 is PR #29. Reconcile release/A01 and the Media foundations before merge.
