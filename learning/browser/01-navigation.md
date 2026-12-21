@@ -1,8 +1,8 @@
 # 01 · Web and admin navigation
 
-[Previous · Index](README.md) | [Next · Run the browser checks](../../packages/browser/README.md)
+[Previous · Index](README.md) | [Next · Sessions](02-sessions.md)
 
-Before, web mounted Groups directly. Now the [web entry](../../apps/web/src.tsx)
+Before, web mounted Groups directly. After sign-in the [web entry](../../apps/web/src.tsx)
 passes the same Groups and Park components to [Workspace](../../packages/browser/Workspace.tsx).
 The name of the selected screen lives in React state.
 

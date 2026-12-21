@@ -1,3 +1,4 @@
+import { principal } from './auth.js';
 import { registerWrites } from './writes.js';
 import { registerDocs } from './swagger.js';
 import type { FastifyInstance } from 'fastify';
@@ -48,8 +49,9 @@ function localUser() {
 }
 
 export function register(app: FastifyInstance) {
-  registerWrites(app, localUser);
-  if (localUser()) registerDocs(app);
+  const authenticate = principal(localUser);
+  registerWrites(app, authenticate);
+  if (localUser() && !process.env.NOTIFICATIONS_PUBLIC_KEY_FILE) registerDocs(app);
   app.addHook('onClose', async () => {
     await closePool();
   });
@@ -70,7 +72,7 @@ export function register(app: FastifyInstance) {
           });
       }
 
-      const userId = localUser();
+      const userId = await authenticate(request);
       if (!userId) {
         return problem(401, 'Authentication required');
       }

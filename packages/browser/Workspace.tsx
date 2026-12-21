@@ -6,12 +6,13 @@ export type Pages = Record<string, ReactNode>;
 type Props = {
   pages: Pages;
   actions?: ReactNode;
+  retainGroups?: boolean;
   initial?: string;
 };
 
 // Retain form drafts across tabs, but unmount Groups when leaving so the
 // Location effect stops polling and discards the last marker snapshot.
-export function Workspace({ pages, actions, initial }: Props) {
+export function Workspace({ pages, actions, retainGroups, initial }: Props) {
   const names = Object.keys(pages);
   const [active, select] = useState(initial && names.includes(initial) ? initial : names[0]);
 
@@ -22,7 +23,7 @@ export function Workspace({ pages, actions, initial }: Props) {
       {actions}
     </nav>
     {names.map(name => {
-      if (name === 'Groups' && active !== name) return null;
+      if (!retainGroups && name === 'Groups' && active !== name) return null;
       return <section key={name} hidden={active !== name} aria-label={name}>
         <h1>{name}</h1>
         {pages[name]}
