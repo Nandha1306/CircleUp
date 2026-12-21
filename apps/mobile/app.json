@@ -2,6 +2,12 @@
   "expo": {
     "name": "CircleUp",
     "slug": "circleup",
-    "platforms": ["android", "ios"]
+    "platforms": [
+      "android",
+      "ios"
+    ],
+    "plugins": [
+      "expo-secure-store"
+    ]
   }
 }

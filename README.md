@@ -80,3 +80,5 @@ MO-A04: [Image worker run guide](services/media/worker/README.md) and [study not
 [Browser setup](packages/browser/README.md) | [Browser lessons](learning/browser/README.md)
 
 [Stage A regression matrix](tests/NI-STAGE-A.md)
+
+MO-A06 work in progress: [Android sharing safety and remaining integration](apps/mobile/features/location/README.md). Integration base: release; changes stay on feature branches.
