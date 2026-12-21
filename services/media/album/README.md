@@ -129,3 +129,7 @@ Full approved-photo previews are available through View photo on web/native.
 The preview is fetched with current bearer authorization and released on close.
 Web uses a modal dialog; native uses a modal with back/close handling. Native
 preview interaction still needs the deferred device acceptance.
+
+Review screenshots (synthetic illustrations and group data only):
+[desktop](evidence/web-desktop.png) and [390 px web layout](evidence/web-responsive.png).
+These are browser views, not native device screenshots.
