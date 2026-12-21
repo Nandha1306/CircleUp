@@ -9,5 +9,5 @@ export default defineConfig(({ mode }) => ({
     target: 'https://localhost:18443', changeOrigin: true, ws: true,
     // Trust only our generated development CA for this outbound connection.
     agent: new Agent({ ca: readFileSync(new URL('../../.tmp/gateway/ca/cert.pem', import.meta.url)) }),
-  } : 'http://127.0.0.1:17880' } },
+  } : mode === 'album' ? 'http://127.0.0.1:17881' : 'http://127.0.0.1:17880' } },
 }));

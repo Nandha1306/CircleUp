@@ -12,9 +12,9 @@ it('serves the current reservation and owned-policy contracts with local UI asse
   try {
     const spec = (await app.inject('/openapi.json')).json();
     expect(Object.keys(spec.paths)).toEqual(['/groups/{groupId}/photos', '/admin/policies/media',
-      '/groups/{groupId}/photos/{photoId}/upload', '/groups/{groupId}/photos/{photoId}/complete']);
+      '/groups/{groupId}/photos/{photoId}/upload', '/groups/{groupId}/photos/{photoId}/complete', '/groups/{groupId}/photos/{photoId}', '/groups/{groupId}/photos/{photoId}/content']);
     expect(Object.keys(spec.paths['/admin/policies/media'])).toEqual(['get', 'put']);
-    expect(Object.keys(spec.paths['/groups/{groupId}/photos'])).toEqual(['post']);
+    expect(Object.keys(spec.paths['/groups/{groupId}/photos'])).toEqual(['post','get']);
     expect(spec.servers).toEqual([{ url: '/v1', description: 'Local Media demo' }]);
     await SwaggerParser.validate(spec);
     for (const url of ['/docs', '/docs/swagger-ui.css', '/docs/swagger-ui-bundle.js', '/docs/swagger-ui-standalone-preset.js']) {

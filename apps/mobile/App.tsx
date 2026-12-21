@@ -1,16 +1,28 @@
-import React from 'react';
-import { View, Text, StyleSheet } from 'react-native';
+import { createMediaClient } from '../../packages/media-client';
+import { AlbumScreen } from './features/photos/AlbumScreen';
+import React, { useMemo } from 'react';
+import { SafeAreaView, Text } from 'react-native';
+import { createMobileApi } from './features/auth/api';
+import { mobileConfig } from './features/auth/config';
+import { LoginController } from './features/auth/controller';
+import { LoginShell } from './features/auth/LoginShell';
 
 export default function App() {
-  return (
-    <View style={styles.shell}>
-      <Text style={styles.brand}>CircleUp</Text>
-      <Text>Stage A · Mobile workspace</Text>
-    </View>
-  );
+  // Build once per mounted application. Production requires an explicit HTTPS
+  // gateway; a configuration failure never silently switches to mock data.
+  const setup = useMemo(() => {
+    try {
+      const config = mobileConfig(__DEV__, process.env.EXPO_PUBLIC_API_BASE_URL,
+        process.env.EXPO_PUBLIC_API_MODE, process.env.EXPO_PUBLIC_CONSENT_VERSION);
+      const controller=new LoginController(createMobileApi(config.baseUrl));
+      return {config,controller,media:createMediaClient(config.baseUrl,()=>controller.accessToken())};
+    } catch {
+      return undefined;
+    }
+  }, []);
+  if (!setup) return <SafeAreaView style={{ flex: 1, justifyContent: 'center', padding: 28, backgroundColor: '#F4F7FB' }}>
+    <Text style={{ fontSize: 26, color: '#16324F', fontWeight: '700' }}>CircleUp</Text>
+    <Text style={{ marginTop: 14, color: '#586B80', lineHeight: 24 }}>The app cannot connect yet. Please contact support to check the connection settings.</Text>
+  </SafeAreaView>;
+  return <LoginShell controller={setup.controller} config={setup.config} slots={{photos:group=><AlbumScreen key={group.id} group={group.id} client={setup.media}/>}} />;
 }
-
-const styles = StyleSheet.create({
-  shell: { flex: 1, justifyContent: 'center', alignItems: 'center', gap: 12 },
-  brand: { fontSize: 32, fontWeight: '700', color: '#0F3D5E' },
-});

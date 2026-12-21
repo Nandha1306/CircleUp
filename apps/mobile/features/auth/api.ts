@@ -1,0 +1,108 @@
+// Transport types follow docs v2/openapi.json. Tokens stay in the controller's
+// memory; neither this adapter nor the UI writes them to device storage or logs.
+export interface Profile {
+  displayName: string;
+  dateOfBirth: string;
+  region: string;
+  consentVersion: string;
+}
+export interface Session { accessToken: string; refreshToken?: string; expiresIn: number; tokenType: 'Bearer' }
+export interface Group {
+  id: string; name: string; currency: string; status: 'forming' | 'active' | 'disabled'; ownerId: string; memberCount: number;
+}
+export interface GroupPage { items: Group[]; nextCursor?: string }
+export interface MobileApi {
+  requestCode(email: string): Promise<void>;
+  verify(email: string, code: string, profile?: Profile): Promise<Session>;
+  refresh(refreshToken: string): Promise<Session>;
+  groups(accessToken: string, cursor?: string): Promise<GroupPage>;
+  logout(accessToken: string): Promise<void>;
+}
+
+export class ApiError extends Error {
+  constructor(public status: number, public code: string, message: string) { super(message); }
+}
+const object = (value: unknown): value is Record<string, unknown> => !!value && typeof value === 'object' && !Array.isArray(value);
+const uuid = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+
+function session(value: unknown): Session {
+  if (object(value) && typeof value.challengeId === 'string') {
+    throw new ApiError(403, 'MFA_REQUIRED', 'This account needs additional verification through the admin sign-in.');
+  }
+  if (!object(value) || typeof value.accessToken !== 'string' || !value.accessToken.trim() || value.tokenType !== 'Bearer' ||
+      !Number.isSafeInteger(value.expiresIn) || Number(value.expiresIn) <= 0 ||
+      (value.refreshToken !== undefined && (typeof value.refreshToken !== 'string' || value.refreshToken.length < 16 || value.refreshToken.length > 512))) {
+    throw new ApiError(503, 'INVALID_RESPONSE', 'Sign-in is temporarily unavailable. Please try again.');
+  }
+  return { accessToken: value.accessToken, tokenType: 'Bearer', expiresIn: Number(value.expiresIn),
+    ...(typeof value.refreshToken === 'string' ? { refreshToken: value.refreshToken } : {}) };
+}
+
+// Render fixed, actionable messages instead of untrusted backend detail strings.
+function httpError(status: number, code: string): ApiError {
+  const message = status === 401 ? 'Your code or session has expired. Please sign in again.'
+    : status === 403 ? 'This action is not available for your account. Check your details or contact your group owner.'
+    : status === 429 ? 'Too many attempts. Wait a little before trying again.'
+    : status === 400 ? 'Check the details you entered and try again.'
+    : 'The service is temporarily unavailable. Please try again.';
+  return new ApiError(status, code, message);
+}
+
+export function createMobileApi(baseUrl: string, transport: typeof fetch = fetch, timeoutMs = 10_000): MobileApi {
+  // Every request has a timeout, avoids cookie-based web sessions, and targets
+  // the one configured APISIX/mock origin. No request-body logging is added.
+  async function request(path: string, method: string, body?: unknown, token?: string): Promise<unknown> {
+    const abort = new AbortController();
+    const timer = setTimeout(() => abort.abort(), timeoutMs);
+    try {
+      const response = await transport(`${baseUrl}${path}`, { method, credentials: 'omit', signal: abort.signal,
+        headers: { Accept: 'application/json', ...(body !== undefined ? { 'Content-Type': 'application/json' } : {}),
+          ...(token ? { Authorization: `Bearer ${token}` } : {}) },
+        ...(body !== undefined ? { body: JSON.stringify(body) } : {}) });
+      if (!response.ok) {
+        let code = 'REQUEST_FAILED';
+        try { const problem: unknown = await response.json(); if (object(problem) && typeof problem.code === 'string') code = problem.code; } catch { /* Non-JSON failures still use a safe status message. */ }
+        throw httpError(response.status, code);
+      }
+      if (response.status === 204) return undefined;
+      try { return await response.json(); } catch { throw new ApiError(503, 'INVALID_RESPONSE', 'The service returned an unreadable response. Please try again.'); }
+    } catch (error) {
+      if (error instanceof ApiError) throw error;
+      throw new ApiError(0, 'NETWORK_UNAVAILABLE', 'Cannot connect. Check your connection and try again.');
+    } finally { clearTimeout(timer); }
+  }
+  return {
+    async requestCode(email) {
+      const result = await request('/auth/otp/request', 'POST', { email });
+      if (!object(result) || result.accepted !== true) throw new ApiError(503, 'INVALID_RESPONSE', 'Could not request a code. Please try again.');
+    },
+    async verify(email, code, profile) {
+      return session(await request('/auth/otp/verify', 'POST', { email, code, admin: false, ...(profile ? { profile } : {}) }));
+    },
+    async refresh(refreshToken) {
+      const result = session(await request('/auth/session/refresh', 'POST', { refreshToken }));
+      if (!result.refreshToken || result.refreshToken === refreshToken) {
+        throw new ApiError(401, 'INVALID_ROTATION', 'Your session could not be renewed. Please sign in again.');
+      }
+      return result;
+    },
+    async groups(accessToken, cursor) {
+      const result = await request(`/groups?limit=20${cursor ? `&cursor=${encodeURIComponent(cursor)}` : ''}`, 'GET', undefined, accessToken);
+      if (!object(result) || !Array.isArray(result.items) ||
+          (result.nextCursor !== undefined && (typeof result.nextCursor !== 'string' || !result.nextCursor))) {
+        throw new ApiError(503, 'INVALID_RESPONSE', 'Could not load your groups. Please try again.');
+      }
+      const items: Group[] = result.items.map((group: unknown) => {
+        if (!object(group) || typeof group.id !== 'string' || !uuid.test(group.id) || typeof group.ownerId !== 'string' || !uuid.test(group.ownerId) ||
+            typeof group.name !== 'string' || typeof group.currency !== 'string' || !/^[A-Z]{3}$/.test(group.currency) ||
+            !['forming', 'active', 'disabled'].includes(String(group.status)) || !Number.isSafeInteger(group.memberCount) || Number(group.memberCount) < 0) {
+          throw new ApiError(503, 'INVALID_RESPONSE', 'Could not load your groups. Please try again.');
+        }
+        return { id: group.id, name: group.name, ownerId: group.ownerId, currency: group.currency,
+          status: group.status as Group['status'], memberCount: Number(group.memberCount) };
+      });
+      return { items, ...(typeof result.nextCursor === 'string' ? { nextCursor: result.nextCursor } : {}) };
+    },
+    async logout(accessToken) { await request('/auth/session', 'DELETE', undefined, accessToken); },
+  };
+}

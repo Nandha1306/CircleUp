@@ -58,3 +58,5 @@ Build from the root with `docker build -f services/groups/Dockerfile -t circleup
 The revised [docs v2 baseline](docs%20v2/README.md) defines service-owned policies and the 21 December Stage A deadline. Use its Excel tracker for the current plan.
 
 MO-A04: [Image worker run guide](services/media/worker/README.md) and [study notes](services/media/worker/STUDY.md).
+
+MO-A05: [Album, upload and download guide](services/media/album/README.md) and [study notes](services/media/album/STUDY.md).

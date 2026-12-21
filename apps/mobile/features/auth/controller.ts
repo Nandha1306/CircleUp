@@ -1,0 +1,160 @@
+import { ApiError, type Group, type MobileApi, type Profile, type Session } from './api';
+
+export interface LoginState {
+  screen: 'email' | 'code' | 'groups'; email: string; busy: boolean; error?: string;
+  groups: Group[]; nextCursor?: string; resendAt: number;
+}
+const initial = (): LoginState => ({ screen: 'email', email: '', busy: false, groups: [], resendAt: 0 });
+
+// Keep age eligibility on Identity. The client only checks date shape, calendar
+// validity, required consent and basic fields before making a registration call.
+export function validateProfile(profile: Profile, now: number): Profile {
+  const date = new Date(`${profile.dateOfBirth}T00:00:00Z`);
+  if (!profile.displayName.trim() || profile.displayName.trim().length > 80 || !/^\d{4}-\d{2}-\d{2}$/.test(profile.dateOfBirth) ||
+      !Number.isFinite(date.getTime()) || date.toISOString().slice(0, 10) !== profile.dateOfBirth || date.getTime() > now ||
+      !/^[A-Z]{2}$/.test(profile.region) || !profile.consentVersion.trim() || profile.consentVersion.length > 40) {
+    throw new ApiError(400, 'INVALID_PROFILE', 'Enter your name, a valid birth date and a two-letter country code.');
+  }
+  return { ...profile, displayName: profile.displayName.trim() };
+}
+
+// A small observable controller makes session transitions testable without
+// mocking native UI. Access/refresh tokens are private and live only in memory.
+export class LoginController {
+  state = initial();
+  private listeners = new Set<() => void>();
+  private session?: Session;
+  private expiresAt = 0;
+  private profile?: Profile;
+  private revision = 0;
+  constructor(private api: MobileApi, private now = () => Date.now()) {}
+  subscribe = (listener: () => void) => { this.listeners.add(listener); return () => { this.listeners.delete(listener); }; };
+  snapshot = () => this.state;
+  private patch(patch: Partial<LoginState>) {
+    this.state = { ...this.state, ...patch };
+    this.listeners.forEach(listener => listener());
+  }
+  private save(session: Session) { this.session = session; this.expiresAt = this.now() + session.expiresIn * 1000; }
+  private message(error: unknown) { return error instanceof ApiError ? error.message : 'Something went wrong. Please try again.'; }
+
+  // A lost refresh response might already have consumed the rotating token.
+  // Require sign-in after a failed refresh instead of blindly replaying it.
+  private async renew(current: Session) {
+    if (!current.refreshToken) throw new ApiError(401, 'SESSION_EXPIRED', 'Your session expired. Please sign in again.');
+    try { return await this.api.refresh(current.refreshToken); }
+    catch { throw new ApiError(401, 'SESSION_EXPIRED', 'Your session could not be renewed. Please sign in again.'); }
+  }
+
+  async requestCode(email: string, profile?: Profile) {
+    if (this.state.busy) return;
+    const normalized = email.trim().toLowerCase();
+    if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(normalized)) { this.patch({ error: 'Enter a valid email address.' }); return; }
+    try { this.profile = profile ? validateProfile(profile, this.now()) : undefined; }
+    catch (error) { this.patch({ error: this.message(error) }); return; }
+    const revision = ++this.revision;
+    this.patch({ busy: true, error: undefined });
+    try {
+      await this.api.requestCode(normalized);
+      if (revision !== this.revision) return;
+      this.patch({ screen: 'code', email: normalized, resendAt: this.now() + 30_000 });
+    } catch (error) { if (revision === this.revision) this.patch({ error: this.message(error) }); }
+    finally { if (revision === this.revision) this.patch({ busy: false }); }
+  }
+
+  async resend() {
+    if (this.state.screen !== 'code' || this.now() < this.state.resendAt) return;
+    await this.requestCode(this.state.email, this.profile);
+  }
+
+  editEmail() {
+    ++this.revision;
+    this.profile = undefined;
+    this.patch({ screen: 'email', busy: false, error: undefined });
+  }
+
+  async verify(code: string) {
+    if (this.state.busy || this.state.screen !== 'code') return;
+    if (!/^\d{6}$/.test(code)) { this.patch({ error: 'Enter the six-digit code from your email.' }); return; }
+    const revision = ++this.revision;
+    this.patch({ busy: true, error: undefined });
+    try {
+      const session = await this.api.verify(this.state.email, code, this.profile);
+      if (revision !== this.revision) return;
+      this.save(session);
+      this.profile = undefined;
+      this.patch({ screen: 'groups', groups: [], nextCursor: undefined, busy: false });
+      await this.loadGroups();
+    } catch (error) { if (revision === this.revision) this.patch({ error: this.message(error) }); }
+    finally { if (revision === this.revision) this.patch({ busy: false }); }
+  }
+
+  // Retry an authenticated read at most once after refresh. A non-401 error
+  // never spends a refresh token. A stale async response cannot restore logout.
+  async loadGroups(more = false) {
+    if (this.state.busy || this.state.screen !== 'groups' || !this.session || (more && !this.state.nextCursor)) return;
+    const revision = ++this.revision;
+    const cursor = more ? this.state.nextCursor : undefined;
+    this.patch({ busy: true, error: undefined });
+    try {
+      let current = this.session;
+      let refreshed = false;
+      if (this.now() >= this.expiresAt) {
+        current = await this.renew(current);
+        if (revision !== this.revision) return;
+        this.save(current);
+        refreshed = true;
+      }
+      let page;
+      try { page = await this.api.groups(current.accessToken, cursor); }
+      catch (error) {
+        if (!(error instanceof ApiError) || error.status !== 401 || !current.refreshToken || refreshed || revision !== this.revision) throw error;
+        current = await this.renew(current);
+        if (revision !== this.revision) return;
+        this.save(current);
+        page = await this.api.groups(current.accessToken, cursor);
+      }
+      if (revision !== this.revision) return;
+      const combined = more ? [...this.state.groups, ...page.items] : page.items;
+      this.patch({ groups: [...new Map(combined.map(group => [group.id, group])).values()], nextCursor: page.nextCursor });
+    } catch (error) {
+      if (revision !== this.revision) return;
+      if (error instanceof ApiError && error.status === 401) this.clearSession('Your session expired. Please sign in again.');
+      else this.patch({ error: this.message(error), ...(error instanceof ApiError && error.status === 403 ? { groups: [], nextCursor: undefined } : {}) });
+    } finally { if (revision === this.revision) this.patch({ busy: false }); }
+  }
+
+  // Media receives a current in-memory token, never a persisted/query token.
+  // Concurrent thumbnail requests share a rotating-token refresh operation.
+  private mediaRefresh?: Promise<Session>;
+  async accessToken():Promise<string>{
+    const current=this.session;const revision=this.revision;
+    if(!current)throw new ApiError(401,'SESSION_EXPIRED','Please sign in again.');
+    if(this.now()>=this.expiresAt){
+      this.mediaRefresh??=this.renew(current).finally(()=>{this.mediaRefresh=undefined;});
+      let renewed:Session;
+      try{renewed=await this.mediaRefresh;}catch(error){if(revision===this.revision)this.clearSession('Please sign in again.');throw error;}
+      if(revision!==this.revision||!this.session)throw new ApiError(401,'SESSION_EXPIRED','Please sign in again.');
+      this.save(renewed);
+    }
+    return this.session!.accessToken;
+  }
+
+  private clearSession(error?: string) {
+    ++this.revision;
+    this.session = undefined;
+    this.expiresAt = 0;
+    this.profile = undefined;
+    this.state = { ...initial(), error };
+    this.listeners.forEach(listener => listener());
+  }
+
+  async logout() {
+    const token = this.session?.accessToken;
+    this.clearSession();
+    const revision = this.revision;
+    try { if (token) await this.api.logout(token); }
+    catch {
+      if (revision === this.revision) this.patch({ error: 'Signed out on this device. Server sign-out could not be confirmed.' });
+    }
+  }
+}
