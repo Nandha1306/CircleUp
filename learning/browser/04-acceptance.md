@@ -41,3 +41,7 @@ For a seeded item, check the 204 response, the article text and the stored
 is_read flag separately. A label alone cannot prove persistence.
 For policy changes, reload the owner version and inspect the matching audit
 row. A local demo account proves nothing about live MFA or admin scope.
+
+## Connected gateway acceptance
+
+`pnpm integration:verify` now runs actual Identity/Groups/Media/Notifications APIs through an isolated APISIX gateway and a real browser. It verifies one login across My circles, Memories and Notifications, rather than intercepted responses. The cross-service case also verifies scoped Media MFA/policy activation, processing/download and denial after logout. See [the verification record](../tasks/05-integration.md) for provider fixtures and unverified device/production behavior.

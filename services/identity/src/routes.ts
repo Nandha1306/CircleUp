@@ -23,6 +23,7 @@ export interface IdentityDependencies {
   session: SessionFactory;
   sessions?: SessionOperations;
   webOrigin?: string;
+  adminWebOrigin?: string;
   admin?: AdminService;
 }
 
@@ -45,7 +46,7 @@ export function register(app: FastifyInstance, dependencies?: IdentityDependenci
     if (!dependencies.webOrigin) throw new Error('Web origin is required for sessions');
 
     app.register(cors, {
-      origin: dependencies.webOrigin,
+      origin: [dependencies.webOrigin, ...(dependencies.adminWebOrigin ? [dependencies.adminWebOrigin] : [])],
       credentials: true,
       methods: ['POST', 'DELETE', 'OPTIONS'],
       allowedHeaders: ['Content-Type', 'Authorization', 'X-CircleUp-Client'],
@@ -108,7 +109,7 @@ export function register(app: FastifyInstance, dependencies?: IdentityDependenci
     if (!dependencies) throw new IdentityError(503, 'DEPENDENCY_UNAVAILABLE', 'Identity is unavailable');
     if (request.body.admin) throw new IdentityError(503, 'ADMIN_MFA_UNAVAILABLE', 'Admin MFA is not configured');
     const client = dependencies.sessions
-      ? sessionClient(request, dependencies.webOrigin!)
+      ? sessionClient(request, dependencies.webOrigin!, dependencies.adminWebOrigin)
       : undefined;
     const result = await dependencies.registration.verify(
       request.body.email,
@@ -133,7 +134,7 @@ export function register(app: FastifyInstance, dependencies?: IdentityDependenci
       throw new IdentityError(503, 'DEPENDENCY_UNAVAILABLE', 'Identity is unavailable');
     }
 
-    const client = sessionClient(request, dependencies.webOrigin!);
+    const client = sessionClient(request, dependencies.webOrigin!, dependencies.adminWebOrigin);
     const token = refreshCredential(request, client, request.body);
 
     try {
@@ -152,7 +153,7 @@ export function register(app: FastifyInstance, dependencies?: IdentityDependenci
       throw new IdentityError(503, 'DEPENDENCY_UNAVAILABLE', 'Identity is unavailable');
     }
 
-    const client = sessionClient(request, dependencies.webOrigin!);
+    const client = sessionClient(request, dependencies.webOrigin!, dependencies.adminWebOrigin);
     const token = accessCredential(request, client);
 
     try {
@@ -169,7 +170,7 @@ export function register(app: FastifyInstance, dependencies?: IdentityDependenci
       properties: { code: { type: 'string', pattern: '^[0-9]{6}$' } } } },
   }, async request => {
     if (!dependencies?.admin) throw new IdentityError(503, 'ADMIN_MFA_UNAVAILABLE', 'Admin MFA is not configured');
-    const client = sessionClient(request, dependencies.webOrigin!);
+    const client = sessionClient(request, dependencies.webOrigin!, dependencies.adminWebOrigin);
     return dependencies.admin.elevate(accessCredential(request, client), request.body.code);
   });
 }

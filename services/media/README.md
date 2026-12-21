@@ -105,8 +105,7 @@ substitute for an independent bucket privacy/configuration review.
 
 `GrpcMembership` calls the existing CheckMembership contract over mTLS with a
 1.5-second transport deadline. It never trusts browser identity headers.
-Identity/session and scoped-admin/MFA integration still need the owners' handoff;
-the ordinary production server therefore stays unconfigured/fail-closed.
+Connected mode now uses the shared verified Identity/session hook and scoped Media admin grants. Configure its public key, live session-status peer and Groups mTLS peer using [config.example.env](config.example.env). Unconfigured startup remains fail-closed.
 
 `OutboxDispatcher` locks small batches with `FOR UPDATE SKIP LOCKED`, sends
 envelopes as the `event` JSON field in `media.events`, then records `published_at`.
@@ -116,7 +115,7 @@ delivery: the MO-A04 consumer must deduplicate before ACK. The dispatcher does
 not trim the stream or silently discard failed rows. Multiple instances may
 dispatch concurrently; use a bounded batch and transport deadlines.
 
-In guarded local demo mode only, optional provider configuration is:
+For guarded local demo or connected member mode, provider configuration includes:
 
 ```text
 MEDIA_S3_ENDPOINT=https://configured-private-s3-host
@@ -256,8 +255,7 @@ A frozen-lockfile install restored missing mobile dependencies without changing
 the lockfile. These are author-run results; hosted CI and independent review of
 the new changes remain pending. The 17 December demo remains earlier evidence.
 
-Real Identity/session authorization, scoped admin/MFA proof, deployed Groups/
-storage/Valkey configuration and independent review remain pending. MO-A03's initial
+Real Identity/session authorization and Media-scoped MFA policy activation now have local cross-service proof. Deployed Groups/storage/Valkey configuration and independent review remain pending. MO-A03's initial
 local implementation adds upload/completion and durable job records. Migration
 3 was applied to the dedicated local DB on 20 December; all 20 PostgreSQL tests
 passed, including HTTP reserve/upload/complete, concurrent same/different-key
@@ -281,8 +279,7 @@ fixture boundaries and the unverified optional real-S3 profile. Hosted CI does
 not run these opt-in provider/database tests automatically.
 
 MO-A03's deployed acceptance and independent review remain pending. Mohan
-confirmed there is no DevOps integration handoff yet; do not invent production
-Identity/session endpoints. MO-A04 is image processing; MO-A05 is album/download
+recorded the earlier missing DevOps handoff. The connected adapter now uses the established Identity/session contract; deployed provider acceptance still needs that handoff. MO-A04 is image processing; MO-A05 is album/download
 screens. Native mobile testing remains deferred in an isolated Mobile branch checkout;
 its device evidence is separate. No claim of full Stage A completion is made.
 
@@ -291,3 +288,7 @@ For persistent local S3-compatible storage, see [the RustFS setup guide](storage
 MO-A04 implementation is described in the [image worker guide](worker/README.md) and [study notes](worker/STUDY.md).
 
 MO-A05 implements authenticated album/status/content reads and web/native screens. See [the album guide](album/README.md) and [study notes](album/STUDY.md).
+
+## Connected member integration
+
+Use MEMBER_JWT configuration to select real member mode. MEDIA_DEMO_MODE is a separate synthetic mode and cannot be combined with it. Uploads remain disabled until an authorized policy edit confirms limits. Run `pnpm integration:verify` from the root for the isolated gateway/browser journey. See the [learning walkthrough and limitations](../../learning/tasks/05-integration.md). Production email/device/provider acceptance remains separate.

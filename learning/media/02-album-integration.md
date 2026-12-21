@@ -2,21 +2,17 @@
 
 [Index](README.md) · [Previous](01-release-integration.md) · Next: none
 
-Before: A05 supplied a separate web login and album screen. After: the normal member workspace keeps sign-in, registration, Inbox and development Groups navigation, and adds Albums. The standalone synthetic album walkthrough is available only through Vite's development `album` mode. Its screenshots remain author evidence for that demonstration, rather than evidence for the integrated workspace.
+Before: Albums and Inbox used the browser helper while connected Groups used MemberSession. After: production/member/gateway modes mount one connected member workspace. It binds the owning MemberSession before Albums or Inbox can request data. The synthetic album walkthrough remains development-only.
 
-The [browser session helper](../../packages/browser/api.ts) exposes the current in-memory bearer token:
+The [browser session helper](../../packages/browser/api.ts) exposes an asynchronous credential provider:
 
 ```ts
-export function accessToken(): string {
-  if (!session || session.until <= Date.now()) {
-    clearSession();
-    throw new HttpError(401);
-  }
-  return session.token;
+export async function memberAccessToken(): Promise<string> {
+  return memberSession ? memberSession.access() : accessToken();
 }
 ```
 
-`: string` declares that a successful call returns text. The `if` rejects a missing or expired session before returning its token. `clearSession()` also tells the existing sign-in shell to remove protected screens. The Albums client uses this helper on every request, so rotating the browser session does not leave a cached old credential in Albums. It does not store tokens or use mobile refresh credentials in the ordinary browser flow.
+`Promise<string>` describes an eventual token. `await` inside the caller allows the shared login to refresh once for concurrent requests. The condition selects the connected MemberSession when bound; standalone shells retain their established helper. Albums receives this provider rather than caching credentials. See the [integration walkthrough](../tasks/05-integration.md) for binding/cleanup and executed checks.
 
 [MemberAlbums](../../apps/web/features/MemberAlbums.tsx) lists the member's groups through the existing browser API, then mounts the shared Album component for the selected group. A React `key` tied to the group ID replaces the component when the selection changes, triggering its cleanup. Leaving Albums also unmounts it, aborting its requests and revoking preview object URLs. Album styles are scoped to `.media-albums`, so the new page does not change the existing sign-in and Inbox layout.
 

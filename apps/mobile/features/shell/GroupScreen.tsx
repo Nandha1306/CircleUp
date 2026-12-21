@@ -29,11 +29,11 @@ export function GroupScreen({ group, onBack, slots = {} }: { group: Group; onBac
 }
 
 const styles = StyleSheet.create({
-  stack: { gap: 18 }, back: { alignSelf: 'flex-start', paddingVertical: 10 }, link: { color: '#1D5FD1', fontWeight: '600' },
-  title: { color: '#16324F', fontSize: 28, fontWeight: '700' }, muted: { color: '#586B80', fontSize: 15, lineHeight: 23 },
-  tabs: { flexDirection: 'row', backgroundColor: '#E8EEF5', borderRadius: 16, padding: 4 },
+  stack: { gap: 18 }, back: { alignSelf: 'flex-start', paddingVertical: 10 }, link: { color: '#181818', fontWeight: '600' },
+  title: { color: '#181818', fontSize: 28, fontWeight: '700' }, muted: { color: '#756F66', fontSize: 15, lineHeight: 23 },
+  tabs: { flexDirection: 'row', backgroundColor: '#EAE0D2', borderRadius: 16, padding: 4 },
   tab: { flex: 1, paddingVertical: 12, alignItems: 'center', borderRadius: 12 }, selected: { backgroundColor: '#FFFFFF' },
-  tabText: { color: '#586B80', fontWeight: '600' }, selectedText: { color: '#1D5FD1' },
-  card: { backgroundColor: '#FFFFFF', padding: 24, borderRadius: 20, gap: 12, borderWidth: 1, borderColor: '#DCE5F0' },
-  heading: { fontSize: 20, fontWeight: '600', color: '#16324F' },
+  tabText: { color: '#756F66', fontWeight: '600' }, selectedText: { color: '#181818' },
+  card: { backgroundColor: '#FFFFFF', padding: 24, borderRadius: 20, gap: 12, borderWidth: 1, borderColor: '#D8C7AD' },
+  heading: { fontSize: 20, fontWeight: '600', color: '#181818' },
 });

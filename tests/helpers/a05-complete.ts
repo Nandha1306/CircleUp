@@ -133,9 +133,9 @@ export async function completeEnvironment() {
       } : {}),
       headers: Object.fromEntries(new Headers(init?.headers)), signal: init?.signal ?? undefined }, response => {
       const chunks: Buffer[] = []; response.on('data', chunk => chunks.push(Buffer.from(chunk)));
-      response.on('end', () => resolve(new Response(response.statusCode === 204 ? null : Buffer.concat(chunks).toString(), { status: response.statusCode })));
+      response.on('end', () => resolve(new Response(response.statusCode === 204 ? null : new Uint8Array(Buffer.concat(chunks)), { status: response.statusCode })));
     });
-    req.once('error', reject); if (init?.body) req.write(String(init.body)); req.end();
+    req.once('error', reject); if (init?.body) req.write(init.body instanceof Uint8Array ? init.body : String(init.body)); req.end();
   });
   const nativeLogin = async (email = randomUUID() + '@example.test') => {
     const session = new MemberSession({ origin: urls.identity, platform: 'mobile', changed: () => {} });
@@ -150,7 +150,7 @@ export async function completeEnvironment() {
       body: body ? JSON.stringify(body) : undefined });
     return { status: response.status, body: response.status === 204 ? undefined : await response.json() };
   };
-  return { urls, webOrigin, frontendPort, tls, adminGrantsFile,
+  return { urls, webOrigin, frontendPort, membershipPort: membership.port, memberTls: groupTls, tls, adminGrantsFile,
     clientTls: { ca: certificate.read('ca.pem'), key: certificate.read('groups-key.pem'), cert: certificate.read('groups.pem') },
     ca: certificate.read('ca.pem'), mailbox, nativeLogin, api, groups, locations, replay, trustedFetch,
     pause(value: boolean) { paused = value; },

@@ -1,5 +1,5 @@
 import { useEffect, useState, type FormEvent } from 'react';
-import { api, challengeId, feedback, clearSession, setSession, onSessionEnd } from './api';
+import { api, feedback, clearSession, setSession, onSessionEnd } from './api';
 import { Workspace, type Pages } from './Workspace';
 
 type Session = { expiresIn?: number; accessToken?: string; tokenType?: string; challengeId?: string; method?: string; expiresAt?: string };
@@ -13,12 +13,11 @@ export function Shell({ admin = false, pages, initial }: {
   const [step, setStep] = useState<'email'|'code'|'mfa'|'ready'>('email');
   const [signup, setSignup] = useState(false);
   const [email, setEmail] = useState('');
-  const [challenge, setChallenge] = useState('');
   const [busy, setBusy] = useState(false);
   const [message, report] = useState('');
 
   useEffect(() => onSessionEnd(() => {
-    setEmail(''); setChallenge(''); setStep('email'); setSignup(false);
+    setEmail(''); setStep('email'); setSignup(false);
     report('Session ended. Sign in again.');
   }), []);
 
@@ -44,11 +43,12 @@ export function Shell({ admin = false, pages, initial }: {
         await api('/auth/otp/request', 'POST', {email});
         setStep('code');
       } else if (step === 'mfa') {
-        enter(await api('/auth/admin/mfa', 'POST', {challengeId: challenge, code}));
+        const result = await api<Session>('/auth/admin/session', 'POST', {code});
+        enter({...result, tokenType: 'Bearer'});
       } else {
-        const result = await api<Session>('/auth/otp/verify', 'POST', {email, code, admin, ...(signup && {profile})});
+        const result = await api<Session>('/auth/otp/verify', 'POST', {email, code, ...(signup && {profile})});
         if (!admin) return enter(result);
-        setChallenge(challengeId(result));
+        setSession(result);
         setStep('mfa');
       }
     });
@@ -59,8 +59,15 @@ export function Shell({ admin = false, pages, initial }: {
     {import.meta.env.MODE === 'development' && <p>Mock API · Example responses only</p>}
     {step === 'ready' ? <Workspace retainGroups={admin} pages={pages} initial={initial} actions={<>
         <button disabled={busy} onClick={() => run(async () => {
-          enter(await api('/auth/session/refresh','POST',{}));
-          report('Session refreshed.');
+          const result = await api<Session>('/auth/session/refresh','POST',{});
+          if (admin) {
+            setSession(result);
+            setStep('mfa');
+            report('Verify your authenticator again to resume administration.');
+          } else {
+            enter(result);
+            report('Session refreshed.');
+          }
         })}>Refresh session</button>
         <button disabled={busy} onClick={() => run(async () => {
           try { await api('/auth/session','DELETE'); }

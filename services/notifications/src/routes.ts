@@ -1,3 +1,4 @@
+import { installMembers, memberFor, memberMode } from '../../../packages/member-auth/requests.js';
 import { principal } from './auth.js';
 import { registerWrites } from './writes.js';
 import { registerDocs } from './swagger.js';
@@ -49,7 +50,11 @@ function localUser() {
 }
 
 export function register(app: FastifyInstance) {
-  const authenticate = principal(localUser);
+  const connected = memberMode();
+  if (connected) installMembers(app);
+  const authenticate = connected
+    ? async (request: import('fastify').FastifyRequest) => memberFor(request)?.userId
+    : principal(localUser);
   registerWrites(app, authenticate);
   if (localUser() && !process.env.NOTIFICATIONS_PUBLIC_KEY_FILE) registerDocs(app);
   app.addHook('onClose', async () => {

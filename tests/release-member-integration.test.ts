@@ -1,0 +1,234 @@
+import { LoginController } from '../apps/mobile/features/auth/controller';
+import { createMobileApi } from '../apps/mobile/features/auth/api';
+import { controllerMemberSession } from '../apps/mobile/features/shell/member-session';
+import { createServer, type ViteDevServer } from 'vite';
+import { chromium, type Browser } from 'playwright-core';
+import { Agent } from 'node:https';
+import { releaseGateway } from './helpers/release-gateway';
+import { TOTP, Secret } from 'otpauth';
+import { randomUUID } from 'node:crypto';
+import { readFileSync, readdirSync, mkdtempSync, writeFileSync } from 'node:fs';
+import { join } from 'node:path';
+import { tmpdir } from 'node:os';
+import pg from 'pg';
+import sharp from 'sharp';
+import { beforeAll, afterAll, describe, expect, it, vi } from 'vitest';
+import type { FastifyInstance } from 'fastify';
+import { completeEnvironment } from './helpers/a05-complete';
+import { createService } from '../packages/server';
+import { register as mediaRoutes } from '../services/media/src/routes';
+import { register as notificationRoutes } from '../services/notifications/src/routes';
+import { memberAccess } from '../services/media/src/member-access';
+import { GrpcMembership } from '../services/media/src/membership-grpc';
+import { ReservationStore } from '../services/media/src/reservations';
+import { PolicyStore } from '../services/media/src/policies';
+import { UploadStore } from '../services/media/src/uploads';
+import { AlbumStore } from '../services/media/src/albums';
+import { FilePrivateObjects } from '../services/media/src/objects';
+import { ImageWorker } from '../services/media/src/image-worker';
+
+// Real Identity credentials and Groups RPC; email delivery and object storage are local fixtures.
+describe.skipIf(process.env.RELEASE_MEMBER_TEST !== '1')('release member integration', () => {
+  let env: Awaited<ReturnType<typeof completeEnvironment>>;
+  let pool: pg.Pool;
+  let notificationPool: pg.Pool;
+  let media: FastifyInstance;
+  let notifications: FastifyInstance;
+  let peer: GrpcMembership;
+  let worker: ImageWorker;
+  let gateway: ReturnType<typeof releaseGateway> | undefined;
+  let vite: ViteDevServer | undefined;
+  let browser: Browser | undefined;
+
+  async function request(app: FastifyInstance, options: {
+    url: string; method?: 'POST' | 'PUT'; headers?: Record<string, string>; payload?: object | Buffer;
+  }) {
+    if (!gateway) return app.inject(options);
+    const binary = Buffer.isBuffer(options.payload);
+    const response = await env.trustedFetch(gateway.origin + options.url, {
+      method: options.method ?? 'GET',
+      headers: { ...(options.payload && !binary ? { 'Content-Type': 'application/json' } : {}), ...options.headers },
+      body: options.payload ? binary ? options.payload as unknown as BodyInit : JSON.stringify(options.payload) : undefined,
+    });
+    const bytes = Buffer.from(await response.arrayBuffer());
+    return { statusCode: response.status, body: bytes.toString(), rawPayload: bytes,
+      json: () => JSON.parse(bytes.toString()) };
+  }
+
+  beforeAll(async () => {
+    if (process.env.RELEASE_GATEWAY_TEST === '1') vi.stubEnv('CIRCLEUP_LOCAL_MTLS', '1');
+    env = await completeEnvironment();
+    vi.stubGlobal('fetch', env.trustedFetch);
+    pool = new pg.Pool({ connectionString: process.env.MEDIA_TEST_URL });
+    await pool.query('CREATE SCHEMA IF NOT EXISTS media');
+    await pool.query('CREATE TABLE IF NOT EXISTS media.integration_migrations(name text PRIMARY KEY)');
+    for (const file of readdirSync('services/media/migrations').filter(file => file.endsWith('.sql')).sort()) {
+      const client = await pool.connect();
+      try {
+        await client.query('BEGIN');
+        if (!(await client.query('SELECT 1 FROM media.integration_migrations WHERE name=$1', [file])).rowCount) {
+          await client.query(readFileSync('services/media/migrations/' + file, 'utf8'));
+          await client.query('INSERT INTO media.integration_migrations(name) VALUES($1)', [file]);
+        }
+        await client.query('COMMIT');
+      } catch (error) {
+        await client.query('ROLLBACK');
+        throw error;
+      } finally { client.release(); }
+    }
+    peer = new GrpcMembership({ address: 'localhost:' + env.membershipPort,
+      caPath: join(env.memberTls, 'ca.pem'), certPath: join(env.memberTls, 'cert.pem'), keyPath: join(env.memberTls, 'key.pem') });
+    await peer.ready();
+    const objects = new FilePrivateObjects(mkdtempSync(join(tmpdir(), 'release-media-')));
+    worker = new ImageWorker(pool, objects);
+    media = createService('media', app => mediaRoutes(app, {
+      store: new ReservationStore(pool), policies: new PolicyStore(pool),
+      uploads: new UploadStore(pool, objects), albums: new AlbumStore(pool, objects), access: memberAccess(peer),
+    }));
+    await media.ready();
+    notificationPool = new pg.Pool({ connectionString: process.env.NOTIFICATIONS_TEST_URL });
+    for (const file of readdirSync('services/notifications/migrations').filter(file => file.endsWith('.sql')).sort()) {
+      await notificationPool.query(readFileSync('services/notifications/migrations/' + file, 'utf8'));
+    }
+    vi.stubEnv('DATABASE_URL', process.env.NOTIFICATIONS_TEST_URL!);
+    notifications = createService('notifications', notificationRoutes);
+    await notifications.ready();
+    if (process.env.RELEASE_GATEWAY_TEST === '1') {
+      const address = async (app: FastifyInstance) => (await app.listen({ host: '127.0.0.1', port: 0 })).replace('http:', 'https:');
+      gateway = releaseGateway({ ...env.urls, media: await address(media), notifications: await address(notifications) }, env.tls, env.clientTls);
+      await vi.waitFor(async () => {
+        const response = await env.trustedFetch(gateway!.origin + '/v1/auth/otp/request', {
+          method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ email: 'ready@example.test' }),
+        });
+        expect(response.status).toBe(202);
+      }, { timeout: 30_000, interval: 500 });
+    }
+  }, 60_000);
+
+  afterAll(async () => {
+    await Promise.all([browser?.close(), vite?.close()]);
+    gateway?.close();
+    await Promise.all([notifications?.close(), media?.close()]);
+    peer?.close();
+    await notificationPool?.end(); await pool?.end(); await env?.close();
+    vi.unstubAllGlobals();
+  }, 30_000);
+
+  it('uses one real account for group creation, upload, processing, download and inbox', async () => {
+    const owner = await env.nativeLogin();
+    const outsider = await env.nativeLogin();
+    const secret = new Secret({ size: 20 });
+    writeFileSync(env.adminGrantsFile, JSON.stringify([{
+      accountId: owner.identity!.userId, secret: secret.base32,
+      grants: [{ domain: 'media', type: 'global' }],
+    }]));
+    const elevation = await env.trustedFetch(env.urls.identity + '/v1/auth/admin/session', {
+      method: 'POST', headers: { Authorization: 'Bearer ' + await owner.access(),
+        'X-CircleUp-Client': 'mobile', 'Content-Type': 'application/json' },
+      body: JSON.stringify({ code: new TOTP({ secret }).generate() }),
+    });
+    expect(elevation.status).toBe(200);
+    const adminHeaders = { authorization: 'Bearer ' + (await elevation.json()).accessToken,
+      'idempotency-key': randomUUID() };
+    const policyPath = '/v1/admin/policies/media';
+    const policy = await request(media, { url: policyPath + '?scopeType=global', headers: adminHeaders });
+    expect(policy.statusCode, policy.body).toBe(200);
+    const enabled = await request(media, { method: 'PUT', url: policyPath, headers: adminHeaders,
+      payload: { scope: { type: 'global' }, expectedVersion: policy.json().version,
+        values: { ...policy.json().values, enabled: true }, reason: 'Disposable integration acceptance' } });
+    expect(enabled.statusCode, enabled.body).toBe(200);
+
+    const created = await env.api(owner, env.urls.groups, '/v1/groups', 'POST', { name: 'Integrated circle' });
+    expect(created.status).toBe(201);
+    const group = created.body.id;
+    for (let count = 0; count < 2; count++) {
+      const participant = await env.nativeLogin();
+      const invite = await env.api(owner, env.urls.groups, `/v1/groups/${group}/invites`, 'POST', { channel: 'email', email: participant.identity!.email });
+      expect((await env.api(participant, env.urls.groups, '/v1/groups/invites/response', 'POST', { decision: 'accept' }, invite.body.link)).status).toBe(204);
+    }
+    const headers = { authorization: 'Bearer ' + await owner.access(), 'idempotency-key': randomUUID() };
+    const base = `/v1/groups/${group}/photos`;
+    const bytes = await sharp({ create: { width: 8, height: 8, channels: 3, background: '#d8c7ad' } }).png().toBuffer();
+    const reserved = await request(media, { method: 'POST', url: base, headers,
+      payload: { contentType: 'image/png', bytes: bytes.length, caption: 'Integration image' } });
+    expect(reserved.statusCode, reserved.body).toBe(201);
+    const grant = reserved.json();
+    const upload = await request(media, { method: 'PUT', url: `${base}/${grant.photoId}/upload`,
+      headers: { ...headers, 'content-type': 'image/png', 'upload-token': grant.uploadToken }, payload: bytes });
+    expect(upload.statusCode, upload.body).toBe(204);
+    const completed = await request(media, { method: 'POST', url: `${base}/${grant.photoId}/complete`, headers });
+    expect(completed.statusCode, completed.body).toBe(202);
+    await worker.process({ id: randomUUID(), requestId: randomUUID(), data: { groupId: group, photoId: grant.photoId } });
+    const download = await request(media, { url: `${base}/${grant.photoId}/content?variant=download`, headers });
+    expect(download.statusCode, download.body).toBe(200);
+    expect((await sharp(download.rawPayload).metadata()).format).toBe('webp');
+    expect((await request(media, { url: base, headers: { authorization: 'Bearer ' + await outsider.access() } })).statusCode).toBe(404);
+    expect((await request(media, { url: base })).statusCode).toBe(401);
+    const inbox = await request(notifications, { url: '/v1/notifications', headers });
+    expect(inbox.statusCode, inbox.body).toBe(200);
+    expect(inbox.json().items).toEqual([]);
+    await owner.logout();
+    expect((await request(media, { url: base, headers })).statusCode).toBe(401);
+    expect((await request(notifications, { url: '/v1/notifications', headers })).statusCode).toBe(401);
+  }, 30_000);
+
+  it.skipIf(process.env.RELEASE_BROWSER_TEST !== '1')('uses the integrated gateway workspace in a real browser', async () => {
+    if (!gateway) throw new Error('Browser verification requires RELEASE_GATEWAY_TEST=1');
+    vi.stubEnv('CIRCLEUP_GATEWAY_CA_FILE', join(env.tls, 'ca.pem'));
+    vite = await createServer({ root: 'apps/web', mode: 'member', server: {
+      host: '127.0.0.1', port: env.frontendPort, strictPort: true,
+      proxy: { '/v1': { target: gateway.origin, changeOrigin: true, ws: true, agent: new Agent({ ca: env.ca }) } },
+    } });
+    await vite.listen();
+    browser = await chromium.launch({ channel: process.platform === 'win32' ? 'chrome' : undefined });
+    const context = await browser.newContext({ ignoreHTTPSErrors: true }); // Disposable test CA, never production configuration.
+    const page = await context.newPage();
+    await page.goto(env.webOrigin);
+    const email = randomUUID() + '@example.test';
+    await page.getByLabel('Email', { exact: true }).fill(email);
+    await page.getByRole('button', { name: 'Request code', exact: true }).click();
+    await vi.waitFor(() => expect(env.mailbox.read(email).length).toBe(1));
+    await page.getByLabel('Verification code').fill(env.mailbox.read(email)[0].code);
+    await page.getByLabel('Display name').fill('Integrated browser');
+    await page.getByLabel('Date of birth (YYYY-MM-DD)').fill('2000-01-01');
+    await page.getByRole('button', { name: 'Verify and sign in' }).click();
+    await page.getByRole('button', { name: 'My circles', exact: true }).click();
+    await page.getByLabel('Group name').fill('Browser circle');
+    await page.getByRole('button', { name: 'Create group', exact: true }).click();
+    await page.getByRole('button', { name: 'Create invitation', exact: true }).waitFor();
+    await page.screenshot({ path: '.tmp/release-connected-web.png', fullPage: true });
+    await page.getByRole('button', { name: 'Memories', exact: true }).click();
+    await page.getByLabel('Choose group').selectOption({ label: 'Browser circle' });
+    await page.getByRole('button', { name: 'Notifications', exact: true }).click();
+    await page.getByRole('button', { name: 'Load inbox', exact: true }).click();
+    await page.getByText('No notifications yet.', { exact: true }).waitFor();
+    await page.getByRole('button', { name: 'Sign out', exact: true }).click();
+    await page.getByRole('button', { name: 'Request code', exact: true }).waitFor();
+    await context.close();
+  }, 60_000);
+
+
+  it('reuses the normal mobile login owner for connected group features', async () => {
+    if (!gateway) throw new Error('Mobile integration requires RELEASE_GATEWAY_TEST=1');
+    const controller = new LoginController(createMobileApi(gateway.origin + '/v1'));
+    const email = randomUUID() + '@example.test';
+    await controller.requestCode(email, {
+      displayName: 'Mobile member', dateOfBirth: '2000-01-01', region: 'IN', consentVersion: 'v1',
+    });
+    await controller.verify(env.mailbox.read(email).at(-1)!.code);
+    expect(controller.state.screen).toBe('groups');
+    const member = await controllerMemberSession(controller);
+    const token = await member.access();
+    expect(member.identity?.email).toBe(email);
+    const groups = await env.trustedFetch(gateway.origin + '/v1/groups', {
+      headers: { Authorization: 'Bearer ' + token },
+    });
+    expect(groups.status).toBe(200);
+    await controller.logout();
+    await expect(member.access()).rejects.toThrow();
+    expect((await env.trustedFetch(gateway.origin + '/v1/groups', {
+      headers: { Authorization: 'Bearer ' + token },
+    })).status).toBe(401);
+  });
+
+});

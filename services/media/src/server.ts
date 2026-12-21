@@ -1,3 +1,5 @@
+import { memberMode } from '../../../packages/member-auth/requests.js';
+import { memberAccess } from './member-access.js';
 import { AlbumStore } from './albums.js';
 import { createService } from '../../../packages/server/index.js';
 import { register } from './routes.js';
@@ -13,11 +15,18 @@ import { GrpcMembership } from './membership-grpc.js';
 import { readFileSync } from 'node:fs';
 
 const demo = process.env.MEDIA_DEMO_MODE === '1';
+const connected = memberMode();
+if (demo && connected) throw new Error('Choose connected members or media demo mode');
 if (demo) assertLocalDemo();
-const pool = demo ? createMediaPool() : undefined;
+if (
+  connected && process.env.CIRCLEUP_LOCAL !== '1' &&
+  (!process.env.MEDIA_S3_ENDPOINT || !process.env.MEDIA_VALKEY_URL)
+) {
+  throw new Error('Connected deployment requires private object storage and event delivery');
+}
+const pool = demo || connected ? createMediaPool() : undefined;
 const store = pool ? new ReservationStore(pool) : undefined;
-// Providers can be exercised locally without inventing the still-missing
-// Identity/session integration. Normal production remains fail-closed.
+// Connected mode uses verified Identity sessions and the private Groups peer.
 const optionalFile = (name: string) => process.env[name] ? readFileSync(process.env[name]!) : undefined;
 const objects = pool ? (process.env.MEDIA_S3_ENDPOINT ? new S3PrivateObjects({ endpoint: process.env.MEDIA_S3_ENDPOINT,
   bucket: process.env.MEDIA_S3_BUCKET ?? '', region: process.env.AWS_REGION ?? 'us-east-1', ca: optionalFile('MEDIA_S3_CA_FILE') })
@@ -31,7 +40,9 @@ const membershipPeer = pool && process.env.MEDIA_GROUPS_GRPC_ADDRESS ? new GrpcM
   certPath: process.env.MEDIA_GROUPS_CERT_FILE ?? '', keyPath: process.env.MEDIA_GROUPS_KEY_FILE ?? '',
   protoPath: process.env.MEDIA_INTERNAL_PROTO,
 }) : undefined;
-const access = { ...demoAccess, ...(membershipPeer ? { membership: membershipPeer.membership.bind(membershipPeer) } : {}) };
+if (connected && !membershipPeer) throw new Error('Connected Media requires the Groups membership peer');
+const access = connected ? memberAccess(membershipPeer!)
+  : { ...demoAccess, ...(membershipPeer ? { membership: membershipPeer.membership.bind(membershipPeer) } : {}) };
 const app = createService('media', (app) => register(app, store && pool && uploads ? { store, uploads, albums: new AlbumStore(pool, objects!), outbox, membershipPeer, policies: new PolicyStore(pool), access } : undefined));
 if (store && pool && uploads) {
   pool.on('error', () => app.log.error('Media database connection failed'));

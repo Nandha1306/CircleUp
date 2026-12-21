@@ -12,7 +12,7 @@ export interface SessionOptions {
 }
 
 /** Public labels are decoded for presentation only; every API independently verifies the credential. */
-function labels(token: string): MemberIdentity {
+export function readMemberIdentity(token: string): MemberIdentity {
   const value = JSON.parse(decodeURIComponent(Array.from(atob(token.split('.')[1].replaceAll('-', '+').replaceAll('_', '/')))
     .map(char => '%' + char.charCodeAt(0).toString(16).padStart(2, '0')).join('')));
   if (typeof value.sub !== 'string' || typeof value.sid !== 'string' || typeof value.email !== 'string' || typeof value.exp !== 'number') {
@@ -77,7 +77,7 @@ export class MemberSession {
 
   /** Keep UI identity derived from the same credential; it grants no admin authority. */
   private accept(result: { accessToken: string; refreshToken?: string }): string {
-    this.identity = labels(result.accessToken);
+    this.identity = readMemberIdentity(result.accessToken);
     this.token = result.accessToken;
     this.refreshToken = result.refreshToken ?? this.refreshToken;
     this.options.changed();
@@ -126,3 +126,6 @@ export class MemberSession {
     if (notify) this.options.changed();
   }
 }
+
+/** Feature clients need credential access and display identity, not another login owner. */
+export type MemberSessionAccess = Pick<MemberSession, 'identity' | 'access'>;

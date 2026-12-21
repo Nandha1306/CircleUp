@@ -140,6 +140,7 @@ describe.skipIf(process.env.A05_FULL_TEST !== '1')('A05 actual producer, actor a
     for (const [key, value] of Object.entries({ VITE_IDENTITY_ORIGIN: env.urls.identity, VITE_GROUPS_ORIGIN: env.urls.groups,
       VITE_LOCATION_ORIGIN: env.urls.location, VITE_REALTIME_ORIGIN: env.urls.realtime,
       VITE_REALTIME_SOCKET: env.urls.realtime.replace('https:', 'wss:') + '/v1/realtime/socket' })) vi.stubEnv(key, value);
+    vi.stubEnv('CIRCLEUP_GATEWAY_CA_FILE', process.env.CIRCLEUP_LOCAL_TLS_DIR + '/ca.pem');
     vite = await createServer({ root: 'apps/web', mode: 'member', server: { host: '127.0.0.1', port: env.frontendPort, strictPort: true } });
     await vite.listen();
     browser = await chromium.launch({ channel: process.platform === 'win32' ? 'chrome' : undefined });
@@ -164,7 +165,7 @@ describe.skipIf(process.env.A05_FULL_TEST !== '1')('A05 actual producer, actor a
     const page = await context.newPage(); page.setDefaultTimeout(15_000);
     const errors: string[] = []; page.on('pageerror', error => errors.push(error.message));
     let tickets = 0; page.on('request', request => { if (request.url().endsWith('/v1/realtime/tickets')) tickets++; });
-    await page.goto(env.webOrigin); await page.getByRole('button', { name: 'Groups', exact: true }).click();
+    await page.goto(env.webOrigin);
     const email = randomUUID() + '@example.test';
     await page.getByLabel('Email', { exact: true }).fill(email);
     await page.getByRole('button', { name: 'Request code', exact: true }).click();
@@ -173,6 +174,7 @@ describe.skipIf(process.env.A05_FULL_TEST !== '1')('A05 actual producer, actor a
     await page.getByLabel('Display name').fill('Browser owner');
     await page.getByLabel('Date of birth (YYYY-MM-DD)').fill('2000-01-01');
     await page.getByRole('button', { name: 'Verify and sign in' }).click();
+    await page.getByRole('button', { name: 'My circles', exact: true }).click();
     await page.getByLabel('Group name').fill('Browser integration');
     await page.getByRole('button', { name: 'Create group', exact: true }).click();
     await page.getByRole('button', { name: 'Create invitation', exact: true }).click();

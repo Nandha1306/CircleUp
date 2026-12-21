@@ -1,3 +1,4 @@
+import { installMembers, memberMode } from '../../../packages/member-auth/requests.js';
 import type { FastifyInstance, FastifyReply, FastifyRequest } from 'fastify';
 import { MediaError, type PhotoInput, type ReservationStore } from './reservations.js';
 import { parseScope, parseUpdate, uuidPattern, type PolicyStore } from './policies.js';
@@ -37,6 +38,8 @@ function idempotencyKey(request: FastifyRequest) {
 }
 
 export function register(app: FastifyInstance, dependencies?: MediaDependencies) {
+  // Upload authorization must exist before the upload route buffers image bytes.
+  if (memberMode()) installMembers(app, 'onRequest');
   app.addHook('onRequest', async (request, reply) => {
     if (request.url.split('?')[0] !== '/readyz') return;
     try {
@@ -68,7 +71,7 @@ export function register(app: FastifyInstance, dependencies?: MediaDependencies)
   async function photoCaller(request: PhotoRequest, reply: FastifyReply) {
     try {
       if (!dependencies?.uploads) throw new MediaError(503, 'DEPENDENCY_UNAVAILABLE', 'Private upload adapters are not configured');
-      const user = await peerCall(() => dependencies.access.authenticate(request.headers.authorization));
+      const user = await peerCall(() => dependencies.access.authenticate(request.headers.authorization, request));
       request.params.groupId = request.params.groupId.toLowerCase();
       request.params.photoId = request.params.photoId.toLowerCase();
       if (!uuidPattern.test(request.params.groupId) || !uuidPattern.test(request.params.photoId)) {
@@ -113,7 +116,7 @@ export function register(app: FastifyInstance, dependencies?: MediaDependencies)
   // or bearer query parameter can bypass current group membership.
   async function albumCaller(request:FastifyRequest,group:string){
     if(!dependencies?.albums)throw new MediaError(503,'DEPENDENCY_UNAVAILABLE','Album adapters are unavailable');
-    const user=await peerCall(()=>dependencies.access.authenticate(request.headers.authorization));
+    const user=await peerCall(()=>dependencies.access.authenticate(request.headers.authorization, request));
     if(!uuidPattern.test(group))throw new MediaError(400,'INVALID_GROUP','groupId must be a UUID');
     const context=membershipContext(await peerCall(()=>dependencies.access.membership(user,group)));
     return {user,context};
@@ -152,13 +155,13 @@ export function register(app: FastifyInstance, dependencies?: MediaDependencies)
   app.get<{ Querystring: { scopeType?: string; scopeId?: string } }>('/v1/admin/policies/media', async (request, reply) => {
     try {
       if (!dependencies) throw new MediaError(503, 'DEPENDENCY_UNAVAILABLE', 'Media adapters are not configured');
-      const user = await peerCall(() => dependencies.access.authenticate(request.headers.authorization));
+      const user = await peerCall(() => dependencies.access.authenticate(request.headers.authorization, request));
       const { scopeType, scopeId } = request.query;
       if (Object.keys(request.query).some(key => !['scopeType', 'scopeId'].includes(key))) {
         throw new MediaError(400, 'INVALID_POLICY_INPUT', 'Unexpected policy query parameter');
       }
       const scope = parseScope({ type: scopeType, ...(scopeId !== undefined ? { id: scopeId } : {}) });
-      await peerCall(() => dependencies.access.authorizeAdmin(user, scope));
+      await peerCall(() => dependencies.access.authorizeAdmin(user, scope, request));
       return await dependencies.policies.read(scope);
     } catch (error) { return fail(error, request, reply); }
   });
@@ -166,10 +169,10 @@ export function register(app: FastifyInstance, dependencies?: MediaDependencies)
   app.put('/v1/admin/policies/media', async (request, reply) => {
     try {
       if (!dependencies) throw new MediaError(503, 'DEPENDENCY_UNAVAILABLE', 'Media adapters are not configured');
-      const user = await peerCall(() => dependencies.access.authenticate(request.headers.authorization));
+      const user = await peerCall(() => dependencies.access.authenticate(request.headers.authorization, request));
       const input = parseUpdate(request.body);
       const key = idempotencyKey(request);
-      await peerCall(() => dependencies.access.authorizeAdmin(user, input.scope));
+      await peerCall(() => dependencies.access.authorizeAdmin(user, input.scope, request));
       return await dependencies.policies.update(user, key, input, request.id);
     } catch (error) { return fail(error, request, reply); }
   });
@@ -178,7 +181,7 @@ export function register(app: FastifyInstance, dependencies?: MediaDependencies)
     '/v1/groups/:groupId/photos', async (request, reply) => {
       try {
         if (!dependencies) throw new MediaError(503, 'DEPENDENCY_UNAVAILABLE', 'Media adapters are not configured');
-        const user = await peerCall(() => dependencies.access.authenticate(request.headers.authorization));
+        const user = await peerCall(() => dependencies.access.authenticate(request.headers.authorization, request));
         const groupId = request.params.groupId.toLowerCase();
         if (!uuidPattern.test(groupId)) {
           throw new MediaError(400, 'INVALID_GROUP', 'groupId must be a UUID');

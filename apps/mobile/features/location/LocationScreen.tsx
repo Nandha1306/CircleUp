@@ -84,12 +84,12 @@ export function LocationScreen({sharing, group, name}: {
   </View>;
 }
 const styles = StyleSheet.create({
-  card: {backgroundColor: 'white', borderWidth: 1, borderColor: '#DCE5F0', borderRadius: 18, padding: 22, gap: 16},
-  title: {fontSize: 24, fontWeight: '700', color: '#16324F'},
-  body: {color: '#586B80', lineHeight: 22, flexShrink: 1}, label: {fontWeight: '600'},
+  card: {backgroundColor: 'white', borderWidth: 1, borderColor: '#D8C7AD', borderRadius: 18, padding: 22, gap: 16},
+  title: {fontSize: 24, fontWeight: '700', color: '#181818'},
+  body: {color: '#756F66', lineHeight: 22, flexShrink: 1}, label: {fontWeight: '600'},
   row: {flexDirection: 'row', alignItems: 'center', gap: 14},
-  choice: {padding: 12, borderWidth: 1, borderColor: '#DCE5F0', borderRadius: 10},
-  selected: {backgroundColor: '#E3EEE7', borderColor: '#205B48'},
-  button: {backgroundColor: '#205B48', borderRadius: 12, padding: 16, alignItems: 'center'},
+  choice: {padding: 12, borderWidth: 1, borderColor: '#D8C7AD', borderRadius: 10},
+  selected: {backgroundColor: '#EAE0D2', borderColor: '#181818'},
+  button: {backgroundColor: '#181818', borderRadius: 12, padding: 16, alignItems: 'center'},
   buttonText: {color: 'white', fontWeight: '600'}, dim: {opacity: 0.5}, error: {color: '#9E352D'},
 });

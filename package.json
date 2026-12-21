@@ -3,6 +3,7 @@
   "private": true,
   "packageManager": "pnpm@10.28.2",
   "scripts": {
+    "integration:verify": "node scripts/verify-release.mjs",
     "identity:publish": "node --env-file=.env.identity.local --env-file=.env.events.local --import tsx services/identity/src/events/worker.ts",
     "realtime:events:migrate": "node --env-file=.env.events.local --import tsx services/realtime/src/events/migrate.ts",
     "realtime:consume": "node --env-file=.env.events.local --import tsx services/realtime/src/events/worker.ts",

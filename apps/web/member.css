@@ -1,0 +1,37 @@
+/* Colors and sidebar follow the inspected web prototype; feature data stays live. */
+body:has(.member-app) { background: #f5efe5; color: #181818; }
+.member-app { max-width: none; min-height: 100vh; margin: 0; border-radius: 0; padding: 32px; background: #f5efe5; color: #181818; }
+.member-app > header { display: flex; align-items: center; justify-content: space-between; border: 0; }
+.member-app > header strong { font-size: 30px; }
+.member-app > header span { color: #716b62; font-size: 13px; }
+.member-app p { font-weight: 400; }
+.member-app button { background: #181818; color: #fffaf2; border: 0; }
+.member-app button:hover { background: #35312b; }
+.member-app input, .member-app select { border: 1px solid #c5b9a7; background: #fffaf2; color: #181818; max-width: 40rem; }
+.member-workspace { display: grid; grid-template-columns: 224px minmax(0, 1fr); gap: 32px; }
+.member-app .member-workspace > nav { grid-column: 1; grid-row: 1 / 8; display: flex; flex-direction: column; justify-content: flex-start; gap: 8px; background: #181818; border-radius: 20px; padding: 24px 16px; min-height: 70vh; }
+.member-app .member-workspace > nav button { text-align: left; background: transparent; color: #eee7dd; border: 0; padding: 14px; }
+.member-app .member-workspace > nav button[aria-pressed=true] { background: #d8c7ad; color: #181818; font-weight: 650; }
+.member-workspace > section { grid-column: 2; min-width: 0; }
+.member-workspace > section[hidden] { display: none; }
+.member-workspace h1 { font-size: clamp(28px, 4vw, 40px); margin: 0 0 24px; }
+.member-hero { padding: 28px; border-radius: 22px; background: #181818; color: #fffaf2; margin-bottom: 28px; }
+.member-hero h2 { margin: 0; font-size: clamp(24px, 3vw, 32px); }
+.member-hero p { margin-bottom: 0; color: #c9bdac; }
+.circle-cards { display: grid; grid-template-columns: repeat(auto-fit, minmax(220px, 1fr)); gap: 16px; }
+.member-app article { background: #fffaf2; border-radius: 20px; margin: 0 0 16px; padding: 24px; max-width: none; }
+.member-app article h2 { margin-top: 0; font-size: 21px; }
+.member-app section:not([aria-label=Groups]) button { background: #181818; }
+.member-app :focus-visible { outline: 3px solid #8a5c2e; outline-offset: 3px; }
+@media (max-width: 720px) {
+  .member-app { padding: 20px; }
+  .member-workspace { display: block; }
+  .member-app .member-workspace > nav { min-height: auto; flex-direction: row; flex-wrap: wrap; padding: 12px; }
+  .member-workspace h1 { margin-top: 24px; }
+}
+
+.member-app .member-circle-card { display: inline-block; vertical-align: top; width: min(100%, 280px); box-sizing: border-box; margin: 0 16px 20px 0; }
+.member-app .member-circle-card p { color: #756f66; }
+.member-app .member-circle-card button { background: transparent; color: #38533f; padding: 0; font-weight: 600; }
+.member-app .member-workspace section > label { display: block; }
+.member-app .member-workspace section > label input { display: block; margin-top: 8px; }
