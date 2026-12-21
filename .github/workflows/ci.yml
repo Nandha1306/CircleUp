@@ -109,7 +109,7 @@ jobs:
         run: pnpm exec vitest run tests/identity-registration-db.test.ts tests/identity-sessions-db.test.ts
   event-delivery:
     runs-on: ubuntu-latest
-    timeout-minutes: 10
+    timeout-minutes: 15
     services:
       postgres:
         image: postgres:16-alpine
@@ -135,6 +135,7 @@ jobs:
       REPLAY_TEST: '1'
       REALTIME_REPLAY_URL: redis://127.0.0.1:6379/2
       GROUPS_TEST_URL: postgres://event_test:local-events-only@127.0.0.1:5432/circleup_groups
+      LOCATION_TEST_URL: postgres://event_test:local-events-only@127.0.0.1:5432/circleup_location
     steps:
       - uses: actions/checkout@v4
         with:
@@ -146,13 +147,27 @@ jobs:
       - run: npm install -g pnpm@10.28.2
       - run: pnpm install --frozen-lockfile
       - name: Create isolated consumer database in the disposable instance
-        run: node -e "const {Pool}=require('pg');const p=new Pool({connectionString:process.env.IDENTITY_DATABASE_URL});(async()=>{await p.query('CREATE DATABASE circleup_realtime');await p.query('CREATE DATABASE circleup_groups')})().catch(()=>{process.exitCode=1}).finally(()=>p.end())"
+        run: node -e "const {Pool}=require('pg');const p=new Pool({connectionString:process.env.IDENTITY_DATABASE_URL});(async()=>{await p.query('CREATE DATABASE circleup_realtime');await p.query('CREATE DATABASE circleup_groups');await p.query('CREATE DATABASE circleup_location')})().catch(()=>{process.exitCode=1}).finally(()=>p.end())"
       - name: Prove transactional events and actual process restart recovery
         run: pnpm exec vitest run tests/event-contract.test.ts tests/event-delivery-integration.test.ts --maxWorkers=2
       - name: Prove one-use tickets and membership-gated sockets
         run: pnpm exec vitest run tests/realtime-tickets.test.ts tests/realtime-integration.test.ts --maxWorkers=2
       - name: Prove retained replay and expired-cursor recovery for web and mobile adapters
         run: pnpm exec vitest run tests/realtime-replay.test.ts tests/realtime-client.test.ts tests/realtime-replay-integration.test.ts --maxWorkers=2
+      - name: Install disposable browser runtime
+        run: pnpm exec playwright-core install --with-deps chromium
+      - name: Prove actual producer delivery, member login and browser recovery
+        env:
+          A05_FULL_TEST: '1'
+          A05_BROWSER_TEST: '1'
+        run: pnpm exec vitest run tests/a05-complete.test.ts
+      - name: Preserve actual member-screen evidence
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: a05-member-browser-evidence
+          path: .tmp/a05-member-live.png
+          if-no-files-found: ignore
   # Build each service's Docker image in a separate matrix job.
   images:
     runs-on: ubuntu-latest
