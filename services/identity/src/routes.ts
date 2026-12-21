@@ -15,6 +15,7 @@ import type { OtpDelivery } from './otp-delivery.js';
 import { RequestEmailOtp } from './request-email-otp.js';
 import { IdentityError } from './registration/errors.js';
 import type { RegistrationOperations, RegistrationProfile, SessionFactory } from './registration/types.js';
+import type { AdminService } from './admin.js';
 
 export interface IdentityDependencies {
   registration: RegistrationOperations;
@@ -22,6 +23,7 @@ export interface IdentityDependencies {
   session: SessionFactory;
   sessions?: SessionOperations;
   webOrigin?: string;
+  admin?: AdminService;
 }
 
 /** Check unknown keys before Fastify's default validator can strip them from the body. */
@@ -94,7 +96,7 @@ export function register(app: FastifyInstance, dependencies?: IdentityDependenci
     return reply.code(202).send({ accepted: true });
   });
 
-  // Verification handler: validate input, refuse unimplemented MFA, then delegate the account transaction.
+  // Legacy combined admin login stays closed; elevation uses the dedicated MFA endpoint below.
   app.post<{ Body: { email: string; code: string; profile?: RegistrationProfile; admin?: boolean } }>('/v1/auth/otp/verify', {
     // Validate allowed keys at both the outer body and nested profile levels.
     preValidation: async (request) => {
@@ -160,5 +162,14 @@ export function register(app: FastifyInstance, dependencies?: IdentityDependenci
     }
 
     return reply.code(204).send();
+  });
+  app.post<{ Body: { code: string } }>('/v1/auth/admin/session', {
+    preValidation: async request => assertProperties(request.body, ['code']),
+    schema: { body: { type: 'object', required: ['code'], additionalProperties: false,
+      properties: { code: { type: 'string', pattern: '^[0-9]{6}$' } } } },
+  }, async request => {
+    if (!dependencies?.admin) throw new IdentityError(503, 'ADMIN_MFA_UNAVAILABLE', 'Admin MFA is not configured');
+    const client = sessionClient(request, dependencies.webOrigin!);
+    return dependencies.admin.elevate(accessCredential(request, client), request.body.code);
   });
 }

@@ -10,9 +10,11 @@ export interface Actor {
 
 /** Carry a public category without exposing provider errors or credentials. */
 export class MemberError extends Error {
+  readonly statusCode: number;
   /** Public status/code stay separate from the private provider error that triggered them. */
   constructor(readonly status: number, readonly code: string) {
     super(code);
+    this.statusCode = status;
   }
 }
 

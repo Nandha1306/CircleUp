@@ -84,3 +84,7 @@ Local membership RPC defaults to loopback:9102. Deployment uses LOCATION_GROUPS_
 and client ca.pem/key.pem/cert.pem in LOCATION_GROUPS_TLS_DIR (default /run/tls), with mutual TLS.
 Direct local browser calls can use CIRCLEUP_LOCAL_TLS_DIR and MEMBER_WEB_ORIGIN matching
 the HTTPS member UI. See the [integration learning guide](../../learning/services/realtime/10-member-screens-and-verification.md).
+
+## A06 authorization
+
+Real member mode requires MFA-backed admin credentials for policy endpoints and checks domain/scope grants before access. Groups/Location member and admin requests consult Identity's private mTLS session-status API; configure MEMBER_IDENTITY_TARGET and MEMBER_IDENTITY_TLS_DIR. Location audits the actual account UUID and emits invalidations only for matching policy scopes. Apply Identity migration 004 and provision the private admin-grants file before elevation. See the local learning/services/realtime/11-live-revocation-and-tls.md guide for setup, examples and limits.

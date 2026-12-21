@@ -1,0 +1,124 @@
+import { execFileSync } from 'node:child_process';
+import { mkdtempSync, readFileSync, writeFileSync } from 'node:fs';
+import { join, resolve } from 'node:path';
+import { randomUUID } from 'node:crypto';
+import { WebSocket } from 'ws';
+import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
+import { completeEnvironment } from './helpers/a05-complete.js';
+import { MemberSession } from '../packages/member-ui/session.js';
+import { Secret, TOTP } from 'otpauth';
+
+describe.skipIf(process.env.A06_GATEWAY_TEST !== '1')('A06 APISIX to actual mTLS providers', () => {
+  let env: Awaited<ReturnType<typeof completeEnvironment>>;
+  let origin: string;
+  let running = false;
+  const container = 'circleup-a06-gateway-' + randomUUID();
+  const sockets: WebSocket[] = [];
+  const docker = (...args: string[]) => execFileSync('docker', args, { encoding: 'utf8', stdio: ['ignore', 'pipe', 'pipe'] }).trim();
+
+  beforeAll(async () => {
+    vi.stubEnv('CIRCLEUP_LOCAL_MTLS', '1');
+    env = await completeEnvironment();
+    vi.stubGlobal('fetch', env.trustedFetch);
+    const directory = mkdtempSync(resolve('.tmp/a06-gateway-'));
+    const spec = JSON.parse(readFileSync('docs v2/openapi.json', 'utf8'));
+    const byPort: Record<number, keyof typeof env.urls> = { 8101: 'identity', 8102: 'groups', 8104: 'realtime', 8105: 'location' };
+    const routes = [];
+    for (const [path, operations] of Object.entries(spec.paths)) {
+      for (const [method, operation] of Object.entries(operations as Record<string, { 'x-upstream-port': number; operationId: string }>)) {
+        const service = byPort[operation['x-upstream-port']];
+        if (service) routes.push({ id: operation.operationId, uri: '/v1' + path.replace(/\{(\w+)\}/g, ':$1'),
+          methods: [method.toUpperCase()], upstream_id: service, enable_websocket: service === 'realtime' });
+      }
+    }
+    writeFileSync(join(directory, 'apisix.yaml'), JSON.stringify({
+      routes,
+      upstreams: Object.entries(env.urls).map(([id, url]) => ({
+        id, type: 'roundrobin', scheme: 'https', pass_host: 'rewrite', upstream_host: 'localhost',
+        nodes: { ['host.docker.internal:' + new URL(url).port]: 1 },
+        tls: { client_cert: env.clientTls.cert.toString(), client_key: env.clientTls.key.toString() },
+      })),
+      ssls: [{ id: 'edge', snis: ['localhost'], cert: readFileSync(join(env.tls, 'cert.pem'), 'utf8'),
+        key: readFileSync(join(env.tls, 'key.pem'), 'utf8') }],
+    }) + '\n#END\n');
+    docker('run', '--detach', '--name', container, '--publish', '127.0.0.1::9443',
+      '--add-host', 'host.docker.internal:host-gateway',
+      '--mount', `type=bind,source=${resolve('gateway/config.yaml')},target=/usr/local/apisix/conf/config.yaml,readonly`,
+      '--mount', `type=bind,source=${join(directory, 'apisix.yaml')},target=/usr/local/apisix/conf/apisix.yaml,readonly`,
+      '--mount', `type=bind,source=${env.tls},target=/run/tls,readonly`, 'apache/apisix:3.14.1-debian');
+    running = true;
+    origin = 'https://localhost:' + docker('port', container, '9443/tcp').split(':').at(-1);
+    await vi.waitFor(async () => {
+      const response = await env.trustedFetch(origin + '/v1/auth/otp/request', {
+        method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ email: 'gateway-ready@example.test' }),
+      });
+      expect(response.status).toBe(202);
+    }, { timeout: 30_000, interval: 1000 });
+  }, 60_000);
+
+  afterAll(async () => {
+    for (const socket of sockets) socket.terminate();
+    if (running) docker('rm', '--force', container);
+    try { await env?.close(); }
+    finally { vi.unstubAllGlobals(); vi.unstubAllEnvs(); }
+  }, 30_000);
+
+  it('logs in through HTTPS, uses WSS tickets and denies a removed viewer through actual owners', async () => {
+    const owner = new MemberSession({ origin, platform: 'mobile', changed: () => {} });
+    const email = randomUUID() + '@example.test';
+    await owner.request(email);
+    await owner.verify(email, env.mailbox.read(email).at(-1)!.code, {
+      displayName: 'Gateway member', dateOfBirth: '2000-01-01', region: 'IN', consentVersion: 'v1',
+    });
+    const secret = new Secret({ size: 20 });
+    writeFileSync(env.adminGrantsFile, JSON.stringify([{
+      accountId: owner.identity!.userId, secret: secret.base32,
+      grants: [{ domain: 'location', type: 'region', id: 'IN' }],
+    }]));
+    const elevation = await env.trustedFetch(origin + '/v1/auth/admin/session', {
+      method: 'POST', headers: { Authorization: 'Bearer ' + await owner.access(),
+        'X-CircleUp-Client': 'mobile', 'Content-Type': 'application/json' },
+      body: JSON.stringify({ code: new TOTP({ secret }).generate() }),
+    });
+    expect(elevation.status).toBe(200);
+    const adminToken = (await elevation.json()).accessToken;
+    expect((await env.trustedFetch(origin + '/v1/admin/policies/location?scopeType=global', {
+      headers: { Authorization: 'Bearer ' + adminToken },
+    })).status).toBe(403);
+    const viewer = await env.nativeLogin();
+    const third = await env.nativeLogin();
+    const group = await env.api(owner, origin, '/v1/groups', 'POST', { name: 'A06 gateway integration' });
+    expect(group.status).toBe(201);
+    const groupId = group.body.id;
+    for (const participant of [viewer, third]) {
+      const invitation = await env.api(owner, origin, `/v1/groups/${groupId}/invites`, 'POST', {
+        channel: 'email', email: participant.identity!.email,
+      });
+      expect(invitation.status).toBe(201);
+      expect((await env.api(participant, origin, '/v1/groups/invites/response', 'POST', {
+        decision: 'accept',
+      }, invitation.body.link)).status).toBe(204);
+    }
+    const headers = { Authorization: 'Bearer ' + await viewer.access(), 'X-CircleUp-Client': 'mobile' };
+    const issued = await env.trustedFetch(origin + '/v1/realtime/tickets', { method: 'POST', headers });
+    expect(issued.status).toBe(201);
+    const socket = new WebSocket(origin.replace('https:', 'wss:') + '/v1/realtime/socket', { ca: env.ca });
+    sockets.push(socket);
+    const frames: { type: string; code?: string }[] = [];
+    socket.on('message', data => frames.push(JSON.parse(data.toString())));
+    await new Promise<void>((resolve, reject) => { socket.once('open', resolve); socket.once('error', reject); });
+    socket.send(JSON.stringify({ type: 'authenticate', ticket: (await issued.json()).ticket }));
+    await vi.waitFor(() => expect(frames).toContainEqual({ type: 'authenticated' }));
+    socket.send(JSON.stringify({ type: 'subscribe', groupId }));
+    await vi.waitFor(() => expect(frames.some(frame => frame.type === 'ready')).toBe(true));
+    expect((await env.api(viewer, origin, `/v1/groups/${groupId}/location`)).status).toBe(200);
+    expect((await env.api(owner, origin, `/v1/groups/${groupId}/members/${viewer.identity!.userId}`, 'DELETE')).status).toBe(204);
+    await vi.waitFor(() => expect(socket.readyState).toBe(WebSocket.CLOSED));
+    expect(frames).toContainEqual({ type: 'error', code: 'SUBSCRIPTION_DENIED' });
+    expect((await env.api(viewer, origin, `/v1/groups/${groupId}/location`)).status).toBe(403);
+    await owner.logout();
+    expect((await env.trustedFetch(origin + '/v1/admin/policies/location?scopeType=region&scopeId=IN', {
+      headers: { Authorization: 'Bearer ' + adminToken },
+    })).status).toBe(401);
+  }, 30_000);
+});

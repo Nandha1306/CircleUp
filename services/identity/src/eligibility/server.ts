@@ -15,6 +15,8 @@ export interface EligibilityListenerOptions {
   credentials: grpc.ServerCredentials;
   allowedClientFingerprint?: string;
   localTest?: boolean;
+  sessions?: { active(userId: string, sessionId: string): Promise<boolean> };
+  sessionClientFingerprints?: string[];
 }
 
 /** Require authenticated Groups transport; plaintext is limited to explicit loopback tests. */
@@ -29,6 +31,38 @@ export async function startEligibility(service: EligibilityService, options: Eli
   }
 
   const server = new grpc.Server();
+  if (options.sessionClientFingerprints?.some(value => !/^([0-9A-F]{2}:){31}[0-9A-F]{2}$/i.test(value))) {
+    throw new Error('Invalid session workload fingerprint');
+  }
+  if (options.sessions) {
+    const definition = loadSync('docs v2/internal.proto')[
+      'circleup.internal.v1.SessionStatusService'
+    ] as grpc.ServiceDefinition;
+    server.addService(definition, {
+      CheckSession: async (
+        call: grpc.ServerUnaryCall<{ userId: string; sessionId: string }, unknown>,
+        done: grpc.sendUnaryData<unknown>,
+      ) => {
+        const auth = call.getAuthContext();
+        const allowed = options.sessionClientFingerprints ?? [options.allowedClientFingerprint ?? ''];
+        if (!options.localTest && (auth.transportSecurityType !== 'ssl' ||
+            !allowed.some(value => value.toUpperCase() === auth.sslPeerCertificate?.fingerprint256))) {
+          done({ code: grpc.status.PERMISSION_DENIED, message: 'Service is not authorized' });
+          return;
+        }
+        if (!/^[0-9a-f-]{36}$/i.test(call.request.userId) || !/^[0-9a-f-]{36}$/i.test(call.request.sessionId)) {
+          done({ code: grpc.status.INVALID_ARGUMENT, message: 'Invalid session identity' });
+          return;
+        }
+        try {
+          const active = await options.sessions!.active(call.request.userId, call.request.sessionId);
+          if (!call.cancelled) done(null, { active });
+        } catch {
+          if (!call.cancelled) done({ code: grpc.status.UNAVAILABLE, message: 'Session status unavailable' });
+        }
+      },
+    });
+  }
   server.addService(eligibilityDefinition(), {
     /** Check workload identity before accessing an account, then map only safe RPC errors. */
     CheckJoinEligibility: async (

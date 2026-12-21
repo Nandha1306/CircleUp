@@ -20,7 +20,11 @@ export function createService(
       if (local) {
         const directory = process.env.CIRCLEUP_LOCAL_TLS_DIR;
         return directory ? httpsServer({ key: readFileSync(join(directory, 'key.pem')),
-          cert: readFileSync(join(directory, 'cert.pem')) }, handler) : httpServer(handler);
+          cert: readFileSync(join(directory, 'cert.pem')),
+          ...(process.env.CIRCLEUP_LOCAL_MTLS === '1' ? {
+            ca: readFileSync(join(directory, 'ca.pem')), requestCert: true, rejectUnauthorized: true,
+          } : {}),
+        }, handler) : httpServer(handler);
       }
 
       return httpsServer({

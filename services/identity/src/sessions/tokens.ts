@@ -2,6 +2,7 @@ import { randomUUID } from 'node:crypto';
 import { SignJWT, jwtVerify } from 'jose';
 import type { CryptoKey } from 'jose';
 import type { AccessIdentity } from './types.js';
+import type { PolicyGrant } from '../../../../packages/member-auth/admin.js';
 
 const uuid = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
@@ -56,6 +57,16 @@ export class AccessTokens {
       .setIssuedAt(issuedAt)
       .setExpirationTime(issuedAt + this.lifetimeSeconds)
       .sign(this.configuration.privateKey);
+  }
+
+  /** Verify signature, purpose and trusted claims before exposing an identity to application code. */
+  async issueAdmin(identity: AccessIdentity, grants: PolicyGrant[]): Promise<string> {
+    const issuedAt = Math.floor(this.now() / 1000);
+    return new SignJWT({ sid: identity.sessionId, grants, amr: ['otp', 'totp'] })
+      .setProtectedHeader({ alg: 'ES256', typ: 'admin+jwt', kid: this.configuration.keyId })
+      .setIssuer(this.configuration.issuer).setAudience(this.configuration.audience + ':admin')
+      .setSubject(identity.accountId).setJti(randomUUID()).setIssuedAt(issuedAt)
+      .setExpirationTime(issuedAt + 300).sign(this.configuration.privateKey);
   }
 
   /** Verify signature, purpose and trusted claims before exposing an identity to application code. */

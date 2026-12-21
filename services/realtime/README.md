@@ -1,6 +1,6 @@
 # Realtime event consumer (NA-A03)
 
-Realtime has an NA-A03 revocation consumer, NA-A04 one-use tickets and membership-gated sockets, and NA-A05 bounded replay with actual Groups/Location producers and explicit web/mobile member hosts. Proactive live revocation integration remains NA-A06; the default release applications retain their existing login and Media screens.
+Realtime has an NA-A03 revocation consumer, NA-A04 one-use tickets and membership-gated sockets, and NA-A05 bounded replay with actual Groups/Location producers and explicit web/mobile member hosts. A06 adds idle-socket revocation, replay race checks, private mTLS acceptance, MFA-backed policy grants and owner live-session checks. Default release applications retain their existing login and Media screens.
 
 ## Data flow
 
@@ -77,7 +77,19 @@ Socket Origin must equal the configured browser Origin if supplied. Missing Orig
 
 Fatal errors send a safe error frame when possible, request close and immediately terminate. Clients must handle socket close even if no error frame/close code arrives. Shutdown terminates connections and clears timers/subscriptions. Logging is disabled for this HTTP application to avoid recording credentials; operational startup/readiness messages remain safe categories. Add structured metrics separately without raw frames/tickets.
 
-Known session revocation is checked against the A03 projection on issuance, consumption and subscribe; asynchronous lag remains. Passive sockets are not yet proactively disconnected on membership/revocation changes. The original access expiry closes authenticated sockets; ticket expiry only controls initial consumption. Production synchronization and live invalidation are A06.
+Known session revocation is checked against the A03 projection on issuance, consumption, subscribe and every socket poll, including idle sockets without replay. Every instance independently checks its own sockets. Membership and group availability are checked for subscriptions even without replay, and again after replay I/O before sending frames. Authorization errors retain INVALID_SESSION/SUBSCRIPTION_DENIED so clients clear protected views. Polls normally start one second after the previous pass; owner RPC time, queued work and asynchronous event lag add delay. This is not an immediate or fixed-latency guarantee. Original access expiry still closes sockets; ticket expiry controls initial consumption only.
+
+`REALTIME_TLS_DIR` selects the production HTTPS listener's mounted key.pem, cert.pem
+and ca.pem directory (default /run/tls); client certificates remain mandatory.
+Groups' `GROUPS_MEMBERSHIP_TLS_DIR` also permits actual mTLS in local acceptance.
+Run `pnpm exec vitest run tests/a06-revocation.test.ts tests/a06-tls.test.ts` for
+actual socket/TLS tests with explicit memory decision fixtures. With the disposable
+A05 provider environment, run `A05_FULL_TEST=1` and
+`pnpm exec vitest run tests/a05-complete.test.ts tests/a06-providers.test.ts --maxWorkers=1`
+to exercise real membership removal, mTLS owner calls and Identity logout/outbox/projection.
+A06 provider tests cover real MFA/scopes and Groups/Location HTTP logout denial.
+`A06_GATEWAY_TEST=1` runs tests/a06-gateway.test.ts against actual APISIX/mTLS owners.
+Production rollout remains separate from disposable local acceptance.
 
 ### A04 acceptance tests
 

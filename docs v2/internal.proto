@@ -12,6 +12,19 @@ service EligibilityService {
   rpc CheckJoinEligibility(CheckJoinEligibilityRequest) returns (Eligibility);
 }
 
+service SessionStatusService {
+  rpc CheckSession(CheckSessionRequest) returns (SessionStatus);
+}
+
+message CheckSessionRequest {
+  string user_id = 1;
+  string session_id = 2;
+}
+
+message SessionStatus {
+  bool active = 1;
+}
+
 service CallControlService {
   rpc StartEventCall(StartEventCallRequest) returns (EventCall);
 }

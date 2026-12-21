@@ -46,14 +46,15 @@ export async function startMembership(port = 9102) {
   });
   const local =
     process.env.CIRCLEUP_LOCAL === '1' && process.env.NODE_ENV !== 'production';
-  const credentials = local
+  const tlsDirectory = process.env.GROUPS_MEMBERSHIP_TLS_DIR ?? '/run/tls';
+  const credentials = local && !process.env.GROUPS_MEMBERSHIP_TLS_DIR
     ? grpc.ServerCredentials.createInsecure()
     : grpc.ServerCredentials.createSsl(
-        readFileSync('/run/tls/ca.pem'),
+        readFileSync(tlsDirectory + '/ca.pem'),
         [
           {
-            private_key: readFileSync('/run/tls/key.pem'),
-            cert_chain: readFileSync('/run/tls/cert.pem'),
+            private_key: readFileSync(tlsDirectory + '/key.pem'),
+            cert_chain: readFileSync(tlsDirectory + '/cert.pem'),
           },
         ],
         true,

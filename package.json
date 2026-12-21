@@ -47,6 +47,7 @@
     "fastify": "^5.7.0",
     "ioredis": "^5.11.1",
     "jose": "^6.3.1",
+    "otpauth": "^9.6.0",
     "react": "19.3.0",
     "react-dom": "19.3.0",
     "@aws-sdk/client-s3": "^3.1194.0",
