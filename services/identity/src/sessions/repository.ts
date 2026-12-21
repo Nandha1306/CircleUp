@@ -1,0 +1,135 @@
+// Pool shares connections; PoolClient is one reserved connection used for a transaction.
+import type { Pool, PoolClient } from 'pg';
+import { randomUUID } from 'node:crypto';
+import { enqueueRevocation } from '../events/repository.js';
+import type { RefreshRecord, SessionRecord, SessionWriter } from './types.js';
+
+interface LockedRefresh {
+  session: SessionRecord;
+  refresh: RefreshRecord;
+}
+
+/** SQL operations on the connection owned by the surrounding transaction. */
+export class SessionQueries implements SessionWriter {
+  /** Reuse a reserved connection so registration and session writes commit together. */
+  constructor(private readonly client: PoolClient) { }
+
+  /** Insert one login family and its initial protected refresh generation. */
+  async createSession(session: SessionRecord, refresh: RefreshRecord): Promise<void> {
+    // $1/$2/$3 receive values from the separate array, keeping values out of SQL text.
+    await this.client.query(
+      'INSERT INTO identity.sessions(id,account_id,expires_at) VALUES($1,$2,$3)',
+      [session.id, session.accountId, session.expiresAt],
+    );
+    // Await the second insert: a failure must propagate to the surrounding rollback.
+    await this.addRefresh(refresh);
+  }
+
+  /** Store only the digest, retaining used generations until their family expires. */
+  async addRefresh(refresh: RefreshRecord): Promise<void> {
+    await this.client.query(
+      `INSERT INTO identity.refresh_credentials(digest,session_id,expires_at)
+       VALUES($1,$2,$3)`,
+      [refresh.digest, refresh.sessionId, refresh.expiresAt],
+    );
+  }
+
+  /** Lock the family first, then reread generation state after any competing refresh commits. */
+  async lockRefresh(digest: string): Promise<LockedRefresh | undefined> {
+    // JOIN finds the owning account/family. AS maps SQL names to TypeScript field names.
+    // FOR UPDATE OF s serializes every refresh generation belonging to this family.
+    const session = (await this.client.query<SessionRecord>(
+      `SELECT s.id,s.account_id AS "accountId",a.email,
+              s.expires_at AS "expiresAt",s.revoked_at AS "revokedAt"
+       FROM identity.sessions s
+       JOIN identity.refresh_credentials r ON r.session_id=s.id
+       JOIN identity.accounts a ON a.id=s.account_id
+       WHERE r.digest=$1 FOR UPDATE OF s`,
+      [digest],
+    )).rows[0];
+
+    // rows[0] is absent for an unknown digest; do not create a session for it.
+    if (!session) return undefined;
+
+    // A separate statement sees the winning request's used_at under READ COMMITTED.
+    const refresh = (await this.client.query<RefreshRecord>(
+      `SELECT digest,session_id AS "sessionId",expires_at AS "expiresAt",used_at AS "usedAt"
+       FROM identity.refresh_credentials WHERE digest=$1`,
+      [digest],
+    )).rows[0];
+
+    return refresh ? { session, refresh } : undefined;
+  }
+
+  /** Mark a generation used while the family lock prevents concurrent rotation. */
+  async useRefresh(digest: string, now: Date): Promise<void> {
+    await this.client.query(
+      'UPDATE identity.refresh_credentials SET used_at=$2 WHERE digest=$1',
+      [digest, now],
+    );
+  }
+
+  /** Persist revocation for this login only; unrelated device sessions remain active. */
+  async revoke(sessionId: string, now: Date, requestId: string = randomUUID()): Promise<void> {
+    // Only the first transition queues an event, including when revocations race.
+    const changed = await this.client.query<{ accountId: string }>(
+      `UPDATE identity.sessions SET revoked_at=$2 WHERE id=$1 AND revoked_at IS NULL
+       RETURNING account_id AS "accountId"`,
+      [sessionId, now],
+    );
+    const account = changed.rows[0];
+    if (!account) return;
+
+    await enqueueRevocation(this.client, {
+      id: randomUUID(),
+      type: 'account.revoked', version: 1, source: 'identity',
+      occurredAt: now.toISOString(), subject: account.accountId, requestId,
+      data: { userId: account.accountId, sessionId },
+    });
+  }
+}
+
+/** Own connection acquisition and transaction lifecycle; session decisions live in SessionService. */
+export class SessionRepository {
+  /** Reuse Identity's pool rather than creating another database owner. */
+  constructor(private readonly pool: Pool) { }
+
+  /** Fail readiness if the session migration has not been applied. */
+  async ready(): Promise<void> {
+    // LIMIT 0 checks that tables/columns are accessible without fetching credential rows.
+    await this.pool.query('SELECT id FROM identity.sessions LIMIT 0');
+    await this.pool.query('SELECT digest FROM identity.refresh_credentials LIMIT 0');
+    await this.pool.query('SELECT id FROM identity.event_outbox LIMIT 0');
+  }
+
+  /** Read current family state so a valid JWT signature cannot bypass logout/replay revocation. */
+  async find(sessionId: string): Promise<SessionRecord | undefined> {
+    return (await this.pool.query<SessionRecord>(
+      `SELECT s.id,s.account_id AS "accountId",a.email,
+              s.expires_at AS "expiresAt",s.revoked_at AS "revokedAt"
+       FROM identity.sessions s JOIN identity.accounts a ON a.id=s.account_id
+       WHERE s.id=$1`,
+      [sessionId],
+    )).rows[0];
+  }
+
+  /** Commit callback outcomes, roll back thrown failures and always release the connection. */
+  async transaction<T>(work: (queries: SessionQueries) => Promise<T>): Promise<T> {
+    // T is the callback's result type. Every query below uses this same reserved connection.
+    const client = await this.pool.connect();
+
+    try {
+      await client.query('BEGIN');
+      // work is supplied by the service; returning from it commits, throwing rolls back.
+      const result = await work(new SessionQueries(client));
+      await client.query('COMMIT');
+      return result;
+    } catch (error) {
+      await client.query('ROLLBACK');
+      throw error;
+    } finally {
+      // Release on success and failure so the pool does not run out of connections.
+      client.release();
+    }
+  }
+}

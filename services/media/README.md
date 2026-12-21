@@ -2,10 +2,9 @@
 
 Read the short [study guide](STUDY.md) for the problem, request flow and file map.
 
-MO-A02 is PR #2 on `feat/mk-03-media-reservations`. MO-A03 is a separate local
-branch, `feat/mo-a03-media-upload-completion`, stacked on its unmerged head
-`dd80b92`. Merge/review that dependency before integrating this branch; do not
-copy feature changes onto main. Media owns PostgreSQL policy and quota decisions.
+MO-A03 extends the Media policy and reservation foundation with private uploads, completion and outbox delivery. Both increments integrate into `release`.
+
+See the [release integration lesson](../../learning/media/01-release-integration.md) for shared dependencies and readiness checks.
 
 ## Request and data flow
 

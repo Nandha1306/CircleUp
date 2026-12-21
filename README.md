@@ -1,8 +1,12 @@
 # CircleUp · Stage A
 
+Start with the [learning handbook](learning/README.md) for beginner explanations, service guides and practical exercises. Every implementation change must update its matching lesson so you can explain and modify the code independently.
+
 This is the local starter for two MVP sprints. The [Excel tracker](docs%20v2/CircleUp%20-%20Stage%20A%20-%20Team%20and%20DevOps.xlsx) is the current source of ownership, estimates and story IDs. Earlier planning documents use the previous split.
 
 ## Start locally
+
+For the connected Identity OTP/registration demo, follow the [Identity setup guide](services/identity/README.md#run-the-connected-na-a01-demo). It uses PostgreSQL and a guarded fake mailbox; its session-shaped response is a development fixture, not real authentication.
 
 For real gateway integration, follow the [local APISIX setup](gateway/README.md). Generate local certificates, start the stack, then run the web or admin app in gateway mode. Default client mode uses the existing mock API.
 
@@ -27,7 +31,7 @@ Run each development command in its own terminal.
 | `pnpm mock` | Stateless JSON responses from the Stage A OpenAPI examples on loopback port 17880. Try GET /v1/groups and /v1/groups?mockStatus=403. |
 | `pnpm web` or `pnpm admin` | Vite on 5173 or 5174. Call relative /v1 routes through the development proxy. |
 | `pnpm mobile` | Expo starter. Use an Android emulator or a development device. For local mock calls on an emulator with adb, forward the mock port using `adb reverse tcp:17880 tcp:17880` and use http://127.0.0.1:17880/v1 in the test adapter. |
-| `pnpm dev groups` | One loopback service with GET /healthz and /readyz. Replace groups with another workspace name below. |
+| `pnpm dev groups` | See [Groups setup and database readiness](services/groups/LOCAL.md) for the local API and tests. Replace groups with another workspace name below. |
 
 The mock returns examples without storing mutations. Use local image fixtures for binary content and the socket contract in the use cases for live messages. Production clients use the APISIX HTTPS/WSS origin. Keep the local proxy and fixture adapters in development builds only.
 
@@ -56,3 +60,18 @@ Use the issue and PR templates in .github. Each story gets its own branch and an
 Build from the root with `docker build -f services/groups/Dockerfile -t circleup-groups .`. Substitute the service folder name for the other five. Each runtime expects read-only key.pem, cert.pem and ca.pem at /run/tls and requires a trusted client certificate. DevOps owns actual certificates, APISIX deployment, networking, storage and hosting. Keep production secrets outside Git.
 
 The revised [docs v2 baseline](docs%20v2/README.md) defines service-owned policies and the 21 December Stage A deadline. Use its Excel tracker for the current plan.
+
+[Local Location service setup and verification](services/location/README.md)
+
+[How organization IDs affect location sharing](learning/PA-A05-location-policy.md)
+
+[Group map demo and testing guide](learning/PA-A06-group-maps.md)
+
+[Notifications setup and Swagger](services/notifications/README.md) | [Notifications learning path](learning/notifications/README.md)
+
+[Run the local join and map timing checks](learning/PA-A07-timing.md)
+
+
+[Browser setup](packages/browser/README.md) | [Browser lessons](learning/browser/README.md)
+
+[Stage A regression matrix](tests/NI-STAGE-A.md)
