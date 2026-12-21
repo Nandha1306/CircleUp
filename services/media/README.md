@@ -64,7 +64,7 @@ Upload checks the caller, reservation expiry, token, current enabled/image-size
 policy, actual length, MIME type and container signature. Identical retries
 return 204; changed bytes return 409. A bad payload leaves the reservation
 available for correction until expiry. Container signatures are not proof of
-a safe image: MO-A04 still needs full decoding, pixel limits and EXIF removal.
+a safe image: MO-A04 now provides full decoding, pixel limits and EXIF removal; see the worker guide.
 
 POST `/v1/groups/<group>/photos/<photo>/complete` with bearer authorization and a
 16–512 character `Idempotency-Key`; send no body. A current member must also be
@@ -287,3 +287,5 @@ screens. Native mobile testing remains deferred in an isolated Mobile branch che
 its device evidence is separate. No claim of full Stage A completion is made.
 
 For persistent local S3-compatible storage, see [the RustFS setup guide](storage/README.md).
+
+MO-A04 implementation is described in the [image worker guide](worker/README.md) and [study notes](worker/STUDY.md).

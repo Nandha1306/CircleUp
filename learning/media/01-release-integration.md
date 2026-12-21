@@ -28,3 +28,15 @@ node --import tsx scripts/media-db-tests.ts
 ```
 
 `--import tsx` loads the TypeScript runner before the script. The first command applies numbered migrations; the second enables the database tests. CI sets `MEDIA_DB_TEST=1` and creates `circleup_media` using its existing temporary PostgreSQL service. This covers real quota locks, completion receipts, expiry cleanup and outbox transactions. Provider-specific RustFS, deployed Identity/Groups and device acceptance remain separate verification.
+
+## Worker cleanup
+
+Before the worker increment, the filesystem adapter only recognized `original` during deletion. The worker adds `approved` and `thumbnail`, so cleanup now selects the requested filename:
+
+```ts
+if (name !== basename(path) && !/^\.pending-[0-9a-f-]{36}$/.test(name)) continue;
+```
+
+`basename(path)` returns the final part of a path, such as `thumbnail`. `continue` skips sibling files. The regular expression additionally recognizes temporary staging files from interrupted writes. Rejected-photo cleanup explicitly requests all three variants before clearing its database marker. Missing files are harmless on a retry. This prevents processed files from remaining after cleanup while preserving siblings when just one variant is removed.
+
+The regression test in [media-upload.test.ts](../../tests/media-upload.test.ts) creates all variants, deletes one, checks its siblings survive and repeats cleanup. The inherited CI database step also runs the worker suite after applying migration 004. TLS queue/container acceptance still requires its separate worker harness.

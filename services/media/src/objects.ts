@@ -1,6 +1,6 @@
 import { createHash, randomUUID } from 'node:crypto';
 import { link, mkdir, open, readdir, unlink, writeFile } from 'node:fs/promises';
-import { dirname, resolve } from 'node:path';
+import { basename, dirname, resolve } from 'node:path';
 import { MediaError } from './errors.js';
 
 // Match the gateway's 12 MiB ceiling. Policy may impose a smaller per-image cap.
@@ -8,7 +8,7 @@ export const uploadBodyLimit = 12 * 1024 * 1024;
 export const contentHash = (bytes: Buffer) => createHash('sha256').update(bytes).digest('hex');
 
 export function assertPrivateKey(key: string) {
-  if (!/^private\/groups\/[0-9a-f-]{36}\/photos\/[0-9a-f-]{36}\/original$/.test(key)) throw new Error('Invalid private object key');
+  if (!/^private\/groups\/[0-9a-f-]{36}\/photos\/[0-9a-f-]{36}\/(original|approved|thumbnail)$/.test(key)) throw new Error('Invalid private object key');
 }
 
 export interface PrivateObjects {
@@ -83,13 +83,13 @@ export class FilePrivateObjects implements PrivateObjects {
 
   async remove(key: string) {
     const path = this.path(key);
-    // Expired reservations never revive. Remove their original and any staging
-    // files left by a crashed upload, without touching another photo directory.
+    // Delete the requested variant. Terminal-photo cleanup may also reclaim
+    // staging files left by a crashed write, within this photo directory only.
     let files: string[];
     try { files = await readdir(dirname(path)); }
     catch (error) { if (hasCode(error, 'ENOENT')) return; throw error; }
     for (const name of files) {
-      if (name !== 'original' && !/^\.pending-[0-9a-f-]{36}$/.test(name)) continue;
+      if (name !== basename(path) && !/^\.pending-[0-9a-f-]{36}$/.test(name)) continue;
       await unlink(resolve(dirname(path), name)).catch(error => { if (!hasCode(error, 'ENOENT')) throw error; });
     }
   }
