@@ -32,7 +32,7 @@ client.connect();
 client.close();
 ```
 
-React hosts may memoize the client by verified user/session and call useRealtime(client, groupIds) from use-realtime.ts. Both web and React Native can use that hook. Existing project Groups/maps screens have not been switched from their local fixture/polling flow; completing their auth/snapshot-provider integration remains required.
+React hosts may memoize the client by verified user/session and call useRealtime(client, groupIds) from use-realtime.ts. Both web and React Native can use that hook. The current member-mode Groups screen creates and disposes an actor/group-specific client in an effect. MemberSession supplies current Identity credentials; snapshot loads actual authorized Groups/members/Location APIs. Default local web demo mode remains separate.
 
 Only replay-safe invalidations are supported. The helper validates incoming cursor continuity, coalesces contiguous invalidations, reloads snapshots, and advances bookmarks after successful application. It does not apply arbitrary historical deltas. Bookmarks remain in memory; tickets never appear in URLs or persistent storage. Denial clears state; ordinary network failure retries with capped jittered backoff and a fresh ticket.
 

@@ -1,6 +1,10 @@
 import { Location } from '../location-ui/Location';
 import type { MapProps } from '../location-ui/model';
 import React, { useState, useEffect, type ComponentType } from 'react';
+import type { MemberSession } from '../member-ui/session';
+import { createWebClient } from '../realtime-client/web';
+import { createNativeClient } from '../realtime-client/native';
+import type { Snapshot } from '../location-ui/model';
 type Group = {
   id: string;
   name: string;
@@ -24,6 +28,9 @@ type Controls = {
   }>;
   Line: ComponentType<{ text: string }>;
   initial?: string;
+  session?: MemberSession;
+  locationOrigin?: string;
+  feed?: { origin: string; socketUrl: string; platform: 'web' | 'mobile' };
 };
 export function Groups({
   MapView,
@@ -32,8 +39,11 @@ export function Groups({
   Field,
   Line,
   initial = '',
+  session, locationOrigin, feed,
 }: Controls) {
   const [account, switchTo] = useState(1);
+  if (session?.identity) return <Panel key={session.identity.userId + '/' + session.identity.sessionId}
+    {...{ account: 0, MapView, origin, Button, Field, Line, initial, session, locationOrigin, feed }} />;
   return (
     <>
       <Line text={'Local demo · User ' + account} />
@@ -63,6 +73,7 @@ function Panel({
   Field,
   Line,
   initial,
+  session, locationOrigin, feed,
 }: Controls & { account: number }) {
   const [groups, setGroups] = useState<Group[]>([]),
     [members, setMembers] = useState<Member[]>([]);
@@ -73,17 +84,22 @@ function Panel({
     [message, say] = useState(''),
     [busy, setBusy] = useState(false);
   const active = groups.find((g) => g.id === id);
-  const owner = active?.ownerId.startsWith(String(account));
+  const owner = session?.identity ? active?.ownerId === session.identity.userId : active?.ownerId.startsWith(String(account));
+  const [liveSnapshot, setLiveSnapshot] = useState<Snapshot>();
+  const [connection, setConnection] = useState('');
   async function api(
     path = '',
     method = 'GET',
     body?: object,
     invite?: string,
+    signal?: AbortSignal,
   ) {
     const res = await fetch(origin + '/v1/groups' + path, {
       method,
+      signal,
+      credentials: 'omit',
       headers: {
-        Authorization: 'Bearer local-' + account,
+        Authorization: 'Bearer ' + (session ? await session.access(signal) : 'local-' + account),
         ...(body ? { 'Content-Type': 'application/json' } : {}),
         ...(invite ? { 'Invite-Token': invite.split('#').pop()!.trim() } : {}),
         ...(method === 'GET'
@@ -93,18 +109,20 @@ function Panel({
       body: body ? JSON.stringify(body) : undefined,
     });
     if (!res.ok)
-      throw new Error(
+      throw Object.assign(new Error(
         (
           {
             403: invite
-              ? 'Check the invited email or phone and switch to the matching demo user. Joining also requires age eligibility.'
+              ? session
+                ? 'Sign in with the invited email address. Joining also requires age eligibility.'
+                : 'Check the invited email or phone and switch to the matching demo user. Joining also requires age eligibility.'
               : 'This action requires permission.',
             503: 'Service unavailable. Please try again shortly.',
             404: 'Group or invite unavailable.',
             409: 'Group full, invite used or ownership change required.',
           } as Record<number, string>
         )[res.status] ?? 'Check the details and try again.',
-      );
+      ), { status: res.status });
     if (res.status !== 204) return res.json();
   }
   async function refresh(next = id) {
@@ -128,6 +146,63 @@ function Panel({
   useEffect(() => {
     void run(() => refresh());
   }, []);
+  // One group feed refreshes membership and Location together using the same verified actor.
+  useEffect(() => {
+    if (!session?.identity || !feed || active?.status !== 'active') return;
+    let alive = true;
+    const make = feed.platform === 'web' ? createWebClient : createNativeClient;
+    const client = make({
+      actorKey: session.identity.userId + '/' + session.identity.sessionId,
+      apiOrigin: feed.origin, socketUrl: feed.socketUrl, token: signal => session.access(signal),
+      snapshot: async (groupId, signal) => {
+        const [current, members, locations] = await Promise.all([
+          api('/' + groupId, 'GET', undefined, undefined, signal),
+          api('/' + groupId + '/members', 'GET', undefined, undefined, signal),
+          fetch((locationOrigin ?? 'http://127.0.0.1:8105') + '/v1/groups/' + groupId + '/location', {
+            signal, credentials: 'omit', headers: { Authorization: 'Bearer ' + await session.access(signal) },
+          }).then(async response => {
+            if (!response.ok) throw Object.assign(new Error('Snapshot unavailable'), { status: response.status });
+            return response.json();
+          }),
+        ]);
+        return { current, members, locations };
+      },
+      apply: (_groupId, value) => {
+        if (!alive) return;
+        const data = value as { current: Group; members: { items: Member[] }; locations: Snapshot };
+        setGroups(previous => previous.map(group => group.id === data.current.id ? data.current : group));
+        setMembers(data.members.items); setLiveSnapshot(data.locations);
+      },
+      clear: () => {
+        if (!alive) return;
+        setMembers([]); setLiveSnapshot(undefined); select('');
+        setGroups(previous => previous.filter(group => group.id !== id));
+      },
+      state: state => {
+        if (alive) setConnection(state === 'live' ? 'Live updates connected' : state === 'denied' ? 'Group access changed' : 'Refreshing live updates…');
+      },
+    });
+    client.subscribe(id); client.connect();
+    return () => { alive = false; client.close(); };
+  }, [session, feed?.origin, feed?.socketUrl, feed?.platform, locationOrigin, id, active?.status]);
+  // Forming groups cannot subscribe until the owner's minimum size is reached.
+  useEffect(() => {
+    if (!session || active?.status !== 'forming') return;
+    const controller = new AbortController();
+    let reading = false;
+    // Status discovery may finish after a group switch; never commit that obsolete response.
+    const discover = async () => {
+      if (reading) return;
+      reading = true;
+      try {
+        const list: Group[] = (await api('', 'GET', undefined, undefined, controller.signal)).items;
+        if (!controller.signal.aborted) setGroups(list);
+      } catch { /* Keep the last forming status while its provider is unavailable. */ }
+      finally { reading = false; }
+    };
+    const timer = setInterval(() => { void discover(); }, 3000);
+    return () => { controller.abort(); clearInterval(timer); };
+  }, [session, id, active?.status]);
   const action = (label: string, fn: () => Promise<void>) => (
     <Button disabled={busy} label={label} press={() => void run(fn)} />
   );
@@ -140,6 +215,7 @@ function Panel({
   return (
     <>
       <Line text={busy ? 'Working…' : message || 'My groups'} />
+      {session && connection && <Line text={connection} />}
       {groups.map((g) => (
         <React.Fragment key={g.id}>
           {action(g.name + ' · ' + g.memberCount + ' · ' + g.status, () =>
@@ -156,7 +232,8 @@ function Panel({
       {active && (
         <>
           {active.status === 'active' && (
-            <Location key={id} {...{ id, account, MapView, Line, Button }} />
+            <Location key={id} {...{ id, account, MapView, Line, Button, session, locationOrigin }}
+              liveMode={Boolean(session && feed)} liveSnapshot={liveSnapshot} />
           )}
           <Line text={active.name + ' · Members'} />
           {members.map((m) => (
@@ -184,12 +261,13 @@ function Panel({
           {owner ? (
             <>
               <Field
-                label="Email or phone (blank for link)"
+                label={session ? 'Email (blank for link)' : 'Email or phone (blank for link)'}
                 value={contact}
                 change={setContact}
               />
               {action('Create invitation', async () => {
                 const target = contact.trim();
+                if (session && target && !target.includes('@')) throw new Error('Use a verified email address or a link invitation.');
                 const invite = await api(
                   '/' + id + '/invites',
                   'POST',

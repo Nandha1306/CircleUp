@@ -5,6 +5,7 @@ import React, {
   useRef,
   type ComponentType,
 } from 'react';
+import type { MemberSession } from '../member-ui/session';
 import {
   inside,
   markersFor,
@@ -23,10 +24,14 @@ type Props = {
     press: () => void;
     disabled: boolean;
   }>;
+  session?: MemberSession;
+  locationOrigin?: string;
+  liveMode?: boolean;
+  liveSnapshot?: Snapshot;
 };
 const empty: Snapshot = { shares: [], pins: [] };
 // The parent keys this component by group and account so consent cannot cross sessions.
-export function Location({ account, id, MapView, Line, Button }: Props) {
+export function Location({ account, id, MapView, Line, Button, session, locationOrigin, liveMode, liveSnapshot }: Props) {
   const [data, setData] = useState(empty),
     [visible, foreground] = useState(true),
     [status, setStatus] = useState('Connecting…'),
@@ -37,7 +42,8 @@ export function Location({ account, id, MapView, Line, Button }: Props) {
     [revision, refresh] = useState(0);
   const epoch = useRef(0),
     own = useRef<string | undefined>(undefined);
-  const origin = 'http://127.0.0.1:8105/v1/groups/' + id + '/location';
+  const [clock, tick] = useState(Date.now());
+  const origin = (locationOrigin ?? 'http://127.0.0.1:8105') + '/v1/groups/' + id + '/location';
   // A timeout clears stale coordinates even on a connection that hangs.
   async function request(path = '', method = 'GET', body?: object) {
     const controller = new AbortController();
@@ -46,8 +52,9 @@ export function Location({ account, id, MapView, Line, Button }: Props) {
       const res = await fetch(origin + path, {
         method,
         signal: controller.signal,
+        credentials: 'omit',
         headers: {
-          Authorization: 'Bearer local-' + account,
+          Authorization: 'Bearer ' + (session ? await session.access(controller.signal) : 'local-' + account),
           ...(body ? { 'Content-Type': 'application/json' } : {}),
           ...(method === 'POST'
             ? {
@@ -75,6 +82,14 @@ export function Location({ account, id, MapView, Line, Button }: Props) {
     }
   }
   useEffect(() => {
+    if (liveMode) {
+      if (liveSnapshot) {
+        setData(liveSnapshot);
+        own.current = liveSnapshot.shares.find(share => share.userId === session?.identity?.userId)?.id;
+        setStatus('');
+      }
+      return;
+    }
     const token = ++epoch.current;
     let timer: ReturnType<typeof setTimeout>;
     async function read() {
@@ -99,7 +114,12 @@ export function Location({ account, id, MapView, Line, Button }: Props) {
       epoch.current++;
       clearTimeout(timer);
     };
-  }, [visible, busy, revision, account, id]);
+  }, [visible, busy, revision, account, id, liveMode, liveSnapshot, session]);
+  // Expired coordinates disappear even while the network is silent or disconnected.
+  useEffect(() => {
+    const timer = setInterval(() => tick(Date.now()), 1000);
+    return () => clearInterval(timer);
+  }, []);
   async function run(action: () => Promise<void>) {
     epoch.current++;
     setBusy(true);
@@ -107,6 +127,11 @@ export function Location({ account, id, MapView, Line, Button }: Props) {
     confirm(false);
     try {
       await action();
+      if (liveMode) {
+        const next: Snapshot = await request();
+        setData(next);
+        own.current = next.shares.find(share => share.userId === session?.identity?.userId)?.id;
+      }
     } catch (e) {
       setData(empty);
       setStatus('Refreshing…');
@@ -140,7 +165,7 @@ export function Location({ account, id, MapView, Line, Button }: Props) {
     }
     foreground(on);
   }, []);
-  const markers = markersFor(data, Date.now());
+  const markers = markersFor(data, clock);
   return (
     <>
       <Line text="Group map · Simulated locations" />

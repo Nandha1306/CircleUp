@@ -2,6 +2,14 @@ import { Park } from './Park';
 import React from 'react';
 import { ScrollView, Text, TextInput, Button } from 'react-native';
 import { Groups } from '../../packages/groups-ui/Groups';
+import { MemberSignIn, type SignInControls } from '../../packages/member-ui/SignIn';
+
+const controls: SignInControls = {
+  Line: ({ text }) => <Text accessibilityLiveRegion="polite">{text}</Text>,
+  Field: ({ label, value, change }) => <TextInput accessibilityLabel={label} placeholder={label}
+    value={value} onChangeText={change} autoCapitalize="none" style={{ padding: 14, borderWidth: 1 }} />,
+  Button: ({ label, press, disabled }) => <Button title={label} onPress={press} disabled={disabled} />,
+};
 export default function App() {
   return (
     <ScrollView
@@ -10,7 +18,7 @@ export default function App() {
       <Text style={{ fontSize: 32, fontWeight: '700', color: '#10384b' }}>
         CircleUp
       </Text>
-      {__DEV__ ? (
+      {__DEV__ && process.env.EXPO_PUBLIC_MEMBER_DEMO === '1' ? (
         <Groups
           MapView={Park}
           origin="http://127.0.0.1:8102"
@@ -47,7 +55,13 @@ export default function App() {
           )}
         />
       ) : (
-        <Text>Stage A · Mobile workspace</Text>
+        <MemberSignIn {...controls} platform="mobile" origin={process.env.EXPO_PUBLIC_IDENTITY_ORIGIN ?? 'http://127.0.0.1:8101'}>
+          {session => <Groups {...controls} MapView={Park} session={session}
+            origin={process.env.EXPO_PUBLIC_GROUPS_ORIGIN ?? 'http://127.0.0.1:8102'}
+            locationOrigin={process.env.EXPO_PUBLIC_LOCATION_ORIGIN ?? 'http://127.0.0.1:8105'}
+            feed={{ platform: 'mobile', origin: process.env.EXPO_PUBLIC_REALTIME_ORIGIN ?? 'http://127.0.0.1:8104',
+              socketUrl: process.env.EXPO_PUBLIC_REALTIME_SOCKET ?? 'ws://127.0.0.1:8104/v1/realtime/socket' }} />}
+        </MemberSignIn>
       )}
     </ScrollView>
   );

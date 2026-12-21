@@ -1,5 +1,6 @@
 import Fastify from 'fastify';
 import { readFileSync } from 'node:fs';
+import { join } from 'node:path';
 import { register, type RealtimeDependencies } from './routes.js';
 
 /** Keep provider readiness local to Realtime instead of altering every shared service probe. */
@@ -8,7 +9,10 @@ export function createRealtime(dependencies: RealtimeDependencies, local = false
   const app = Fastify({
     bodyLimit: 4096,
     logger: false,
-    ...(local ? {} : { https: {
+    ...(local ? process.env.CIRCLEUP_LOCAL_TLS_DIR ? { https: {
+      key: readFileSync(join(process.env.CIRCLEUP_LOCAL_TLS_DIR, 'key.pem')),
+      cert: readFileSync(join(process.env.CIRCLEUP_LOCAL_TLS_DIR, 'cert.pem')),
+    } } : {} : { https: {
       key: readFileSync('/run/tls/key.pem'),
       cert: readFileSync('/run/tls/cert.pem'),
       ca: readFileSync('/run/tls/ca.pem'),

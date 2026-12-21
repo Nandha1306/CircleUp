@@ -4,8 +4,21 @@ import { createRoot } from 'react-dom/client';
 import { Groups } from '../../packages/groups-ui/Groups';
 import './groups.css';
 import { Workspace, takeInvite } from '../../packages/browser/Workspace';
+import { MemberSignIn, type SignInControls } from '../../packages/member-ui/SignIn';
 
 const token = takeInvite(new URL(location.href), () => history.replaceState(null, '', '/'));
+const controls: SignInControls = {
+  Line: ({ text }) => <p aria-live="polite">{text}</p>,
+  Field: ({ label, value, change }) => <label>{label}<input value={value} onChange={event => change(event.target.value)} /></label>,
+  Button: ({ label, press, disabled }) => <button disabled={disabled} onClick={press}>{label}</button>,
+};
+const member = <MemberSignIn {...controls} platform="web" origin={import.meta.env.VITE_IDENTITY_ORIGIN ?? 'https://localhost:8101'}>
+  {session => <Groups {...controls} MapView={Park} initial={token} session={session}
+    origin={import.meta.env.VITE_GROUPS_ORIGIN ?? 'https://localhost:8102'}
+    locationOrigin={import.meta.env.VITE_LOCATION_ORIGIN ?? 'https://localhost:8105'}
+    feed={{ platform: 'web', origin: import.meta.env.VITE_REALTIME_ORIGIN ?? 'https://localhost:8104',
+      socketUrl: import.meta.env.VITE_REALTIME_SOCKET ?? 'wss://localhost:8104/v1/realtime/socket' }} />}
+</MemberSignIn>;
 
 // Preserve the owner's account switcher, local transport, controls and Park renderer.
 const demo = import.meta.env.DEV ? (
@@ -33,7 +46,7 @@ createRoot(document.getElementById('root')!).render(
     <header><strong>CircleUp</strong> / Members</header>
     <Workspace initial={token ? 'Groups' : 'Overview'} pages={{
       Overview: <p>Welcome to CircleUp.</p>,
-      ...(demo && { Groups: demo }),
+      Groups: import.meta.env.MODE === 'member' || !import.meta.env.DEV ? member : demo,
     }}/>
   </main>,
 );
