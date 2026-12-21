@@ -5,13 +5,20 @@ and sanitized evidence for each run. Keep OTPs, tokens and personal data out of 
 
 | Story | Local coverage | Remaining acceptance |
 | --- | --- | --- |
-| NI-A01 | [Chrome navigation](acceptance/groups-shell.mjs) passed with Groups and Park fixtures | Pavi and Niviya verify authenticated Groups and Maps outside demo mode |
-| NI-A02 | [PR #3](https://github.com/Nandha1306/CircleUp/pull/3) separate from this branch. Niviya verified all four Swagger endpoints, PostgreSQL persistence, Docker runtime and cleanup on 20 Dec. Separate worker fixture acknowledged four events with two receipts and two messages. | Nandha supplies verified access and OTP resolution, Pavi resolves invites, Niviya connects stream and provider and tests replay |
-| NI-A03 | [Chrome and Identity](acceptance/identity-browser.mjs) passed signup, cookie rotation and logout on temporary PostgreSQL 16 with fixture mail and certificates | Nandha enables admin MFA and trusted gateway origin. Retest on target PostgreSQL 17 |
-| NI-A04 | [Render tests](browser-render.test.ts) cover all four domains | Validate real scope and access rules with each owner |
-| NI-A05 | [Browser journey](acceptance/browser.mjs) simulates conflict, retry, denial and audit | Compare persisted versions and actual history with owner data |
-| NI-A06 | Browser fixture and local Identity paths use separate environments | Mohan and Niviya repeat on Android and web with shared data |
-| NI-A07 | Repeat pnpm check and the three Chrome scripts per [setup](../packages/browser/README.md) | Record skipped suites separately and rerun on integrated release |
+| NI-A01 | PR #18 merged. Web navigation uses service-owned routes. Chrome loaded Groups and Park from local Fastify handlers with real membership RPC and PostgreSQL. | Pavi and Niviya replace demo principals with verified sessions and test deployed maps |
+| NI-A02 | PR #3 merged. [PR #26](https://github.com/Nandha1306/CircleUp/pull/26) verified signed requests, four routes, replay, retries, preferences and device ownership. | Nandha and Pavi supply delivery events and private lookup. Ishwarya provides provider access. Niviya verifies delivery and outage recovery |
+| NI-A03 | [Identity browser](acceptance/identity-browser.mjs) passed signup, secure cookies, rotation and logout on PostgreSQL 17 with test mail. The refreshed bearer authorized a persisted inbox read. | Nandha enables MFA and trusted routing. Verify negative admin cases with a real member |
+| NI-A04 | [Render tests](browser-render.test.ts) and intercepted saves cover four domains. Chrome saved and reloaded Groups and Location global policies via real owner handlers using local demo authorization. | Nandha and Mohan expose Identity and Media policy stores in the shared candidate. Verify scoped access on all four |
+| NI-A05 | PostgreSQL history rows verified for Groups and Location. Location integration covered stale version, scoped edits, disable and re-enable. [Admin journey](acceptance/browser.mjs) simulates the audit feed. | Owners expose authenticated history. Niviya compares actor, reason, version and timestamp against the returned feed |
+| NI-A06 | Chrome member and admin journeys include network loss and denial. PR #7 passed 17 mobile unit tests and Android JS export. The read-only emulator booted without CircleUp or Expo. No native acceptance result. | Mohan and Niviya require a compatible installed app, gateway and OTP mailbox for device journeys |
+| NI-A07 | Signup, notification, invite and map handler checks passed in separate local setups. | Pavi and Mohan demonstrate device latency, real invitations, albums, upload and quota on one shared release. Niviya retests and records timing |
+| NI-A08 | Reviewed mobile and Media source below. Local evidence captured on 21 Dec. | Niviya records the final decision with all owners at 18:00 IST. GitHub peer review submission and deployment video remain pending |
+
+## 21 December validation
+
+- [PR #19 CI](https://github.com/Nandha1306/CircleUp/actions/runs/50720125992) passed after retargeting to release. Candidate 37172d1 plus release 3b796ca passed 156 tests with 52 skipped.
+- [PR #26 CI](https://github.com/Nandha1306/CircleUp/actions/runs/50721564519) passed all 12 jobs including the image build. At 3518152, pnpm check with GROUPS_TEST_URL passed 155 tests. All 50 skipped cases passed in dedicated runs of 23 Identity, nine event and 18 Realtime tests. These suites include synthetic accounts and RPC fixtures.
+- The inbox Chrome run composed #19 assets with #26 routes in a test server using separate databases and temporary keys. A seeded item became read after refresh. HTTP 204, the rendered article and the PostgreSQL flag all agreed. The local map and policy runs used #22 assets, intercepted HTTP routing into owner handlers, local test identities and temporary PostgreSQL 17. No live APISIX, admin MFA, external email or deployed Android result follows from these checks.
 
 The original combined workspace passed 45 tests at 14:17 IST on 20 Dec 2026
 according to Niviya. That count applies only to that earlier workspace.
@@ -40,8 +47,8 @@ access, network loss and recovery. Admin controls are web only.
 
 ## Mohan review — local notes only
 
-- [PR #7](https://github.com/Nandha1306/CircleUp/pull/7) at 2ce4eee.
-  Integration blocker against Identity on release at 142825f.
+- [PR #7](https://github.com/Nandha1306/CircleUp/pull/7) at 649367e.
+  Integration blocker against Identity on release at 3b796ca.
   apps/mobile/features/auth/api.ts lines 59–60 omit X-CircleUp-Client.
   services/identity/src/sessions/transport.ts lines 22–30 require mobile
   without browser cookies or Origin. Mohan should set the mobile header
@@ -57,10 +64,9 @@ access, network loss and recovery. Admin controls are web only.
 
 ## Demo decision
 
-Show local Identity with the fixture mailbox. Label Groups, Maps, admin
-and inbox demonstrations as fixtures. Demonstrate the offline worker
+Current recommendation is to hold final acceptance. Show local Identity with the fixture mailbox. Label the demo accounts, seeded inbox and simulated MFA. Demonstrate the offline worker
 separately from the browser. Do not claim verified live delivery or
 cross-platform acceptance until the run sheet passes on a shared candidate.
 
 Niviya must recheck the PR heads before posting findings and capture
-redacted demo evidence. Review notes are local only.
+redacted demo evidence. These source findings are recorded in this evidence PR. They do not represent a GitHub approval.
