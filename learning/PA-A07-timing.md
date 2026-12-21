@@ -48,6 +48,13 @@ Android permission denial, background resume, socket reconnect and a documented
 network profile before claiming device acceptance. Record the candidate commit,
 CI link, devices, raw timings, sample counts and any failure alongside the demo.
 
+The browser now starts at the sign-in screen. `open_groups(page)` intercepts only
+the local Identity request/verify routes, returns explicitly fake credentials,
+then opens Groups. This keeps the timing harness independent of an OTP provider.
+Groups and Location still use actual local services and synthetic accounts.
+The helper runs before either browser starts taking timing samples. It does not
+verify real authentication, authorization of the fake token, or production login.
+
 ## PA-A08 handoff
 
 Review Nandha's current changes against release. Check that the Identity eligibility

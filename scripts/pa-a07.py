@@ -30,13 +30,32 @@ def timing(values):
               'p95', sorted(values)[math.ceil(.95 * len(values)) - 1], flush=True)
 
 
+def open_groups(page):
+    # Authentication is a UI fixture; timing still uses the real local Groups/Location services.
+    def identity(route):
+        if route.request.url.endswith('/otp/request'):
+            route.fulfill(status=202, json={'accepted': True})
+        elif route.request.url.endswith('/otp/verify'):
+            route.fulfill(json={'accessToken': 'pa07-ui-fixture', 'tokenType': 'Bearer', 'expiresIn': 900})
+        else:
+            route.abort()
+
+    page.route(web + '/v1/auth/**', identity)
+    page.goto(web)
+    page.get_by_label('Email', exact=True).fill('timing@example.test')
+    page.get_by_role('button', name='Request email code', exact=True).click()
+    page.get_by_label('Email code').fill('012345')
+    page.get_by_role('button', name='Verify', exact=True).click()
+    page.get_by_role('button', name='Groups', exact=True).click()
+
+
 with sync_playwright() as p:
     browser = p.chromium.launch(executable_path=os.getenv('PA07_CHROMIUM'))
     api = p.request.new_context()
     try:
         viewer = browser.new_page()
         viewer.set_default_timeout(8000)
-        viewer.goto(web)
+        open_groups(viewer)
         viewer.get_by_text('Switch to user 2').click()
         viewer.get_by_text('My groups', exact=True).wait_for()
         # Start timing just before clicking Accept. Finish on the joining client's visible group.
@@ -53,7 +72,7 @@ with sync_playwright() as p:
              3, invite(group).split('#')[1], 204)
         viewer.get_by_text('Refresh', exact=True).click()
         sender = browser.new_page()
-        sender.goto(web)
+        open_groups(sender)
         for page in (viewer, sender):
             page.get_by_text(name + ' · 3 · active', exact=True).click()
             page.get_by_text('Share demo point', exact=True).wait_for()
