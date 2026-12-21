@@ -5,6 +5,7 @@ import { assertLocalDemo, demoAccess, demoGroup, demoToken } from '../services/m
 import { MediaError, type ReservationStore } from '../services/media/src/reservations.js';
 import type { PolicyStore } from '../services/media/src/policies.js';
 import { peerCall } from '../services/media/src/access.js';
+import type { UploadStore } from '../services/media/src/uploads.js';
 
 afterEach(() => vi.unstubAllEnvs());
 
@@ -19,6 +20,7 @@ async function setup() {
   const app = createService('media', (app) => register(app, {
     store: { reserve, ready } as unknown as ReservationStore, access,
     policies: { read, update } as unknown as PolicyStore,
+    uploads: { ready: async () => {} } as UploadStore,
   }));
   return { app, reserve, ready, access, read, update };
 }

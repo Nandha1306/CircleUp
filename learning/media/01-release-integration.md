@@ -15,3 +15,16 @@ In [the service test](../../tests/service.test.ts), Identity and Media require c
 The root manifest retains Media's runtime `pg` dependency and release's Valkey client. The lockfile lists `pg` once in root runtime dependencies, so frozen installation agrees with the manifest. Service-specific dependencies remain in their own workspace entries.
 
 Run `pnpm check` to verify the combined build and tests. Database acceptance additionally requires the configured PostgreSQL fixture and `pnpm media:test:db`; ordinary CI does not establish production provider interoperability.
+
+## Upload integration
+
+The upload increment retains the shared readiness callback and adds `req.headers["upload-token"]` to the logger's redaction list. Upload tokens are credentials: logging them would expose an authorization grant.
+
+CI now runs Media's PostgreSQL tests against a dedicated disposable database after the normal checks:
+
+```sh
+node --import tsx scripts/media.ts migrate
+node --import tsx scripts/media-db-tests.ts
+```
+
+`--import tsx` loads the TypeScript runner before the script. The first command applies numbered migrations; the second enables the database tests. CI sets `MEDIA_DB_TEST=1` and creates `circleup_media` using its existing temporary PostgreSQL service. This covers real quota locks, completion receipts, expiry cleanup and outbox transactions. Provider-specific RustFS, deployed Identity/Groups and device acceptance remain separate verification.

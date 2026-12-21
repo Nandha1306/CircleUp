@@ -32,6 +32,7 @@ export function createService(
           redact: [
             'req.headers.authorization',
             'req.headers.cookie',
+            'req.headers["upload-token"]',
           ],
         },
   });
