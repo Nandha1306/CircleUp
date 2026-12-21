@@ -284,5 +284,7 @@ not run these opt-in provider/database tests automatically.
 MO-A03's deployed acceptance and independent review remain pending. Mohan
 confirmed there is no DevOps integration handoff yet; do not invent production
 Identity/session endpoints. MO-A04 is image processing; MO-A05 is album/download
-screens. Native mobile testing has resumed in an isolated Mobile branch checkout;
+screens. Native mobile testing remains deferred in an isolated Mobile branch checkout;
 its device evidence is separate. No claim of full Stage A completion is made.
+
+For persistent local S3-compatible storage, see [the RustFS setup guide](storage/README.md).

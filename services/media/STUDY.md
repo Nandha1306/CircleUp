@@ -163,3 +163,14 @@ Valkey outbox delivery and independent review. Hosted CI for PR #2 passed on
 20 December. Image bytes/completion are covered by the MO-A03 increment above;
 worker processing and downloads are upcoming work. Never present the
 fixture demo as full integrated acceptance.
+
+## Local object storage follow-up (21 December)
+
+`pnpm media:storage up` provisions persistent RustFS behind trusted HTTPS.
+`storage/compose.yaml` keeps objects in its own named volume; generated local
+credentials/certificates stay ignored. `scripts/media-storage.ts` provisions
+only the local bucket and probes retries, anonymous denial and deletion.
+Media's existing S3 adapter handles both RustFS and future S3. Read
+[the storage guide](storage/README.md) for commands, failures and migration.
+Switching an endpoint does not copy existing objects: preserve exact keys and
+verify copied bytes before moving database-backed traffic to S3.

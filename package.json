@@ -22,7 +22,8 @@
     "media:migrate": "node --env-file=.env.local --import tsx scripts/media.ts migrate",
     "media:demo": "node --env-file=.env.local --import tsx scripts/media.ts demo",
     "media:test:db": "node --env-file=.env.local --import tsx scripts/media-db-tests.ts",
-    "media:integration": "node --env-file=.env.local --import tsx scripts/media-integration.ts"
+    "media:integration": "node --env-file=.env.local --import tsx scripts/media-integration.ts",
+    "media:storage": "node --import tsx scripts/media-storage.ts"
   },
   "dependencies": {
     "@aws-sdk/client-s3": "^3.1194.0",
