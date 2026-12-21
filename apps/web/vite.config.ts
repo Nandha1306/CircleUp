@@ -5,7 +5,12 @@ import { readFileSync } from 'node:fs';
 export default defineConfig(({ mode }) => ({
   // Gateway mode keeps browser requests same-origin at Vite, then forwards
   // them over verified HTTPS to APISIX. Default mode uses the existing mock.
-  server: { proxy: { '/v1': mode === 'gateway' ? {
+  server: {
+    ...(mode === 'member' ? { https: {
+      key: readFileSync((process.env.CIRCLEUP_LOCAL_TLS_DIR ?? '.tmp/gateway/edge') + '/key.pem'),
+      cert: readFileSync((process.env.CIRCLEUP_LOCAL_TLS_DIR ?? '.tmp/gateway/edge') + '/cert.pem'),
+    } } : {}),
+    proxy: { '/v1': mode === 'gateway' ? {
     target: 'https://localhost:18443', changeOrigin: true, ws: true,
     // Trust only our generated development CA for this outbound connection.
     agent: new Agent({ ca: readFileSync(new URL('../../.tmp/gateway/ca/cert.pem', import.meta.url)) }),

@@ -1,4 +1,5 @@
 import { getPool } from '../db.js';
+import { queueGroupChange } from '../../../../packages/events/producer.js';
 
 // Create a new group and assign the creator as owner
 export async function createGroup(
@@ -33,6 +34,7 @@ export async function createGroup(
             [group.id, userId]
         );
 
+        await queueGroupChange(client, 'groups', group.id, { userId, action: 'joined', revision: 1 });
         // Save the transaction changes
         await client.query('COMMIT');
 

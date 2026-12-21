@@ -15,6 +15,10 @@ it('clears revoked points without dropping independent pins', () => {
   expect(markersFor({ shares: [], pins }, 1).map((m) => m.key)).toEqual(['b']);
   expect(markersFor({ shares, pins }, 5000).map((m) => m.key)).toEqual(['b']);
   expect(markersFor({ shares, pins }, 8000)).toEqual([]);
+  // The point deadline is independent of the still-active share and a pin's lifetime.
+  const expiringPoint = [{ ...shares[0], latestPointExpiresAt: new Date(1000).toISOString() }];
+  expect(markersFor({ shares: expiringPoint, pins }, 999)).toHaveLength(2);
+  expect(markersFor({ shares: expiringPoint, pins }, 1000).map(marker => marker.key)).toEqual(['b']);
   expect(
     markersFor(
       { shares: [{ ...shares[0], latestPoint: undefined }], pins: [] },

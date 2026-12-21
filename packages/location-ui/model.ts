@@ -1,10 +1,11 @@
-// The local backend accepts test identities. Never send a device position here.
+// The map still uses explicit simulated positions; real member authentication does not enable GPS.
 export type Position = { latitude: number; longitude: number; label?: string };
 export type Share = {
   id: string;
   userId: string;
   endsAt: string;
   latestPoint?: Position;
+  latestPointExpiresAt?: string;
 };
 export type Snapshot = {
   shares: Share[];
@@ -35,7 +36,8 @@ export function markersFor(data: Snapshot, now: number) {
     markers.push({ key, label, pin, x, y });
   }
   for (const s of data.shares)
-    if (Date.parse(s.endsAt) > now && s.latestPoint)
+    if (Date.parse(s.endsAt) > now && s.latestPoint &&
+        (!s.latestPointExpiresAt || Date.parse(s.latestPointExpiresAt) > now))
       add(s.latestPoint, s.id, 'User ' + s.userId[0], false);
   for (const p of data.pins)
     if (Date.parse(p.expiresAt) > now)

@@ -5,6 +5,7 @@ import type { TicketService } from './tickets.js';
 import type { MembershipProvider } from './membership.js';
 import { SocketConnection } from './socket.js';
 import { Admission } from './admission.js';
+import type { ReplayStore } from './replay.js';
 
 export interface RealtimeDependencies {
   verifier: ActorVerifier;
@@ -14,6 +15,8 @@ export interface RealtimeDependencies {
   ready(): Promise<void>;
   close(): Promise<void>;
   handshakeMs?: number;
+  replay?: ReplayStore;
+  pollMs?: number;
 }
 
 /** Configure providers explicitly; unconfigured shared probes expose no credential endpoints. */
@@ -31,17 +34,17 @@ export function register(app: FastifyInstance, dependencies?: RealtimeDependenci
     });
   });
   app.addHook('onRequest', async (request, reply) => {
-    if (request.url.startsWith('/realtime/')) admission.take(`ip:${request.ip}`, 120);
+    if (request.url.startsWith('/v1/realtime/')) admission.take(`ip:${request.ip}`, 120);
     if (request.headers.origin === dependencies.webOrigin) {
       reply.header('Access-Control-Allow-Origin', dependencies.webOrigin).header('Vary', 'Origin');
     }
   });
-  app.options('/realtime/tickets', async (request, reply) => {
+  app.options('/v1/realtime/tickets', async (request, reply) => {
     if (request.headers.origin !== dependencies.webOrigin) throw new RealtimeError(403, 'INVALID_CLIENT_CONTEXT');
     return reply.header('Access-Control-Allow-Methods', 'POST')
       .header('Access-Control-Allow-Headers', 'Authorization, X-CircleUp-Client, Content-Type').code(204).send();
   });
-  app.post('/realtime/tickets', { bodyLimit: 256 }, async (request, reply) => {
+  app.post('/v1/realtime/tickets', { bodyLimit: 256 }, async (request, reply) => {
     if (request.body !== undefined || Object.keys(request.query as object).length) {
       throw new RealtimeError(400, 'INVALID_REQUEST');
     }
@@ -53,7 +56,7 @@ export function register(app: FastifyInstance, dependencies?: RealtimeDependenci
   // Register the plugin before its routes; message listeners attach before asynchronous work.
   app.register(async scope => {
     await scope.register(websocket, { options: { maxPayload: 4096, perMessageDeflate: false } });
-    scope.get('/realtime/socket', {
+    scope.get('/v1/realtime/socket', {
       websocket: true,
       preValidation: async request => {
         if (Object.keys(request.query as object).length ||
@@ -64,7 +67,7 @@ export function register(app: FastifyInstance, dependencies?: RealtimeDependenci
       },
     }, socket => {
       const connection = new SocketConnection(socket, dependencies.tickets, dependencies.membership,
-        () => connections.delete(connection), dependencies.handshakeMs);
+        () => connections.delete(connection), dependencies.handshakeMs, dependencies.replay, dependencies.pollMs);
       connections.add(connection);
     });
   });

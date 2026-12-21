@@ -32,7 +32,7 @@ describe.skipIf(process.env.REALTIME_TEST !== '1')('real tickets, sockets and me
 
   /** Queue received frames so rapid server responses cannot race the test listener. */
   async function connect() {
-    const socket = new WebSocket(address.replace('http:', 'ws:') + '/realtime/socket');
+    const socket = new WebSocket(address.replace('http:', 'ws:') + '/v1/realtime/socket');
     sockets.add(socket);
     const frames: object[] = [];
     const waiters: ((value: object) => void)[] = [];
@@ -51,7 +51,7 @@ describe.skipIf(process.env.REALTIME_TEST !== '1')('real tickets, sockets and me
 
   /** Issue through the actual HTTP route, then authenticate an actual socket. */
   async function authenticated() {
-    const response = await app.inject({ method: 'POST', url: '/realtime/tickets',
+    const response = await app.inject({ method: 'POST', url: '/v1/realtime/tickets',
       headers: { authorization: `Bearer ${token}`, 'x-circleup-client': 'mobile' } });
     expect(response.statusCode).toBe(201);
     const connection = await connect();
@@ -156,26 +156,26 @@ describe.skipIf(process.env.REALTIME_TEST !== '1')('real tickets, sockets and me
   });
   it('rejects browser context mismatch, invalid claims and known revocation', async () => {
     const headers = { authorization: `Bearer ${token}`, 'x-circleup-client': 'web', origin: 'https://evil.test' };
-    expect((await app.inject({ method: 'POST', url: '/realtime/tickets', headers })).statusCode).toBe(403);
+    expect((await app.inject({ method: 'POST', url: '/v1/realtime/tickets', headers })).statusCode).toBe(403);
     const invalid = await sign({ sid: 'invalid' });
-    expect((await app.inject({ method: 'POST', url: '/realtime/tickets', headers: {
+    expect((await app.inject({ method: 'POST', url: '/v1/realtime/tickets', headers: {
       authorization: `Bearer ${invalid}`, 'x-circleup-client': 'mobile',
     } })).statusCode).toBe(401);
     await pool.query('INSERT INTO realtime.revoked_sessions VALUES($1,$2,now(),$3)', [sessionId, userId, randomUUID()]);
-    expect((await app.inject({ method: 'POST', url: '/realtime/tickets', headers: {
+    expect((await app.inject({ method: 'POST', url: '/v1/realtime/tickets', headers: {
       authorization: `Bearer ${token}`, 'x-circleup-client': 'mobile',
     } })).statusCode).toBe(401);
     await pool.query('DELETE FROM realtime.revoked_sessions WHERE session_id=$1', [sessionId]);
   });
   it('accepts web bearer transport without cookies and rejects ambiguous requests', async () => {
     const headers = { authorization: `Bearer ${token}`, 'x-circleup-client': 'web', origin: 'https://example.test' };
-    const response = await app.inject({ method: 'POST', url: '/realtime/tickets', headers });
+    const response = await app.inject({ method: 'POST', url: '/v1/realtime/tickets', headers });
     expect(response.statusCode).toBe(201);
     expect(response.headers['cache-control']).toBe('no-store');
     expect(response.headers['access-control-allow-origin']).toBe('https://example.test');
-    expect((await app.inject({ method: 'POST', url: '/realtime/tickets', headers: { ...headers, cookie: 'circleup_access=private' } })).statusCode).toBe(403);
-    expect((await app.inject({ method: 'POST', url: '/realtime/tickets?ticket=secret', headers })).statusCode).toBe(400);
-    expect((await app.inject({ method: 'POST', url: '/realtime/tickets', headers, payload: { userId } })).statusCode).toBe(400);
+    expect((await app.inject({ method: 'POST', url: '/v1/realtime/tickets', headers: { ...headers, cookie: 'circleup_access=private' } })).statusCode).toBe(403);
+    expect((await app.inject({ method: 'POST', url: '/v1/realtime/tickets?ticket=secret', headers })).statusCode).toBe(400);
+    expect((await app.inject({ method: 'POST', url: '/v1/realtime/tickets', headers, payload: { userId } })).statusCode).toBe(400);
   });
   it.each([
     { active: false, role: 1, groupFeaturesAvailable: true },

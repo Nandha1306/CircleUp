@@ -1,5 +1,6 @@
 import Fastify, { type FastifyInstance } from 'fastify';
 import { readFileSync } from 'node:fs';
+import { join } from 'node:path';
 import { createServer as httpServer } from 'node:http';
 import { createServer as httpsServer } from 'node:https';
 
@@ -16,7 +17,11 @@ export function createService(
 
   const app = Fastify({
     serverFactory(handler) {
-      if (local) return httpServer(handler);
+      if (local) {
+        const directory = process.env.CIRCLEUP_LOCAL_TLS_DIR;
+        return directory ? httpsServer({ key: readFileSync(join(directory, 'key.pem')),
+          cert: readFileSync(join(directory, 'cert.pem')) }, handler) : httpServer(handler);
+      }
 
       return httpsServer({
         key: readFileSync('/run/tls/key.pem'),

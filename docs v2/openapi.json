@@ -1122,7 +1122,7 @@
             "$ref": "#/components/responses/Error503"
           }
         },
-        "description": "Issue an opaque single-use ticket with a 30-second lifetime capped by access expiry. Requires Bearer access credentials and X-CircleUp-Client web|mobile. Web requires the exact trusted Origin and credentials omitted; Identity cookies are scoped to /v1 and are not used here. No body/query is accepted. Consume in the first socket frame within five seconds. Responses are not cacheable.",
+        "description": "Gateway and service use /v1/realtime/tickets. Issue an opaque single-use ticket with a 30-second lifetime capped by access expiry. Requires Bearer access credentials and X-CircleUp-Client web|mobile. Web requires the exact trusted Origin and credentials omitted; Identity cookies are scoped to /v1 and are not used here. No body/query is accepted. Consume in the first socket frame within five seconds. Responses are not cacheable.",
         "parameters": [
           {
             "name": "X-CircleUp-Client",
@@ -1173,7 +1173,7 @@
             "$ref": "#/components/responses/Error503"
           }
         },
-        "description": "Authenticate with {type:authenticate,ticket} as the first JSON text frame within five seconds. No credentials in query strings. Then subscribe/unsubscribe with groupId; subscribe may include a cursor. Each subscribe/cursor request checks fresh membership for the authenticated actor. Server frames: authenticated, subscribed (groupId,revision), unsubscribed, error (code), resync_required (groupId,code). A04 returns REPLAY_UNAVAILABLE after authorized cursor requests; retained replay/client recovery belongs to A05. Frames capped at 4096 bytes; binary/unknown fields rejected. Only the exact configured browser Origin is allowed; missing Origin supports native clients with the same one-use ticket requirement.",
+        "description": "Gateway and service use /v1/realtime/socket. Authenticate with the one-use ticket in the first JSON text frame within five seconds. Subscribe/unsubscribe with groupId; an optional cursor is an opaque group/generation/sequence bookmark. Legacy bare stream IDs force resync. Each replay/live batch checks fresh actor and membership authorization. Frames: authenticated, heartbeat (authenticated liveness every ten seconds), subscribed, unsubscribed, event (id,groupId,kind,cursor), resync_required (groupId,cursor,code), ready (groupId,cursor), error (code). Resync requires the client to reload an authorized snapshot before advancing its cursor. History is a disposable bounded invalidation log, not historical location data. A configured replay cache supplies catch-up/live reads; if absent in injected fixtures, cursor requests retain REPLAY_UNAVAILABLE. No public ingestion endpoint exists; real producer publishing remains an integration dependency. Frames capped at 4096 bytes; binary/unknown fields rejected. Browser Origin must match configured HTTPS origin; native clients may omit Origin but still require a ticket.",
         "security": []
       }
     },
@@ -5913,6 +5913,11 @@
           },
           "latestPoint": {
             "$ref": "#/components/schemas/Point"
+          },
+          "latestPointExpiresAt": {
+            "type": "string",
+            "format": "date-time",
+            "description": "Deadline of the returned latest point, allowing clients to hide stale coordinates while disconnected. Present only when latestPoint is present."
           }
         },
         "required": [

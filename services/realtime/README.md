@@ -1,6 +1,6 @@
 # Realtime event consumer (NA-A03)
 
-Realtime has an NA-A03 consumer that persists Identity session revocations in its own database, plus NA-A04 one-use tickets and membership-gated socket subscriptions. Retained replay/client recovery remains NA-A05; proactive live revocation enforcement remains NA-A06.
+Realtime has an NA-A03 revocation consumer, NA-A04 one-use tickets and membership-gated sockets, and NA-A05 bounded replay with actual Groups/Location producers and explicit web/mobile member hosts. Proactive live revocation integration remains NA-A06; the default release applications retain their existing login and Media screens.
 
 ## Data flow
 
@@ -50,7 +50,7 @@ Copy config.example.env to ignored .env.realtime.local and supply your dedicated
 
 Run `pnpm run realtime:serve` in a separate terminal alongside the existing A03 consumer. Startup checks dependencies; /readyz returns 503 if ticket storage, projection or membership channel becomes unavailable. /healthz only proves this process responds. Neither proves zero revocation lag. Normal service TLS/mTLS uses /run/tls files; explicit CIRCLEUP_LOCAL=1 permits direct loopback HTTP outside production. Public WSS remains through APISIX. A disposable loopback ticket/RPC fixture additionally requires REALTIME_LOCAL_FIXTURE=1; production requires validated TLS and private RPC mTLS.
 
-POST /realtime/tickets with no body or query:
+POST /v1/realtime/tickets with no body or query:
 
 ```http
 Authorization: Bearer YOUR_ACCESS_TOKEN
@@ -59,7 +59,7 @@ X-CircleUp-Client: mobile
 
 For browser fetch, use web, the exact configured HTTPS Origin, the in-memory access token and credentials: omit. Cookies are rejected on this endpoint. The Identity access cookie's /v1 path is not used as ticket transport. A 201 response contains {ticket,expiresAt} with no-store; lifetime is 30 seconds capped at access expiry. Never put the ticket in a URL or logs.
 
-Connect to /realtime/socket and send this first text frame within five seconds:
+Connect to /v1/realtime/socket and send this first text frame within five seconds:
 
 ```json
 {"type":"authenticate","ticket":"THE_RETURNED_TICKET"}
@@ -71,7 +71,7 @@ Expected frame: {"type":"authenticated"}. Reusing that ticket on any socket is d
 {"type":"subscribe","groupId":"YOUR_GROUP_UUID"}
 ```
 
-Groups must report active member/owner and available group features. Success returns subscribed with groupId and membership revision. An outsider receives SUBSCRIPTION_DENIED and closes. An unavailable RPC denies with DEPENDENCY_UNAVAILABLE. Unsubscribe uses {type:unsubscribe,groupId} and is idempotent. A subscribe cursor must match a stream ID such as 1-0; it still authorizes first, then returns resync_required with REPLAY_UNAVAILABLE because retained replay is A05.
+Groups must report active member/owner and available group features. Success returns subscribed with groupId and membership revision. An outsider receives SUBSCRIPTION_DENIED and closes. An unavailable RPC denies with DEPENDENCY_UNAVAILABLE. Unsubscribe uses {type:unsubscribe,groupId} and is idempotent. Configured A05 replay uses opaque group/generation/sequence cursors and event/resync/ready frames as described below; legacy bare stream IDs request snapshot recovery. Injected A04 fixtures without a replay store retain REPLAY_UNAVAILABLE.
 
 Socket Origin must equal the configured browser Origin if supplied. Missing Origin supports native clients, still requiring the ticket. Binary frames, unknown fields, repeated authenticate and operations before authentication fail. Limits: 4096-byte frames, eight queued/running operations, 32 subscriptions/socket, 256 connections/process and 64 KiB buffered-output guard. Admission limits are local to each process: 120 realtime attempts/minute per immediate peer IP and ten ticket issues/minute per actor. Configure gateway-wide limits and trusted forwarding deliberately; arbitrary forwarded headers are not trusted. No end-to-end event fan-out is claimed yet.
 
@@ -92,3 +92,41 @@ The real socket suite uses a local gRPC membership fixture. It does not claim pr
 
 
 A04 verification: Node 24 focused acceptance passed 30 tests (12 service/protocol plus 18 real Valkey/PostgreSQL/socket/RPC-fixture cases), including a real 1.2-second membership deadline. Full pnpm check passed lint, types, contracts, 123 ordinary tests and builds; its 51 opt-in skips were not counted as integration successes. The final Realtime Node 24 image built from an isolated context containing the required exact source/manifests/contracts, started against disposable providers, returned 200 readiness and stopped on SIGTERM with exit 0. Direct repository-context builds were blocked by an inaccessible Windows dependency link in an unrelated temporary checkout, even with explicit ignores; no temporary checkout was deleted. Hosted CI, public gateway WSS and deployed Groups mTLS interoperability remain unverified. No developer environment/database was modified.
+
+## NA-A05 replay and shared client
+
+The canonical feature paths are now **/v1/realtime/tickets** and **/v1/realtime/socket**, matching gateway forwarding. The old unprefixed paths are removed. Browser ticket fetch must still omit cookies explicitly because Identity's cookie path covers /v1. No credentials belong in a socket query string.
+
+Configured bootstrap creates a separate replay-cache connection using REALTIME_REPLAY_URL, falling back to REALTIME_TICKETS_URL with an isolated namespace. No new PostgreSQL migration is required. Replay history is disposable metadata: at most 15 minutes/1000 entries per group; 100 entries per page and 500 entries before initial catch-up switches to snapshot recovery. It stores invalidation kind/ID/cursor, never coordinates or credentials. Valkey server time governs age pruning. An idle cache generation expires even if clients poll it.
+
+A cursor is an opaque group UUID/generation UUID/sequence string. Initial, expired, trimmed, wrong-group, reset or future cursors request an authorized snapshot. Legacy bare stream IDs force resync. After subscribed, the server emits resync_required with cursor/code, event with id/groupId/kind/cursor, and ready with groupId/cursor. Configured sockets recheck active session and Groups membership for every read batch. Each socket tails the same ordered shared log on a non-overlapping one-second polling loop, so replay and live delivery have no separate handoff window. Multiple instances each read the entries needed by their own sockets; work is not divided through one consumer group. Polling/RPC load requires measurement before scale-out; this is not a latency SLA.
+
+The client buffers frames in order, loads its authorized snapshot on resync and commits a bookmark only after applying data. Contiguous invalidations can coalesce because they reload full snapshots rather than execute business side effects. Incoming gaps/overflow force fresh recovery. It obtains a new ticket on every reconnect, caps retry backoff at 30 seconds, times out ticket/handshake at ten seconds and snapshot loading at five seconds, and guards late callbacks with an epoch. Logout/account switch must dispose the actor-specific instance. Client status is not an assertion that every group is live; hosts should treat it as connection/recovery feedback.
+
+**Actual A05 integration:** Groups/Location transactions now persist stable event IDs in owner outboxes. Separate publishers write groups.events/location.events; the group-feed worker validates approved membership.changed/share.stopped/location.changed envelopes, appends safe replay invalidations then ACKs. There is no public ingestion endpoint. Web member mode and the native host use actual Identity sessions and authorized Groups/Location snapshots. The default development demo remains separate. Email delivery and certificates remain explicit acceptance fixtures; map positions remain simulated.
+
+Configure the owner templates, then run groups:migrate and location:migrate once. In separate terminals start groups:publish, location:publish and realtime:groups alongside the existing API and revocation workers. These workers use each owner's database/stream credentials; Realtime never reads the producer databases. Groups/Location images include publisher.mjs and migrate.mjs (pass groups or location); the Realtime image includes group-feed.mjs. Read [Groups setup](../groups/README.md), [Location setup](../location/README.md) and [actual screen setup](../../learning/services/realtime/10-member-screens-and-verification.md).
+
+The new A05_FULL_TEST/A05_BROWSER_TEST acceptance suite uses real signup, age eligibility, joins, producer dispatch and rendered browser login. It proves actual expired-history snapshot recovery in Chrome and the native adapter, plus removed-member denial and failure handling. CI installs Chromium and runs this suite against disposable owner databases. Full final integration/image verification must be rerun after the local Docker storage failure; hosted CI, physical devices and deployed gateway/TLS interoperability are separate evidence.
+
+Run the additional suites only with disposable providers:
+
+```powershell
+$env:REPLAY_TEST = '1'
+$env:REALTIME_LOCAL_FIXTURE = '1'
+# Set REALTIME_REPLAY_URL and REALTIME_TICKETS_URL to disposable loopback Valkey indices.
+# Set GROUPS_TEST_URL to a disposable PostgreSQL database with schema creation rights.
+pnpm exec vitest run tests/realtime-replay.test.ts tests/realtime-client.test.ts tests/realtime-replay-integration.test.ts --maxWorkers=2
+```
+
+The required event-delivery CI job executes these suites. Acceptance uses actual Groups RPC code and seeded synthetic memberships, real Valkey TTL/trim and real sockets on two app instances. It runs web/mobile adapters with fixture JWTs and snapshot callback values; it does not execute physical Android or rendered browser login screens. On Node 24 the whole opt-in maintained suite passed **201 tests with zero skips**; full pnpm check passed lint/types/contracts, **138 ordinary tests**, application builds and 63 intentional opt-in skips that have separate evidence above. Hosted CI remains pending.
+
+Read the local [server replay lesson](../../learning/services/realtime/06-replay-server-code-and-logic.md), [client logic lesson](../../learning/services/realtime/07-reconnect-client-code-and-logic.md) and [integration lesson](../../learning/services/realtime/08-web-mobile-integration.md) in order. Package usage is in [the shared client README](../../packages/realtime-client/README.md).
+
+Authenticated sockets send a heartbeat frame every ten seconds; clients reconnect after 25 seconds without a validated frame. New group subscription handshakes are serialized and bounded at 30 seconds. An initial 510-command unbounded fixture burst hit the two-second cache command budget; catch-up acceptance now seeds bounded 25-write batches without increasing timeouts. Producer adapters must apply backpressure/retry idempotently; burst-load throughput is not certified by these tests.
+
+
+Final A05 packaging verification: the Node 24 Realtime image built from an isolated context containing the required current source/manifests/runtime contracts (avoiding the existing unrelated Windows temporary-checkout link issue). The bundled application started against disposable providers, returned readiness 200, exposed the canonical ticket route (403 for missing credentials) and rejected the obsolete route (404), then stopped on SIGTERM with exit code 0. This is local packaging/startup evidence, not deployed gateway or device acceptance.
+## Release host integration
+
+See the [release integration lesson](../../learning/realtime/01-release-integration.md). Use `pnpm web:member` for the web realtime host or `EXPO_PUBLIC_REALTIME_MEMBER=1` for its mobile host; default release login/Inbox/Albums stay available in their existing mode. These hosts currently have separate sessions.

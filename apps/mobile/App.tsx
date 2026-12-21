@@ -7,6 +7,7 @@ import { mobileConfig } from './features/auth/config';
 import { LoginController } from './features/auth/controller';
 import { LoginShell } from './features/auth/LoginShell';
 import LocalGroupsDemo from './LocalGroupsDemo';
+import RealtimeMemberApp from './RealtimeMemberApp';
 
 export default function App() {
   // Build once per mounted application. Production requires an explicit HTTPS
@@ -21,6 +22,7 @@ export default function App() {
       return undefined;
     }
   }, []);
+  if (process.env.EXPO_PUBLIC_REALTIME_MEMBER === '1') return <RealtimeMemberApp />;
   if (__DEV__ && process.env.EXPO_PUBLIC_GROUPS_DEMO === '1') return <LocalGroupsDemo />;
   if (!setup) return <SafeAreaView style={{ flex: 1, justifyContent: 'center', padding: 28, backgroundColor: '#F4F7FB' }}>
     <Text style={{ fontSize: 26, color: '#16324F', fontWeight: '700' }}>CircleUp</Text>

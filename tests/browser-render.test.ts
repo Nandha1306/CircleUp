@@ -1,8 +1,20 @@
 import { createElement } from 'react';
 import { renderToStaticMarkup } from 'react-dom/server';
-import { expect, it } from 'vitest';
+import { expect, it, vi } from 'vitest';
 import { Shell } from '../packages/browser/Shell';
 import { Editor } from '../apps/admin/features/policies/Editor';
+
+it('imports the realtime host without reading or consuming the current invitation', async () => {
+  vi.stubGlobal('location', {
+    get href() { throw new Error('Inactive host read the invitation'); },
+  });
+  try {
+    const { RealtimeMemberApp } = await import('../apps/web/RealtimeMemberApp');
+    expect(typeof RealtimeMemberApp).toBe('function');
+  } finally {
+    vi.unstubAllGlobals();
+  }
+});
 
 // Rendering the initial page must never expose protected content before sign-in.
 it.each([true,false])('gates the initial workspace (admin=%s)', admin => {
