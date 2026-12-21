@@ -15,6 +15,7 @@ COPY --from=build /out/consumer.mjs ./
 COPY --from=build /out/migrate.mjs ./
 COPY services/realtime/migrations ./migrations
 COPY ["docs v2/valkey-events.schema.json", "docs v2/valkey-events.schema.json"]
+COPY ["docs v2/internal.proto", "docs v2/internal.proto"]
 USER node
 EXPOSE 8104
 CMD ["node", "server.mjs"]
