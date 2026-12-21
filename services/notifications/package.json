@@ -4,5 +4,12 @@
   "type": "module",
   "scripts": {
     "dev": "tsx src/server.ts"
+  },
+  "dependencies": {
+    "pg": "^8.23.1",
+    "swagger-ui-dist": "^5.36.0"
+  },
+  "devDependencies": {
+    "@types/pg": "^8.23.1"
   }
 }

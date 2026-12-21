@@ -1,0 +1,57 @@
+import type { FastifyInstance } from 'fastify';
+import { markRead, savePrefs, saveDevice, type Prefs, type Device } from './repositories/writes.js';
+
+const uuid = /^[\da-f]{8}-(?:[\da-f]{4}-){3}[\da-f]{12}$/i;
+// Check the exact union before writing. Coercing strings to booleans could opt a user in.
+function exact(value: unknown, keys: string[]): value is Record<string,unknown> {
+  return !!value && typeof value === 'object' && !Array.isArray(value) &&
+    Object.keys(value).length === keys.length && keys.every(key => Object.hasOwn(value,key));
+}
+
+function preferences(body: unknown): body is Prefs {
+  return exact(body,['email','push','mutedGroupIds']) && typeof body.email === 'boolean' &&
+    typeof body.push === 'boolean' && Array.isArray(body.mutedGroupIds) &&
+    body.mutedGroupIds.every(id => typeof id === 'string' && uuid.test(id));
+}
+
+function device(body: unknown): body is Device {
+  if (exact(body,['platform','token'])) return (body.platform === 'android' || body.platform === 'ios')
+    && typeof body.token === 'string' && body.token.length >= 16 && body.token.length <= 512;
+  if (!exact(body,['platform','webPush']) || body.platform !== 'web') return false;
+  const sub = body.webPush;
+  return exact(sub,['endpoint','p256dh','auth']) && typeof sub.endpoint === 'string'
+    && !/\s/.test(sub.endpoint) && URL.canParse(sub.endpoint,'https://localhost/')
+    && typeof sub.p256dh === 'string' && typeof sub.auth === 'string';
+}
+
+export function registerWrites(app: FastifyInstance, localUser: () => string | undefined) {
+  // All writes use the same trusted principal as the reader. Never accept an owner from JSON.
+  for (const path of ['/v1/notifications/:id/read','/v1/notifications/devices/:id','/v1/notifications/preferences']) {
+    app.put<{Params:{id?:string}}>(path, async (request,reply) => {
+      const problem = (status:number,title:string) => reply.code(status).type('application/problem+json')
+        .send({type:'urn:circleup:error:' + status,title,status,code:'HTTP_' + status,requestId:request.id});
+      const user = localUser();
+      if (!user) return problem(401,'Authentication required');
+      const {id} = request.params;
+      if (id !== undefined && !uuid.test(id)) return problem(400,'Invalid identifier');
+      const body = request.body;
+      try {
+        if (path.endsWith('/read')) {
+          const result = await markRead(user,id!);
+          if (!result.rowCount) return problem(404,'Notification unavailable');
+        } else if (path.endsWith('/preferences')) {
+          if (!preferences(body)) return problem(400,'Invalid preferences');
+          const result = await savePrefs(user,body);
+          return reply.send(result.rows[0]);
+        } else {
+          if (!device(body)) return problem(400,'Invalid device');
+          const result = await saveDevice(user,id!,body);
+          if (!result.rowCount) return problem(404,'Device unavailable');
+        }
+        return reply.code(204).send();
+      } catch {
+        return problem(503,'Notifications temporarily unavailable');
+      }
+    });
+  }
+}
