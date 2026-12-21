@@ -16,6 +16,15 @@
           "isAndroidForegroundServiceEnabled": true,
           "isIosBackgroundLocationEnabled": false
         }
+      ],
+      "expo-sharing",
+      [
+        "expo-image-picker",
+        {
+          "photosPermission": "Choose a photo to share with your CircleUp group.",
+          "cameraPermission": false,
+          "microphonePermission": false
+        }
       ]
     ],
     "android": {

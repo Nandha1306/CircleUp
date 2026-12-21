@@ -32,9 +32,7 @@ describe('Mobile API and configuration', () => {
     await api.refresh(session.refreshToken!);
     await api.logout(session.accessToken);
     const calls = transport.mock.calls;
-    for (const [, options] of calls) {
-      expect(options!.headers).toMatchObject({ 'X-CircleUp-Client': 'mobile' });
-    }
+    for (const [,options] of calls) expect(options!.headers).toMatchObject({'X-CircleUp-Client':'mobile'});
     expect(calls[0][0]).toBe('https://api.example.org/v1/auth/otp/request');
     expect(JSON.parse(calls[0][1]!.body as string)).toEqual({ email: 'ana@example.org' });
     expect(JSON.parse(calls[1][1]!.body as string)).toEqual({ email: 'ana@example.org', code: '123456', admin: false, profile });
@@ -219,6 +217,21 @@ describe('Mobile sign-in state and sessions', () => {
 
 
 describe('Location credential lifecycle', () => {
+  it('shares refresh across group, photo and location callers', async () => {
+    const { api, controller, advance } = setup();
+    await signIn(controller);
+    advance(901000);
+    let finish!: (value: Session) => void;
+    vi.mocked(api.refresh).mockImplementationOnce(() => new Promise(resolve => { finish = resolve; }));
+    const groups = controller.loadGroups();
+    const location = controller.locationCredential();
+    const photo = controller.accessToken();
+    finish({ ...session, accessToken: 'shared-access' });
+    await groups;
+    expect((await location).token).toBe('shared-access');
+    expect(await photo).toBe('shared-access');
+    expect(api.refresh).toHaveBeenCalledTimes(1);
+  });
   it('returns only a bounded access credential and shares token refresh', async () => {
     const {api, controller, advance} = setup();
     await signIn(controller);
@@ -240,5 +253,30 @@ describe('Location credential lifecycle', () => {
     await controller.logout(); complete(session); await denied;
     expect(clear).toHaveBeenCalledTimes(1);
     await expect(controller.locationCredential()).rejects.toMatchObject({status: 401});
+  });
+});
+
+describe('Media session bridge',()=>{
+  it('shares refresh rotation between group loading and album requests', async () => {
+    const { api, controller, advance } = setup();
+    await signIn(controller);
+    advance(901000);
+    let finish!: (value: Session) => void;
+    vi.mocked(api.refresh).mockImplementationOnce(() => new Promise(resolve => { finish = resolve; }));
+    const groups = controller.loadGroups();
+    const token = controller.accessToken();
+    finish({ ...session, accessToken: 'combined-access' });
+    await groups;
+    expect(await token).toBe('combined-access');
+    expect(api.refresh).toHaveBeenCalledTimes(1);
+  });
+  it('shares one refresh across concurrent album requests',async()=>{
+    const {api,controller,advance}=setup();await signIn(controller);advance(901000);
+    expect(await Promise.all([controller.accessToken(),controller.accessToken()])).toEqual(['rotated-access','rotated-access']);expect(api.refresh).toHaveBeenCalledTimes(1);
+  });
+  it('never restores access after logout during a pending refresh',async()=>{
+    const {api,controller,advance}=setup();await signIn(controller);advance(901000);
+    let finish!:(value:Session)=>void;vi.mocked(api.refresh).mockImplementationOnce(()=>new Promise(resolve=>{finish=resolve;}));
+    const pending=controller.accessToken();const rejection=expect(pending).rejects.toMatchObject({status:401});await controller.logout();finish(session);await rejection;expect(controller.state.screen).toBe('email');
   });
 });

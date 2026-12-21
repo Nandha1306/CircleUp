@@ -1,5 +1,7 @@
 import { createNativeSharing } from './features/location/native';
 import { LocationScreen } from './features/location/LocationScreen';
+import { createMediaClient } from '../../packages/media-client';
+import { AlbumScreen } from './features/photos/AlbumScreen';
 import React, { useEffect, useMemo } from 'react';
 import { SafeAreaView, Text } from 'react-native';
 import { createMobileApi } from './features/auth/api';
@@ -7,6 +9,7 @@ import { mobileConfig } from './features/auth/config';
 import { LoginController } from './features/auth/controller';
 import { LoginShell } from './features/auth/LoginShell';
 import LocalGroupsDemo from './LocalGroupsDemo';
+import RealtimeMemberApp from './RealtimeMemberApp';
 
 export default function App() {
   // Build once per mounted application. Production requires an explicit HTTPS
@@ -15,17 +18,18 @@ export default function App() {
     try {
       const config = mobileConfig(__DEV__, process.env.EXPO_PUBLIC_API_BASE_URL,
         process.env.EXPO_PUBLIC_API_MODE, process.env.EXPO_PUBLIC_CONSENT_VERSION);
-      const controller = new LoginController(createMobileApi(config.baseUrl));
-      return {config, controller, sharing: createNativeSharing(controller)};
+      const controller=new LoginController(createMobileApi(config.baseUrl));
+      return {config,controller,sharing:createNativeSharing(controller),media:createMediaClient(config.baseUrl,()=>controller.accessToken())};
     } catch {
       return undefined;
     }
   }, []);
   useEffect(() => () => { void setup?.sharing.dispose().catch(() => {}); }, [setup]);
+  if (process.env.EXPO_PUBLIC_REALTIME_MEMBER === '1') return <RealtimeMemberApp />;
   if (__DEV__ && process.env.EXPO_PUBLIC_GROUPS_DEMO === '1') return <LocalGroupsDemo />;
   if (!setup) return <SafeAreaView style={{ flex: 1, justifyContent: 'center', padding: 28, backgroundColor: '#F4F7FB' }}>
     <Text style={{ fontSize: 26, color: '#16324F', fontWeight: '700' }}>CircleUp</Text>
     <Text style={{ marginTop: 14, color: '#586B80', lineHeight: 24 }}>The app cannot connect yet. Please contact support to check the connection settings.</Text>
   </SafeAreaView>;
-  return <LoginShell controller={setup.controller} config={setup.config} slots={{location: group => <LocationScreen key={group.id} sharing={setup.sharing} group={group.id} name={group.name}/>}} />;
+  return <LoginShell controller={setup.controller} config={setup.config} slots={{location:group=><LocationScreen key={group.id} sharing={setup.sharing} group={group.id} name={group.name}/>,photos:group=><AlbumScreen key={group.id} group={group.id} client={setup.media}/>}} />;
 }

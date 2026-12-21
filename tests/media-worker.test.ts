@@ -1,4 +1,9 @@
 import sharp from 'sharp';
+import {randomUUID} from 'node:crypto';
+import {mkdtemp,rm} from 'node:fs/promises';
+import {tmpdir} from 'node:os';
+import {join} from 'node:path';
+import {FilePrivateObjects} from '../services/media/src/objects.js';
 import { describe, it, expect } from 'vitest';
 import { processImage } from '../services/media/src/image-processing.js';
 import { parsePhotoJob } from '../services/media/src/image-consumer.js';
@@ -37,6 +42,12 @@ describe('Image safety processing', () => {
     const bytes = await sharp({create:{width:6500,height:6500,channels:3,background:'white'}}).png().toBuffer();
     await expect(processImage(bytes,'image/png')).rejects.toThrow();
     await expect(processImage(Buffer.alloc(uploadBodyLimit+1),'image/png')).rejects.toMatchObject({code:'IMAGE_BYTE_LIMIT'});
+  });
+  it('deletes only the requested private variant and preserves its siblings',async()=>{
+    const root=await mkdtemp(join(tmpdir(),'circleup-variants-'));const objects=new FilePrivateObjects(root);const base=`private/groups/${randomUUID()}/photos/${randomUUID()}/`;
+    try{for(const variant of ['original','approved','thumbnail'])await objects.put(base+variant,Buffer.from('ffd8ff010203','hex'));
+      await objects.remove(base+'approved');expect(await objects.read(base+'approved')).toBeUndefined();expect(await objects.read(base+'original')).toBeDefined();expect(await objects.read(base+'thumbnail')).toBeDefined();
+    }finally{await rm(root,{recursive:true,force:true});}
   });
   it('rejects malformed jobs and ignores unrelated Media events', () => {
     expect(parsePhotoJob('{"type":"photo.ready"}')).toBeUndefined();

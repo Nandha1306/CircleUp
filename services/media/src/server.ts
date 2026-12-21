@@ -1,3 +1,4 @@
+import { AlbumStore } from './albums.js';
 import { createService } from '../../../packages/server/index.js';
 import { register } from './routes.js';
 import { createMediaPool } from './database.js';
@@ -31,7 +32,7 @@ const membershipPeer = pool && process.env.MEDIA_GROUPS_GRPC_ADDRESS ? new GrpcM
   protoPath: process.env.MEDIA_INTERNAL_PROTO,
 }) : undefined;
 const access = { ...demoAccess, ...(membershipPeer ? { membership: membershipPeer.membership.bind(membershipPeer) } : {}) };
-const app = createService('media', (app) => register(app, store && pool && uploads ? { store, uploads, outbox, membershipPeer, policies: new PolicyStore(pool), access } : undefined));
+const app = createService('media', (app) => register(app, store && pool && uploads ? { store, uploads, albums: new AlbumStore(pool, objects!), outbox, membershipPeer, policies: new PolicyStore(pool), access } : undefined));
 if (store && pool && uploads) {
   pool.on('error', () => app.log.error('Media database connection failed'));
   try {

@@ -3,9 +3,10 @@ import * as grpc from '@grpc/grpc-js';
 import { loadSync } from '@grpc/proto-loader';
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
+import { memberMode } from '../../../packages/member-auth/requests.js';
 
 type Policy = { revision: string; min_age: number; max_age: number };
-type Candidate = { id: string; age: number };
+type Candidate = { id: string; age?: number };
 type Eligibility = { eligible?: boolean; policyVersion?: string };
 
 // The server already verified the invite recipient. Only Identity needs the date of birth.
@@ -61,11 +62,12 @@ export function joinChecker(app: FastifyInstance) {
   const target = process.env.GROUPS_IDENTITY_TARGET;
   if (
     target === undefined &&
+    !memberMode() &&
     process.env.CIRCLEUP_LOCAL === '1' &&
     process.env.NODE_ENV !== 'production'
   ) {
     return async (user: Candidate, p: Policy) =>
-      user.age >= p.min_age && user.age <= p.max_age;
+      user.age !== undefined && user.age >= p.min_age && user.age <= p.max_age;
   }
   // The incoming gateway certificate is server-only. Use a separate client identity.
   const dir = process.env.GROUPS_IDENTITY_TLS_DIR;

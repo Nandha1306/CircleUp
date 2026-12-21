@@ -1,6 +1,6 @@
 # 1. Integrating Media with release
 
-[Index](README.md) · Previous: none · Next: none
+[Index](README.md) · Previous: none · [Next](02-album-integration.md)
 
 Before: Media and the existing release services had separate dependency and readiness test changes. After: the combined project retains both sets of dependencies and checks each service's readiness contract.
 

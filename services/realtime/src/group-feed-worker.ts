@@ -1,0 +1,31 @@
+import { EventStream } from '../../../packages/events/stream.js';
+import { runWorker } from '../../../packages/events/worker.js';
+import { realtimePool } from './events/database.js';
+import { ValkeyReplay } from './replay.js';
+import { GroupFeed, groupFeedName } from './group-feed.js';
+
+/** Start the real Groups/Location stream adapters separately from HTTP and account revocation. */
+async function main(): Promise<void> {
+  if (!process.env.EVENTS_VALKEY_URL) throw new Error('Event transport missing');
+  const pool = realtimePool();
+  pool.on('error', () => console.error('Group feed database unavailable'));
+  const replay = new ValkeyReplay(process.env.REALTIME_REPLAY_URL ?? process.env.REALTIME_TICKETS_URL ?? '');
+  const streams = (['groups', 'location'] as const).map(source => {
+    const stream = new EventStream(process.env.EVENTS_VALKEY_URL!, `${source}.events`, groupFeedName);
+    return { stream, feed: new GroupFeed(source, stream, replay, pool) };
+  });
+  await runWorker(async () => {
+    await pool.query('SELECT entry_id FROM realtime.delivery_failures LIMIT 0');
+    await replay.ready();
+    for (const { stream } of streams) { await stream.ready(); await stream.group(); }
+  }, async () => {
+    let count = 0;
+    for (const { feed } of streams) count += await feed.tick();
+    return count;
+  }, async () => {
+    for (const { stream } of streams) stream.close();
+    replay.close(); await pool.end();
+  });
+}
+
+void main().catch(() => { console.error('Group feed startup failed'); process.exitCode = 1; });

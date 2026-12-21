@@ -120,3 +120,20 @@ Local verification: 239 tests passed, including 26 A06 tests and two credential
 lifecycle tests; lint/types/contracts/builds and Android/Hermes export passed.
 Six Android manifest permissions were checked by Expo introspection. No device
 location was acquired. Device/deployed acceptance remains explicitly pending.
+
+## Release integration
+
+Before integration, A06 supplied only the Map slot, while A05 supplied Photos. The combined [application](../../apps/mobile/App.tsx) supplies both to the existing login shell:
+
+```tsx
+slots={{
+  location: group => <LocationScreen key={group.id} sharing={setup.sharing} group={group.id} name={group.name}/>,
+  photos: group => <AlbumScreen key={group.id} group={group.id} client={setup.media}/>
+}}
+```
+
+Each property is a function that receives the selected group and returns its screen. React's `key` replaces the screen when the group changes. Leaving Map calls its cleanup, stopping collection before the next group can share. The application also disposes its sharing runtime when it unmounts. Realtime's explicit member host remains selectable separately; it does not inherit this Map-slot runtime or its login session.
+
+Location, Photos and group loading all call the controller's shared `renew` method. Its pending promise is keyed by the current session object, so concurrent requests consume a rotating refresh credential only once. A regression test starts all three callers together and verifies one refresh. Location still receives only the bounded access credential; refresh tokens stay inside the auth controller.
+
+Expo configuration retains both location and photo plugins. The lockfile retains all corresponding native modules. These changes require rebuilding the Android client; hosted tests with mocked SDK adapters do not establish a device GPS, notification or background-lifecycle pass. The existing default-off Location integration gate remains in force.

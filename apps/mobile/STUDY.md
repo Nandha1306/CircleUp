@@ -53,9 +53,31 @@ logged out. The initial run used Node 22.24.0. Full checks, Android export and
 the HTTP walkthrough were repeated successfully under portable Node 24.24.0.
 The existing installed runtime was not replaced.
 
-Mobile/device testing is **Pending**, postponed by Mohan on 19 December.
-Emulator setup was stopped before downloading its tools/image or creating a
-device. Real provider integration, hosted CI and peer review still need evidence.
+Mobile testing resumed on 20 December at Mohan's request. Node 24 full checks
+passed again (23 tests, including 17 mobile), as did the actual HTTP mock flow
+and Android Hermes export. Native Android compilation started with Java 21;
+Gradle's interrupted archive was recovered and its official checksum verified.
+WHPX hardware acceleration is usable. A physical Android 36 ARM64 phone was
+connected and authorized, so emulator downloads were paused. SDK/NDK and the
+exact AAPT2 tool were recovered, and Kotlin/Java compilation passed; Windows
+CMake/Ninja packaging failed with long-path warnings and `build.ninja still
+dirty after 100 tries`. The proposed shorter-path move did not succeed or alter
+the worktree. No APK installation/native UI pass is claimed.
+
+Mohan deferred mobile testing again on 20 December. Build daemons and local
+test servers are stopped; partial downloads/caches stay ignored for resuming
+later. Fix the Windows native-build path/tool issue before device acceptance.
+
+Follow-up files: `README.md` records the verification/setup and pending native
+checks; the root `.gitignore` excludes generated `apps/mobile/android/` native
+output, caches and debug signing material. Expo prebuild is local build setup,
+not a change to the login feature. The generated default package configuration
+was restored; no app identifier was chosen silently for release.
+
+Real provider acceptance awaits the DevOps handoff, which Mohan confirmed is
+not available. Native UI, keyboard/autofill, TalkBack and lifecycle checks stay
+Pending until a booted emulator/device actually runs the app. New commits stay
+local; no push or new PR is authorized.
 
 PR preparation moved the project README link away from Media's insertion point.
 This prevents an otherwise unnecessary conflict when the two feature branches

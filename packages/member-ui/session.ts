@@ -1,0 +1,128 @@
+export interface MemberIdentity {
+  userId: string;
+  sessionId: string;
+  email: string;
+  expiresAt: number;
+}
+
+export interface SessionOptions {
+  origin: string;
+  platform: 'web' | 'mobile';
+  changed(): void;
+}
+
+/** Public labels are decoded for presentation only; every API independently verifies the credential. */
+function labels(token: string): MemberIdentity {
+  const value = JSON.parse(decodeURIComponent(Array.from(atob(token.split('.')[1].replaceAll('-', '+').replaceAll('_', '/')))
+    .map(char => '%' + char.charCodeAt(0).toString(16).padStart(2, '0')).join('')));
+  if (typeof value.sub !== 'string' || typeof value.sid !== 'string' || typeof value.email !== 'string' || typeof value.exp !== 'number') {
+    throw new Error('Invalid login response');
+  }
+  return { userId: value.sub, sessionId: value.sid, email: value.email, expiresAt: value.exp * 1000 };
+}
+
+/** Keep access/refresh state in memory and serialize refresh so concurrent API calls cannot replay it. */
+export class MemberSession {
+  identity?: MemberIdentity;
+  private token?: string;
+  private refreshToken?: string;
+  private refreshing?: Promise<string>;
+  private generation = 0;
+
+  /** Receive the owning screen's transport policy and render callback. */
+  constructor(private readonly options: SessionOptions) {}
+
+  /** Use Identity's existing web-cookie/mobile-body transport; no credential appears in a URL. */
+  private async call(path: string, body?: object, method = 'POST', token?: string, signal?: AbortSignal) {
+    const controller = new AbortController();
+    const cancel = () => controller.abort();
+    signal?.addEventListener('abort', cancel, { once: true });
+    if (signal?.aborted) controller.abort();
+    const timer = setTimeout(cancel, 8000);
+    try {
+      const response = await fetch(this.options.origin + '/v1/auth/' + path, {
+        method,
+        signal: controller.signal,
+        credentials: this.options.platform === 'web' ? 'include' : 'omit',
+        headers: {
+          'X-CircleUp-Client': this.options.platform,
+          ...(body ? { 'Content-Type': 'application/json' } : {}),
+          ...(token ? { Authorization: `Bearer ${token}` } : {}),
+        },
+        body: body ? JSON.stringify(body) : undefined,
+      });
+      if (!response.ok) {
+        const error = Object.assign(new Error(response.status === 429 ? 'Wait before requesting another code.' : 'Identity request denied or unavailable.'), { status: response.status });
+        throw error;
+      }
+      return response.status === 204 ? undefined : await response.json();
+    } finally {
+      clearTimeout(timer);
+      signal?.removeEventListener('abort', cancel);
+    }
+  }
+
+  /** Request delivery through the configured mailbox; the UI never reads an internal OTP inbox. */
+  async request(email: string): Promise<void> {
+    await this.call('otp/request', { email });
+  }
+
+  /** Commit returned credentials only if this login attempt was not disposed in the meantime. */
+  async verify(email: string, code: string, profile?: { displayName: string; dateOfBirth: string; region: string; consentVersion: string }): Promise<void> {
+    const epoch = this.generation;
+    const result = await this.call('otp/verify', { email, code, ...(profile ? { profile } : {}) });
+    if (epoch !== this.generation) return;
+    this.accept(result);
+  }
+
+  /** Keep UI identity derived from the same credential; it grants no admin authority. */
+  private accept(result: { accessToken: string; refreshToken?: string }): string {
+    this.identity = labels(result.accessToken);
+    this.token = result.accessToken;
+    this.refreshToken = result.refreshToken ?? this.refreshToken;
+    this.options.changed();
+    return result.accessToken;
+  }
+
+  /** One shared rotation promise serves concurrent callers; callers may cancel their own fetch afterward. */
+  async access(signal?: AbortSignal): Promise<string> {
+    if (signal?.aborted) throw new Error('Request cancelled');
+    if (!this.identity || !this.token) throw Object.assign(new Error('Sign in first'), { status: 401 });
+    if (this.identity.expiresAt > Date.now() + 30_000) return this.token;
+    if (!this.refreshing) {
+      const epoch = this.generation;
+      this.refreshing = this.call('session/refresh', this.options.platform === 'mobile' ? { refreshToken: this.refreshToken } : undefined)
+        .then(result => {
+          if (epoch !== this.generation) throw new Error('Session changed');
+          return this.accept(result);
+        })
+        .catch(error => {
+          if (epoch === this.generation) this.dispose();
+          throw error;
+        })
+        .finally(() => {
+          if (epoch === this.generation) this.refreshing = undefined;
+        });
+    }
+    return this.refreshing;
+  }
+
+  /** Revoke the server login and clear memory even when the network cannot confirm the logout. */
+  async logout(): Promise<void> {
+    try {
+      const token = await this.access();
+      await this.call('session', undefined, 'DELETE', this.options.platform === 'mobile' ? token : undefined);
+    } finally {
+      this.dispose();
+    }
+  }
+
+  /** Account disposal invalidates pending callbacks; native persistence belongs to the owning auth feature. */
+  dispose(notify = true): void {
+    this.generation++;
+    this.token = this.refreshToken = undefined;
+    this.refreshing = undefined;
+    this.identity = undefined;
+    if (notify) this.options.changed();
+  }
+}
