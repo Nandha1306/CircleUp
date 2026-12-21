@@ -40,6 +40,9 @@ The mock returns examples without storing mutations. Use local image fixtures fo
 
 ## Feature ownership
 
+Mohan's [Media policy and reservations guide](services/media/README.md) explains
+MO-A02 migrations, local Swagger review, quota tests and remaining integration.
+
 | Owner | Entry points | Reviewer |
 | --- | --- | --- |
 | Nandha | packages/server, scripts, .github, identity 8101, realtime 8104. Lead architecture, CI, gRPC boundaries, Valkey outbox, replay and recovery. | Pavi |
