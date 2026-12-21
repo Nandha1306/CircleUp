@@ -37,6 +37,7 @@ with sync_playwright() as p:
         viewer = browser.new_page()
         viewer.set_default_timeout(8000)
         viewer.goto(web)
+        viewer.get_by_role('button', name='Groups', exact=True).click()
         viewer.get_by_text('Switch to user 2').click()
         viewer.get_by_text('My groups', exact=True).wait_for()
         # Start timing just before clicking Accept. Finish on the joining client's visible group.
@@ -54,6 +55,7 @@ with sync_playwright() as p:
         viewer.get_by_text('Refresh', exact=True).click()
         sender = browser.new_page()
         sender.goto(web)
+        sender.get_by_role('button', name='Groups', exact=True).click()
         for page in (viewer, sender):
             page.get_by_text(name + ' · 3 · active', exact=True).click()
             page.get_by_text('Share demo point', exact=True).wait_for()
