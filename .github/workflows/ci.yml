@@ -49,6 +49,16 @@ jobs:
         run: node scripts/ci/pr-metadata.mjs
   # Install dependencies and run the repository's full validation command.
   checks:
+    # Run the Groups concurrency test against a disposable database.
+    env:
+      GROUPS_TEST_URL: postgres://postgres:groups_test@localhost:5432/postgres
+    services:
+      postgres:
+        image: postgres:17
+        env:
+          POSTGRES_PASSWORD: groups_test
+        ports: ["5432:5432"]
+        options: --health-cmd="pg_isready -U postgres" --health-interval=5s --health-timeout=5s --health-retries=10
     runs-on: ubuntu-latest
     timeout-minutes: 20
     steps:
@@ -66,6 +76,78 @@ jobs:
       - run: pnpm install --frozen-lockfile
       # Run lint, type checking, contract validation, tests, and application builds.
       - run: pnpm check
+  # Real PostgreSQL acceptance is separate because ordinary unit tests deliberately skip this suite.
+  identity-db:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    services:
+      postgres:
+        image: postgres:16-alpine
+        env:
+          # Disposable CI-only database/credentials; never use deployment credentials here.
+          POSTGRES_DB: circleup_identity
+          POSTGRES_USER: identity_test
+          POSTGRES_PASSWORD: local-test-only
+        ports: ['5432:5432']
+        options: >-
+          --health-cmd "pg_isready -U identity_test -d circleup_identity"
+          --health-interval 5s --health-timeout 5s --health-retries 10
+    env:
+      IDENTITY_DB_TEST: '1'
+      IDENTITY_DATABASE_URL: postgres://identity_test:local-test-only@127.0.0.1:5432/circleup_identity
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+          ref: ${{ inputs.pr_number && format('refs/pull/{0}/merge', inputs.pr_number) || github.sha }}
+      - uses: actions/setup-node@v4
+        with:
+          node-version-file: .nvmrc
+      - run: npm install -g pnpm@10.28.2
+      - run: pnpm install --frozen-lockfile
+      - name: Verify registration, sessions, HTTPS cookies and private eligibility
+        run: pnpm exec vitest run tests/identity-registration-db.test.ts tests/identity-sessions-db.test.ts
+  event-delivery:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    services:
+      postgres:
+        image: postgres:16-alpine
+        env:
+          POSTGRES_DB: circleup_identity
+          POSTGRES_USER: event_test
+          POSTGRES_PASSWORD: local-events-only
+        ports: ['5432:5432']
+        options: --health-cmd="pg_isready -U event_test -d circleup_identity" --health-interval=5s --health-timeout=5s --health-retries=10
+      valkey:
+        image: valkey/valkey:8.1-alpine
+        ports: ['6379:6379']
+        options: --health-cmd="valkey-cli ping" --health-interval=5s --health-timeout=5s --health-retries=10
+    env:
+      EVENTS_TEST: '1'
+      EVENTS_LOCAL_FIXTURE: '1'
+      IDENTITY_DATABASE_URL: postgres://event_test:local-events-only@127.0.0.1:5432/circleup_identity
+      REALTIME_DATABASE_URL: postgres://event_test:local-events-only@127.0.0.1:5432/circleup_realtime
+      EVENTS_VALKEY_URL: redis://127.0.0.1:6379
+      REALTIME_TEST: '1'
+      REALTIME_LOCAL_FIXTURE: '1'
+      REALTIME_TICKETS_URL: redis://127.0.0.1:6379/1
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+          ref: ${{ inputs.pr_number && format('refs/pull/{0}/merge', inputs.pr_number) || github.sha }}
+      - uses: actions/setup-node@v4
+        with:
+          node-version-file: .nvmrc
+      - run: npm install -g pnpm@10.28.2
+      - run: pnpm install --frozen-lockfile
+      - name: Create isolated consumer database in the disposable instance
+        run: node -e "const {Pool}=require('pg');const p=new Pool({connectionString:process.env.IDENTITY_DATABASE_URL});p.query('CREATE DATABASE circleup_realtime').finally(()=>p.end())"
+      - name: Prove transactional events and actual process restart recovery
+        run: pnpm exec vitest run tests/event-contract.test.ts tests/event-delivery-integration.test.ts --maxWorkers=2
+      - name: Prove one-use tickets and membership-gated sockets
+        run: pnpm exec vitest run tests/realtime-tickets.test.ts tests/realtime-integration.test.ts --maxWorkers=2
   # Build each service's Docker image in a separate matrix job.
   images:
     runs-on: ubuntu-latest
@@ -92,7 +174,7 @@ jobs:
   gate:
     # Run even if a dependency fails or is skipped so the gate can report failure.
     if: always()
-    needs: [pr-format, checks, images, gateway-transport]
+    needs: [pr-format, checks, identity-db, event-delivery, images, gateway-transport]
     runs-on: ubuntu-latest
     steps:
       - name: Require all checks and image builds
@@ -100,5 +182,7 @@ jobs:
         run: |
           test "${{ needs.pr-format.result }}" = success
           test "${{ needs.checks.result }}" = success
+          test "${{ needs.identity-db.result }}" = success
+          test "${{ needs.event-delivery.result }}" = success
           test "${{ needs.images.result }}" = success
           test "${{ needs.gateway-transport.result }}" = success
