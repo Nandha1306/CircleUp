@@ -8,7 +8,8 @@ export interface EventPublisher {
 }
 
 export class ValkeyEvents implements EventPublisher {
-  private client;
+  // Shared with the worker consumer so both use identical verified TLS configuration.
+  readonly client;
   constructor(url: string, tls?: { ca: Buffer; cert?: Buffer; key?: Buffer }) {
     let endpoint: URL;
     try { endpoint = new URL(url); }

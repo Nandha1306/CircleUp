@@ -8,7 +8,7 @@ export const uploadBodyLimit = 12 * 1024 * 1024;
 export const contentHash = (bytes: Buffer) => createHash('sha256').update(bytes).digest('hex');
 
 export function assertPrivateKey(key: string) {
-  if (!/^private\/groups\/[0-9a-f-]{36}\/photos\/[0-9a-f-]{36}\/original$/.test(key)) throw new Error('Invalid private object key');
+  if (!/^private\/groups\/[0-9a-f-]{36}\/photos\/[0-9a-f-]{36}\/(original|approved|thumbnail)$/.test(key)) throw new Error('Invalid private object key');
 }
 
 export interface PrivateObjects {

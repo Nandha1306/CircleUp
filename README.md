@@ -56,3 +56,5 @@ Use the issue and PR templates in .github. Each story gets its own branch and an
 Build from the root with `docker build -f services/groups/Dockerfile -t circleup-groups .`. Substitute the service folder name for the other five. Each runtime expects read-only key.pem, cert.pem and ca.pem at /run/tls and requires a trusted client certificate. DevOps owns actual certificates, APISIX deployment, networking, storage and hosting. Keep production secrets outside Git.
 
 The revised [docs v2 baseline](docs%20v2/README.md) defines service-owned policies and the 21 December Stage A deadline. Use its Excel tracker for the current plan.
+
+MO-A04: [Image worker run guide](services/media/worker/README.md) and [study notes](services/media/worker/STUDY.md).
