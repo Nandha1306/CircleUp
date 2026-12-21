@@ -57,7 +57,7 @@ export function Shell({ admin = false, pages, initial }: {
   return <main className="cu-shell">
     <header><strong>CircleUp</strong> / {admin ? 'Administration' : 'Members'}</header>
     {import.meta.env.MODE === 'development' && <p>Mock API · Example responses only</p>}
-    {step === 'ready' ? <Workspace pages={pages} initial={initial} actions={<>
+    {step === 'ready' ? <Workspace retainGroups={admin} pages={pages} initial={initial} actions={<>
         <button disabled={busy} onClick={() => run(async () => {
           enter(await api('/auth/session/refresh','POST',{}));
           report('Session refreshed.');

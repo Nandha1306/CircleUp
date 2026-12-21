@@ -27,3 +27,5 @@ checks object identity, so a session replaced by refresh survives a late
 failure. Identity rotates the refresh credential in an HttpOnly cookie.
 The API helper never reads it. Test an expired session with browser.test.ts
 and check the live local cookie flow with identity-browser.mjs.
+
+Next [Scoped policies](03-policies.md)
