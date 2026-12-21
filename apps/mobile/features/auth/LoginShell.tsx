@@ -1,0 +1,167 @@
+import React, { useEffect, useState, useSyncExternalStore } from 'react';
+import { ActivityIndicator, AppState, KeyboardAvoidingView, Platform, Pressable, SafeAreaView, ScrollView, StatusBar, StyleSheet, Text, TextInput, View } from 'react-native';
+import { LoginController } from './controller';
+import type { MobileConfig } from './config';
+import { GroupScreen, type GroupSlots } from '../shell/GroupScreen';
+
+function Button({ label, onPress, disabled = false, secondary = false }: {
+  label: string; onPress: () => void; disabled?: boolean; secondary?: boolean;
+}) {
+  return <Pressable accessibilityRole="button" accessibilityState={{ disabled }} disabled={disabled} onPress={onPress}
+    style={({ pressed }) => [styles.button, secondary && styles.secondary, (disabled || pressed) && styles.dim]}>
+    <Text style={[styles.buttonText, secondary && styles.secondaryText]}>{label}</Text>
+  </Pressable>;
+}
+
+function Field({ label, ...props }: React.ComponentProps<typeof TextInput> & { label: string }) {
+  return <View style={styles.field}><Text style={styles.label}>{label}</Text>
+    <TextInput {...props} accessibilityLabel={label} placeholderTextColor="#73849A" style={styles.input} />
+  </View>;
+}
+
+export function LoginShell({ controller, config, slots }: { controller: LoginController; config: MobileConfig; slots?: GroupSlots }) {
+  const state = useSyncExternalStore(controller.subscribe, controller.snapshot);
+  const [signup, setSignup] = useState(false);
+  const [email, setEmail] = useState('');
+  const [code, setCode] = useState('');
+  const [name, setName] = useState('');
+  const [birthDate, setBirthDate] = useState('');
+  const [region, setRegion] = useState('IN');
+  const [consent, setConsent] = useState(false);
+  const [clock, setClock] = useState(Date.now());
+  const [selectedId, setSelectedId] = useState<string>();
+  // The countdown is display-only. Identity remains responsible for OTP expiry,
+  // attempts and server throttling. Clear codes/profile inputs after sign-in.
+  useEffect(() => {
+    if (state.screen !== 'code') return;
+    const timer = setInterval(() => setClock(Date.now()), 1000);
+    return () => clearInterval(timer);
+  }, [state.screen]);
+  // Refresh on resume so backgrounded screens do not retain an unchecked
+  // session or membership snapshot when the app becomes active again.
+  useEffect(() => {
+    const subscription = AppState.addEventListener('change', status => {
+      if (status === 'active') void controller.loadGroups();
+    });
+    return () => subscription.remove();
+  }, [controller]);
+  useEffect(() => {
+    if (state.screen !== 'groups') setSelectedId(undefined);
+    if (state.screen === 'groups') { setCode(''); setName(''); setBirthDate(''); setConsent(false); }
+  }, [state.screen]);
+  const selected = state.groups.find(group => group.id === selectedId);
+  const resendSeconds = Math.max(0, Math.ceil((state.resendAt - clock) / 1000));
+
+  return <SafeAreaView style={styles.safe}>
+    <StatusBar barStyle="dark-content" />
+    <KeyboardAvoidingView style={styles.flex} behavior={Platform.OS === 'ios' ? 'padding' : undefined}>
+      <ScrollView keyboardShouldPersistTaps="handled" contentContainerStyle={styles.page}>
+        <View style={styles.container}>
+          <View style={styles.brandRow}>
+            <View style={styles.mark}><Text style={styles.markText}>C</Text></View>
+            <Text style={styles.brand}>CircleUp</Text>
+            {config.mode === 'mock' && <View style={styles.badge}><Text style={styles.badgeText}>Demo API</Text></View>}
+          </View>
+          {state.screen === 'groups' ? <>
+            <View style={styles.topline}><Text style={styles.eyebrow}>YOUR CIRCLE</Text>
+              <Pressable accessibilityRole="button" onPress={() => { void controller.logout(); }} style={styles.textAction}>
+                <Text style={styles.link}>Sign out</Text>
+              </Pressable>
+            </View>
+            {selected ? <GroupScreen key={selected.id} group={selected} onBack={() => setSelectedId(undefined)} slots={slots} /> : <>
+              <Text style={styles.title}>Good to have{ '\n' }you here.</Text>
+              <Text style={styles.subtitle}>Your people, all in one place.</Text>
+              {state.error && <Text accessibilityRole="alert" accessibilityLiveRegion="polite" style={styles.error}>{state.error}</Text>}
+              {state.busy && <View style={styles.loading}><ActivityIndicator color="#1D5FD1" /><Text style={styles.hint}>Loading your groups…</Text></View>}
+              {state.groups.map(group => <Pressable key={group.id} accessibilityRole="button" accessibilityLabel={`Open ${group.name}`}
+                onPress={() => setSelectedId(group.id)} style={styles.groupCard}>
+                <View style={styles.groupIcon}><Text style={styles.groupInitial}>{group.name.charAt(0).toUpperCase()}</Text></View>
+                <View style={styles.flex}><Text style={styles.groupTitle}>{group.name}</Text>
+                  <Text style={styles.hint}>{group.memberCount} {group.memberCount === 1 ? 'member' : 'members'} · {group.currency}</Text></View>
+                <Text style={styles.chevron}>›</Text>
+              </Pressable>)}
+              {!state.busy && !state.error && !state.groups.length && <View style={styles.card}>
+                <Text style={styles.cardTitle}>Your next circle starts here</Text>
+                <Text style={styles.subtitle}>Groups you create or join will appear here.</Text>
+              </View>}
+              <View style={styles.actions}>
+                <Button secondary label="Refresh groups" disabled={state.busy} onPress={() => { void controller.loadGroups(); }} />
+                {!!state.nextCursor && <Button secondary label="Load more" disabled={state.busy} onPress={() => { void controller.loadGroups(true); }} />}
+              </View>
+            </>}
+          </> : <>
+            <Text style={styles.eyebrow}>BETTER, TOGETHER</Text>
+            <Text style={styles.title}>{state.screen === 'code' ? 'Check your\nemail.' : signup ? 'Make room for\nyour people.' : 'Welcome to\nyour circle.'}</Text>
+            <Text style={styles.subtitle}>{state.screen === 'code' ? `Enter the six-digit code sent to ${state.email}.`
+              : 'Share moments. Stay connected. Start with your email.'}</Text>
+            <View style={styles.card}>
+              {state.screen === 'email' ? <>
+                <View style={styles.modeRow}>{[false, true].map(mode => <Pressable key={String(mode)} accessibilityRole="button"
+                  accessibilityState={{ selected: signup === mode }} disabled={state.busy} onPress={() => setSignup(mode)}
+                  style={[styles.mode, signup === mode && styles.modeSelected]}>
+                  <Text style={signup === mode ? styles.link : styles.hint}>{mode ? 'Create account' : 'Sign in'}</Text>
+                </Pressable>)}</View>
+                <Field label="Email address" value={email} onChangeText={setEmail} placeholder="you@example.com" editable={!state.busy}
+                  keyboardType="email-address" autoCapitalize="none" autoCorrect={false} autoComplete="email" />
+                {signup && <>
+                  <Field label="Your name" value={name} onChangeText={setName} maxLength={80} editable={!state.busy} autoComplete="name" />
+                  <Field label="Date of birth" value={birthDate} onChangeText={setBirthDate} placeholder="YYYY-MM-DD" maxLength={10} editable={!state.busy} />
+                  <Field label="Country code" value={region} onChangeText={value => setRegion(value.toUpperCase())} maxLength={2} editable={!state.busy}
+                    placeholder="IN" autoCapitalize="characters" autoCorrect={false} />
+                  <Pressable accessibilityRole="checkbox" accessibilityState={{ checked: consent, disabled: state.busy }} disabled={state.busy}
+                    onPress={() => setConsent(!consent)} style={styles.consent}>
+                    <View style={[styles.checkbox, consent && styles.checked]}><Text style={styles.checkText}>{consent ? '✓' : ''}</Text></View>
+                    <Text style={styles.consentText}>I consent to creating my account and using group features.</Text>
+                  </Pressable>
+                </>}
+                <Button label={state.busy ? 'Sending code…' : 'Send sign-in code'} disabled={state.busy || (signup && !consent)} onPress={() => {
+                  setCode('');
+                  void controller.requestCode(email, signup ? { displayName: name, dateOfBirth: birthDate, region, consentVersion: config.consentVersion } : undefined);
+                }} />
+                <Text style={styles.hint}>A code, not another password to remember.</Text>
+              </> : <>
+                <Field label="Email code" value={code} onChangeText={value => setCode(value.replace(/\D/g, '').slice(0, 6))} editable={!state.busy}
+                  placeholder="000000" keyboardType="number-pad" maxLength={6} autoComplete="one-time-code" textContentType="oneTimeCode" />
+                <Button label={state.busy ? 'Please wait…' : 'Verify and continue'} disabled={state.busy || code.length !== 6}
+                  onPress={() => { void controller.verify(code); }} />
+                <Button secondary label={resendSeconds ? `Resend in ${resendSeconds}s` : 'Resend code'} disabled={state.busy || resendSeconds > 0}
+                  onPress={() => { setCode(''); void controller.resend(); }} />
+                <Pressable disabled={state.busy} accessibilityRole="button" onPress={() => { setCode(''); controller.editEmail(); }} style={styles.textAction}>
+                  <Text style={styles.link}>Use a different email</Text>
+                </Pressable>
+              </>}
+              {state.error && <Text accessibilityRole="alert" accessibilityLiveRegion="polite" style={styles.error}>{state.error}</Text>}
+            </View>
+            <Text style={styles.footer}>A little closer, wherever you are.</Text>
+          </>}
+        </View>
+      </ScrollView>
+    </KeyboardAvoidingView>
+  </SafeAreaView>;
+}
+
+const styles = StyleSheet.create({
+  safe: { flex: 1, backgroundColor: '#F4F7FB' }, flex: { flex: 1 },
+  page: { flexGrow: 1, paddingHorizontal: 24, paddingTop: 24, paddingBottom: 40, alignItems: 'center' },
+  container: { width: '100%', maxWidth: 520, gap: 18 }, brandRow: { flexDirection: 'row', alignItems: 'center', gap: 10, marginBottom: 28 },
+  mark: { width: 36, height: 36, borderRadius: 12, backgroundColor: '#1D5FD1', alignItems: 'center', justifyContent: 'center' },
+  markText: { color: '#FFFFFF', fontWeight: '800', fontSize: 24 }, brand: { color: '#16324F', fontWeight: '700', fontSize: 22 },
+  badge: { marginLeft: 'auto', borderRadius: 20, backgroundColor: '#DDF2EE', paddingHorizontal: 10, paddingVertical: 6 },
+  badgeText: { color: '#087767', fontSize: 12, fontWeight: '600' }, eyebrow: { fontSize: 11, letterSpacing: 2.1, fontWeight: '700', color: '#0F8A7A' },
+  title: { color: '#16324F', fontSize: 39, lineHeight: 46, fontWeight: '700', letterSpacing: -1.2 },
+  subtitle: { color: '#586B80', fontSize: 16, lineHeight: 24 }, card: { padding: 22, gap: 18, borderRadius: 24, backgroundColor: '#FFFFFF', borderWidth: 1, borderColor: '#DCE5F0' },
+  cardTitle: { color: '#16324F', fontSize: 20, fontWeight: '600' }, field: { gap: 8 }, label: { color: '#354C65', fontWeight: '600', fontSize: 13 },
+  input: { backgroundColor: '#F8FAFD', borderWidth: 1, borderColor: '#CBD7E5', borderRadius: 12, paddingHorizontal: 14, paddingVertical: 14, fontSize: 16, color: '#16324F', minHeight: 50 },
+  modeRow: { flexDirection: 'row', backgroundColor: '#F0F4F9', borderRadius: 12, padding: 4 }, mode: { flex: 1, paddingVertical: 10, alignItems: 'center', borderRadius: 9 },
+  modeSelected: { backgroundColor: '#FFFFFF' }, link: { color: '#1D5FD1', fontWeight: '600', fontSize: 14 }, hint: { color: '#586B80', fontSize: 13, lineHeight: 20 },
+  button: { backgroundColor: '#1D5FD1', borderRadius: 12, minHeight: 50, padding: 14, alignItems: 'center', justifyContent: 'center' },
+  buttonText: { color: '#FFFFFF', fontWeight: '600', fontSize: 15 }, secondary: { backgroundColor: '#E8F0FC' }, secondaryText: { color: '#1D5FD1' }, dim: { opacity: 0.5 },
+  consent: { flexDirection: 'row', alignItems: 'center', gap: 10, paddingVertical: 5 }, checkbox: { width: 24, height: 24, borderWidth: 1, borderColor: '#A5B8D1', borderRadius: 6, alignItems: 'center', justifyContent: 'center' },
+  checked: { backgroundColor: '#1D5FD1', borderColor: '#1D5FD1' }, checkText: { color: '#FFFFFF', fontWeight: '700' }, consentText: { flex: 1, fontSize: 13, lineHeight: 20, color: '#586B80' },
+  textAction: { paddingVertical: 12, alignItems: 'center' }, error: { color: '#A51E32', backgroundColor: '#FFF0F2', padding: 14, borderRadius: 12, lineHeight: 21, fontSize: 14 },
+  footer: { textAlign: 'center', color: '#586B80', fontSize: 12, marginTop: 5 }, topline: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between' },
+  groupCard: { flexDirection: 'row', gap: 14, alignItems: 'center', backgroundColor: '#FFFFFF', padding: 18, borderRadius: 18, borderWidth: 1, borderColor: '#DCE5F0' },
+  groupIcon: { width: 48, height: 48, borderRadius: 16, backgroundColor: '#E8F0FC', alignItems: 'center', justifyContent: 'center' },
+  groupInitial: { color: '#1D5FD1', fontSize: 22, fontWeight: '700' }, groupTitle: { color: '#16324F', fontWeight: '600', fontSize: 17, marginBottom: 4 },
+  chevron: { fontSize: 28, color: '#73849A' }, loading: { flexDirection: 'row', alignItems: 'center', gap: 10 }, actions: { gap: 10 },
+});
