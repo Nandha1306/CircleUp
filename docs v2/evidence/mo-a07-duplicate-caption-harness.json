@@ -1,0 +1,60 @@
+{
+  "schemaVersion": 1,
+  "criterion": "N-06",
+  "acceptance": "Pending",
+  "pendingReasons": [
+    "Sponsor has not confirmed the 4G profile or acceptance endpoint",
+    "Android device/real-network evidence is still pending"
+  ],
+  "definitions": {
+    "start": "Upload action begins, before reservation/authentication/network work; retry time is retained",
+    "preview": "Thumbnail image load callback in the uploader UI",
+    "processedReady": "First ready status observed; includes client polling delay",
+    "fullFileReady": "Authenticated approved-file download body received by an automatic timing-only probe",
+    "probe": "Adds concurrent download traffic in opt-in diagnostic mode; not the ordinary browsing workload"
+  },
+  "sampleCount": 1,
+  "failedOrRetriedCount": 0,
+  "incompleteCount": 1,
+  "previewMs": {
+    "count": 0,
+    "p50": null,
+    "p95": null,
+    "max": null
+  },
+  "fullFileReadyMs": {
+    "count": 0,
+    "p50": null,
+    "p95": null,
+    "max": null
+  },
+  "samples": [
+    {
+      "sample": 1,
+      "sourceBytes": 10000000,
+      "isTenDecimalMB": true,
+      "observer": "uploader",
+      "environment": {
+        "platform": "web",
+        "deviceModel": "isolated desktop Chrome",
+        "osVersion": "Windows",
+        "build": "release 8979a33 plus local A07 changes",
+        "sourceKind": "synthetic",
+        "network": {
+          "kind": "unshaped-local",
+          "uploadMbps": null,
+          "downloadMbps": null,
+          "rttMs": null,
+          "lossPercent": null
+        }
+      },
+      "timingsMs": {},
+      "failures": [],
+      "result": "incomplete",
+      "previewVisibleMs": null,
+      "fullFileReadyMs": null,
+      "acceptance": "Pending"
+    }
+  ],
+  "harnessFailure": "browser-flow-failed"
+}
