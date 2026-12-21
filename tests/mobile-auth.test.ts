@@ -32,6 +32,9 @@ describe('Mobile API and configuration', () => {
     await api.refresh(session.refreshToken!);
     await api.logout(session.accessToken);
     const calls = transport.mock.calls;
+    for (const [, options] of calls) {
+      expect(options!.headers).toMatchObject({ 'X-CircleUp-Client': 'mobile' });
+    }
     expect(calls[0][0]).toBe('https://api.example.org/v1/auth/otp/request');
     expect(JSON.parse(calls[0][1]!.body as string)).toEqual({ email: 'ana@example.org' });
     expect(JSON.parse(calls[1][1]!.body as string)).toEqual({ email: 'ana@example.org', code: '123456', admin: false, profile });

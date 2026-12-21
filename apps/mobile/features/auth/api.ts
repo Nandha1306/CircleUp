@@ -56,7 +56,7 @@ export function createMobileApi(baseUrl: string, transport: typeof fetch = fetch
     const timer = setTimeout(() => abort.abort(), timeoutMs);
     try {
       const response = await transport(`${baseUrl}${path}`, { method, credentials: 'omit', signal: abort.signal,
-        headers: { Accept: 'application/json', ...(body !== undefined ? { 'Content-Type': 'application/json' } : {}),
+        headers: { Accept: 'application/json', 'X-CircleUp-Client': 'mobile', ...(body !== undefined ? { 'Content-Type': 'application/json' } : {}),
           ...(token ? { Authorization: `Bearer ${token}` } : {}) },
         ...(body !== undefined ? { body: JSON.stringify(body) } : {}) });
       if (!response.ok) {

@@ -1,0 +1,94 @@
+# Realtime event consumer (NA-A03)
+
+Realtime has an NA-A03 consumer that persists Identity session revocations in its own database, plus NA-A04 one-use tickets and membership-gated socket subscriptions. Retained replay/client recovery remains NA-A05; proactive live revocation enforcement remains NA-A06.
+
+## Data flow
+
+Identity commits session revocation plus an outbox event, then a separate publisher appends to identity.events. Realtime validates account.revoked, inserts a unique (consumer_name,event_id) receipt and its revoked-session projection in one transaction, commits, then ACKs the stream entry. Duplicate publication/redelivery does not repeat the business effect. The event's UUID is distinct from each Valkey entry ID.
+
+Database: circleup_realtime, using REALTIME_DATABASE_URL only. Migration 001 creates realtime.processed_events, realtime.revoked_sessions, realtime.delivery_failures and the version table. This migration command requires the database to exist; it does not create a database or access Identity tables.
+
+## Configure and run
+
+1. Create a dedicated circleup_realtime PostgreSQL database/user through your normal local database setup. Keep it separate from circleup_identity.
+2. Copy [config.events.example.env](config.events.example.env) to ignored .env.events.local at the repository root. Supply the Realtime URL and authenticated TLS Valkey URL/CA. A disposable local loopback fixture may explicitly use redis:// with EVENTS_LOCAL_FIXTURE=1 outside production; normal configuration requires rediss:// with certificate validation.
+3. Apply Identity migration 003 with `pnpm run identity:migrate`, and Realtime migration 001 with `pnpm run realtime:events:migrate`. Never migrate implicitly at worker startup.
+4. In separate root terminals run `pnpm run identity:demo`, `pnpm run identity:publish` and `pnpm run realtime:consume`. HTTP, producer delivery and consumer recovery have separate lifecycles. Existing HTTP ports remain unchanged; these workers add no public listener.
+5. Sign in and log out using the Identity API, or exercise refresh replay. Identity immediately enforces its own stored revocation. The publisher/consumer should then persist the corresponding Realtime projection asynchronously.
+
+Worker logs report safe healthy/retrying transitions and attempted work counts without bodies/credentials. Worker health does not mean the entire backlog is empty. Inspect producer pending count/oldest creation time, its attempts/last_error, consumer delivery_failures and Valkey XPENDING with your authorized database/Valkey tooling. Realtime HTTP's existing stub readiness is not event-worker readiness.
+
+Images contain server.mjs plus publisher.mjs (Identity) or consumer.mjs (Realtime), and migrate.mjs with SQL files. Override the command with `node publisher.mjs`, `node consumer.mjs` or `node migrate.mjs` for the respective one-off/worker process. Default image commands still start HTTP. Container migration paths use IDENTITY_MIGRATIONS_DIR or REALTIME_MIGRATIONS_DIR; source CLI commands resolve files beside the module by default.
+
+## Recovery and limits
+
+- The group realtime-revocations-v1 starts at retained history only when first created. Existing group progress is preserved. Process names are unique; logical receipt identity is stable.
+- Every pass handles bounded new/recovered batches. XAUTOCLAIM scans idle pending entries (normally 30 seconds). No BLOCK call is used: an abortable 500 ms worker idle delay avoids tying up the command connection. Expired publisher claims recover after a 60-second lease; stale-token completion cannot overwrite a newer lease.
+- Processing attempts are stored durably. After five failures, bounded bodies are preserved in identity.events.dead-letter before the original ACK. DLQ failure keeps the original pending. A crash between append/ACK may duplicate a dead letter. Preserve the original event UUID when replaying the same event.
+- Oversized bodies are not truncated-and-ACKed; they stay pending and require operator action. DLQ bodies are untrusted raw input: restrict access and do not log them.
+- Published outboxes and receipts are retained. There is no automatic trimming/expiry or general redrive endpoint. Agree a replay/redrive horizon before deleting receipts or stream entries. Valkey persistence/AOF, no-eviction deployment, TLS/ACL provisioning and backups remain deployment responsibilities. Worker restart acceptance does not prove recovery from broker data loss.
+- The consumer is specifically for account.revoked. Future Identity event types need an explicit skip/handler decision rather than being silently treated as session revocations. Different event types may require ordering rules; this implementation makes no generic ordering guarantee.
+
+## Test and learn
+
+Run ordinary `pnpm check` for unit/types/contracts/builds. Real delivery tests require disposable PostgreSQL databases with the exact producer/consumer names plus Valkey:
+
+```powershell
+$env:EVENTS_TEST = '1'
+$env:EVENTS_LOCAL_FIXTURE = '1'
+# Supply disposable IDENTITY_DATABASE_URL, REALTIME_DATABASE_URL and EVENTS_VALKEY_URL.
+pnpm exec vitest run tests/event-contract.test.ts tests/event-delivery-integration.test.ts --maxWorkers=2
+```
+
+The dedicated CI event-delivery job supplies these fixtures and is required by the gate. Tests terminate actual child processes at publish-before-mark, before consumer COMMIT and after COMMIT-before-ACK, then restart and verify recovery. Additional cases cover rollback, duplicate races, fencing, disconnect/reconnect, poison retries and failed dead-letter delivery. Do not use development/production databases for these fault tests.
+
+Local learning guides: [consumer code and logic](../../learning/services/realtime/01-revocation-consumer.md), [Identity producer](../../learning/services/identity/12-outbox-code-and-logic.md), [shared protocol/lifecycle](../../learning/shared/01-durable-events.md). The guides remain under the existing local ignore rule.
+
+## NA-A04 ticket and socket operations
+
+Copy config.example.env to ignored .env.realtime.local and supply your dedicated Realtime database URL, ticket Valkey URL, trusted Identity public-key path/labels and Groups RPC TLS settings. Match the labels to Identity; never copy its private signing key. Use existing migration 001 before startup. Tests below use disposable databases, not the developer account database. No A04 migration is added.
+
+Run `pnpm run realtime:serve` in a separate terminal alongside the existing A03 consumer. Startup checks dependencies; /readyz returns 503 if ticket storage, projection or membership channel becomes unavailable. /healthz only proves this process responds. Neither proves zero revocation lag. Normal service TLS/mTLS uses /run/tls files; explicit CIRCLEUP_LOCAL=1 permits direct loopback HTTP outside production. Public WSS remains through APISIX. A disposable loopback ticket/RPC fixture additionally requires REALTIME_LOCAL_FIXTURE=1; production requires validated TLS and private RPC mTLS.
+
+POST /realtime/tickets with no body or query:
+
+```http
+Authorization: Bearer YOUR_ACCESS_TOKEN
+X-CircleUp-Client: mobile
+```
+
+For browser fetch, use web, the exact configured HTTPS Origin, the in-memory access token and credentials: omit. Cookies are rejected on this endpoint. The Identity access cookie's /v1 path is not used as ticket transport. A 201 response contains {ticket,expiresAt} with no-store; lifetime is 30 seconds capped at access expiry. Never put the ticket in a URL or logs.
+
+Connect to /realtime/socket and send this first text frame within five seconds:
+
+```json
+{"type":"authenticate","ticket":"THE_RETURNED_TICKET"}
+```
+
+Expected frame: {"type":"authenticated"}. Reusing that ticket on any socket is denied. Then send:
+
+```json
+{"type":"subscribe","groupId":"YOUR_GROUP_UUID"}
+```
+
+Groups must report active member/owner and available group features. Success returns subscribed with groupId and membership revision. An outsider receives SUBSCRIPTION_DENIED and closes. An unavailable RPC denies with DEPENDENCY_UNAVAILABLE. Unsubscribe uses {type:unsubscribe,groupId} and is idempotent. A subscribe cursor must match a stream ID such as 1-0; it still authorizes first, then returns resync_required with REPLAY_UNAVAILABLE because retained replay is A05.
+
+Socket Origin must equal the configured browser Origin if supplied. Missing Origin supports native clients, still requiring the ticket. Binary frames, unknown fields, repeated authenticate and operations before authentication fail. Limits: 4096-byte frames, eight queued/running operations, 32 subscriptions/socket, 256 connections/process and 64 KiB buffered-output guard. Admission limits are local to each process: 120 realtime attempts/minute per immediate peer IP and ten ticket issues/minute per actor. Configure gateway-wide limits and trusted forwarding deliberately; arbitrary forwarded headers are not trusted. No end-to-end event fan-out is claimed yet.
+
+Fatal errors send a safe error frame when possible, request close and immediately terminate. Clients must handle socket close even if no error frame/close code arrives. Shutdown terminates connections and clears timers/subscriptions. Logging is disabled for this HTTP application to avoid recording credentials; operational startup/readiness messages remain safe categories. Add structured metrics separately without raw frames/tickets.
+
+Known session revocation is checked against the A03 projection on issuance, consumption and subscribe; asynchronous lag remains. Passive sockets are not yet proactively disconnected on membership/revocation changes. The original access expiry closes authenticated sockets; ticket expiry only controls initial consumption. Production synchronization and live invalidation are A06.
+
+### A04 acceptance tests
+
+```powershell
+$env:REALTIME_TEST = '1'
+$env:REALTIME_LOCAL_FIXTURE = '1'
+# Supply disposable REALTIME_TICKETS_URL and REALTIME_DATABASE_URL (circleup_realtime).
+pnpm exec vitest run tests/realtime-tickets.test.ts tests/realtime-integration.test.ts --maxWorkers=2
+```
+
+The real socket suite uses a local gRPC membership fixture. It does not claim production Groups TLS interoperability. The required event-delivery CI job runs it explicitly; ordinary pnpm check skips the opt-in cases. Source guides: [tickets and actor code](../../learning/services/realtime/03-tickets-code-and-logic.md), [socket and membership code](../../learning/services/realtime/04-socket-and-membership-code-and-logic.md). Learning remains under the existing local ignore rule.
+
+
+A04 verification: Node 24 focused acceptance passed 30 tests (12 service/protocol plus 18 real Valkey/PostgreSQL/socket/RPC-fixture cases), including a real 1.2-second membership deadline. Full pnpm check passed lint, types, contracts, 123 ordinary tests and builds; its 51 opt-in skips were not counted as integration successes. The final Realtime Node 24 image built from an isolated context containing the required exact source/manifests/contracts, started against disposable providers, returned 200 readiness and stopped on SIGTERM with exit 0. Direct repository-context builds were blocked by an inaccessible Windows dependency link in an unrelated temporary checkout, even with explicit ignores; no temporary checkout was deleted. Hosted CI, public gateway WSS and deployed Groups mTLS interoperability remain unverified. No developer environment/database was modified.

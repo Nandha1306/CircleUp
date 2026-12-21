@@ -1,11 +1,18 @@
 # Mobile shell and email login — MO-A01
 
 Mohan owns this shell; Niviya reviews it. Work is isolated on
-`feat/mo-a01-mobile-login`, based on main `36b9c01`. It does not include the
+`feat/mo-a01-mobile-login`, integrated with release. It does not include the
 independent Media PR changes. Read [the short study guide](STUDY.md) first for
 the flow and changed-file map.
 
 ## What works
+
+Requests now include `X-CircleUp-Client: mobile`, required by session-enabled
+Identity. The prior Groups/Map development screen remains available with
+`EXPO_PUBLIC_GROUPS_DEMO=1`; restart Expo after changing it. It uses synthetic
+accounts and is not connected to the login controller. The normal login screen
+retains its documented map slots. Real Groups/Maps acceptance remains pending.
+See the [release integration lesson](../../learning/mobile/01-release-integration.md).
 
 The member flow requests an email OTP, verifies a six-digit code and opens the
 group list. Registration adds display name, birth date, region and explicit
