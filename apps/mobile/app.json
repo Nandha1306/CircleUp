@@ -7,6 +7,16 @@
       "ios"
     ],
     "plugins": [
+      "expo-secure-store",
+      [
+        "expo-location",
+        {
+          "locationWhenInUsePermission": "Share your location with your CircleUp group only when you choose to.",
+          "isAndroidBackgroundLocationEnabled": true,
+          "isAndroidForegroundServiceEnabled": true,
+          "isIosBackgroundLocationEnabled": false
+        }
+      ],
       "expo-sharing",
       [
         "expo-image-picker",
@@ -16,6 +26,11 @@
           "microphonePermission": false
         }
       ]
-    ]
+    ],
+    "android": {
+      "permissions": [
+        "POST_NOTIFICATIONS"
+      ]
+    }
   }
 }

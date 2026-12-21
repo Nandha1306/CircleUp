@@ -216,6 +216,46 @@ describe('Mobile sign-in state and sessions', () => {
 });
 
 
+describe('Location credential lifecycle', () => {
+  it('shares refresh across group, photo and location callers', async () => {
+    const { api, controller, advance } = setup();
+    await signIn(controller);
+    advance(901000);
+    let finish!: (value: Session) => void;
+    vi.mocked(api.refresh).mockImplementationOnce(() => new Promise(resolve => { finish = resolve; }));
+    const groups = controller.loadGroups();
+    const location = controller.locationCredential();
+    const photo = controller.accessToken();
+    finish({ ...session, accessToken: 'shared-access' });
+    await groups;
+    expect((await location).token).toBe('shared-access');
+    expect(await photo).toBe('shared-access');
+    expect(api.refresh).toHaveBeenCalledTimes(1);
+  });
+  it('returns only a bounded access credential and shares token refresh', async () => {
+    const {api, controller, advance} = setup();
+    await signIn(controller);
+    expect(await controller.locationCredential()).not.toHaveProperty('refreshToken');
+    advance(601000);
+    const credentials = await Promise.all([controller.locationCredential(), controller.locationCredential()]);
+    expect(credentials[0].token).toBe('rotated-access');
+    expect(credentials[1]).toEqual(credentials[0]);
+    expect(api.refresh).toHaveBeenCalledTimes(1);
+  });
+  it('logout invalidates pending refresh and invokes collection cleanup', async () => {
+    const {api, controller, advance} = setup();
+    await signIn(controller); advance(601000);
+    let complete!: (value: Session) => void;
+    vi.mocked(api.refresh).mockImplementationOnce(() => new Promise(resolve => { complete = resolve; }));
+    const clear = vi.fn(); controller.onSessionCleared(clear);
+    const pending = controller.locationCredential();
+    const denied = expect(pending).rejects.toMatchObject({status: 401});
+    await controller.logout(); complete(session); await denied;
+    expect(clear).toHaveBeenCalledTimes(1);
+    await expect(controller.locationCredential()).rejects.toMatchObject({status: 401});
+  });
+});
+
 describe('Media session bridge',()=>{
   it('shares refresh rotation between group loading and album requests', async () => {
     const { api, controller, advance } = setup();

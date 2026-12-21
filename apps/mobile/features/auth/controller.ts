@@ -129,6 +129,31 @@ export class LoginController {
     } finally { if (revision === this.revision) this.patch({ busy: false }); }
   }
 
+  private sessionClearListeners = new Set<() => void>();
+  private locationRefresh?: Promise<Session>;
+  onSessionCleared(listener: () => void) {
+    this.sessionClearListeners.add(listener);
+    return () => { this.sessionClearListeners.delete(listener); };
+  }
+
+  // Only the explicitly consented location task may retain this access token
+  // in platform SecureStore, bounded by the share/access expiry. Never expose
+  // a refresh token to a headless task.
+  async locationCredential(): Promise<{token: string; expiresAt: number}> {
+    const current = this.session;
+    const revision = this.revision;
+    if (!current) throw new ApiError(401, 'SESSION_EXPIRED', 'Sign in again.');
+    if (this.expiresAt - this.now() < 305_000) {
+      this.locationRefresh ??= this.renew(current).finally(() => { this.locationRefresh = undefined; });
+      let renewed: Session;
+      try { renewed = await this.locationRefresh; }
+      catch (error) { if (revision === this.revision) this.clearSession('Sign in again.'); throw error; }
+      if (revision !== this.revision || !this.session) throw new ApiError(401, 'SESSION_EXPIRED', 'Sign in again.');
+      this.save(renewed);
+    }
+    return {token: this.session!.accessToken, expiresAt: this.expiresAt};
+  }
+
   // Media receives a current in-memory token, never a persisted/query token.
   // Concurrent thumbnail requests share a rotating-token refresh operation.
   private mediaRefresh?: Promise<Session>;
@@ -147,6 +172,7 @@ export class LoginController {
 
   private clearSession(error?: string) {
     ++this.revision;
+    for (const listener of this.sessionClearListeners) { try { listener(); } catch { /* Session must still be cleared if native cleanup fails. */ } }
     this.session = undefined;
     this.expiresAt = 0;
     this.profile = undefined;

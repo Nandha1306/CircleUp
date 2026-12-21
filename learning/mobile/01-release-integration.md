@@ -28,3 +28,5 @@ and backend membership checks remain necessary. The transport test checks the
 header on its captured requests. Run `pnpm exec vitest run tests/mobile-auth.test.ts`.
 Physical Android and real service acceptance remain pending; CI verifies the
 combined code before merge, and its result is reported separately.
+
+[Next: Android location sharing](02-android-location-sharing.md) | [Learning index](README.md)
