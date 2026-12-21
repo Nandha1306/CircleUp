@@ -132,6 +132,12 @@ export class SessionService implements SessionOperations {
     return result;
   }
 
+  /** Answer trusted workload requests without exposing account/session records. */
+  async active(userId: string, sessionId: string): Promise<boolean> {
+    const session = await this.repository.find(sessionId);
+    return Boolean(session && session.accountId === userId && !session.revokedAt && session.expiresAt.getTime() > this.now());
+  }
+
   /** Combine library verification with live session state for immediate Identity-side revocation. */
   async authenticate(token: string): Promise<AccessIdentity> {
     let identity: AccessIdentity;

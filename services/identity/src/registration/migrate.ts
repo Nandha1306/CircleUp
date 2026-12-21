@@ -18,6 +18,7 @@ export async function migrateIdentity(pool: Pool): Promise<void> {
       '001_identity_registration.sql',
       '002_identity_sessions.sql',
       '003_identity_event_outbox.sql',
+      '004_admin_mfa.sql',
     ];
 
     for (const [index, file] of migrations.entries()) {

@@ -172,7 +172,14 @@ jobs:
         env:
           A05_FULL_TEST: '1'
           A05_BROWSER_TEST: '1'
-        run: pnpm exec vitest run tests/a05-complete.test.ts
+        run: pnpm exec vitest run tests/a05-complete.test.ts tests/a06-providers.test.ts --maxWorkers=1
+      - name: Prove APISIX HTTPS and WSS against actual mTLS providers
+        env:
+          A05_FULL_TEST: '1'
+          A06_GATEWAY_TEST: '1'
+        run: |
+          docker pull apache/apisix:3.14.1-debian
+          pnpm exec vitest run tests/a06-gateway.test.ts --maxWorkers=1
       - name: Preserve actual member-screen evidence
         if: always()
         uses: actions/upload-artifact@v4

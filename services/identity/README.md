@@ -1,6 +1,13 @@
 # Identity service
 
-Identity owns registration-age checks, email verification and sessions. NA-A01 connects OTP/account registration; NA-A02 adds signed access tokens, durable refresh rotation, logout and private join eligibility. Fake email delivery remains local-only. Production delivery, scoped policy administration and enrollment approval are separate work.
+A06 adds POST /v1/auth/admin/session: an active member session plus provisioned TOTP
+MFA issues a five-minute policy credential. Apply migration 004 first and configure
+IDENTITY_ADMIN_GRANTS_FILE privately. Private SessionStatusService shares the existing
+mTLS port 9101; authorize owner certificate fingerprints with
+IDENTITY_SESSION_CLIENT_FINGERPRINTS. Provisioning, request examples and limits:
+[A06 learning guide](../../learning/services/realtime/11-live-revocation-and-tls.md).
+
+Identity owns registration-age checks, email verification and sessions. NA-A01 connects OTP/account registration; NA-A02 adds signed access tokens, durable refresh rotation, logout and private join eligibility. Fake email delivery remains local-only. Production delivery and enrollment approval remain separate work. A06 adds MFA-backed owner policy grants and private live-session checks; see the learning guide below.
 
 ## Current files and flow
 
@@ -92,7 +99,7 @@ For manual Postman verification, stop any existing process on 8101, select `Iden
 
 Request and verification routes validate schemas and emit application/problem+json errors. Unknown fields are rejected before Fastify strips them. Expired/used/incorrect/locked codes receive the same 401 INVALID_OTP response. New-account profile errors return 400 or 403 and roll back account creation/consumption. Existing users need only email/code; their stored profiles are not overwritten. Normal startup without configured providers returns 503 readiness and OTP dependency errors; liveness remains available.
 
-The configured local demo now issues ES256 access JWTs and persists a login plus its initial refresh generation in the registration transaction. Admin MFA requests still fail with 503. No production email provider or end-user production deployment is enabled. Other services must explicitly trust the issuer/audience/public key and integrate revocation before using these tokens.
+The configured local demo now issues ES256 access JWTs and persists a login plus its initial refresh generation in the registration transaction. Legacy combined admin OTP requests still fail closed; configured administrators elevate an active session through POST /v1/auth/admin/session with TOTP MFA. No production email provider or end-user production deployment is enabled. Other services must explicitly trust the issuer/audience/public key and integrate revocation before using these tokens.
 
 Read [VERIFIED_CONTACT.md](VERIFIED_CONTACT.md) before integration with Pavi; it records implemented contact fields and the pending token mapping/agreement. Read [lesson 05](../../learning/services/identity/02-startup-and-http-flow.md) for Fastify syntax, exact request flow and step-by-step modifications.
 
@@ -112,7 +119,7 @@ Send `X-CircleUp-Client: mobile` for Postman/mobile verification, refresh and lo
 
 Browser requests use `X-CircleUp-Client: web`, the configured exact Origin and credentials-enabled fetch. The server sets Secure HttpOnly SameSite=Strict cookies: circleup_access at /v1, circleup_refresh at /v1/auth/session. Browser JSON excludes refreshToken but still contains accessToken for the existing response contract; keep access credentials in memory, not localStorage/sessionStorage. Exact Origin plus the required custom header and restricted CORS protect cookie operations. Browser refresh can omit the body; mixing a body token with web cookies is rejected. Cookies clear with identical paths after logout or refresh authentication denial. Refresh cookie duration follows remaining absolute family lifetime. Server revocation/expiry remains authoritative.
 
-Access JWTs use ES256, typ at+jwt, a configured key ID/issuer/audience, 15-minute expiry and zero clock tolerance. Claims contain sub, sid, email, email_verified, iat, exp and jti; no DOB, age, phone or admin role. Identity's authentication operation checks signature/claims AND current stored family state. Other services' immediate revocation integration and realtime disconnect events are not supplied merely by signature verification and remain coordinated follow-up work.
+Access JWTs use ES256, typ at+jwt, a configured key ID/issuer/audience, 15-minute expiry and zero clock tolerance. Claims contain sub, sid, email, email_verified, iat, exp and jti; no DOB, age, phone or admin role. Identity's authentication operation checks signature/claims AND current stored family state. A06 connects Groups/Location HTTP requests to Identity live-session checks and Realtime sockets to the revocation projection. Signature verification alone is insufficient.
 
 CheckJoinEligibility accepts Groups' user ID, positive version string such as v2, age bounds and IANA timezone. Identity derives the trusted current date in that zone and reads DOB privately. Missing accounts are denied. Invalid input returns INVALID_ARGUMENT; database errors return UNAVAILABLE; unauthorized certificates return PERMISSION_DENIED. The result contains only eligible and the requested policyVersion. Registration still evaluates its global UTC policy; join-policy versions belong to Groups. Pool acquisition is bounded at five seconds and eligibility SQL at 800 ms; the Groups caller has a 1.2-second RPC deadline, so a saturated pool can cause a caller timeout before storage acquisition completes.
 

@@ -37,6 +37,7 @@ import { MembershipClient } from '../../services/realtime/src/membership.js';
 import { GroupFeed, groupFeedName } from '../../services/realtime/src/group-feed.js';
 import { realtimePool, migrateRealtime } from '../../services/realtime/src/events/database.js';
 import { MemberSession } from '../../packages/member-ui/session.js';
+import { AdminService } from '../../services/identity/src/admin.js';
 
 /** Start actual feature providers on disposable databases; only email delivery/certificates are fixtures. */
 export async function completeEnvironment() {
@@ -44,6 +45,7 @@ export async function completeEnvironment() {
   const tls = mkdtempSync(join(tmpdir(), 'circleup-a05-'));
   writeFileSync(join(tls, 'key.pem'), certificate.read('server-key.pem'));
   writeFileSync(join(tls, 'cert.pem'), certificate.read('server.pem'));
+  writeFileSync(join(tls, 'ca.pem'), certificate.read('ca.pem'));
   const groupTls = mkdtempSync(join(tmpdir(), 'circleup-a05-group-'));
   for (const [file, from] of [['key.pem', 'groups-key.pem'], ['cert.pem', 'groups.pem'], ['ca.pem', 'ca.pem']]) {
     writeFileSync(join(groupTls, file), certificate.read(from));
@@ -71,28 +73,40 @@ export async function completeEnvironment() {
   const registration = new RegistrationService(new PostgresRegistrationRepository(identityPool), randomBytes(32));
   const sessions = new SessionService(new SessionRepository(identityPool), tokens);
   const mailbox = new FakeOtpMailbox();
+  const adminGrantsFile = join(tls, 'admin-grants.json');
+  writeFileSync(adminGrantsFile, '[]');
   const eligibility = await startEligibility(new EligibilityService(new PostgresEligibilityAccounts(identityPool)), {
     host: '127.0.0.1', port: 0, allowedClientFingerprint: certificate.groupsFingerprint,
+    sessions,
     credentials: grpc.ServerCredentials.createSsl(certificate.read('ca.pem'), [{ private_key: certificate.read('server-key.pem'), cert_chain: certificate.read('server.pem') }], true),
   });
   vi.stubEnv('GROUPS_IDENTITY_TARGET', '127.0.0.1:' + eligibility.port);
   vi.stubEnv('GROUPS_IDENTITY_TLS_DIR', groupTls); vi.stubEnv('GROUPS_POLICY_TIME_ZONE', 'UTC');
+  vi.stubEnv('MEMBER_IDENTITY_TARGET', 'localhost:' + eligibility.port);
+  vi.stubEnv('MEMBER_IDENTITY_TLS_DIR', groupTls);
   const identity = createService('identity', app => identityRoutes(app, { registration, delivery: mailbox,
-    sessions, webOrigin, session: (account, writer) => sessions.create(account, writer) }));
+    sessions, webOrigin, admin: new AdminService(identityPool, sessions, tokens, adminGrantsFile),
+    session: (account, writer) => sessions.create(account, writer) }));
   const groupApp = createService('groups', groupRoutes);
+  vi.stubEnv('GROUPS_MEMBERSHIP_TLS_DIR', tls);
   const membership = await startMembership(0);
   vi.stubEnv('LOCATION_GROUPS_PORT', String(membership.port));
+  vi.stubEnv('LOCATION_GROUPS_TLS_DIR', groupTls);
   const location = createService('location', locationRoutes);
-  const member = new MembershipClient('127.0.0.1:' + membership.port, grpc.credentials.createInsecure());
+  const member = new MembershipClient('localhost:' + membership.port, grpc.credentials.createSsl(
+    certificate.read('ca.pem'), certificate.read('groups-key.pem'), certificate.read('groups.pem'),
+  ));
   const tickets = new ValkeyTickets(process.env.REALTIME_TICKETS_URL!); await tickets.ready();
   const replay = new ValkeyReplay(process.env.REALTIME_REPLAY_URL!); await replay.ready();
   const rt = createRealtime({ verifier: new PublicActorVerifier(config), tickets: new TicketService(tickets, revocationLookup(realtime)),
     replay, membership: member, webOrigin, pollMs: 40, ready: async () => {}, close: async () => {} }, true);
   // Fastify's custom serverFactory address label defaults to HTTP even for our HTTPS server.
-  const urls = { identity: (await identity.listen({ host: '127.0.0.1', port: 0 })).replace('http:', 'https:'),
-    groups: (await groupApp.listen({ host: '127.0.0.1', port: 0 })).replace('http:', 'https:'),
-    location: (await location.listen({ host: '127.0.0.1', port: 0 })).replace('http:', 'https:'),
-    realtime: (await rt.listen({ host: '127.0.0.1', port: 0 })).replace('http:', 'https:') };
+  const fixtureHost = process.env.A06_GATEWAY_TEST === '1' && process.platform !== 'win32' ? '0.0.0.0' : '127.0.0.1';
+  const address = async (app: typeof identity) => (await app.listen({ host: fixtureHost, port: 0 }))
+    .replace('http:', 'https:').replace('0.0.0.0', '127.0.0.1');
+  const urls = { identity: await address(identity), groups: await address(groupApp),
+    location: await address(location), realtime: (await rt.listen({ host: fixtureHost, port: 0 }))
+      .replace('http:', 'https:').replace('0.0.0.0', '127.0.0.1') };
   const streams = (['groups', 'location'] as const).map(source => new EventStream(process.env.EVENTS_VALKEY_URL!, `${source}.events`, groupFeedName));
   for (const stream of streams) { await stream.ready(); await stream.group(); }
   const publishers = [new ProducerOutbox(groups, 'groups'), new ProducerOutbox(locations, 'location')];
@@ -114,6 +128,9 @@ export async function completeEnvironment() {
   const trustedFetch: typeof fetch = async (input, init) => new Promise((resolve, reject) => {
     const requestUrl = typeof input === 'string' || input instanceof URL ? input : input.url;
     const req = request(requestUrl, { method: init?.method ?? 'GET', ca: certificate.read('ca.pem'),
+      ...(process.env.CIRCLEUP_LOCAL_MTLS === '1' ? {
+        key: certificate.read('groups-key.pem'), cert: certificate.read('groups.pem'),
+      } : {}),
       headers: Object.fromEntries(new Headers(init?.headers)), signal: init?.signal ?? undefined }, response => {
       const chunks: Buffer[] = []; response.on('data', chunk => chunks.push(Buffer.from(chunk)));
       response.on('end', () => resolve(new Response(response.statusCode === 204 ? null : Buffer.concat(chunks).toString(), { status: response.statusCode })));
@@ -133,7 +150,9 @@ export async function completeEnvironment() {
       body: body ? JSON.stringify(body) : undefined });
     return { status: response.status, body: response.status === 204 ? undefined : await response.json() };
   };
-  return { urls, webOrigin, frontendPort, tls, ca: certificate.read('ca.pem'), mailbox, nativeLogin, api, groups, locations, replay, trustedFetch,
+  return { urls, webOrigin, frontendPort, tls, adminGrantsFile,
+    clientTls: { ca: certificate.read('ca.pem'), key: certificate.read('groups-key.pem'), cert: certificate.read('groups.pem') },
+    ca: certificate.read('ca.pem'), mailbox, nativeLogin, api, groups, locations, replay, trustedFetch,
     pause(value: boolean) { paused = value; },
     async close() {
       stopped = true; await loop;

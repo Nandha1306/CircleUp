@@ -2,6 +2,11 @@
 
 The API listens on 8102; membership RPC listens on 9102.
 
+Membership RPC uses validated client certificates from `/run/tls` in deployment.
+`GROUPS_MEMBERSHIP_TLS_DIR` selects another mounted directory containing `ca.pem`,
+`key.pem` and `cert.pem`. Setting it also enables mTLS in local mode; without it,
+explicit non-production `CIRCLEUP_LOCAL=1` permits the existing loopback fixture.
+
 For real member mode copy config.example.env into ignored .env.groups.local and replace
 database placeholders locally. MEMBER_JWT_* must match Identity's public token configuration.
 This enables verified member routes, rejects local fixture tokens and does not grant admin access.

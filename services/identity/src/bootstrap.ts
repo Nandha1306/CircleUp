@@ -12,6 +12,7 @@ import { FakeOtpMailbox } from './otp-delivery.js';
 import { EligibilityService } from './eligibility/service.js';
 import { PostgresEligibilityAccounts } from './eligibility/repository.js';
 import { startEligibility } from './eligibility/server.js';
+import { AdminService } from './admin.js';
 
 /** Compose the guarded local providers; production email delivery remains a separate integration. */
 export async function localIdentity(pool: Pool) {
@@ -37,7 +38,8 @@ export async function localIdentity(pool: Pool) {
     new PostgresRegistrationRepository(pool),
     Buffer.from(secret, 'hex'),
   );
-  const sessions = new SessionService(new SessionRepository(pool), await configuredTokens());
+  const tokens = await configuredTokens();
+  const sessions = new SessionService(new SessionRepository(pool), tokens);
   await registration.ready();
   await sessions.ready();
   // Construct guarded delivery before binding RPC so a fixture guard cannot leak a listener.
@@ -53,6 +55,8 @@ export async function localIdentity(pool: Pool) {
       cert_chain: pem('cert'),
     }], true),
     allowedClientFingerprint: fingerprint,
+    sessions,
+    sessionClientFingerprints: process.env.IDENTITY_SESSION_CLIENT_FINGERPRINTS?.split(',').map(value => value.trim()),
   });
 
   const dependencies: IdentityDependencies = {
@@ -61,6 +65,9 @@ export async function localIdentity(pool: Pool) {
     webOrigin,
     delivery,
     session: (account, transaction) => sessions.create(account, transaction),
+    ...(process.env.IDENTITY_ADMIN_GRANTS_FILE ? {
+      admin: new AdminService(pool, sessions, tokens, process.env.IDENTITY_ADMIN_GRANTS_FILE),
+    } : {}),
   };
 
   return { dependencies, listener };

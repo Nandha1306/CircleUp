@@ -154,7 +154,7 @@
             "$ref": "#/components/responses/Error503"
           }
         },
-        "description": "Profile is required for registration. Account, initial durable session and OTP consumption commit together. Mobile receives refreshToken in JSON. Web receives circleup_access (Path=/v1) and circleup_refresh (Path=/v1/auth/session) Secure HttpOnly SameSite=Strict cookies; refreshToken is excluded from web JSON. Access token is also returned in JSON for compatibility; do not persist it in web storage. Admin requires MFA and remains unavailable in the current implementation.",
+        "description": "Profile is required for registration. Account, initial durable session and OTP consumption commit together. Mobile receives refreshToken in JSON. Web receives circleup_access (Path=/v1) and circleup_refresh (Path=/v1/auth/session) Secure HttpOnly SameSite=Strict cookies; refreshToken is excluded from web JSON. Access token is also returned in JSON for compatibility; do not persist it in web storage. Combined admin:true verification remains closed; configured administrators elevate an active session through POST /v1/auth/admin/session with TOTP MFA.",
         "security": [],
         "requestBody": {
           "required": true,
@@ -5352,6 +5352,74 @@
             "$ref": "#/components/parameters/IdempotencyKey"
           }
         ]
+      }
+    },
+    "/auth/admin/session": {
+      "post": {
+        "x-upstream-port": 8101,
+        "responses": {
+          "429": {
+            "description": "MFA attempt limit reached"
+          },
+          "401": {
+            "description": "Invalid session, MFA code or replay"
+          },
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "properties": {
+                    "accessToken": {
+                      "type": "string"
+                    },
+                    "expiresIn": {
+                      "type": "integer",
+                      "const": 300
+                    }
+                  },
+                  "type": "object",
+                  "required": [
+                    "accessToken",
+                    "expiresIn"
+                  ]
+                }
+              }
+            },
+            "description": "Elevated admin access token"
+          },
+          "403": {
+            "description": "No provisioned admin grant"
+          },
+          "503": {
+            "description": "Admin provider unavailable"
+          }
+        },
+        "summary": "Elevate an active member session with provisioned TOTP MFA",
+        "tags": [
+          "Identity"
+        ],
+        "description": "Requires an active member session and a provisioned TOTP secret and policy grants. Returns a five-minute admin+jwt for owner policy endpoints. TOTP counters are single-use across instances; five attempts per account per five-minute window. No public grant enrollment or admin refresh token.",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "properties": {
+                  "code": {
+                    "type": "string",
+                    "pattern": "^[0-9]{6}$"
+                  }
+                },
+                "type": "object",
+                "required": [
+                  "code"
+                ],
+                "additionalProperties": false
+              }
+            }
+          },
+          "required": true
+        },
+        "operationId": "elevateAdminSession"
       }
     }
   },

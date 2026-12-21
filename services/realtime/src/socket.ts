@@ -60,7 +60,7 @@ export class SocketConnection {
       if (this.actor) this.send({ type: 'heartbeat' });
     }, 10_000);
     this.heartbeat.unref();
-    if (replay) this.schedule();
+    this.schedule();
   }
 
   /** Reject overload rather than retaining an unbounded backlog of asynchronous RPCs. */
@@ -127,34 +127,48 @@ export class SocketConnection {
       if (this.queued >= 8) { this.schedule(); return; }
       this.queued++;
       this.chain = this.chain.then(async () => {
-        for (const groupId of this.bookmarks.keys()) {
+        // Idle and legacy sockets must observe revocation too, on every instance.
+        if (this.actor) await this.tickets.active(this.actor);
+        for (const groupId of this.subscriptions) {
           if (this.closed) break;
-          await this.deliver(groupId);
+          if (this.replay) await this.deliver(groupId);
+          else await this.authorize(groupId);
         }
-      }).catch(() => this.fail('DEPENDENCY_UNAVAILABLE', 1011)).finally(() => {
+      }).catch(error => {
+        const code = error instanceof RealtimeError ? error.code : 'DEPENDENCY_UNAVAILABLE';
+        this.fail(code, code === 'DEPENDENCY_UNAVAILABLE' ? 1011 : 1008);
+      }).finally(() => {
         this.queued--;
         this.schedule();
       });
     }, this.pollMs);
   }
 
+  /** Ask the owner rather than trusting a cached membership or invalidation notification. */
+  private async authorize(groupId: string): Promise<void> {
+    if (!this.actor || this.closed) return;
+    await this.tickets.active(this.actor);
+    const decision = await this.membership.check(groupId, this.actor.userId);
+    if (!decision.active || ![1, 2].includes(decision.role) || !decision.groupFeaturesAvailable) {
+      throw new RealtimeError(403, 'SUBSCRIPTION_DENIED');
+    }
+  }
+
   /** Reauthorize every batch, then advance only through contiguous retained pages. */
   private async deliver(groupId: string): Promise<void> {
     const bookmark = this.bookmarks.get(groupId);
     if (!bookmark || !this.actor || !this.replay || this.closed) return;
-    await this.tickets.active(this.actor);
-    const decision = await this.membership.check(groupId, this.actor.userId);
+    await this.authorize(groupId);
     if (this.closed) return;
-    if (!decision.active || ![1, 2].includes(decision.role) || !decision.groupFeaturesAvailable) {
-      this.fail('SUBSCRIPTION_DENIED', 1008);
-      return;
-    }
     let page = await this.replay.read(groupId, bookmark.cursor);
     if (this.closed) return;
     if (!bookmark.ready && bookmark.catchup + page.events.length > 500) {
       page = await this.replay.read(groupId);
       if (this.closed) return;
     }
+    // A revocation can arrive while cache I/O is pending. Check again before sending.
+    await this.authorize(groupId);
+    if (this.closed) return;
     if (page.resync) {
       this.send({ type: 'resync_required', groupId, cursor: page.cursor, code: 'SNAPSHOT_REQUIRED' });
     } else {

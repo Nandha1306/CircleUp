@@ -4,12 +4,14 @@ import { randomBytes, createHash } from 'node:crypto';
 import type { PoolClient } from 'pg';
 import { getPool, policy } from './db.js';
 import { getGroupById } from './repositories/group.repository.js';
-import { memberFor, memberMode } from '../../../packages/member-auth/requests.js';
+import { memberFor, memberMode, adminFor, requirePolicyAdmin } from '../../../packages/member-auth/requests.js';
 import { queueGroupChange } from '../../../packages/events/producer.js';
 
 // Registered only for loopback development. Contacts come from fixtures, never the invite response.
 export function actor(r: FastifyRequest) {
   if (memberMode()) {
+    const admin = adminFor(r);
+    if (admin) return { id: admin.userId, email: '', phone: undefined, age: undefined, admin: true };
     const member = memberFor(r);
     if (!member?.email) return;
     return { id: member.userId, email: member.email, phone: undefined, age: undefined, admin: false };
@@ -95,6 +97,7 @@ export function registerActions(app: FastifyInstance) {
   const eligible = joinChecker(app);
   app.get(admin, async (r) => {
     if (!actor(r)?.admin) fail(403);
+    if (memberMode()) requirePolicyAdmin(r, 'groups', { type: 'global' });
     const q = r.query as Record<string, string>;
     if (q.scopeType !== 'global' || q.scopeId !== undefined) fail(400);
     return policyView(await policy());
@@ -102,6 +105,7 @@ export function registerActions(app: FastifyInstance) {
   app.put(admin, async (r) => {
     const user = actor(r);
     if (!user?.admin) fail(403);
+    if (memberMode()) requirePolicyAdmin(r, 'groups', { type: 'global' });
     const input = r.body as {
       scope?: { type: string };
       values?: Record<string, number>;

@@ -6,8 +6,10 @@ import pg from 'pg';
 import cors from '@fastify/cors';
 import * as grpc from '@grpc/grpc-js';
 import { loadSync } from '@grpc/proto-loader';
-import { installMembers, memberFor, memberMode } from '../../../packages/member-auth/requests.js';
+import { installMembers, memberFor, memberMode, requirePolicyAdmin } from '../../../packages/member-auth/requests.js';
 import { queueGroupChange, producerEnabled } from '../../../packages/events/producer.js';
+import { MemberError } from '../../../packages/member-auth/server.js';
+import type { PolicyScope } from '../../../packages/member-auth/admin.js';
 
 type Member = {
   active: boolean;
@@ -200,7 +202,7 @@ export function register(app: FastifyInstance) {
         >;
         let db: pg.PoolClient | undefined;
         try {
-          if (policyRoute ? realMembers || auth !== 'Bearer local-admin' : !uid)
+          if (policyRoute ? !realMembers && auth !== 'Bearer local-admin' : !uid)
             throw new Failure(auth ? 403 : 401, 'Access denied');
           if (!policyRoute && (!uuid.test(gid) || (sid && !uuid.test(sid))))
             throw new Failure(400, 'Invalid ID');
@@ -361,6 +363,7 @@ export function register(app: FastifyInstance) {
           const status =
             e instanceof Failure
               ? e.code
+              : e instanceof MemberError ? e.status
               : (e as { code?: string }).code === '23505'
                 ? 409
                 : 503;
@@ -433,7 +436,7 @@ async function repeat(
   return result;
 }
 
-// Local admin fixture owns all scopes. New overrides start at v0.
+// Scope authorization precedes reads and writes; new overrides start at v0.
 async function policy(db: pg.PoolClient, req: FastifyRequest) {
   const edit = req.body as Edit;
   const q = req.query as { scopeType: string; scopeId?: string };
@@ -447,6 +450,9 @@ async function policy(db: pg.PoolClient, req: FastifyRequest) {
   // PostgreSQL compares scope keys as text. Normalize GET and PUT before
   // key construction, retry fingerprinting, audit and outbox writes.
   if (scope.type === 'organization') scope.id = scope.id?.toLowerCase();
+  const actor = memberMode()
+    ? requirePolicyAdmin(req, 'location', scope as PolicyScope).userId
+    : 'local-admin';
   const key = scopeKey(scope);
   const row = (
     await db.query(
@@ -459,9 +465,13 @@ async function policy(db: pg.PoolClient, req: FastifyRequest) {
     if (!row) throw new Failure(404, 'No override');
     return { scope, version: 'v' + version, values: row.settings };
   }
-  return repeat(db, req, 'local-admin', 'policy', async () => {
+  return repeat(db, req, actor, 'policy', async () => {
     const affected = producerEnabled() ? (await db.query(
-      'SELECT gid FROM location_shares UNION SELECT gid FROM location_pins',
+      `SELECT gid FROM location_shares WHERE $1='global' OR ($1='region' AND region=$2)
+       OR ($1='organization' AND lower(org)=$2)
+       UNION SELECT gid FROM location_pins WHERE $1='global' OR ($1='region' AND region=$2)
+       OR ($1='organization' AND lower(org)=$2)`,
+      [scope.type, scope.id ?? null],
     )).rows : [];
     const { values, reason } = edit;
     if (edit.expectedVersion !== 'v' + version)
@@ -480,8 +490,8 @@ async function policy(db: pg.PoolClient, req: FastifyRequest) {
       args,
     );
     await db.query(
-      "INSERT INTO location_audit(scope,version,settings,reason,actor) VALUES($1,$2,$3,$4,'local-admin')",
-      [...args, reason],
+      'INSERT INTO location_audit(scope,version,settings,reason,actor) VALUES($1,$2,$3,$4,$5)',
+      [...args, reason, actor],
     );
     const view = { scope, version: 'v' + (version + 1), values };
     await db.query('INSERT INTO location_outbox(payload) VALUES($1)', [view]);
@@ -493,9 +503,11 @@ async function policy(db: pg.PoolClient, req: FastifyRequest) {
           : 'DELETE FROM location_pins';
       await db.query(
         action +
-          ` WHERE NOT (SELECT (settings->>'enabled')::boolean FROM location_policy
+          ` WHERE ($1='global' OR ($1='region' AND region=$2) OR ($1='organization' AND lower(org)=$2))
+AND NOT (SELECT (settings->>'enabled')::boolean FROM location_policy
 WHERE scope IN ('global','region:'||region,'organization:'||lower(org))
 ORDER BY CASE WHEN scope='global' THEN 0 WHEN scope LIKE 'region:%' THEN 1 ELSE 2 END DESC LIMIT 1)`,
+        [scope.type, scope.id ?? null],
       );
     }
     await cleanup(db);
