@@ -154,7 +154,7 @@
             "$ref": "#/components/responses/Error503"
           }
         },
-        "description": "Profile is required for registration. Mobile receives a refresh token in JSON. Web receives Secure HttpOnly cookies. Admin requires MFA.",
+        "description": "Profile is required for registration. Account, initial durable session and OTP consumption commit together. Mobile receives refreshToken in JSON. Web receives circleup_access (Path=/v1) and circleup_refresh (Path=/v1/auth/session) Secure HttpOnly SameSite=Strict cookies; refreshToken is excluded from web JSON. Access token is also returned in JSON for compatibility; do not persist it in web storage. Admin requires MFA and remains unavailable in the current implementation.",
         "security": [],
         "requestBody": {
           "required": true,
@@ -176,7 +176,22 @@
               }
             }
           }
-        }
+        },
+        "parameters": [
+          {
+            "in": "header",
+            "name": "X-CircleUp-Client",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "enum": [
+                "web",
+                "mobile"
+              ]
+            },
+            "description": "Explicit credential transport. Web requires the configured exact HTTPS Origin and uses Secure HttpOnly SameSite=Strict cookies. Mobile must omit Origin and browser session cookies."
+          }
+        ]
       }
     },
     "/auth/admin/mfa": {
@@ -288,7 +303,7 @@
             "$ref": "#/components/responses/Error503"
           }
         },
-        "description": "Supply a valid web refresh cookie or mobile body refresh token.",
+        "description": "Supply a web refresh cookie with no body token, or a mobile body refreshToken without browser cookies. Web requires exact trusted Origin and X-CircleUp-Client: web; custom-header validation and restricted CORS protect cookie operations. Each successful refresh rotates once. Reusing a consumed generation commits family revocation and returns 401. Concurrent duplicate refresh has the same strict replay behavior. Refresh does not extend absolute family expiry.",
         "security": [
           {
             "webRefresh": []
@@ -307,7 +322,22 @@
               }
             }
           }
-        }
+        },
+        "parameters": [
+          {
+            "in": "header",
+            "name": "X-CircleUp-Client",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "enum": [
+                "web",
+                "mobile"
+              ]
+            },
+            "description": "Explicit credential transport. Web requires the configured exact HTTPS Origin and uses Secure HttpOnly SameSite=Strict cookies. Mobile must omit Origin and browser session cookies."
+          }
+        ]
       }
     },
     "/auth/session": {
@@ -351,7 +381,23 @@
           {
             "webSession": []
           }
-        ]
+        ],
+        "parameters": [
+          {
+            "in": "header",
+            "name": "X-CircleUp-Client",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "enum": [
+                "web",
+                "mobile"
+              ]
+            },
+            "description": "Explicit credential transport. Web requires the configured exact HTTPS Origin and uses Secure HttpOnly SameSite=Strict cookies. Mobile must omit Origin and browser session cookies."
+          }
+        ],
+        "description": "Web uses the access cookie and exact trusted Origin plus X-CircleUp-Client: web. Mobile uses Bearer access credentials and X-CircleUp-Client: mobile. Revoke only the current login family; clear matching web cookie scopes. A repeated logout with the revoked credential returns 401. Other services must explicitly integrate session revocation checks; signature validation alone does not provide immediate logout."
       }
     },
     "/groups": {
@@ -1075,7 +1121,22 @@
           "503": {
             "$ref": "#/components/responses/Error503"
           }
-        }
+        },
+        "description": "Issue an opaque single-use ticket with a 30-second lifetime capped by access expiry. Requires Bearer access credentials and X-CircleUp-Client web|mobile. Web requires the exact trusted Origin and credentials omitted; Identity cookies are scoped to /v1 and are not used here. No body/query is accepted. Consume in the first socket frame within five seconds. Responses are not cacheable.",
+        "parameters": [
+          {
+            "name": "X-CircleUp-Client",
+            "in": "header",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "enum": [
+                "web",
+                "mobile"
+              ]
+            }
+          }
+        ]
       }
     },
     "/realtime/socket": {
@@ -1112,7 +1173,7 @@
             "$ref": "#/components/responses/Error503"
           }
         },
-        "description": "Use the one-use ticket to authenticate in the first frame within five seconds. See 02-use-cases.md.",
+        "description": "Authenticate with {type:authenticate,ticket} as the first JSON text frame within five seconds. No credentials in query strings. Then subscribe/unsubscribe with groupId; subscribe may include a cursor. Each subscribe/cursor request checks fresh membership for the authenticated actor. Server frames: authenticated, subscribed (groupId,revision), unsubscribed, error (code), resync_required (groupId,code). A04 returns REPLAY_UNAVAILABLE after authorized cursor requests; retained replay/client recovery belongs to A05. Frames capped at 4096 bytes; binary/unknown fields rejected. Only the exact configured browser Origin is allowed; missing Origin supports native clients with the same one-use ticket requirement.",
         "security": []
       }
     },

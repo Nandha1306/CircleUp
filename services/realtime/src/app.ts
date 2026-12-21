@@ -1,0 +1,30 @@
+import Fastify from 'fastify';
+import { readFileSync } from 'node:fs';
+import { register, type RealtimeDependencies } from './routes.js';
+
+/** Keep provider readiness local to Realtime instead of altering every shared service probe. */
+export function createRealtime(dependencies: RealtimeDependencies, local = false) {
+  if (local && process.env.NODE_ENV === 'production') throw new Error('Local mode denied');
+  const app = Fastify({
+    bodyLimit: 4096,
+    logger: false,
+    ...(local ? {} : { https: {
+      key: readFileSync('/run/tls/key.pem'),
+      cert: readFileSync('/run/tls/cert.pem'),
+      ca: readFileSync('/run/tls/ca.pem'),
+      requestCert: true,
+      rejectUnauthorized: true,
+    } }),
+  });
+  app.get('/healthz', async () => ({ service: 'realtime', status: 'ok' }));
+  app.get('/readyz', async (_request, reply) => {
+    try {
+      await dependencies.ready();
+      return { service: 'realtime', status: 'ready' };
+    } catch {
+      return reply.code(503).send({ service: 'realtime', status: 'unavailable' });
+    }
+  });
+  register(app, dependencies);
+  return app;
+}

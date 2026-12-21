@@ -3,6 +3,15 @@
   "private": true,
   "type": "module",
   "scripts": {
-    "dev": "tsx src/server.ts"
+    "dev": "cd ../.. && tsx services/groups/src/server.ts"
+  },
+  "dependencies": {
+    "@fastify/cors": "11.4.3",
+    "@grpc/grpc-js": "^1.14.7",
+    "@grpc/proto-loader": "^0.8.1",
+    "pg": "8.23.1"
+  },
+  "devDependencies": {
+    "@types/pg": "8.23.1"
   }
 }
