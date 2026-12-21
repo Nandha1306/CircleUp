@@ -216,3 +216,29 @@ describe('Mobile sign-in state and sessions', () => {
     expect(api.logout).toHaveBeenCalledWith(session.accessToken);
   });
 });
+
+
+describe('Location credential lifecycle', () => {
+  it('returns only a bounded access credential and shares token refresh', async () => {
+    const {api, controller, advance} = setup();
+    await signIn(controller);
+    expect(await controller.locationCredential()).not.toHaveProperty('refreshToken');
+    advance(601000);
+    const credentials = await Promise.all([controller.locationCredential(), controller.locationCredential()]);
+    expect(credentials[0].token).toBe('rotated-access');
+    expect(credentials[1]).toEqual(credentials[0]);
+    expect(api.refresh).toHaveBeenCalledTimes(1);
+  });
+  it('logout invalidates pending refresh and invokes collection cleanup', async () => {
+    const {api, controller, advance} = setup();
+    await signIn(controller); advance(601000);
+    let complete!: (value: Session) => void;
+    vi.mocked(api.refresh).mockImplementationOnce(() => new Promise(resolve => { complete = resolve; }));
+    const clear = vi.fn(); controller.onSessionCleared(clear);
+    const pending = controller.locationCredential();
+    const denied = expect(pending).rejects.toMatchObject({status: 401});
+    await controller.logout(); complete(session); await denied;
+    expect(clear).toHaveBeenCalledTimes(1);
+    await expect(controller.locationCredential()).rejects.toMatchObject({status: 401});
+  });
+});

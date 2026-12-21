@@ -1,36 +1,95 @@
-# MO-A06 Android sharing - work in progress
+# MO-A06 Android location sharing
 
-Branch feat/mo-a06-background-location starts at release 223247a. Release is
-Mohan's integration base from now on; implement on feature branches and keep
-push/PR actions permission-gated. Existing dependency edits were preserved in
-stash `preserve existing A06 dependency setup before release-based branch` and
-restored as the three A06 Expo dependencies on this release-based branch.
+Local implementation is complete on feat/mo-a06-background-location, based on
+release 223247a. Push/new PR still require Mohan's permission. The earlier
+A06 dependency stash remains as a backup; no other feature branch was changed.
 
-controller.ts implements a platform-independent consent/permission/stop boundary:
-server admission before collection, permission checks before every point, expiry,
-foreground/background distinction, late-response protection and offline stop
-retry. Tests use synthetic points only. No real device location was collected.
+The normal signed-in group's Map slot now offers explicit consent, one/five
+minute duration, foreground-only or optional background sharing, and Stop/retry.
+Leaving the group/tab or signing out stops collection. The development Groups
+map remains a separate synthetic example; it never acquires device GPS.
 
-Native Expo Location/TaskManager/SecureStore dependencies are installed, but
-native adapters, background task registration, short-lived credential handling,
-notification/permission configuration and the normal login-shell Map slot still
-need implementation. This increment is not a completed A06 feature.
+## Configuration and current availability
 
-Pavi's current release Location backend explicitly supports synthetic local
-identities only and says never to send device GPS to its demo. Keep real
-collection disabled until verified HTTPS/session/member integration exists.
-Do not bypass this with a local identity token or by enabling a public flag.
-No on-device testing is authorized now; it remains deferred.
+Requires an Android development build with Expo 58 Location, TaskManager and
+SecureStore. Expo Go does not provide Android background task support. App
+configuration declares location, background/foreground-service and notification
+permissions. Android asks foreground permission first; optional background
+sharing explains the Settings transition and requires notification permission
+on Android 13+. A visible foreground-service notification says sharing is active.
 
-Study flow: start checks explicit consent and gateway trust, requests permission,
-asks the service to admit a share, then starts collection. Every callback checks
-current permission and expiry. stop invalidates callbacks and stops native
-collection before asking the service to cancel. Offline cancellation keeps a
-share reference for retry and never restarts collection.
+Keep real sharing disabled until DevOps/Pavi provide verified session/membership
+and HTTPS Location integration. The current release Location service only
+supports synthetic local identities. Do not send real GPS there.
 
-Run pnpm check for release-wide validation and the location controller tests.
-Native/device and deployed acceptance remain pending.
+After that handoff, configure:
 
-Local verification: pnpm check passed on release with 217 automated tests,
-including six A06 safety tests, lint, backend/mobile types, contracts and
-web/admin builds. These are synthetic/controller tests, not native acceptance.
+```text
+EXPO_PUBLIC_API_MODE=gateway
+EXPO_PUBLIC_API_BASE_URL=https://your-approved-gateway/v1
+EXPO_PUBLIC_LOCATION_INTEGRATION_READY=1
+```
+
+The flag is configuration, not authorization. The service must still admit a
+share with the current bearer session before native collection starts. Local
+HTTP, loopback/demo configuration and known local identity tokens are refused.
+Default configuration shows sharing unavailable and never requests permission.
+No synthetic fallback or insecure native TLS bypass is added.
+
+## Runtime and privacy
+
+- controller.ts: consent generation, admission before collection, permission/
+  expiry checks, cancellation of late starts and visible stop-pending state.
+- native.ts: Expo permission/watch/service bridge, globally registered headless
+  task, serialized SecureStore access, service notification and logout cleanup.
+- background.ts: restart-safe sequence persistence and bounded headless delivery.
+- transport.ts: verified HTTPS paths and the existing Pavi create/point/stop
+  contract. A stored credential cannot be sent to another configured gateway.
+- LocationScreen.tsx: consent explanation, controls and lifecycle integration.
+
+Foreground credentials remain in memory. Only an explicitly consented background
+share persists a short-lived access token, group/share IDs, gateway binding,
+sequence and deadlines in platform SecureStore. No refresh token, coordinate,
+email or durable location queue is stored. Sharing is limited to five minutes
+and cannot outlive the access token. An expiring session is refreshed only while
+interactive; headless tasks never rotate refresh credentials.
+
+The background task sends only the newest valid batch position, drops concurrent
+work, rejects stale/pre-consent points and persists its sequence before HTTP.
+It checks current permissions and deadlines before emission. Native collection
+stops on errors or withdrawal; consent is cleared before network cancellation.
+If offline, Stop remains pending for server confirmation, without resuming GPS.
+The next Stop retries cancellation. Android permission withdrawal and app-kill
+behaviour still require device evidence; OS scheduling is not a precise timer.
+
+App startup registers a task handler but never starts/restarts collection.
+killServiceOnDestroy is enabled for the service. A headless delivery can finish
+only an already-consented, still-valid share. An app restart does not renew its
+consent, lifetime or credentials. Force-stop/vendor battery behaviour is a
+known native acceptance item, not covered by mocks or a bundle export.
+
+## Verification
+
+```sh
+pnpm check
+pnpm exec vitest run tests/mobile-location.test.ts tests/mobile-location-background.test.ts tests/mobile-location-native.test.mjs
+pnpm --filter @circleup/mobile exec expo export --platform android --output-dir ../../.tmp/a06-android-export
+pnpm --filter @circleup/mobile exec expo config --type introspect
+```
+
+On 21 December, pnpm check passed lint, server/mobile types, contracts, 239 tests
+and web/admin builds. A06 contributes 26 controller/background/native-mock tests;
+two additional tests cover access credentials, shared refresh and logout races.
+The Android/Hermes export passed (618 modules). Expo config inspection verified
+POST_NOTIFICATIONS, coarse/fine/background location and both foreground-service
+permissions. No APK was built/installed, no device was contacted and no real
+position was collected. Native mocks are JS tests to isolate React Native's
+global type declarations from server TypeScript; app types still check normally.
+
+Device permission/settings/notification, background delivery, stop/expiry,
+process death, accessibility, offline/reconnect and real deployed authorization
+remain pending. Mobile testing and DevOps handoff remain deferred by Mohan.
+No push or PR was performed. The tracker must not mark native acceptance Done.
+
+Read the [learning lesson](../../../../learning/mobile/02-android-location-sharing.md)
+for code-by-code explanations and before/after flow.

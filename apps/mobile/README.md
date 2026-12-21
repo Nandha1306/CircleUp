@@ -130,3 +130,5 @@ If the mock cannot be reached, check port 17880, reverse forwarding and the base
 URL. If configuration is rejected, supply a valid `/v1` URL and restart Expo to
 replace bundled settings. Expired OTPs need a fresh code. Server sign-out failure
 still clears local tokens and reports that revocation was not confirmed.
+
+MO-A06 adds the normal Map-slot sharing controls. See [the run guide](features/location/README.md) and [learning lesson](../../learning/mobile/02-android-location-sharing.md). Default-off real GPS, native/deployed acceptance pending.
