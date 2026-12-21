@@ -1,6 +1,6 @@
 # Realtime event consumer (NA-A03)
 
-Realtime now has a standalone consumer that persists Identity session revocations in its own database. Tickets, WSS authentication, subscriptions and live disconnect enforcement remain NA-A04; this worker does not implement those endpoints.
+Realtime has an NA-A03 consumer that persists Identity session revocations in its own database, plus NA-A04 one-use tickets and membership-gated socket subscriptions. Retained replay/client recovery remains NA-A05; proactive live revocation enforcement remains NA-A06.
 
 ## Data flow
 
@@ -43,3 +43,52 @@ pnpm exec vitest run tests/event-contract.test.ts tests/event-delivery-integrati
 The dedicated CI event-delivery job supplies these fixtures and is required by the gate. Tests terminate actual child processes at publish-before-mark, before consumer COMMIT and after COMMIT-before-ACK, then restart and verify recovery. Additional cases cover rollback, duplicate races, fencing, disconnect/reconnect, poison retries and failed dead-letter delivery. Do not use development/production databases for these fault tests.
 
 Local learning guides: [consumer code and logic](../../learning/services/realtime/01-revocation-consumer.md), [Identity producer](../../learning/services/identity/12-outbox-code-and-logic.md), [shared protocol/lifecycle](../../learning/shared/01-durable-events.md). The guides remain under the existing local ignore rule.
+
+## NA-A04 ticket and socket operations
+
+Copy config.example.env to ignored .env.realtime.local and supply your dedicated Realtime database URL, ticket Valkey URL, trusted Identity public-key path/labels and Groups RPC TLS settings. Match the labels to Identity; never copy its private signing key. Use existing migration 001 before startup. Tests below use disposable databases, not the developer account database. No A04 migration is added.
+
+Run `pnpm run realtime:serve` in a separate terminal alongside the existing A03 consumer. Startup checks dependencies; /readyz returns 503 if ticket storage, projection or membership channel becomes unavailable. /healthz only proves this process responds. Neither proves zero revocation lag. Normal service TLS/mTLS uses /run/tls files; explicit CIRCLEUP_LOCAL=1 permits direct loopback HTTP outside production. Public WSS remains through APISIX. A disposable loopback ticket/RPC fixture additionally requires REALTIME_LOCAL_FIXTURE=1; production requires validated TLS and private RPC mTLS.
+
+POST /realtime/tickets with no body or query:
+
+```http
+Authorization: Bearer YOUR_ACCESS_TOKEN
+X-CircleUp-Client: mobile
+```
+
+For browser fetch, use web, the exact configured HTTPS Origin, the in-memory access token and credentials: omit. Cookies are rejected on this endpoint. The Identity access cookie's /v1 path is not used as ticket transport. A 201 response contains {ticket,expiresAt} with no-store; lifetime is 30 seconds capped at access expiry. Never put the ticket in a URL or logs.
+
+Connect to /realtime/socket and send this first text frame within five seconds:
+
+```json
+{"type":"authenticate","ticket":"THE_RETURNED_TICKET"}
+```
+
+Expected frame: {"type":"authenticated"}. Reusing that ticket on any socket is denied. Then send:
+
+```json
+{"type":"subscribe","groupId":"YOUR_GROUP_UUID"}
+```
+
+Groups must report active member/owner and available group features. Success returns subscribed with groupId and membership revision. An outsider receives SUBSCRIPTION_DENIED and closes. An unavailable RPC denies with DEPENDENCY_UNAVAILABLE. Unsubscribe uses {type:unsubscribe,groupId} and is idempotent. A subscribe cursor must match a stream ID such as 1-0; it still authorizes first, then returns resync_required with REPLAY_UNAVAILABLE because retained replay is A05.
+
+Socket Origin must equal the configured browser Origin if supplied. Missing Origin supports native clients, still requiring the ticket. Binary frames, unknown fields, repeated authenticate and operations before authentication fail. Limits: 4096-byte frames, eight queued/running operations, 32 subscriptions/socket, 256 connections/process and 64 KiB buffered-output guard. Admission limits are local to each process: 120 realtime attempts/minute per immediate peer IP and ten ticket issues/minute per actor. Configure gateway-wide limits and trusted forwarding deliberately; arbitrary forwarded headers are not trusted. No end-to-end event fan-out is claimed yet.
+
+Fatal errors send a safe error frame when possible, request close and immediately terminate. Clients must handle socket close even if no error frame/close code arrives. Shutdown terminates connections and clears timers/subscriptions. Logging is disabled for this HTTP application to avoid recording credentials; operational startup/readiness messages remain safe categories. Add structured metrics separately without raw frames/tickets.
+
+Known session revocation is checked against the A03 projection on issuance, consumption and subscribe; asynchronous lag remains. Passive sockets are not yet proactively disconnected on membership/revocation changes. The original access expiry closes authenticated sockets; ticket expiry only controls initial consumption. Production synchronization and live invalidation are A06.
+
+### A04 acceptance tests
+
+```powershell
+$env:REALTIME_TEST = '1'
+$env:REALTIME_LOCAL_FIXTURE = '1'
+# Supply disposable REALTIME_TICKETS_URL and REALTIME_DATABASE_URL (circleup_realtime).
+pnpm exec vitest run tests/realtime-tickets.test.ts tests/realtime-integration.test.ts --maxWorkers=2
+```
+
+The real socket suite uses a local gRPC membership fixture. It does not claim production Groups TLS interoperability. The required event-delivery CI job runs it explicitly; ordinary pnpm check skips the opt-in cases. Source guides: [tickets and actor code](../../learning/services/realtime/03-tickets-code-and-logic.md), [socket and membership code](../../learning/services/realtime/04-socket-and-membership-code-and-logic.md). Learning remains under the existing local ignore rule.
+
+
+A04 verification: Node 24 focused acceptance passed 30 tests (12 service/protocol plus 18 real Valkey/PostgreSQL/socket/RPC-fixture cases), including a real 1.2-second membership deadline. Full pnpm check passed lint, types, contracts, 123 ordinary tests and builds; its 51 opt-in skips were not counted as integration successes. The final Realtime Node 24 image built from an isolated context containing the required exact source/manifests/contracts, started against disposable providers, returned 200 readiness and stopped on SIGTERM with exit 0. Direct repository-context builds were blocked by an inaccessible Windows dependency link in an unrelated temporary checkout, even with explicit ignores; no temporary checkout was deleted. Hosted CI, public gateway WSS and deployed Groups mTLS interoperability remain unverified. No developer environment/database was modified.
