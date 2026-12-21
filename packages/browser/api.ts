@@ -30,6 +30,15 @@ export function setSession(value:{accessToken?:string; tokenType?:string; expire
 const cookieRoutes = new Set(['/auth/otp/request','/auth/otp/verify','/auth/admin/mfa',
   '/auth/session/refresh','/auth/session']);
 
+// Media uses this tab's existing session; it must not create a second login.
+export function accessToken(): string {
+  if (!session || session.until <= Date.now()) {
+    clearSession();
+    throw new HttpError(401);
+  }
+  return session.token;
+}
+
 // Identity sets HttpOnly cookies. Never persist OTPs or tokens in browser storage.
 export async function api<T>(path: string, method = 'GET', body?: unknown, key?: string): Promise<T> {
   const current = session;

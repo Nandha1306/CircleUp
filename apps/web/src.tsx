@@ -7,6 +7,8 @@ import { onSessionEnd } from '../../packages/browser/api';
 import { Shell } from '../../packages/browser/Shell';
 import { Inbox } from './features/notifications/Inbox';
 import { takeInvite } from '../../packages/browser/Workspace';
+import { MemberAlbums } from './features/MemberAlbums';
+import AlbumDemo from './AlbumDemo';
 
 
 // Preserve the owner's account switcher, local transport, controls and Park renderer.
@@ -41,8 +43,13 @@ function MemberApp() {
   useEffect(() => onSessionEnd(() => setToken('')), []);
   return <Shell initial={token ? 'Groups' : 'Inbox'} pages={{
     Inbox: <Inbox/>,
+     Albums: <MemberAlbums/>,
     ...(import.meta.env.DEV && { Groups: <GroupDemo token={token}/> }),
   }}/>;
 }
 
-createRoot(document.getElementById('root')!).render(<MemberApp/>);
+createRoot(document.getElementById('root')!).render(
+  import.meta.env.DEV && import.meta.env.MODE === 'album'
+    ? <div className="media-albums"><AlbumDemo/></div>
+    : <MemberApp/>
+);

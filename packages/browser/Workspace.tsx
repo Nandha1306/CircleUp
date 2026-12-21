@@ -10,8 +10,8 @@ type Props = {
   initial?: string;
 };
 
-// Retain form drafts across tabs, but unmount Groups when leaving so the
-// Location effect stops polling and discards the last marker snapshot.
+// Retain form drafts across tabs, but unmount member Groups and Albums when
+// leaving so map polling and protected photo requests stop with their screens.
 export function Workspace({ pages, actions, retainGroups, initial }: Props) {
   const names = Object.keys(pages);
   const [active, select] = useState(initial && names.includes(initial) ? initial : names[0]);
@@ -23,7 +23,7 @@ export function Workspace({ pages, actions, retainGroups, initial }: Props) {
       {actions}
     </nav>
     {names.map(name => {
-      if (!retainGroups && name === 'Groups' && active !== name) return null;
+      if (!retainGroups && ['Groups', 'Albums'].includes(name) && active !== name) return null;
       return <section key={name} hidden={active !== name} aria-label={name}>
         <h1>{name}</h1>
         {pages[name]}

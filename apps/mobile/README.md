@@ -1,18 +1,11 @@
 # Mobile shell and email login — MO-A01
 
 Mohan owns this shell; Niviya reviews it. Work is isolated on
-`feat/mo-a01-mobile-login`, integrated with release. It does not include the
+`feat/mo-a01-mobile-login`, based on main `36b9c01`. It does not include the
 independent Media PR changes. Read [the short study guide](STUDY.md) first for
 the flow and changed-file map.
 
 ## What works
-
-Requests now include `X-CircleUp-Client: mobile`, required by session-enabled
-Identity. The prior Groups/Map development screen remains available with
-`EXPO_PUBLIC_GROUPS_DEMO=1`; restart Expo after changing it. It uses synthetic
-accounts and is not connected to the login controller. The normal login screen
-retains its documented map slots. Real Groups/Maps acceptance remains pending.
-See the [release integration lesson](../../learning/mobile/01-release-integration.md).
 
 The member flow requests an email OTP, verifies a six-digit code and opens the
 group list. Registration adds display name, birth date, region and explicit
@@ -119,14 +112,47 @@ self-tests passed, as did the prepared title/body. A test merge with the Media
 branch is clean after moving this guide's project README link away from Media's
 insertion point. These are local results; publication must trigger hosted CI.
 
-**Mobile/device testing is Pending, deferred by Mohan on 19 December.** Emulator
-setup was stopped before downloading tools/images or creating an AVD. Native UI,
-keyboard/autofill, TalkBack and device lifecycle evidence are not claimed.
-Identity and Groups in this checkout remain starter handlers; actual HTTPS
-gateway/test-OTP access is needed for real-service acceptance. Hosted CI and peer
-review also remain pending. No push or PR action is included in this work.
+**Mobile testing resumed on 20 December at Mohan's request.** On this separate
+feature-branch checkout, Node 24 full checks passed again (23 tests, including
+17 mobile tests), the actual HTTP mock sign-in/group-list/logout flow passed,
+and the Android Hermes export passed. WHPX hardware acceleration is available.
+Official Android tools/CLI were installed; Gradle's interrupted distribution
+download was recovered and its official checksum passed. Native APK compilation
+started with Java 21 and Node 24, with caches on the project drive.
+
+**Mobile/device testing is Pending again, deferred by Mohan on 20 December.**
+The physical Android 36 ARM64 phone was connected and USB-authorized. SDK 37,
+NDK 27.1 and the exact required AAPT2 binary were recovered; downloaded React
+Native/Gradle/AAPT2 archives passed their published checksums. App/Expo Kotlin
+and Java compilation passed. Packaging failed in Expo's Windows CMake/Ninja
+build (`build.ninja still dirty after 100 tries`), with long-path warnings under
+the deeply nested pnpm checkout. A local Kotlin repository filter was used to
+avoid failed Google Maven lookups; package versions were unchanged. The SDK 37
+AAPT2 override was tried, then the exact AGP binary was recovered for the final
+attempt. These build-only experiments remain in ignored `.tmp`.
+
+No APK installation or native UI pass is claimed. A proposed move to a shorter
+test path failed before moving anything; the worktree is still in its original
+location. Build daemons, local API/Metro servers and emulator downloads are now
+stopped. Resume with a shorter Windows build path or a supported CMake/Ninja
+configuration, then build/install and collect actual device evidence.
+The partial emulator download is retained for later reuse. Native UI,
+keyboard/autofill, TalkBack, lifecycle and performance stay Pending.
+Identity and Groups remain starter handlers; real HTTPS gateway/test-OTP access
+is needed for integrated acceptance. Mohan confirmed no DevOps handoff exists
+yet. New test notes/tracker changes stay local; no push or PR is authorized.
+
+Expo generates `apps/mobile/android/` from the app configuration for local
+builds; that directory is ignored. Keep generated caches and debug signing
+material out of commits. With an installed system image, create/start an Android
+emulator in Android Studio, check `adb devices`, then run the local mock and
+`pnpm --filter @circleup/mobile exec expo run:android`. Use the documented reverse
+forwarding and compatible SDK/native versions. Capture device evidence only
+after the app is installed and the flow has been exercised on that device.
 
 If the mock cannot be reached, check port 17880, reverse forwarding and the base
 URL. If configuration is rejected, supply a valid `/v1` URL and restart Expo to
 replace bundled settings. Expired OTPs need a fresh code. Server sign-out failure
 still clears local tokens and reports that revocation was not confirmed.
+
+MO-A05 adds the Photos slot: see [the album guide](../../services/media/album/README.md). Native picker/share/device evidence remains pending.

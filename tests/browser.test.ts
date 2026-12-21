@@ -1,8 +1,22 @@
 import { afterEach, expect, it, vi } from 'vitest';
-import { api, challengeId, feedback, HttpError, clearSession, setSession } from '../packages/browser/api';
+import { api, accessToken, challengeId, feedback, HttpError, clearSession, setSession } from '../packages/browser/api';
 
 afterEach(() => { clearSession(); vi.useRealTimers(); vi.unstubAllGlobals(); });
 const login = (accessToken:string) => setSession({accessToken,tokenType:'Bearer',expiresIn:60});
+
+it('shares only the current unexpired browser session with Albums', () => {
+  vi.useFakeTimers();
+  expect(() => accessToken()).toThrow(HttpError);
+  login('first');
+  expect(accessToken()).toBe('first');
+  login('rotated');
+  expect(accessToken()).toBe('rotated');
+  vi.advanceTimersByTime(60001);
+  expect(() => accessToken()).toThrow(HttpError);
+  login('last');
+  clearSession();
+  expect(() => accessToken()).toThrow(HttpError);
+});
 
 it('requires a live authenticator challenge before admin verification', () => {
   expect(() => challengeId({})).toThrow(HttpError);

@@ -77,7 +77,9 @@ async function main() {
   await verifyS3AdapterTransport(root);
   steps.push('S3 adapter wire contract: trusted TLS, conditional immutable writes, identical/changed retries, bounded reads, path validation and idempotent deletion (fixture; real provider acceptance separate)');
   const routes = [
-    { id: 'reserve', uri: '/v1/groups/:groupId/photos', methods: ['POST'], upstream_id: 'media' },
+    { id: 'album-photo', uri: '/v1/groups/:groupId/photos/:photoId', methods: ['GET'], upstream_id: 'media' },
+    { id: 'album-content', uri: '/v1/groups/:groupId/photos/:photoId/content', methods: ['GET'], upstream_id: 'media' },
+    { id: 'reserve', uri: '/v1/groups/:groupId/photos', methods: ['POST', 'GET'], upstream_id: 'media' },
     { id: 'upload', uri: '/v1/groups/:groupId/photos/:photoId/upload', methods: ['PUT'], upstream_id: 'media' },
     { id: 'complete', uri: '/v1/groups/:groupId/photos/:photoId/complete', methods: ['POST'], upstream_id: 'media' },
   ];
@@ -217,6 +219,14 @@ async function main() {
   assert.equal((await call(largeGrant.uploadUrl, 'PUT', bytes, { 'content-type': 'image/jpeg', 'content-length': String(12 * 1024 * 1024 + 1), 'upload-token': largeGrant.uploadToken })).status, 413);
   assert.deepEqual((await pool.query('SELECT used_bytes,reserved_bytes FROM media.albums WHERE group_id=$1', [group])).rows[0], { used_bytes: '10000012', reserved_bytes: '0' });
   steps.push('10 MB synthetic upload/completion traverses the gateway; policy oversize and edge body limit return 413 without extra quota');
+  const album = await call(photoPath);
+  assert.equal(album.status, 200);
+  assert.ok(JSON.parse(album.body).items.some((photo: {id:string}) => photo.id === grant.photoId));
+  assert.equal((await call(`${photoPath}/${grant.photoId}`)).status, 200);
+  assert.equal((await call(`${photoPath}/${grant.photoId}/content?variant=download`)).status, 404);
+  assert.equal((await call(`${photoPath}/${grant.photoId}/content?variant=original`)).status, 400);
+  assert.equal((await call(photoPath, 'GET', undefined, {authorization:'Bearer invalid'})).status, 401);
+  steps.push('A05 album/metadata GET routing works through HTTPS/mTLS; unsigned reads and unapproved/original content are denied');
   writeFileSync(resolve(root, 'result.json'), JSON.stringify({ checkedAt: new Date().toISOString(), storage: useS3 ? 's3' : 'private-filesystem', steps,
     limitations: ['Synthetic Identity/Groups business decisions', 'No worker/image decoding acceptance', 'No deployed DevOps handoff', 'At-least-once event delivery requires consumer deduplication'] }, null, 2));
   console.log('PASS:', steps.join('\nPASS: '));

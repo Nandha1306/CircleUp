@@ -289,3 +289,5 @@ its device evidence is separate. No claim of full Stage A completion is made.
 For persistent local S3-compatible storage, see [the RustFS setup guide](storage/README.md).
 
 MO-A04 implementation is described in the [image worker guide](worker/README.md) and [study notes](worker/STUDY.md).
+
+MO-A05 implements authenticated album/status/content reads and web/native screens. See [the album guide](album/README.md) and [study notes](album/STUDY.md).

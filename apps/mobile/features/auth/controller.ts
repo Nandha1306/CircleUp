@@ -39,10 +39,16 @@ export class LoginController {
 
   // A lost refresh response might already have consumed the rotating token.
   // Require sign-in after a failed refresh instead of blindly replaying it.
+  private renewal?: { current: Session; promise: Promise<Session> };
   private async renew(current: Session) {
     if (!current.refreshToken) throw new ApiError(401, 'SESSION_EXPIRED', 'Your session expired. Please sign in again.');
-    try { return await this.api.refresh(current.refreshToken); }
-    catch { throw new ApiError(401, 'SESSION_EXPIRED', 'Your session could not be renewed. Please sign in again.'); }
+    if (this.renewal?.current === current) return this.renewal.promise;
+    const promise = this.api.refresh(current.refreshToken).catch(() => {
+      throw new ApiError(401, 'SESSION_EXPIRED', 'Your session could not be renewed. Please sign in again.');
+    });
+    this.renewal = { current, promise };
+    try { return await promise; }
+    finally { if (this.renewal?.promise === promise) this.renewal = undefined; }
   }
 
   async requestCode(email: string, profile?: Profile) {
@@ -121,6 +127,22 @@ export class LoginController {
       if (error instanceof ApiError && error.status === 401) this.clearSession('Your session expired. Please sign in again.');
       else this.patch({ error: this.message(error), ...(error instanceof ApiError && error.status === 403 ? { groups: [], nextCursor: undefined } : {}) });
     } finally { if (revision === this.revision) this.patch({ busy: false }); }
+  }
+
+  // Media receives a current in-memory token, never a persisted/query token.
+  // Concurrent thumbnail requests share a rotating-token refresh operation.
+  private mediaRefresh?: Promise<Session>;
+  async accessToken():Promise<string>{
+    const current=this.session;const revision=this.revision;
+    if(!current)throw new ApiError(401,'SESSION_EXPIRED','Please sign in again.');
+    if(this.now()>=this.expiresAt){
+      this.mediaRefresh??=this.renew(current).finally(()=>{this.mediaRefresh=undefined;});
+      let renewed:Session;
+      try{renewed=await this.mediaRefresh;}catch(error){if(revision===this.revision)this.clearSession('Please sign in again.');throw error;}
+      if(revision!==this.revision||!this.session)throw new ApiError(401,'SESSION_EXPIRED','Please sign in again.');
+      this.save(renewed);
+    }
+    return this.session!.accessToken;
   }
 
   private clearSession(error?: string) {

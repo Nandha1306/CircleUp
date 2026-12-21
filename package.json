@@ -26,6 +26,7 @@
     "media:storage": "node --import tsx scripts/media-storage.ts",
     "media:worker": "node --env-file=.env.local --import tsx services/media/src/worker.ts",
     "media:test:worker": "node --env-file=.env.local --import tsx scripts/media-worker-tests.ts",
+    "media:album:demo": "node --env-file=.env.local --import tsx scripts/media-album-demo.ts",
     "identity:publish": "node --env-file=.env.identity.local --env-file=.env.events.local --import tsx services/identity/src/events/worker.ts",
     "realtime:events:migrate": "node --env-file=.env.events.local --import tsx services/realtime/src/events/migrate.ts",
     "realtime:consume": "node --env-file=.env.events.local --import tsx services/realtime/src/events/worker.ts",

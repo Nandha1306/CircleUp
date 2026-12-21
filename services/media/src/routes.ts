@@ -5,6 +5,7 @@ import { membershipContext, peerCall, type MediaAccess } from './access.js';
 import { uploadBodyLimit } from './objects.js';
 import type { UploadStore } from './uploads.js';
 import type { PolicyContext } from './policies.js';
+import type { AlbumStore } from './albums.js';
 import type { OutboxDispatcher } from './outbox.js';
 
 export interface MediaDependencies {
@@ -12,6 +13,7 @@ export interface MediaDependencies {
   policies: PolicyStore;
   access: MediaAccess;
   uploads?: UploadStore;
+  albums?: AlbumStore;
   outbox?: OutboxDispatcher;
   membershipPeer?: { ready(): Promise<void> };
 }
@@ -106,6 +108,46 @@ export function register(app: FastifyInstance, dependencies?: MediaDependencies)
           request.params.photoId, key, caller.context, request.id));
       } catch (error) { return fail(error, request, reply); }
     });
+
+  // Fresh authorization on every metadata/content request; no public storage URL
+  // or bearer query parameter can bypass current group membership.
+  async function albumCaller(request:FastifyRequest,group:string){
+    if(!dependencies?.albums)throw new MediaError(503,'DEPENDENCY_UNAVAILABLE','Album adapters are unavailable');
+    const user=await peerCall(()=>dependencies.access.authenticate(request.headers.authorization));
+    if(!uuidPattern.test(group))throw new MediaError(400,'INVALID_GROUP','groupId must be a UUID');
+    const context=membershipContext(await peerCall(()=>dependencies.access.membership(user,group)));
+    return {user,context};
+  }
+  app.get<{Params:{groupId:string};Querystring:{limit?:string;cursor?:string}}>('/v1/groups/:groupId/photos',async(request,reply)=>{
+    reply.header('Cache-Control','private, no-store');
+    try{
+      const group=request.params.groupId.toLowerCase();const caller=await albumCaller(request,group);
+      const limit=request.query.limit===undefined?25:Number(request.query.limit);
+      if(Object.keys(request.query).some(key=>!['limit','cursor'].includes(key))||!Number.isInteger(limit)||limit<1||limit>100||
+          (request.query.cursor!==undefined&&typeof request.query.cursor!=='string'))throw new MediaError(400,'INVALID_PAGE','Use limit 1 to 100 and an optional cursor');
+      return await dependencies!.albums!.list(group,caller.context,limit,request.query.cursor);
+    }catch(error){return fail(error,request,reply);}
+  });
+  app.get<{Params:{groupId:string;photoId:string}}>('/v1/groups/:groupId/photos/:photoId',async(request,reply)=>{
+    reply.header('Cache-Control','private, no-store');
+    try{
+      const group=request.params.groupId.toLowerCase(),photo=request.params.photoId.toLowerCase();const caller=await albumCaller(request,group);
+      if(!uuidPattern.test(photo)||Object.keys(request.query as object).length)throw new MediaError(400,'INVALID_PHOTO_PATH','Use a photo UUID without query parameters');
+      return await dependencies!.albums!.metadata(caller.user,group,photo,caller.context);
+    }catch(error){return fail(error,request,reply);}
+  });
+  app.get<{Params:{groupId:string;photoId:string};Querystring:{variant?:string}}>('/v1/groups/:groupId/photos/:photoId/content',async(request,reply)=>{
+    reply.header('Cache-Control','private, no-store').header('X-Content-Type-Options','nosniff').header('Vary','Authorization, Cookie');
+    try{
+      const group=request.params.groupId.toLowerCase(),photo=request.params.photoId.toLowerCase();const caller=await albumCaller(request,group);
+      const variant=request.query.variant;
+      if(!uuidPattern.test(photo)||!['thumbnail','download'].includes(variant??'')||Object.keys(request.query).some(key=>key!=='variant'))throw new MediaError(400,'INVALID_VARIANT','Choose thumbnail or download');
+      const bytes=await dependencies!.albums!.content(caller.user,group,photo,variant as 'thumbnail'|'download',caller.context);
+      // Recheck after provider I/O so a removal during a slow read is denied too.
+      await albumCaller(request,group);
+      return reply.type('image/webp').header('Content-Disposition',`${variant==='download'?'attachment':'inline'}; filename="${photo}.webp"`).send(bytes);
+    }catch(error){return fail(error,request,reply);}
+  });
 
   app.get<{ Querystring: { scopeType?: string; scopeId?: string } }>('/v1/admin/policies/media', async (request, reply) => {
     try {
