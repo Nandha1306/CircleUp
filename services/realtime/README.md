@@ -1,6 +1,6 @@
 # Realtime event consumer (NA-A03)
 
-Realtime has an NA-A03 revocation consumer, NA-A04 one-use tickets and membership-gated sockets, and an NA-A05 replay/shared-client core. Actual producer-feed and application-screen integration remain pending; proactive live revocation integration remains NA-A06.
+Realtime has an NA-A03 revocation consumer, NA-A04 one-use tickets and membership-gated sockets, and NA-A05 bounded replay with actual Groups/Location producers and explicit web/mobile member hosts. Proactive live revocation integration remains NA-A06; the default release applications retain their existing login and Media screens.
 
 ## Data flow
 
@@ -127,3 +127,6 @@ Authenticated sockets send a heartbeat frame every ten seconds; clients reconnec
 
 
 Final A05 packaging verification: the Node 24 Realtime image built from an isolated context containing the required current source/manifests/runtime contracts (avoiding the existing unrelated Windows temporary-checkout link issue). The bundled application started against disposable providers, returned readiness 200, exposed the canonical ticket route (403 for missing credentials) and rejected the obsolete route (404), then stopped on SIGTERM with exit code 0. This is local packaging/startup evidence, not deployed gateway or device acceptance.
+## Release host integration
+
+See the [release integration lesson](../../learning/realtime/01-release-integration.md). Use `pnpm web:member` for the web realtime host or `EXPO_PUBLIC_REALTIME_MEMBER=1` for its mobile host; default release login/Inbox/Albums stay available in their existing mode. These hosts currently have separate sessions.

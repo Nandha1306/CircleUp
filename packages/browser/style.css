@@ -22,3 +22,35 @@
 .cu-shell nav button[aria-pressed=false] { background: white; color: #15344c }
 .cu-shell :focus-visible { outline: 3px solid #b35b06; outline-offset: 3px }
 .cu-shell h1 { font-size: 1.65rem; margin-top: 0 }
+
+
+.cu-shell form, .cu-shell article {
+  background: white;
+  padding: 1rem;
+  border-radius: 1rem;
+  margin: 1rem auto;
+  max-width: 32rem;
+}
+.cu-shell form label { display: block; margin: 1rem 0 }
+.cu-shell form input:not([type=checkbox]), .cu-shell form select {
+  display: block;
+  width: 100%;
+  box-sizing: border-box;
+  border: 1px solid #8297a8;
+  font: inherit;
+  padding: .6rem;
+  border-radius: .5rem;
+}
+.cu-shell form input[type=checkbox] { width: auto }
+.cu-shell form button, .cu-shell section:not([aria-label=Groups]) button {
+  background: #00665f;
+  color: white;
+  border: 0;
+  cursor: pointer;
+  margin: 0 .45rem .5rem 0;
+  font: inherit;
+  padding: .6rem;
+  border-radius: .5rem;
+}
+.cu-shell button:disabled { opacity: .55; cursor: wait }
+.cu-shell [role=status] { color: #80391c; font-weight: 600 }

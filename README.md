@@ -10,6 +10,9 @@ For the connected Identity OTP/registration demo, follow the [Identity setup gui
 
 For real gateway integration, follow the [local APISIX setup](gateway/README.md). Generate local certificates, start the stack, then run the web or admin app in gateway mode. Default client mode uses the existing mock API.
 
+The [mobile login guide](apps/mobile/README.md) covers MO-A01 configuration,
+session flow, Android/mock setup, navigation slots and its short study guide.
+
 Use Node 24 and pnpm 10.28.2. From the repository root run these commands in order.
 
 ```sh
@@ -37,6 +40,11 @@ The mock returns examples without storing mutations. Use local image fixtures fo
 
 ## Feature ownership
 
+Mohan's [Media guide](services/media/README.md) explains MO-A02 policy/reservations
+and MO-A03 private upload/completion, local Swagger review, migrations, quota
+tests and remaining integration. The [short study notes](services/media/STUDY.md)
+map each increment to its changed files and verification.
+
 | Owner | Entry points | Reviewer |
 | --- | --- | --- |
 | Nandha | packages/server, scripts, .github, identity 8101, realtime 8104. Lead architecture, CI, gRPC boundaries, Valkey outbox, replay and recovery. | Pavi |
@@ -56,6 +64,10 @@ Build from the root with `docker build -f services/groups/Dockerfile -t circleup
 
 The revised [docs v2 baseline](docs%20v2/README.md) defines service-owned policies and the 21 December Stage A deadline. Use its Excel tracker for the current plan.
 
+MO-A04: [Image worker run guide](services/media/worker/README.md) and [study notes](services/media/worker/STUDY.md).
+
+MO-A05: [Album, upload and download guide](services/media/album/README.md) and [study notes](services/media/album/STUDY.md).
+
 [Local Location service setup and verification](services/location/README.md)
 
 [How organization IDs affect location sharing](learning/PA-A05-location-policy.md)
@@ -68,3 +80,5 @@ The revised [docs v2 baseline](docs%20v2/README.md) defines service-owned polici
 
 
 [Browser setup](packages/browser/README.md) | [Browser lessons](learning/browser/README.md)
+
+[Stage A regression matrix](tests/NI-STAGE-A.md)

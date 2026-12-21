@@ -1,6 +1,205 @@
-import type { FastifyInstance } from 'fastify';
+import type { FastifyInstance, FastifyReply, FastifyRequest } from 'fastify';
+import { MediaError, type PhotoInput, type ReservationStore } from './reservations.js';
+import { parseScope, parseUpdate, uuidPattern, type PolicyStore } from './policies.js';
+import { membershipContext, peerCall, type MediaAccess } from './access.js';
+import { uploadBodyLimit } from './objects.js';
+import type { UploadStore } from './uploads.js';
+import type { PolicyContext } from './policies.js';
+import type { AlbumStore } from './albums.js';
+import type { OutboxDispatcher } from './outbox.js';
 
-export function register(app: FastifyInstance) {
-  // Add media handlers here after agreeing the OpenAPI slice with its consumer.
-  void app;
+export interface MediaDependencies {
+  store: ReservationStore;
+  policies: PolicyStore;
+  access: MediaAccess;
+  uploads?: UploadStore;
+  albums?: AlbumStore;
+  outbox?: OutboxDispatcher;
+  membershipPeer?: { ready(): Promise<void> };
+}
+
+// Share problem responses across policy and reservation handlers. Provider and
+// SQL errors are intentionally replaced with a stable, non-sensitive failure.
+function fail(error: unknown, request: FastifyRequest, reply: FastifyReply) {
+  const failure = error instanceof MediaError ? error : new MediaError(503, 'DEPENDENCY_UNAVAILABLE', 'Media database or authorization is unavailable');
+  return reply.code(failure.status).type('application/problem+json').send({
+    type: `urn:circleup:error:${failure.status}`, title: failure.message,
+    status: failure.status, code: failure.code, requestId: request.id,
+  });
+}
+
+function idempotencyKey(request: FastifyRequest) {
+  const key = request.headers['idempotency-key'];
+  if (typeof key !== 'string' || key.length < 16 || key.length > 512) {
+    throw new MediaError(400, 'INVALID_IDEMPOTENCY_KEY', 'Idempotency-Key must contain 16–512 characters');
+  }
+  return key;
+}
+
+export function register(app: FastifyInstance, dependencies?: MediaDependencies) {
+  app.addHook('onRequest', async (request, reply) => {
+    if (request.url.split('?')[0] !== '/readyz') return;
+    try {
+      if (!dependencies?.uploads) throw new Error('Media dependencies not configured');
+      await dependencies.store.ready();
+      await dependencies.uploads.ready();
+      await dependencies.outbox?.ready();
+      await dependencies.membershipPeer?.ready();
+    } catch {
+      return reply.code(503).send({ service: 'media', status: 'not-ready' });
+    }
+  });
+
+  // Transport errors happen before handlers; keep their responses within the
+  // same public problem contract as domain errors (including request IDs).
+  app.setErrorHandler((error, request, reply) => {
+    const status = error && typeof error === 'object' && 'statusCode' in error ? error.statusCode : undefined;
+    return fail(new MediaError(status === 413 ? 413 : status === 415 ? 415 : status === 400 ? 400 : 503,
+      status === 413 ? 'IMAGE_TOO_LARGE' : status === 415 ? 'UNSUPPORTED_IMAGE_TYPE' : 'INVALID_REQUEST',
+      status === 413 ? 'Upload exceeds the transport limit' : status === 415 ? 'Unsupported content type' : 'Request could not be processed'), request, reply);
+  });
+  app.addContentTypeParser(['image/jpeg', 'image/png', 'image/webp'], { parseAs: 'buffer', bodyLimit: uploadBodyLimit },
+    (_request, body, done) => done(null, body));
+
+  type PhotoRequest = FastifyRequest<{ Params: { groupId: string; photoId: string } }>;
+  const callers = new WeakMap<FastifyRequest, { user: string; context: PolicyContext }>();
+  // Check membership before buffering any upload. This also runs for every
+  // completion retry, so a former member cannot reuse a successful receipt.
+  async function photoCaller(request: PhotoRequest, reply: FastifyReply) {
+    try {
+      if (!dependencies?.uploads) throw new MediaError(503, 'DEPENDENCY_UNAVAILABLE', 'Private upload adapters are not configured');
+      const user = await peerCall(() => dependencies.access.authenticate(request.headers.authorization));
+      request.params.groupId = request.params.groupId.toLowerCase();
+      request.params.photoId = request.params.photoId.toLowerCase();
+      if (!uuidPattern.test(request.params.groupId) || !uuidPattern.test(request.params.photoId)) {
+        throw new MediaError(400, 'INVALID_PHOTO_PATH', 'groupId and photoId must be UUIDs');
+      }
+      const context = membershipContext(await peerCall(() => dependencies.access.membership(user, request.params.groupId)));
+      callers.set(request, { user, context });
+    } catch (error) { return fail(error, request, reply); }
+  }
+
+  app.put<{ Params: { groupId: string; photoId: string } }>('/v1/groups/:groupId/photos/:photoId/upload',
+    { bodyLimit: uploadBodyLimit, onRequest: photoCaller }, async (request, reply) => {
+      try {
+        const caller = callers.get(request)!;
+        const token = request.headers['upload-token'];
+        if (typeof token !== 'string' || token.length < 16 || token.length > 512) {
+          throw new MediaError(400, 'INVALID_UPLOAD_TOKEN', 'Upload-Token must contain 16–512 characters');
+        }
+        const type = request.headers['content-type']?.split(';')[0].trim().toLowerCase();
+        if (!type || !['image/jpeg', 'image/png', 'image/webp'].includes(type)) {
+          throw new MediaError(415, 'UNSUPPORTED_IMAGE_TYPE', 'Only JPEG, PNG and WebP are supported');
+        }
+        if (!Buffer.isBuffer(request.body) || !request.body.length) throw new MediaError(400, 'EMPTY_UPLOAD', 'Provide image bytes');
+        await dependencies!.uploads!.upload(caller.user, request.params.groupId, request.params.photoId,
+          token, type, request.body, caller.context);
+        return reply.code(204).send();
+      } catch (error) { return fail(error, request, reply); }
+    });
+
+  app.post<{ Params: { groupId: string; photoId: string } }>('/v1/groups/:groupId/photos/:photoId/complete',
+    { onRequest: photoCaller }, async (request, reply) => {
+      try {
+        const caller = callers.get(request)!;
+        const key = idempotencyKey(request);
+        if (request.body !== undefined && request.body !== null) throw new MediaError(400, 'INVALID_REQUEST', 'Completion has no request body');
+        return reply.code(202).send(await dependencies!.uploads!.complete(caller.user, request.params.groupId,
+          request.params.photoId, key, caller.context, request.id));
+      } catch (error) { return fail(error, request, reply); }
+    });
+
+  // Fresh authorization on every metadata/content request; no public storage URL
+  // or bearer query parameter can bypass current group membership.
+  async function albumCaller(request:FastifyRequest,group:string){
+    if(!dependencies?.albums)throw new MediaError(503,'DEPENDENCY_UNAVAILABLE','Album adapters are unavailable');
+    const user=await peerCall(()=>dependencies.access.authenticate(request.headers.authorization));
+    if(!uuidPattern.test(group))throw new MediaError(400,'INVALID_GROUP','groupId must be a UUID');
+    const context=membershipContext(await peerCall(()=>dependencies.access.membership(user,group)));
+    return {user,context};
+  }
+  app.get<{Params:{groupId:string};Querystring:{limit?:string;cursor?:string}}>('/v1/groups/:groupId/photos',async(request,reply)=>{
+    reply.header('Cache-Control','private, no-store');
+    try{
+      const group=request.params.groupId.toLowerCase();const caller=await albumCaller(request,group);
+      const limit=request.query.limit===undefined?25:Number(request.query.limit);
+      if(Object.keys(request.query).some(key=>!['limit','cursor'].includes(key))||!Number.isInteger(limit)||limit<1||limit>100||
+          (request.query.cursor!==undefined&&typeof request.query.cursor!=='string'))throw new MediaError(400,'INVALID_PAGE','Use limit 1 to 100 and an optional cursor');
+      return await dependencies!.albums!.list(group,caller.context,limit,request.query.cursor);
+    }catch(error){return fail(error,request,reply);}
+  });
+  app.get<{Params:{groupId:string;photoId:string}}>('/v1/groups/:groupId/photos/:photoId',async(request,reply)=>{
+    reply.header('Cache-Control','private, no-store');
+    try{
+      const group=request.params.groupId.toLowerCase(),photo=request.params.photoId.toLowerCase();const caller=await albumCaller(request,group);
+      if(!uuidPattern.test(photo)||Object.keys(request.query as object).length)throw new MediaError(400,'INVALID_PHOTO_PATH','Use a photo UUID without query parameters');
+      return await dependencies!.albums!.metadata(caller.user,group,photo,caller.context);
+    }catch(error){return fail(error,request,reply);}
+  });
+  app.get<{Params:{groupId:string;photoId:string};Querystring:{variant?:string}}>('/v1/groups/:groupId/photos/:photoId/content',async(request,reply)=>{
+    reply.header('Cache-Control','private, no-store').header('X-Content-Type-Options','nosniff').header('Vary','Authorization, Cookie');
+    try{
+      const group=request.params.groupId.toLowerCase(),photo=request.params.photoId.toLowerCase();const caller=await albumCaller(request,group);
+      const variant=request.query.variant;
+      if(!uuidPattern.test(photo)||!['thumbnail','download'].includes(variant??'')||Object.keys(request.query).some(key=>key!=='variant'))throw new MediaError(400,'INVALID_VARIANT','Choose thumbnail or download');
+      const bytes=await dependencies!.albums!.content(caller.user,group,photo,variant as 'thumbnail'|'download',caller.context);
+      // Recheck after provider I/O so a removal during a slow read is denied too.
+      await albumCaller(request,group);
+      return reply.type('image/webp').header('Content-Disposition',`${variant==='download'?'attachment':'inline'}; filename="${photo}.webp"`).send(bytes);
+    }catch(error){return fail(error,request,reply);}
+  });
+
+  app.get<{ Querystring: { scopeType?: string; scopeId?: string } }>('/v1/admin/policies/media', async (request, reply) => {
+    try {
+      if (!dependencies) throw new MediaError(503, 'DEPENDENCY_UNAVAILABLE', 'Media adapters are not configured');
+      const user = await peerCall(() => dependencies.access.authenticate(request.headers.authorization));
+      const { scopeType, scopeId } = request.query;
+      if (Object.keys(request.query).some(key => !['scopeType', 'scopeId'].includes(key))) {
+        throw new MediaError(400, 'INVALID_POLICY_INPUT', 'Unexpected policy query parameter');
+      }
+      const scope = parseScope({ type: scopeType, ...(scopeId !== undefined ? { id: scopeId } : {}) });
+      await peerCall(() => dependencies.access.authorizeAdmin(user, scope));
+      return await dependencies.policies.read(scope);
+    } catch (error) { return fail(error, request, reply); }
+  });
+
+  app.put('/v1/admin/policies/media', async (request, reply) => {
+    try {
+      if (!dependencies) throw new MediaError(503, 'DEPENDENCY_UNAVAILABLE', 'Media adapters are not configured');
+      const user = await peerCall(() => dependencies.access.authenticate(request.headers.authorization));
+      const input = parseUpdate(request.body);
+      const key = idempotencyKey(request);
+      await peerCall(() => dependencies.access.authorizeAdmin(user, input.scope));
+      return await dependencies.policies.update(user, key, input, request.id);
+    } catch (error) { return fail(error, request, reply); }
+  });
+
+  app.post<{ Params: { groupId: string }; Body: PhotoInput }>(
+    '/v1/groups/:groupId/photos', async (request, reply) => {
+      try {
+        if (!dependencies) throw new MediaError(503, 'DEPENDENCY_UNAVAILABLE', 'Media adapters are not configured');
+        const user = await peerCall(() => dependencies.access.authenticate(request.headers.authorization));
+        const groupId = request.params.groupId.toLowerCase();
+        if (!uuidPattern.test(groupId)) {
+          throw new MediaError(400, 'INVALID_GROUP', 'groupId must be a UUID');
+        }
+        const key = idempotencyKey(request);
+        const body = request.body;
+        if (!body || typeof body !== 'object' || Array.isArray(body) ||
+            Object.keys(body).some((name) => !['contentType', 'bytes', 'caption'].includes(name)) ||
+            typeof body.contentType !== 'string' ||
+            !Number.isSafeInteger(body.bytes) || body.bytes <= 0 ||
+            (body.caption !== undefined && (typeof body.caption !== 'string' || body.caption.length < 1 || body.caption.length > 200))) {
+          throw new MediaError(400, 'INVALID_PHOTO_INPUT', 'Provide positive integer bytes, contentType and an optional 1–200 character caption');
+        }
+        if (!['image/jpeg', 'image/png', 'image/webp'].includes(body.contentType)) {
+          throw new MediaError(415, 'UNSUPPORTED_IMAGE_TYPE', 'Only JPEG, PNG and WebP are supported');
+        }
+        const context = membershipContext(await peerCall(() => dependencies.access.membership(user, groupId)));
+        return reply.code(201).send(await dependencies.store.reserve(user, groupId, key, body, context));
+      } catch (error) {
+        return fail(error, request, reply);
+      }
+    },
+  );
 }

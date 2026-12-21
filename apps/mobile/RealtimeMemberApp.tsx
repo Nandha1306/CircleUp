@@ -1,0 +1,80 @@
+import { Park } from './Park';
+import React from 'react';
+import { ScrollView, Text, TextInput, Button } from 'react-native';
+import { Groups } from '../../packages/groups-ui/Groups';
+import { MemberSignIn, type SignInControls } from '../../packages/member-ui/SignIn';
+
+const controls: SignInControls = {
+  Line: ({ text }) => <Text accessibilityLiveRegion="polite">{text}</Text>,
+  Field: ({ label, value, change }) => <TextInput accessibilityLabel={label} placeholder={label}
+    value={value} onChangeText={change} autoCapitalize="none" style={{ padding: 14, borderWidth: 1 }} />,
+  Button: ({ label, press, disabled }) => <Button title={label} onPress={press} disabled={disabled} />,
+};
+export default function RealtimeMemberApp() {
+  const origins = [
+    process.env.EXPO_PUBLIC_IDENTITY_ORIGIN,
+    process.env.EXPO_PUBLIC_GROUPS_ORIGIN,
+    process.env.EXPO_PUBLIC_LOCATION_ORIGIN,
+    process.env.EXPO_PUBLIC_REALTIME_ORIGIN,
+  ];
+  if (!__DEV__ && (
+    origins.some(origin => !origin?.startsWith('https://')) ||
+    !process.env.EXPO_PUBLIC_REALTIME_SOCKET?.startsWith('wss://')
+  )) {
+    return <Text>Configure secure member service connections before opening this screen.</Text>;
+  }
+  return (
+    <ScrollView
+      contentContainerStyle={{ padding: 24, paddingVertical: 60, gap: 12 }}
+    >
+      <Text style={{ fontSize: 32, fontWeight: '700', color: '#10384b' }}>
+        CircleUp
+      </Text>
+      {__DEV__ && process.env.EXPO_PUBLIC_MEMBER_DEMO === '1' ? (
+        <Groups
+          MapView={Park}
+          origin="http://127.0.0.1:8102"
+          Line={({ text }) => (
+            <Text
+              accessibilityLiveRegion="polite"
+              style={{ fontSize: 18, fontWeight: '600' }}
+            >
+              {text}
+            </Text>
+          )}
+          Field={({ label, value, change }) => (
+            <TextInput
+              accessibilityLabel={label}
+              placeholder={label}
+              value={value}
+              onChangeText={change}
+              autoCapitalize="none"
+              style={{
+                padding: 14,
+                borderWidth: 1,
+                borderRadius: 10,
+                borderColor: '#92abb6',
+              }}
+            />
+          )}
+          Button={({ label, press, disabled }) => (
+            <Button
+              title={label}
+              onPress={press}
+              disabled={disabled}
+              color="#13576a"
+            />
+          )}
+        />
+      ) : (
+        <MemberSignIn {...controls} platform="mobile" origin={process.env.EXPO_PUBLIC_IDENTITY_ORIGIN ?? 'http://127.0.0.1:8101'}>
+          {session => <Groups {...controls} MapView={Park} session={session}
+            origin={process.env.EXPO_PUBLIC_GROUPS_ORIGIN ?? 'http://127.0.0.1:8102'}
+            locationOrigin={process.env.EXPO_PUBLIC_LOCATION_ORIGIN ?? 'http://127.0.0.1:8105'}
+            feed={{ platform: 'mobile', origin: process.env.EXPO_PUBLIC_REALTIME_ORIGIN ?? 'http://127.0.0.1:8104',
+              socketUrl: process.env.EXPO_PUBLIC_REALTIME_SOCKET ?? 'ws://127.0.0.1:8104/v1/realtime/socket' }} />}
+        </MemberSignIn>
+      )}
+    </ScrollView>
+  );
+}

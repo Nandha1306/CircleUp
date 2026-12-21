@@ -1,4 +1,3 @@
-
 # CircleUp Notifications Service
 
 ## Overview
@@ -480,15 +479,21 @@ mutual TLS or JWT authentication.
 
 ## Security
 
-The service currently uses a fixed development test user.
+Without verification settings or an Authorization header, the local demo uses a fixed user.
 
 The development identity is available only when:
 
 - CIRCLEUP_LOCAL is set to 1.
 - NODE_ENV is development, test or unset by the local launcher.
 
-Requests outside development mode are rejected until
-verified authentication is integrated.
+For Identity tokens configure all four settings before starting the server.
+NOTIFICATIONS_PUBLIC_KEY_FILE points to the Identity ES256 public SPKI PEM file.
+NOTIFICATIONS_TOKEN_ISSUER, NOTIFICATIONS_TOKEN_AUDIENCE and NOTIFICATIONS_TOKEN_KEY_ID
+must match Identity. Never mount a signing key. Send Authorization Bearer with
+the access token on all four routes. Cookie-only requests cannot select an account.
+Configured verification disables the local fallback and Swagger. Unconfigured
+production requests receive 401. This validates signed claims until expiry.
+Immediate session revocation still needs an agreed resource-server policy.
 
 Production transport requires mutual TLS certificates:
 
@@ -552,14 +557,14 @@ before merging.
 
 ## Current Limitations
 
-- Production JWT authentication is not integrated.
+- Deployment needs trusted Identity verification settings.
 - Local development uses a fixed test identity.
 - Production mutual TLS runtime integration remains unverified.
 - Readiness resolves required tables and selected columns. It does not validate every constraint.
 - Automated route tests mock database operations.
 - Cursor validation does not exhaustively validate every
   possible malformed calendar date or encoding.
-- Live Valkey ingestion, provider delivery and production authorization remain pending.
+- Production publishers, recipient lookup and provider delivery remain pending.
 
 ## Local writes and Swagger
 
@@ -598,11 +603,59 @@ workspace. Its final pnpm check passed at 14:17 IST with 45 of 45 tests,
 60 API paths, 22 event examples and successful builds. These counts refer
 to the combined workspace. Frontend and worker changes are separate.
 
+Run the isolated demonstration from the project root after installing the
+optional database driver with npm install --prefix .tmp/ni-acceptance --ignore-scripts --no-audit --no-fund @electric-sql/pglite@0.3. Use
+`pnpm --filter @circleup/notifications worker:fixture`. It builds a private
+PGlite database, validates shared event examples and replays each twice.
+Two mailbox entries and four acknowledgements are expected. The example
+sends no external email and cannot consume the local PostgreSQL queue.
+
+### Delivery runtime and integration decisions
+
+In src/consumer.ts, runDeliveryRuntime starts the decoded stream reader
+and the PostgreSQL retry loop together. Provide an abort-aware entries
+iterator, schema validator, trusted recipient lookup, private content
+resolver and idempotent mail adapter. A failed receipt stays unacknowledged.
+The HTTP server does not start the worker. The stream adapter in src/stream.ts
+exports entries(url, name, signal) and validate for runDeliveryRuntime.
+Start in the repository root with a unique consumer name. Use rediss and set
+EVENTS_CA_FILE for a private CA. The notifications-delivery-v1 group reads
+the event field on identity.events and groups.events and reclaims after 60 seconds.
+Malformed entries remain pending for an operator. Monitor XPENDING and investigate
+upstream without logging the payload. Only the test harness uses plaintext loopback.
+
+- Nandha owns Identity and stream conventions. Confirm the Valkey field
+  encoding, consumer group, pending reclaim, invalid event handling and
+  private deliveryId lookup. Never put OTP content into the stream or logs.
+- Pavi owns Groups. Confirm private inviteId resolution, membership,
+  invitation expiry and cancellation. Return undefined only for a verified
+  external invite. A lookup failure must throw. Never trust event.subject
+  as a recipient.
+- Niviya needs provider selection and idempotency support confirmed with
+  Nandha. The provider key combines the event type and stable business
+  UUID. For direct Identity delivery bind identityEmail(mail, deliveryId)
+  separately for each OTP and reuse the same UUID on retries. Identity's
+  existing singleton send interface lacks this ID. Choose one delivery path
+  per message. No live adapter or exactly-once guarantee is in place.
+- Current local policy for Nandha and Pavi to confirm uses the database
+  default of email off for members. An unmuted invite creates an inbox item
+  even with email disabled. A muted group suppresses both. Optional member
+  email is checked at receipt and before send. External invites use the
+  explicit email channel. Required authentication email bypasses preferences.
+  Push preference is stored. No push sender is connected.
+
+src/delivery.ts claims due work with a 60-second lease. Use shorter provider
+deadlines. Transient errors back off for 5 then 10 seconds. Inspect failed
+jobs after three attempts. A successful send followed by a lost database
+update can replay with the same provider key. Validate provider deduplication
+and retention before deployment.
+
 ### Review verification
 
 The local PostgreSQL 17 migration preserved four existing inbox rows.
 Chrome exercised all four Swagger operations with rollback-only records.
 The Docker development probe returned 200 for health, readiness and listing.
+See the [worker lesson](../../learning/notifications/02-delivery.md).
 
 ## Maintenance and Extension
 
@@ -619,3 +672,25 @@ When implementing additional endpoints:
 
 Coordinate authentication and event delivery contracts
 with the responsible service owners before integration.
+
+
+
+## Integration verification
+
+PR #3 landed in release 3b796ca. Run these commands from the repository root
+in separate PowerShell processes so test environment variables remain isolated.
+Docker Desktop must use Linux containers.
+
+~~~powershell
+pnpm.cmd install --frozen-lockfile
+powershell.exe -NoProfile -File tests/acceptance/notifications-live.ps1
+docker build -f services/notifications/Dockerfile -t circleup-notifications:ni-a02-verified .
+node --import tsx tests/acceptance/notifications-mtls.mjs
+~~~
+
+The first test starts disposable PostgreSQL 17 and Valkey 8 containers.
+It exercises signed Identity tokens with temporary keys, four routes, replay,
+preferences, device isolation and retries. Test publishers, recipient lookup
+and mailbox remain synthetic. The second test uses a disposable CA, requires
+a client certificate and checks unauthorized and unready responses.
+No deployed gateway or external provider is involved.

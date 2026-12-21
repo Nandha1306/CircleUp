@@ -35,3 +35,6 @@ docs v2/**
 .postman/
 outputs/
 learning/
+
+!services/media/testing/
+!services/media/testing/**

@@ -1,0 +1,51 @@
+﻿import React,{useEffect,useRef,useState} from 'react';
+import type {MediaClient,Photo} from '../../../packages/media-client';
+import {useAlbum} from '../../../packages/media-client/useAlbum';
+
+function Thumbnail({photo,client,group,onError}:{photo:Photo;client:MediaClient;group:string;onError:(e:unknown)=>void}){
+  const [url,setUrl]=useState<string>();
+  useEffect(()=>{
+    const abort=new AbortController();let objectUrl:string|undefined;
+    void client.content(group,photo.id,'thumbnail',abort.signal).then(blob=>{if(abort.signal.aborted)return;objectUrl=URL.createObjectURL(blob);setUrl(objectUrl);}).catch(e=>{if(!abort.signal.aborted)onError(e);});
+    return()=>{abort.abort();if(objectUrl)URL.revokeObjectURL(objectUrl);};
+  },[client,group,photo.id,onError]);
+  return url?<img src={url} alt={photo.caption||'Shared photo'} loading="lazy"/>:<div className="photo-placeholder">Loading preview…</div>;
+}
+export function Album({client,group}:{client:MediaClient;group:string}){
+  const album=useAlbum(client,group);
+  const [downloading,setDownloading]=useState<string>();
+  const [preview,setPreview]=useState<{url:string;caption:string}>();
+  const previewUrl=useRef<string|undefined>(undefined),dialog=useRef<HTMLDialogElement>(null);
+  function closePreview(){if(previewUrl.current)URL.revokeObjectURL(previewUrl.current);previewUrl.current=undefined;setPreview(undefined);}
+  useEffect(()=>{if(preview)dialog.current?.showModal();},[preview]);
+  useEffect(()=>{if(album.error){if(previewUrl.current)URL.revokeObjectURL(previewUrl.current);previewUrl.current=undefined;setPreview(undefined);}},[album.error]);
+  useEffect(()=>()=>{if(previewUrl.current)URL.revokeObjectURL(previewUrl.current);},[]);
+  const downloads=useRef(new AbortController());
+  useEffect(()=>{downloads.current=new AbortController();return()=>downloads.current.abort();},[group,client]);
+  useEffect(()=>{const visible=()=>{if(document.visibilityState==='visible')void album.refresh();};window.addEventListener('focus',visible);return()=>window.removeEventListener('focus',visible);},[album.refresh]);
+  async function viewPhoto(photo:Photo){try{const signal=downloads.current.signal;const blob=await client.content(group,photo.id,'download',signal);if(signal.aborted)return;closePreview();previewUrl.current=URL.createObjectURL(blob);setPreview({url:previewUrl.current,caption:photo.caption||'Shared photo'});}catch(e){if(!downloads.current.signal.aborted)album.fail(e);}}
+  async function download(photo:Photo){
+    setDownloading(photo.id);
+    try{const signal=downloads.current.signal;const blob=await client.content(group,photo.id,'download',signal);if(signal.aborted)return;const url=URL.createObjectURL(blob);const link=document.createElement('a');link.href=url;link.download=`circleup-${photo.id}.webp`;link.click();setTimeout(()=>URL.revokeObjectURL(url),1000);}
+    catch(e){if(!downloads.current.signal.aborted)album.fail(e);}finally{if(!downloads.current.signal.aborted)setDownloading(undefined);}
+  }
+  return <section aria-label="Shared album">
+    <div className="album-heading"><div><p className="eyebrow">SHARED MOMENTS</p><h2>Your group album</h2><p>Keep the moments that bring you together.</p></div><button className="secondary" disabled={album.loading} onClick={()=>void album.refresh()}>Refresh album</button></div>
+    <div className="upload-card"><div><h3>Add a moment</h3><p>JPEG, PNG or WebP · up to 12 MiB</p></div>
+      <label className="file-picker">Choose photo<input aria-label="Choose photo" type="file" accept="image/jpeg,image/png,image/webp" disabled={album.busy} onChange={e=>{album.select(e.target.files?.[0]);e.target.value='';}}/></label>
+      {album.source&&<><p>{(album.source.size/1_000_000).toFixed(1)} MB selected</p><label>Caption<input value={album.caption} maxLength={200} disabled={album.busy} onChange={e=>album.setCaption(e.target.value)} placeholder="What made this moment special?"/></label><button disabled={album.busy} onClick={()=>void album.upload()}>{album.busy?'Uploading…':album.error?'Retry upload':'Upload photo'}</button><button className="secondary" disabled={album.busy} onClick={()=>album.select()}>Remove selection</button></>}
+      {album.busy&&<label>Uploading {album.progress}%<progress aria-label="Photo upload progress" value={album.progress} max={100}/></label>}
+    </div>
+    {album.error&&<p role="alert" className="error">{album.error}</p>}
+    {album.loading&&<p role="status">Loading album…</p>}
+    {!album.items.length&&!album.loading&&!album.error&&<div className="empty"><h3>Your story starts here</h3><p>Add your first photo to this shared space.</p></div>}
+    <div className="photo-grid">{album.items.map(photo=><article className="photo-card" key={photo.id}>
+      {photo.status==='ready'?<Thumbnail photo={photo} client={client} group={group} onError={album.fail}/>:<div className="photo-placeholder">{photo.status==='rejected'?'Photo could not be approved':'Preparing your photo…'}</div>}
+      <div className="photo-info"><p>{photo.caption||'A shared moment'}</p><span className={'status '+photo.status}>{photo.status==='ready'?'Ready':photo.status==='rejected'?'Not approved':'Processing'}</span>
+      {photo.status==='ready'&&<button className="secondary" onClick={()=>void viewPhoto(photo)}>View photo</button>}
+      {photo.status==='ready'&&<button className="secondary" disabled={downloading===photo.id} onClick={()=>void download(photo)}>Download photo</button>}</div>
+    </article>)}</div>
+    {preview&&<dialog ref={dialog} aria-label="Photo preview" onClose={closePreview}><button className="secondary" onClick={()=>dialog.current?.close()}>Close preview</button><img src={preview.url} alt={preview.caption} style={{display:'block',maxWidth:'80vw',maxHeight:'75vh',objectFit:'contain',marginTop:16}}/><p>{preview.caption}</p></dialog>}
+    {album.next&&<button className="secondary" disabled={album.loading} onClick={()=>void album.refresh(album.next)}>Load more photos</button>}
+  </section>;
+}

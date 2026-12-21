@@ -32,19 +32,33 @@
     "groups:publish": "node --env-file=.env.groups.local --env-file=.env.events.local --import tsx packages/events/producer-worker.ts groups",
     "location:publish": "node --env-file=.env.location.local --env-file=.env.events.local --import tsx packages/events/producer-worker.ts location",
     "realtime:groups": "node --env-file=.env.realtime.local --env-file=.env.events.local --import tsx services/realtime/src/group-feed-worker.ts",
-    "web:member": "vite apps/web --port 5173 --mode member"
+    "web:member": "vite apps/web --port 5173 --mode member",
+    "media:db:check": "node --env-file=.env.local --import tsx scripts/media.ts check",
+    "media:migrate": "node --env-file=.env.local --import tsx scripts/media.ts migrate",
+    "media:demo": "node --env-file=.env.local --import tsx scripts/media.ts demo",
+    "media:test:db": "node --env-file=.env.local --import tsx scripts/media-db-tests.ts",
+    "media:integration": "node --env-file=.env.local --import tsx scripts/media-integration.ts",
+    "media:storage": "node --import tsx scripts/media-storage.ts",
+    "media:worker": "node --env-file=.env.local --import tsx services/media/src/worker.ts",
+    "media:test:worker": "node --env-file=.env.local --import tsx scripts/media-worker-tests.ts",
+    "media:album:demo": "node --env-file=.env.local --import tsx scripts/media-album-demo.ts"
   },
   "dependencies": {
     "fastify": "^5.7.0",
     "ioredis": "^5.11.1",
     "jose": "^6.3.1",
     "react": "19.3.0",
-    "react-dom": "19.3.0"
+    "react-dom": "19.3.0",
+    "@aws-sdk/client-s3": "^3.1194.0",
+    "@grpc/grpc-js": "^1.14.7",
+    "@grpc/proto-loader": "^0.8.1",
+    "pg": "^8.23.1",
+    "redis": "^6.4.0",
+    "sharp": "^0.35.6",
+    "swagger-ui-dist": "^5.36.0"
   },
   "devDependencies": {
     "@apidevtools/swagger-parser": "^12.1.0",
-    "@grpc/grpc-js": "^1.14.7",
-    "@grpc/proto-loader": "~0.8.1",
     "@types/node": "^24.0.0",
     "@types/pg": "8.23.1",
     "@types/react": "^19.2.0",
@@ -54,7 +68,6 @@
     "ajv-formats": "^3.0.1",
     "esbuild": "^0.27.2",
     "eslint": "^9.39.0",
-    "pg": "8.23.1",
     "playwright-core": "^1.66.1",
     "protobufjs": "^7.5.6",
     "tsx": "^4.21.0",
@@ -62,6 +75,7 @@
     "typescript-eslint": "^8.50.0",
     "vite": "^6.4.1",
     "vitest": "^3.2.6",
-    "ws": "^8.23.2"
+    "ws": "^8.23.2",
+    "@types/swagger-ui-dist": "^3.30.6"
   }
 }

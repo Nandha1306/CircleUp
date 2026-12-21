@@ -1,10 +1,11 @@
 import { createRoot } from 'react-dom/client';
-import { Workspace } from '../../packages/browser/Workspace';
+import { Shell } from '../../packages/browser/Shell';
+import { Editor, Audit } from './features/policies/Editor';
 
-// Keep this entry point public only while it contains no administrative data.
-createRoot(document.getElementById('root')!).render(
-  <main className="cu-shell">
-    <header><strong>CircleUp</strong> / Administration</header>
-    <Workspace pages={{ Overview: <p>Policy access requires administrator verification.</p> }}/>
-  </main>,
-);
+createRoot(document.getElementById('root')!).render(<Shell admin pages={{
+  Identity: <Editor domain="identity"/>,
+  Groups: <Editor domain="groups"/>,
+  Media: <Editor domain="media"/>,
+  Location: <Editor domain="location"/>,
+  Audit: <Audit/>,
+}}/>);

@@ -76,6 +76,18 @@ jobs:
       - run: pnpm install --frozen-lockfile
       # Run lint, type checking, contract validation, tests, and application builds.
       - run: pnpm check
+      - name: Media PostgreSQL acceptance
+        env:
+          PGHOST: 127.0.0.1
+          PGPORT: '5432'
+          PGUSER: postgres
+          PGPASSWORD: groups_test
+          PGDATABASE: circleup_media
+          MEDIA_DB_TEST: '1'
+        run: |
+          node --input-type=module -e "import pg from 'pg'; const client = new pg.Client({database: 'postgres'}); await client.connect(); await client.query('CREATE DATABASE circleup_media'); await client.end();"
+          node --import tsx scripts/media.ts migrate
+          node --import tsx scripts/media-db-tests.ts
   # Real PostgreSQL acceptance is separate because ordinary unit tests deliberately skip this suite.
   identity-db:
     runs-on: ubuntu-latest

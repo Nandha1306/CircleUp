@@ -1,68 +1,32 @@
-import { Park } from './Park';
-import React from 'react';
-import { ScrollView, Text, TextInput, Button } from 'react-native';
-import { Groups } from '../../packages/groups-ui/Groups';
-import { MemberSignIn, type SignInControls } from '../../packages/member-ui/SignIn';
+import { createMediaClient } from '../../packages/media-client';
+import { AlbumScreen } from './features/photos/AlbumScreen';
+import React, { useMemo } from 'react';
+import { SafeAreaView, Text } from 'react-native';
+import { createMobileApi } from './features/auth/api';
+import { mobileConfig } from './features/auth/config';
+import { LoginController } from './features/auth/controller';
+import { LoginShell } from './features/auth/LoginShell';
+import LocalGroupsDemo from './LocalGroupsDemo';
+import RealtimeMemberApp from './RealtimeMemberApp';
 
-const controls: SignInControls = {
-  Line: ({ text }) => <Text accessibilityLiveRegion="polite">{text}</Text>,
-  Field: ({ label, value, change }) => <TextInput accessibilityLabel={label} placeholder={label}
-    value={value} onChangeText={change} autoCapitalize="none" style={{ padding: 14, borderWidth: 1 }} />,
-  Button: ({ label, press, disabled }) => <Button title={label} onPress={press} disabled={disabled} />,
-};
 export default function App() {
-  return (
-    <ScrollView
-      contentContainerStyle={{ padding: 24, paddingVertical: 60, gap: 12 }}
-    >
-      <Text style={{ fontSize: 32, fontWeight: '700', color: '#10384b' }}>
-        CircleUp
-      </Text>
-      {__DEV__ && process.env.EXPO_PUBLIC_MEMBER_DEMO === '1' ? (
-        <Groups
-          MapView={Park}
-          origin="http://127.0.0.1:8102"
-          Line={({ text }) => (
-            <Text
-              accessibilityLiveRegion="polite"
-              style={{ fontSize: 18, fontWeight: '600' }}
-            >
-              {text}
-            </Text>
-          )}
-          Field={({ label, value, change }) => (
-            <TextInput
-              accessibilityLabel={label}
-              placeholder={label}
-              value={value}
-              onChangeText={change}
-              autoCapitalize="none"
-              style={{
-                padding: 14,
-                borderWidth: 1,
-                borderRadius: 10,
-                borderColor: '#92abb6',
-              }}
-            />
-          )}
-          Button={({ label, press, disabled }) => (
-            <Button
-              title={label}
-              onPress={press}
-              disabled={disabled}
-              color="#13576a"
-            />
-          )}
-        />
-      ) : (
-        <MemberSignIn {...controls} platform="mobile" origin={process.env.EXPO_PUBLIC_IDENTITY_ORIGIN ?? 'http://127.0.0.1:8101'}>
-          {session => <Groups {...controls} MapView={Park} session={session}
-            origin={process.env.EXPO_PUBLIC_GROUPS_ORIGIN ?? 'http://127.0.0.1:8102'}
-            locationOrigin={process.env.EXPO_PUBLIC_LOCATION_ORIGIN ?? 'http://127.0.0.1:8105'}
-            feed={{ platform: 'mobile', origin: process.env.EXPO_PUBLIC_REALTIME_ORIGIN ?? 'http://127.0.0.1:8104',
-              socketUrl: process.env.EXPO_PUBLIC_REALTIME_SOCKET ?? 'ws://127.0.0.1:8104/v1/realtime/socket' }} />}
-        </MemberSignIn>
-      )}
-    </ScrollView>
-  );
+  // Build once per mounted application. Production requires an explicit HTTPS
+  // gateway; a configuration failure never silently switches to mock data.
+  const setup = useMemo(() => {
+    try {
+      const config = mobileConfig(__DEV__, process.env.EXPO_PUBLIC_API_BASE_URL,
+        process.env.EXPO_PUBLIC_API_MODE, process.env.EXPO_PUBLIC_CONSENT_VERSION);
+      const controller=new LoginController(createMobileApi(config.baseUrl));
+      return {config,controller,media:createMediaClient(config.baseUrl,()=>controller.accessToken())};
+    } catch {
+      return undefined;
+    }
+  }, []);
+  if (process.env.EXPO_PUBLIC_REALTIME_MEMBER === '1') return <RealtimeMemberApp />;
+  if (__DEV__ && process.env.EXPO_PUBLIC_GROUPS_DEMO === '1') return <LocalGroupsDemo />;
+  if (!setup) return <SafeAreaView style={{ flex: 1, justifyContent: 'center', padding: 28, backgroundColor: '#F4F7FB' }}>
+    <Text style={{ fontSize: 26, color: '#16324F', fontWeight: '700' }}>CircleUp</Text>
+    <Text style={{ marginTop: 14, color: '#586B80', lineHeight: 24 }}>The app cannot connect yet. Please contact support to check the connection settings.</Text>
+  </SafeAreaView>;
+  return <LoginShell controller={setup.controller} config={setup.config} slots={{photos:group=><AlbumScreen key={group.id} group={group.id} client={setup.media}/>}} />;
 }

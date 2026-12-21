@@ -53,8 +53,9 @@ The type after each colon tells TypeScript to expect a string. PostgreSQL binds
 the first array value to $1 and the second to $2. Both must match. The
 [handler](../../services/notifications/src/writes.ts) returns 404 if nothing
 matched, so it does not disclose a different account's records. In local mode
-a fixed user supplies the first value. Production stays closed until Identity
-provides a verified principal and an active-session check.
+without verification settings or a bearer header, a fixed user supplies the first value.
+With verification configured, only the signed Identity subject is accepted.
+See [Delivery and authentication](02-delivery.md) for checks and revocation limits.
 
 ## Verify
 

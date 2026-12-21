@@ -1,4 +1,4 @@
-import React, { useEffect, useMemo, useState, type ReactNode } from 'react';
+import React, { useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import { MemberSession } from './session';
 
 export interface SignInControls {
@@ -8,11 +8,17 @@ export interface SignInControls {
 }
 
 /** Shared real member sign-in form; browser and native pass their existing visual controls. */
-export function MemberSignIn({ origin, platform, Line, Field, Button, children }: SignInControls & {
+export function MemberSignIn({ origin, platform, Line, Field, Button, children, ended }: SignInControls & {
   origin: string; platform: 'web' | 'mobile'; children(session: MemberSession): ReactNode;
+  ended?(): void;
 }) {
   const [, render] = useState(0);
-  const session = useMemo(() => new MemberSession({ origin, platform, changed: () => render(value => value + 1) }), [origin, platform]);
+  const onEnd = useRef(ended);
+  onEnd.current = ended;
+  const session: MemberSession = useMemo(() => new MemberSession({ origin, platform, changed: () => {
+    if (!session.identity) onEnd.current?.();
+    render(value => value + 1);
+  } }), [origin, platform]);
   useEffect(() => () => session.dispose(false), [session]);
   const [email, setEmail] = useState('');
   const [code, setCode] = useState('');

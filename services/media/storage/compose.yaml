@@ -1,0 +1,17 @@
+# Development storage only. Credentials/certificates are generated in ignored .tmp.
+name: circleup-media-storage
+services:
+  objects:
+    image: rustfs/rustfs@sha256:2b7ab5b97481d4670de29826b09999ec809ad94e1825cec39642023477742620
+    environment:
+      RUSTFS_ACCESS_KEY: ${AWS_ACCESS_KEY_ID:?}
+      RUSTFS_SECRET_KEY: ${AWS_SECRET_ACCESS_KEY:?}
+      RUSTFS_VOLUMES: /data
+      RUSTFS_TLS_PATH: /run/tls
+      RUSTFS_CONSOLE_ENABLE: "false"
+    ports: ["127.0.0.1:19001:9000"]
+    volumes:
+      - objects:/data
+      - ${MEDIA_STORAGE_TLS_ROOT:?}:/run/tls:ro
+volumes:
+  objects:
