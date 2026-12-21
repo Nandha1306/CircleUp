@@ -73,3 +73,7 @@ The 21 December gateway run also passed with private filesystem storage: HTTPS/
 mTLS, completion retries and quota transfer, expiry cleanup, Valkey outage/
 restart delivery and the 10 MB synthetic upload/size checks. Test containers
 and test-owned database rows were cleaned up. RustFS remains unverified.
+
+PR #28 is open for Niviya and Nandha review. Mohan deferred the DevOps handoff
+and deployed acceptance on 21 December. RustFS runtime verification is still
+pending the image download. Local filesystem checks passed; mobile remains deferred.
