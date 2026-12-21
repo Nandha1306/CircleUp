@@ -58,3 +58,5 @@ and sign-out followed by a second user with no inherited invitation.
 Admin policy reads require MFA and a matching scope. See [Scoped policies](../../learning/browser/03-policies.md).
 
 Saves require a reason and loaded version. Reload after conflicts. Audit requires the shared audit endpoint.
+
+After building and installing the Chrome test harness, run `node tests/acceptance/browser.mjs` from the root for intercepted web and admin flows. See [Acceptance](../../learning/browser/04-acceptance.md).

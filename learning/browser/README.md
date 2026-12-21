@@ -5,4 +5,6 @@
 
 3. [Scoped policies](03-policies.md)
 
+4. [Acceptance](04-acceptance.md)
+
 [Run the apps](../../packages/browser/README.md)

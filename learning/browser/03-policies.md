@@ -26,4 +26,4 @@ Reload to obtain the current version and reapply the change. A new request
 gets its own idempotency key. Audit entries come from the shared feed.
 A successful PUT alone cannot prove an audit entry exists.
 
-Next [Run the apps](../../packages/browser/README.md)
+Next [Acceptance](04-acceptance.md)
