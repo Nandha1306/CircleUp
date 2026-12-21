@@ -45,7 +45,7 @@ describe.skipIf(process.env.A06_GATEWAY_TEST !== '1')('A06 APISIX to actual mTLS
       '--add-host', 'host.docker.internal:host-gateway',
       '--mount', `type=bind,source=${resolve('gateway/config.yaml')},target=/usr/local/apisix/conf/config.yaml,readonly`,
       '--mount', `type=bind,source=${join(directory, 'apisix.yaml')},target=/usr/local/apisix/conf/apisix.yaml,readonly`,
-      '--mount', `type=bind,source=${env.tls},target=/run/tls,readonly`, 'apache/apisix:3.14.1-debian');
+      '--mount', `type=bind,source=${join(env.tls, 'ca.pem')},target=/run/tls/ca.pem,readonly`, 'apache/apisix:3.14.1-debian');
     running = true;
     origin = 'https://localhost:' + docker('port', container, '9443/tcp').split(':').at(-1);
     await vi.waitFor(async () => {
