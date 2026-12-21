@@ -1,5 +1,4 @@
 ﻿import React,{useEffect,useMemo,useState,useSyncExternalStore} from 'react';
-import {createRoot} from 'react-dom/client';
 import {createMobileApi} from '../mobile/features/auth/api';
 import {LoginController} from '../mobile/features/auth/controller';
 import {createMediaClient} from '../../packages/media-client';
