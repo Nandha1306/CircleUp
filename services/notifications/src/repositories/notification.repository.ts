@@ -1,0 +1,94 @@
+import { getPool } from '../db.js';
+
+export interface Notification {
+  id: string;
+  kind: string;
+  title: string;
+  createdAt: string;
+  read: boolean;
+  groupId?: string;
+}
+
+export interface NotificationPage {
+  items: Notification[];
+  nextCursor?: string;
+}
+
+export interface NotificationCursor {
+  createdAt: string;
+  id: string;
+}
+
+interface NotificationRow {
+  id: string;
+  kind: string;
+  title: string;
+  created_at: string;
+  is_read: boolean;
+  group_id: string | null;
+}
+
+export async function listNotifications(
+  userId: string,
+  limit = 25,
+  cursor?: NotificationCursor
+): Promise<NotificationPage> {
+  const result = await getPool().query<NotificationRow>(
+    `
+    SELECT
+      id,
+      kind,
+      title,
+      to_char(
+        created_at AT TIME ZONE 'UTC',
+        'YYYY-MM-DD"T"HH24:MI:SS.US"Z"'
+      ) AS created_at,
+      is_read,
+      group_id
+    FROM notifications
+    WHERE user_id = $1
+      AND (
+        $2::timestamptz IS NULL
+        OR (created_at, id) <
+           ($2::timestamptz, $3::uuid)
+      )
+    ORDER BY created_at DESC, id DESC
+    LIMIT $4
+    `,
+    [
+      userId,
+      cursor?.createdAt ?? null,
+      cursor?.id ?? null,
+      limit + 1,
+    ]
+  );
+
+  const hasMore = result.rows.length > limit;
+  const rows = result.rows.slice(0, limit);
+
+  const items: Notification[] = rows.map((row) => ({
+    id: row.id,
+    kind: row.kind,
+    title: row.title,
+    createdAt: row.created_at,
+    read: row.is_read,
+    ...(row.group_id !== null
+      ? { groupId: row.group_id }
+      : {}),
+  }));
+
+  const lastRow = rows[rows.length - 1];
+
+  if (hasMore && lastRow) {
+    const nextCursor = Buffer.from(
+      JSON.stringify({
+        createdAt: lastRow.created_at,
+        id: lastRow.id,
+      })
+    ).toString('base64url');
+
+    return { items, nextCursor };
+  }
+
+  return { items };
+}
