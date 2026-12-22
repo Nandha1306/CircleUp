@@ -112,7 +112,12 @@ export async function startLocalProviders(options: {
   const rt = createRealtime({ verifier: new PublicActorVerifier(config), tickets: new TicketService(tickets, revocationLookup(realtime)),
     replay, membership: member, webOrigin, pollMs: 40, ready: async () => {}, close: async () => {} }, true);
   // Fastify's custom serverFactory address label defaults to HTTP even for our HTTPS server.
-  const fixtureHost = process.env.A06_GATEWAY_TEST === '1' && process.platform !== 'win32' ? '0.0.0.0' : '127.0.0.1';
+  // Linux containers reach the host bridge, not its loopback listener. Only expose
+  // these non-production fixture listeners when gateway acceptance requires mTLS.
+  const gatewayFixture = process.env.A06_GATEWAY_TEST === '1' || process.env.RELEASE_GATEWAY_TEST === '1';
+  const fixtureHost = gatewayFixture && process.env.CIRCLEUP_LOCAL_MTLS === '1' && process.platform !== 'win32'
+    ? '0.0.0.0'
+    : '127.0.0.1';
   const address = async (app: typeof identity) => (await app.listen({ host: fixtureHost, port: 0 }))
     .replace('http:', 'https:').replace('0.0.0.0', '127.0.0.1');
   const urls = { identity: await address(identity), groups: await address(groupApp),
@@ -169,7 +174,7 @@ export async function startLocalProviders(options: {
       body: body ? JSON.stringify(body) : undefined });
     return { status: response.status, body: response.status === 204 ? undefined : await response.json() };
   };
-  return { urls, webOrigin, frontendPort, membershipPort: membership.port, memberTls: groupTls, tls, adminGrantsFile, identityPool, realtimePool: realtime,
+  return { urls, webOrigin, frontendPort, fixtureHost, membershipPort: membership.port, memberTls: groupTls, tls, adminGrantsFile, identityPool, realtimePool: realtime,
     clientTls: { ca: certificate.read('ca.pem'), key: certificate.read('groups-key.pem'), cert: certificate.read('groups.pem') },
     ca: certificate.read('ca.pem'), mailbox, nativeLogin, api, groups, locations, replay, trustedFetch,
     pause(value: boolean) { paused = value; },

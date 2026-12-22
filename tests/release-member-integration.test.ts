@@ -94,7 +94,8 @@ describe.skipIf(process.env.RELEASE_MEMBER_TEST !== '1')('release member integra
     notifications = createService('notifications', notificationRoutes);
     await notifications.ready();
     if (process.env.RELEASE_GATEWAY_TEST === '1') {
-      const address = async (app: FastifyInstance) => (await app.listen({ host: '127.0.0.1', port: 0 })).replace('http:', 'https:');
+      const address = async (app: FastifyInstance) => (await app.listen({ host: env.fixtureHost, port: 0 }))
+        .replace('http:', 'https:').replace('0.0.0.0', '127.0.0.1');
       gateway = releaseGateway({ ...env.urls, media: await address(media), notifications: await address(notifications) }, env.tls, env.clientTls);
       await vi.waitFor(async () => {
         const response = await env.trustedFetch(gateway!.origin + '/v1/auth/otp/request', {
