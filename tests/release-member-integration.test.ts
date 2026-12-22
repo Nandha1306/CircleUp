@@ -186,7 +186,20 @@ describe.skipIf(process.env.RELEASE_MEMBER_TEST !== '1')('release member integra
     browser = await chromium.launch({ channel: process.platform === 'win32' ? 'chrome' : undefined });
     const context = await browser.newContext({ ignoreHTTPSErrors: true }); // Disposable test CA, never production configuration.
     const page = await context.newPage();
+    const startupErrors: string[] = [];
+    page.on('pageerror', error => startupErrors.push(error.message));
+    page.on('requestfailed', request => startupErrors.push(new URL(request.url()).pathname + ': ' + request.failure()?.errorText));
+    page.on('response', response => {
+      if (response.status() >= 400) startupErrors.push(response.status() + ' ' + new URL(response.url()).pathname);
+    });
     await page.goto(env.webOrigin);
+    try {
+      await page.getByLabel('Email', { exact: true }).waitFor({ timeout: 10_000 });
+    } catch {
+      // Startup happens before entering account data; surface asset/runtime failures instead of a generic locator timeout.
+      throw new Error('Member UI startup failed: ' + startupErrors.join('; ') + '; page: ' +
+        (await page.locator('body').innerText()).slice(0, 500));
+    }
     const email = randomUUID() + '@example.test';
     await page.getByLabel('Email', { exact: true }).fill(email);
     await page.getByRole('button', { name: 'Request code', exact: true }).click();
