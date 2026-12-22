@@ -13,7 +13,7 @@ jobs:
   # This workflow tests edge transport with synthetic backends. The regular CI
   # workflow owns application unit tests, builds and contract validation.
   transport:
-    runs-on: ubuntu-latest
+    runs-on: [self-hosted, Linux, X64]
     timeout-minutes: 20
     steps:
       - uses: actions/checkout@v4
