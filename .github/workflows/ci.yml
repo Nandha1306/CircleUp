@@ -120,7 +120,8 @@ jobs:
       - name: Verify registration, sessions, HTTPS cookies and private eligibility
         run: pnpm exec vitest run tests/identity-registration-db.test.ts tests/identity-sessions-db.test.ts
   event-delivery:
-    runs-on: [self-hosted, Linux, X64]
+    # Playwright installs OS packages; the local runner requires an interactive sudo password.
+    runs-on: ubuntu-latest
     timeout-minutes: 15
     services:
       postgres:
