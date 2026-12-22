@@ -143,7 +143,7 @@ export async function startLocalProviders(options: {
   // Standard HTTPS checks the disposable CA; browser acceptance separately trusts only its test context.
   const trustedFetch: typeof fetch = async (input, init) => new Promise((resolve, reject) => {
     const requestUrl = typeof input === 'string' || input instanceof URL ? input : input.url;
-    const req = request(requestUrl, { method: init?.method ?? 'GET', ca: certificate.read('ca.pem'),
+    const req = request(requestUrl, { method: init?.method ?? 'GET', ca: certificate.read('ca.pem'), agent: false,
       ...(process.env.CIRCLEUP_LOCAL_MTLS === '1' ? {
         key: certificate.read('groups-key.pem'), cert: certificate.read('groups.pem'),
       } : {}),
@@ -179,16 +179,36 @@ export async function startLocalProviders(options: {
     ca: certificate.read('ca.pem'), mailbox, nativeLogin, api, groups, locations, replay, trustedFetch,
     pause(value: boolean) { paused = value; },
     async close() {
-      stopped = true; await loop;
-      await rt.close(); await location.close(); await groupApp.close(); await identity.close();
-      member.close(); tickets.close(); replay.close(); for (const stream of streams) stream.close();
-      membership.server.forceShutdown(); eligibility.server.forceShutdown();
-      await locations.end(); await realtime.end(); await identityPool.end(); await groups.end();
-      for (const [name, value] of saved) {
-        if (value === undefined) delete process.env[name];
-        else process.env[name] = value;
+      const failures: unknown[] = [];
+      const close = async (step: string, cleanup: () => unknown) => {
+        if (process.env.A05_DEBUG_CLOSE === '1') console.info('Provider cleanup: ' + step);
+        try { await cleanup(); } catch (error) { failures.push(error); }
+      };
+      stopped = true;
+      try {
+        await close('worker loop', () => loop);
+        await close('realtime', () => rt.close());
+        await close('location', () => location.close());
+        await close('groups', () => groupApp.close());
+        await close('identity', () => identity.close());
+        await close('member', () => member.close());
+        await close('tickets', () => tickets.close());
+        await close('replay', () => replay.close());
+        for (const stream of streams) await close('stream', () => stream.close());
+        await close('membership RPC', () => membership.server.forceShutdown());
+        await close('eligibility RPC', () => eligibility.server.forceShutdown());
+        await close('locations pool', () => locations.end());
+        await close('realtime pool', () => realtime.end());
+        await close('identity pool', () => identityPool.end());
+        await close('groups pool', () => groups.end());
+      } finally {
+        for (const [name, value] of saved) {
+          if (value === undefined) delete process.env[name];
+          else process.env[name] = value;
+        }
       }
-      if (failure) throw failure;
+      if (failure) failures.push(failure);
+      if (failures.length) throw new AggregateError(failures, 'Provider cleanup failed');
     },
   };
 }

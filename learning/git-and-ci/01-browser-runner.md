@@ -1,6 +1,6 @@
 # Browser test runner selection
 
-Previous: [CI lesson index](README.md) | Next: none yet.
+Previous: [CI lesson index](README.md) | Next: [Worktree reconciliation](02-worktree-reconciliation.md).
 
 Source: [CI workflow](../../.github/workflows/ci.yml).
 

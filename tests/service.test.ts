@@ -4,6 +4,7 @@ import { readFileSync } from 'node:fs';
 
 const names = Object.keys(JSON.parse(readFileSync('packages/service-inventory.json', 'utf8')));
 describe.each(names)('%s service', (name) => {
+  // Windows may need extra time for cold TypeScript and schema loading.
   it('exposes both private probes and returns 404 on unknown routes', async () => {
     vi.stubEnv('CIRCLEUP_LOCAL', '1');
     vi.stubEnv('DATABASE_URL', '');
@@ -28,5 +29,5 @@ describe.each(names)('%s service', (name) => {
       await app.close();
       vi.unstubAllEnvs();
     }
-  });
+  }, 15_000);
 });

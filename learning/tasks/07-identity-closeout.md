@@ -119,11 +119,23 @@ If a fresh Windows run times out during Fastify's first schema compilation, reru
 | INT-A-NANDHA | Core integration merged through PR #35 as `be358ec`; deployment and owner acceptance remain separate |
 | CU-061 | Local signup/group/realtime/Media/Inbox/browser journey verified in PR #35; this increment adds profile acceptance |
 | CU-038 / CU-062 | Cleanup defect fixed in PR #35; this increment fixes fresh-checkout gateway startup and the missing self-profile path. No claim that every platform/backend defect is resolved |
-| CU-041 | Existing JWT/session/refresh/logout plus profile read/name update and DOB protection. Team sign-off and production acceptance remain open |
+| CU-041 | Existing JWT/session/refresh/logout plus profile read/name update and DOB protection. Remaining client/owner acceptance must be recorded; production rollout is separate scope |
 | CU-040 | Existing adult registration/mock OTP/age validation retained. User-type taxonomy and guardian/student/teacher enrollment remain pending; this task is not fully closed |
 | CU-096 | Current boundaries and unresolved owner/provider decisions are recorded in the next guide; team sign-off cannot be inferred from implementation |
 
 Do not mark an Excel task Done solely because a handler exists. Match the entire acceptance scope and link the executed evidence. The live sheet is not automatically updated by this code change.
+
+### Original tracker reconciliation · snapshot before PR #38 merge
+
+Use the [original master Tracker](https://docs.google.com/spreadsheets/d/1QQPGrBOUH8EN3gBO4m1HdLQDOyrNzI8y/edit?gid=1457933889#gid=1457933889) as the task baseline. Nandha confirmed that yellow master rows define MVP scope. There are **16 Nandha MVP tasks**: CU-040, CU-041, CU-026, CU-027, CU-028, CU-024, CU-036, CU-115, CU-137, CU-061, CU-038, CU-062, INT-A-NANDHA, CU-042, CU-072 and CU-144. The personal Nandha tab does not currently mirror all master yellow fills, so its colours must not be used as a competing MVP definition.
+
+INT-A-NANDHA is no longer unexecuted/Planned: core integration was implemented, verified and merged through #35. Its appropriate implementation category is Implemented (local), with owner acceptance still unrecorded. At this tracker review, #38 was open/draft and unmerged, so its profile follow-up could not yet be reported as existing release behavior. Delivery state must be read from Git/PR evidence; see the [later worktree reconciliation](../git-and-ci/02-worktree-reconciliation.md). CU-041's remaining client/owner acceptance must be recorded rather than assuming that a merge alone closes the whole task.
+
+CU-040 explicitly asks for **mock OTP**. Real email delivery must not be invented as a blocker for that task; its remaining gap is user-type/enrollment scope. CU-061's automated journey already covers Media albums and Inbox; remove stale claims that album integration is missing. It requests a demo on dev, so record that agreed acceptance separately rather than imposing unrelated production rollout requirements. CU-038/CU-062 retain In progress because individual fixes do not close an unspecified defect backlog. CU-096 remains outside the yellow MVP set and requires actual team sign-off.
+
+Pending yellow feature implementation: CU-042 teen/waiting-parent, CU-072 guardian consent/relationships and CU-144 complete Identity/Group admin operations. Other non-yellow planned assignments remain APP-US-004, 005, 007, 008, 009, 010, 011 and 012; they are not silently added to the yellow MVP set.
+
+The original was publicly readable but **View only** in this session. No live workbook edit or accepted status is claimed. Prepared updates preserve master IDs, dates, ownership, existing status vocabulary and yellow fills. After applying the one proposed category change (INT-A-NANDHA), expected owner counts are 7 implemented locally, 13 partial/in progress and 11 planned, with 0 accepted out of 31. These counts are projected until an editor saves and verifies the original sheet.
 
 ## Extend and practice
 

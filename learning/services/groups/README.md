@@ -1,0 +1,16 @@
+# Groups learning guide
+
+This area covers group creation, memberships, invitations and local group policy.
+
+Start from the [service source](../../../services/groups) and the [HTTP contract](../../../docs%20v2/openapi.json). Read the actual implementation before writing a lesson; contract entries may describe future behavior.
+
+## Lesson index
+
+For the A05 changes, read [09: transactional producer and verified member access](../realtime/09-producers-and-member-access.md), then [10: signed-in screens, code and logic](../realtime/10-member-screens-and-verification.md). These explain the actual changed source, migrations, commands, failure paths and exercises without duplicating the shared flow.
+
+For A06 membership TLS configuration and verification, read [11: live revocation and TLS](../realtime/11-live-revocation-and-tls.md).
+
+## Verification boundary
+
+This initial index does not certify feature completion or test results. Each lesson must name what was implemented, what was verified and any remaining fixtures or limitations.
+

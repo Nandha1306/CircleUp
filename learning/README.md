@@ -2,6 +2,8 @@
 
 Start with the [task-by-task path](tasks/README.md). It covers all four owners from A01 through A08, pairs actual source excerpts with syntax and logic, and distinguishes code from acceptance evidence.
 
+For a slower introduction, read [how lessons work](HOW-TO-LEARN.md) and the [fundamentals](fundamentals/README.md). The recovered [Identity course](services/identity/README.md), [Realtime course](services/realtime/README.md), [shared event walkthrough](shared/README.md), [gateway guide](gateway/README.md), [project tracking](project-tracking/README.md), [Codex workflow](codex/README.md) and [verification records](verification/README.md) preserve the previously local service lessons. Their dated evidence describes the increment it tested; use the task path for later integration changes.
+
 | Existing area guide | Reading path |
 | --- | --- |
 | Identity self-profile, DOB protection and closeout | [Identity increment](tasks/07-identity-closeout.md) |
