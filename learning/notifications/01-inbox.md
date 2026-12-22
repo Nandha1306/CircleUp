@@ -69,3 +69,23 @@ Choose Notifications and Load inbox. More follows the server cursor. The unread 
 Preferences replace the entire record. The contract has no GET for preferences, so explicitly choose both channels and all muted circles. Register browser reads an existing PushManager subscription only. No configured subscription means no device request or delivery.
 
 The inbox merges by ID with `merged.set(item.id, previous?.read ? previous : item)`. A read row stays read on overlapping pages. Refresh starts a new map. Each replacement requires fresh confirmation. Browser registration stores only the installation ID locally and submits the existing subscription to the authenticated device endpoint.
+
+### Combined release browser acceptance
+
+The [release member test](../../tests/release-member-integration.test.ts) creates a unique account and circle through the real member workspace. It inserts one notification into the disposable notification database using those IDs. This fixture supplies an inbox item without requiring a running notification delivery provider. Browser assertions and database queries check marking read and saving preferences. The journey also checks refresh, the unread filter, unavailable browser push, circle navigation, profile persistence and logout.
+
+In [Preferences](../../apps/web/features/notifications/Preferences.tsx), saving calls `confirm(false)` before sending the replacement. The checkbox must be checked again for another save. Both channels require an explicit choice because the API cannot retrieve existing preferences.
+
+In [Inbox](../../apps/web/features/notifications/Inbox.tsx), `navigate('Groups')` uses the shared workspace navigation when an item has a circle ID. The destination checks membership through its normal API. Browser push registration only checks for an existing subscription.
+
+The [shared workspace](../../packages/browser/Workspace.tsx) provides a React context: a value passed from a parent to descendants without adding a parameter to every component between them.
+
+```ts
+const navigate = useContext(WorkspaceNavigation);
+```
+
+`useContext` reads that value in Inbox. The provider supplies a function that selects only names present in its `pages` object. `navigate('Groups')` therefore opens an existing workspace page; it does not trust a notification to supply an arbitrary URL. Outside a workspace the value is null, so Inbox does not render this navigation button.
+
+The preference form calls `confirm(false)` before awaiting its PUT request. `confirm` is a React state setter; passing false unchecks the controlled checkbox. The checkbox is required, so another replacement needs fresh confirmation even after a failed request. This prevents an earlier consent click from silently authorizing a later full replacement.
+
+Run `pnpm integration:verify` with its disposable database and gateway setup. The combined-release Chrome journey passed on Node 24: stored read state survived refresh, preferences persisted, replacement confirmation reset, browser push stayed unavailable without a subscription, My circles navigation opened the list and a circle, and profile/logout checks still passed. Notification content was inserted as an explicit SQL fixture; no external provider was exercised.

@@ -210,7 +210,13 @@ describe.skipIf(process.env.RELEASE_MEMBER_TEST !== '1')('release member integra
     await page.getByRole('button', { name: 'Verify and sign in' }).click();
     await page.getByRole('button', { name: 'My circles', exact: true }).click();
     await page.getByLabel('Group name').fill('Browser circle');
+    const createdGroup = page.waitForResponse(response =>
+      response.request().method() === 'POST' && new URL(response.url()).pathname.endsWith('/groups'),
+    { timeout: 15_000 });
     await page.getByRole('button', { name: 'Create group', exact: true }).click();
+    const groupResponse = await createdGroup;
+    expect(groupResponse.status()).toBe(201);
+    const groupId: string = (await groupResponse.json()).id;
     await page.getByRole('button', { name: 'Create invitation', exact: true }).waitFor();
     await page.screenshot({ path: '.tmp/release-connected-web.png', fullPage: true });
     await page.getByRole('button', { name: 'Memories', exact: true }).click();
@@ -218,6 +224,51 @@ describe.skipIf(process.env.RELEASE_MEMBER_TEST !== '1')('release member integra
     await page.getByRole('button', { name: 'Notifications', exact: true }).click();
     await page.getByRole('button', { name: 'Load inbox', exact: true }).click();
     await page.getByText('No notifications yet.', { exact: true }).waitFor();
+    const account = await env.identityPool.query('SELECT id FROM identity.accounts WHERE email=$1', [email]);
+    expect(account.rowCount).toBe(1);
+    const userId: string = account.rows[0].id;
+    const notificationId = randomUUID();
+    await notificationPool.query(
+      'INSERT INTO notifications(id,user_id,kind,title,group_id) VALUES ($1,$2,$3,$4,$5)',
+      [notificationId, userId, 'invite.created', 'Browser circle update', groupId],
+    );
+    await page.getByRole('button', { name: 'Refresh inbox', exact: true }).click();
+    await page.getByRole('heading', { name: 'Browser circle update', exact: true }).waitFor();
+    await page.getByRole('button', { name: 'Unread only', exact: true }).click();
+    await page.getByRole('button', { name: 'Mark read', exact: true }).click();
+    await page.getByText('No unread notifications on loaded pages.', { exact: true }).waitFor();
+    const stored = await notificationPool.query(
+      'SELECT is_read FROM notifications WHERE id=$1 AND user_id=$2', [notificationId, userId],
+    );
+    expect(stored.rows[0].is_read).toBe(true);
+    const refreshedInbox = page.waitForResponse(response =>
+      response.request().method() === 'GET' && new URL(response.url()).pathname.endsWith('/notifications'),
+    );
+    await page.getByRole('button', { name: 'Refresh inbox', exact: true }).click();
+    const refreshedItems = (await (await refreshedInbox).json()).items;
+    expect(refreshedItems).toContainEqual(expect.objectContaining({ id: notificationId, read: true }));
+    await page.getByText('No unread notifications on loaded pages.', { exact: true }).waitFor();
+    await page.getByRole('button', { name: 'Unread only', exact: true }).click();
+    await page.getByRole('heading', { name: 'Browser circle update', exact: true }).waitFor();
+    await page.getByRole('button', { name: 'Set preferences', exact: true }).click();
+    await page.locator('select[name=email]').selectOption('on');
+    await page.locator('select[name=push]').selectOption('off');
+    const confirmation = page.getByLabel('Replace all previous settings', { exact: true });
+    await confirmation.check();
+    await page.getByRole('button', { name: 'Save preferences', exact: true }).click();
+    await page.getByText('Preferences saved. Delivery depends on provider availability.', { exact: true }).waitFor();
+    expect(await confirmation.isChecked()).toBe(false);
+    const preferences = await notificationPool.query(
+      'SELECT email_enabled,push_enabled FROM notification_preferences WHERE user_id=$1', [userId],
+    );
+    expect(preferences.rows[0]).toMatchObject({ email_enabled: true, push_enabled: false });
+    await page.getByRole('button', { name: 'Register browser', exact: true }).click();
+    await page.getByText('No active push subscription. Browser push is unavailable here.', { exact: true }).waitFor();
+    await page.getByRole('button', { name: 'Open my circles', exact: true }).click();
+    await page.locator('section[aria-label=Groups]').waitFor();
+    await page.getByRole('button', { name: 'Open circle', exact: true }).click();
+    await page.getByRole('button', { name: 'Create invitation', exact: true }).waitFor();
+
     await page.getByRole('button', { name: 'Profile', exact: true }).click();
     await page.getByLabel('Display name', { exact: true }).fill('Updated browser member');
     await page.getByRole('button', { name: 'Save profile', exact: true }).click();
