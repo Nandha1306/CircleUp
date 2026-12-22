@@ -67,3 +67,5 @@ DATABASE_URL and both migrations. See the service README for recorded results.
 ### Member inbox
 Choose Notifications and Load inbox. More follows the server cursor. The unread count covers loaded pages. Mark read waits for the authenticated PUT before updating the row. Group notices open My circles through WorkspaceNavigation, where membership is checked again. No invitation secret is carried in a notification.
 Preferences replace the entire record. The contract has no GET for preferences, so explicitly choose both channels and all muted circles. Register browser reads an existing PushManager subscription only. No configured subscription means no device request or delivery.
+
+The inbox merges by ID with `merged.set(item.id, previous?.read ? previous : item)`. A read row stays read on overlapping pages. Refresh starts a new map. Each replacement requires fresh confirmation. Browser registration stores only the installation ID locally and submits the existing subscription to the authenticated device endpoint.

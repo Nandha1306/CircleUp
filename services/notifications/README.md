@@ -697,3 +697,5 @@ No deployed gateway or external provider is involved.
 ## Connected member sessions
 
 With MEMBER_JWT_PUBLIC_KEY_FILE configured, Notifications uses the shared member verifier and live Identity session-status RPC before resolving the current user. Configure the same public JWT labels and authorized private status peer as Groups. Legacy standalone/local configuration remains separate. The integrated gateway/browser tests verify inbox access and denial after logout; they do not prove external email delivery. See the [integration lesson](../../learning/tasks/05-integration.md).
+
+The mailbox requires explicit NODE_ENV=test or both NODE_ENV=development and CIRCLEUP_LOCAL=1. An unset mode is denied. Browser registrations require absolute HTTPS endpoints without embedded credentials and nonblank subscription keys. Delivery stays disconnected pending provider approval.

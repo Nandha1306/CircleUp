@@ -56,6 +56,7 @@ try {
   await click('Save preferences');
   await page.getByText(/Preferences saved/).waitFor();
   if (!item.read) await shot('preferences');
+  assert.equal(await page.getByLabel('Replace all previous settings').isChecked(),false);
   await click('Register browser');
   await page.getByText(/No active push subscription/).waitFor();
   await page.setViewportSize({width:390,height:844});
@@ -84,8 +85,8 @@ try {
     if (scenario === 'empty') return route.fulfill({json:{items:[]}});
     const cursor = new URL(route.request().url()).searchParams.get('cursor');
     return route.fulfill({json:cursor === 'next' ?
-      {items:[item,{...item,id:'second',title:'Second page'}]} :
-      {items:[item],nextCursor:'next'}});
+      {items:[{...item,read:true},{...item,id:'second',title:'Second page',read:false}]} :
+      {items:[{...item,read:false},{...item,read:false}],nextCursor:'next'}});
   });
   await click('Refresh inbox');
   await page.getByText(/Cannot reach the service/).waitFor();
@@ -94,8 +95,11 @@ try {
   await page.getByText('No notifications yet.').waitFor();
   scenario = 'pages';
   await click('Refresh inbox');
+  await page.getByText('1 unread on loaded pages').waitFor();
   await click('More');
   await page.getByText('Second page').waitFor();
+  await page.getByText('1 unread',{exact:true}).waitFor();
+  await card.getByText('Read',{exact:true}).waitFor();
   assert.equal(await card.count(),1);
   await button('More').waitFor({state:'hidden'});
   console.log('Fixture offline, empty, pagination and overlapping rows passed');

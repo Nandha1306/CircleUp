@@ -7,6 +7,7 @@ import { registerBrowser } from './browserPush';
 
 export function Preferences() {
   const [groups,setGroups] = useState<Group[]>();
+  const [confirmed,confirm] = useState(false);
   const [busy,setBusy] = useState(false);
   const [message,setMessage] = useState('');
   async function run(action:()=>Promise<string>) {
@@ -28,6 +29,7 @@ export function Preferences() {
     <form onChange={() => setMessage('')} onSubmit={event => {
       event.preventDefault();
       const data = new FormData(event.currentTarget);
+      confirm(false);
       void run(async () => {
         await api('/notifications/preferences','PUT',{
           email:data.get('email') === 'on', push:data.get('push') === 'on',
@@ -47,13 +49,13 @@ export function Preferences() {
         {groups.map(group => <label key={group.id}>
           <input type="checkbox" name="muted" value={group.id}/>{group.name}
         </label>)}
-        <label><input required type="checkbox"/>Replace all previous settings</label>
+        <label><input checked={confirmed} onChange={event => confirm(event.target.checked)} required type="checkbox"/>Replace all previous settings</label>
         <button>Save preferences</button>
       </fieldset>
     </form>}
     <p role="status">{message}</p>
     <button disabled={busy} onClick={() => run(async () => await registerBrowser()
-      ? 'Browser registered.' : 'No active push subscription. Browser push is unavailable here.')}>
+      ? 'Subscription registered. Push delivery is not connected.' : 'No active push subscription. Browser push is unavailable here.')}>
       Register browser
     </button>
   </article>;

@@ -23,8 +23,12 @@ export function Inbox() {
       } else {
         const page = await api<{items:Item[]; nextCursor?:string}>('/notifications' +
           (after ? '?cursor=' + encodeURIComponent(after) : ''));
-        const known = new Set(items?.map(item => item.id));
-        update(after ? [...(items ?? []), ...page.items.filter(item => !known.has(item.id))] : page.items);
+        const merged = new Map((after ? items ?? [] : []).map(item => [item.id, item]));
+        for (const item of page.items) {
+          const previous = merged.get(item.id);
+          merged.set(item.id, previous?.read ? previous : item);
+        }
+        update([...merged.values()]);
         next(page.nextCursor);
       }
     } catch (error) { report(feedback(error)); }
@@ -35,7 +39,7 @@ export function Inbox() {
   return <div className="ni-layout">
     <div aria-busy={busy}>
       <div className="member-hero">
-        <h2>{items ? unread?.length + (cursor ? ' unread on loaded pages' : ' unread') : 'Your inbox'}</h2>
+        <h2 aria-live="polite">{items ? unread?.length + (cursor ? ' unread on loaded pages' : ' unread') : 'Your inbox'}</h2>
         <p>{items ? items.length + ' loaded' : 'Catch up on updates from your circles.'}</p>
       </div>
       <button disabled={busy} onClick={() => load()}>{items ? 'Refresh inbox' : 'Load inbox'}</button>

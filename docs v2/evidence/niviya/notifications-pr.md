@@ -13,3 +13,9 @@ Run `pnpm check`, `node tests/acceptance/notifications-browser.mjs` with the int
 
 ## Deployment
 No schema changes or new dependencies. Leave production delivery disconnected until workload-authenticated Identity resolution, protected invitation content, and approved mail and push adapters exist. No OTPs or original invitation links belong in public payloads. Groups retains token hashes only.
+
+## Reviewer checklist
+1. Compare against release at be358ec. Verify the owner restriction on read and device writes, and sanitized errors on rejected requests.
+2. Check an overlapping page updates unread to read without duplicating IDs. Confirm every preference PUT requires fresh consent. The older screenshots predate the confirmation reset. The browser test replaces settings for seeded demo account three.
+3. Check missing, staging and production modes reject mailbox access even with the local flag. Verify retry fencing, expiry, opt-out and stable delivery keys with disposable stores. No external provider is exercised.
+4. Keep production delivery disabled pending private resolvers. Confirm no codes, endpoint credentials or invitation links in the screenshots or event envelopes. Record approval separately.
