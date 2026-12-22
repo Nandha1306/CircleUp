@@ -1,8 +1,24 @@
+import type { MemberSession } from '../member-ui/session';
+
 // Credentials live in this tab's memory only. Object identity distinguishes late
 // responses to pre-rotation requests from errors on the current session.
 let session: {token:string; until:number} | undefined;
 let expiry: ReturnType<typeof setTimeout> | undefined;
 const listeners = new Set<() => void>();
+
+// Connected member pages share the login owner, including serialized refresh.
+let memberSession: MemberSession | undefined;
+
+export function bindMemberSession(value: MemberSession) {
+  memberSession = value;
+  return () => {
+    if (memberSession === value) memberSession = undefined;
+  };
+}
+
+export async function memberAccessToken(): Promise<string> {
+  return memberSession ? memberSession.access() : accessToken();
+}
 
 export function onSessionEnd(listener:()=>void) {
   listeners.add(listener);
@@ -27,7 +43,7 @@ export function setSession(value:{accessToken?:string; tokenType?:string; expire
   expiry = setTimeout(clearSession,expiresIn*1000);
 }
 
-const cookieRoutes = new Set(['/auth/otp/request','/auth/otp/verify','/auth/admin/mfa',
+const cookieRoutes = new Set(['/auth/otp/request','/auth/otp/verify','/auth/admin/mfa','/auth/admin/session',
   '/auth/session/refresh','/auth/session']);
 
 // Media uses this tab's existing session; it must not create a second login.
@@ -41,23 +57,32 @@ export function accessToken(): string {
 
 // Identity sets HttpOnly cookies. Never persist OTPs or tokens in browser storage.
 export async function api<T>(path: string, method = 'GET', body?: unknown, key?: string): Promise<T> {
+  const member = memberSession;
   const current = session;
   const protectedRoute = !cookieRoutes.has(path);
-  if (protectedRoute && (!current || current.until <= Date.now())) {
+  if (protectedRoute && !member && (!current || current.until <= Date.now())) {
     clearSession();
     throw new HttpError(401);
   }
+  const token = protectedRoute
+    ? member ? await member.access() : current?.token
+    : undefined;
+  if (member && (member !== memberSession || !member.identity)) throw new HttpError(401);
   const response = await fetch('/v1' + path, {
     method, redirect:'error', credentials: 'same-origin', signal: AbortSignal.timeout(15000),
     headers: {
-      ...(protectedRoute && current && {Authorization:'Bearer ' + current.token}),
+      ...(token && {Authorization:'Bearer ' + token}),
       'X-CircleUp-Client': 'web',
       ...(body !== undefined && { 'Content-Type': 'application/json' }),
       ...(key && { 'Idempotency-Key': key }),
     },
     body: JSON.stringify(body),
   });
-  if (response.status === 401 && current && current === session) clearSession();
+  if (response.status === 401) {
+    if (member && member === memberSession) member.dispose();
+    else if (!member && current && current === session) clearSession();
+  }
+  if (member && (member !== memberSession || !member.identity)) throw new HttpError(401);
   if (!response.ok) throw new HttpError(response.status);
   // Only callers expecting no content use the 204 endpoints.
   if (response.status === 204) return undefined as T;

@@ -86,3 +86,11 @@ MO-A05: [Album, upload and download guide](services/media/album/README.md) and [
 [Stage A regression matrix](tests/NI-STAGE-A.md)
 
 MO-A06 local implementation: [Android sharing safety and remaining integration](apps/mobile/features/location/README.md). Integration base: release; changes stay on feature branches.
+
+## Integrated release verification and study
+
+Run `pnpm integration:verify` for isolated actual-service, APISIX and browser acceptance (Docker and a browser runtime required). See the [task-by-task learning path](learning/tasks/README.md) for all four owners, actual source excerpts, TypeScript syntax, business logic and current verification limits. Member/gateway web modes share one login across My circles, Live location, Memories and Notifications.
+
+## Persistent local app
+
+Run `pnpm local:up` with Docker Desktop running, then open http://localhost:5175 for member/admin links and local demo codes. Stop with `pnpm local:down`. This local-only launcher uses actual services with explicit demo email/data fixtures. See the [startup lesson](learning/tasks/06-local-runtime.md).

@@ -93,3 +93,44 @@ it('rejects a refresh response after local logout',async () => {
   await expect(pending).rejects.toMatchObject({status:401});
   await expect(api('/notifications')).rejects.toMatchObject({status:401});
 });
+
+
+it('shares the connected member login with relative API and album calls', async () => {
+  const { MemberSession } = await import('../packages/member-ui/session');
+  const { bindMemberSession, memberAccessToken } = await import('../packages/browser/api');
+  const claims = { sub: 'member', sid: 'session', email: 'member@example.test', exp: Math.floor(Date.now() / 1000) + 300 };
+  const token = 'fixture.' + btoa(JSON.stringify(claims)) + '.fixture';
+  const request = vi.fn().mockResolvedValueOnce(Response.json({ accessToken: token }))
+    .mockResolvedValueOnce(Response.json({ items: [] }));
+  vi.stubGlobal('fetch', request);
+  const member = new MemberSession({ origin: '', platform: 'web', changed() {} });
+  await member.verify('member@example.test', '123456');
+  const release = bindMemberSession(member);
+  try {
+    expect(await memberAccessToken()).toBe(token);
+    await api('/notifications');
+    expect(request.mock.calls[1]).toEqual(['/v1/notifications', expect.objectContaining({
+      headers: expect.objectContaining({ Authorization: 'Bearer ' + token }),
+    })]);
+  } finally { release(); member.dispose(); }
+});
+
+it('discards a connected page response after its login is disposed', async () => {
+  const { MemberSession } = await import('../packages/member-ui/session');
+  const { bindMemberSession } = await import('../packages/browser/api');
+  const claims = { sub: 'member', sid: 'session', email: 'member@example.test', exp: Math.floor(Date.now() / 1000) + 300 };
+  let finish!: (response: Response) => void;
+  vi.stubGlobal('fetch', vi.fn().mockResolvedValueOnce(Response.json({
+    accessToken: 'fixture.' + btoa(JSON.stringify(claims)) + '.fixture',
+  })).mockImplementationOnce(() => new Promise(resolve => { finish = resolve; })));
+  const member = new MemberSession({ origin: '', platform: 'web', changed() {} });
+  await member.verify('member@example.test', '123456');
+  const release = bindMemberSession(member);
+  try {
+    const pending = api('/notifications');
+    await Promise.resolve();
+    member.dispose();
+    finish(Response.json({ items: [{ title: 'private' }] }));
+    await expect(pending).rejects.toMatchObject({ status: 401 });
+  } finally { release(); }
+});

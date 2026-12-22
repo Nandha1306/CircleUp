@@ -2,14 +2,9 @@ import { Park } from './Park';
 import React from 'react';
 import { ScrollView, Text, TextInput, Button } from 'react-native';
 import { Groups } from '../../packages/groups-ui/Groups';
-import { MemberSignIn, type SignInControls } from '../../packages/member-ui/SignIn';
+import { memberControls as controls } from './MemberControls';
+import { MemberSignIn } from '../../packages/member-ui/SignIn';
 
-const controls: SignInControls = {
-  Line: ({ text }) => <Text accessibilityLiveRegion="polite">{text}</Text>,
-  Field: ({ label, value, change }) => <TextInput accessibilityLabel={label} placeholder={label}
-    value={value} onChangeText={change} autoCapitalize="none" style={{ padding: 14, borderWidth: 1 }} />,
-  Button: ({ label, press, disabled }) => <Button title={label} onPress={press} disabled={disabled} />,
-};
 export default function RealtimeMemberApp() {
   const origins = [
     process.env.EXPO_PUBLIC_IDENTITY_ORIGIN,

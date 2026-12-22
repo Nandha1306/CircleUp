@@ -5,7 +5,7 @@ import React, {
   useRef,
   type ComponentType,
 } from 'react';
-import type { MemberSession } from '../member-ui/session';
+import type { MemberSessionAccess } from '../member-ui/session';
 import {
   inside,
   markersFor,
@@ -24,7 +24,7 @@ type Props = {
     press: () => void;
     disabled: boolean;
   }>;
-  session?: MemberSession;
+  session?: MemberSessionAccess;
   locationOrigin?: string;
   liveMode?: boolean;
   liveSnapshot?: Snapshot;

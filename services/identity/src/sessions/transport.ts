@@ -18,12 +18,17 @@ const accessPath = '/v1';
 const refreshPath = '/v1/auth/session';
 
 /** Require an explicit transport; browser cookies additionally require an exact trusted Origin. */
-export function sessionClient(request: FastifyRequest, webOrigin: string): SessionClient {
+export function sessionClient(
+  request: FastifyRequest,
+  webOrigin: string,
+  adminWebOrigin?: string,
+): SessionClient {
   const client = request.headers['x-circleup-client'];
   const origin = request.headers.origin;
   const hasCookies = request.cookies[accessCookie] || request.cookies[refreshCookie];
 
-  if (client === 'web' && origin === webOrigin) return 'web';
+  const trustedBrowser = origin === webOrigin || Boolean(adminWebOrigin && origin === adminWebOrigin);
+  if (client === 'web' && trustedBrowser) return 'web';
   // Browser cookies cannot be relabeled as mobile to bypass the trusted-Origin requirement.
   if (client === 'mobile' && !origin && !hasCookies) return 'mobile';
 

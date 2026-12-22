@@ -27,7 +27,10 @@ export function memberFor(request: FastifyRequest): Actor | undefined {
 }
 
 /** Fail startup on invalid trust configuration and authenticate feature requests before their handlers. */
-export function installMembers(app: FastifyInstance): void {
+export function installMembers(
+  app: FastifyInstance,
+  phase: 'onRequest' | 'preHandler' = 'preHandler',
+): void {
   const status = SessionStatusClient.configured();
   app.addHook('onClose', async () => status.close());
   const ready = (async () => {
@@ -43,7 +46,7 @@ export function installMembers(app: FastifyInstance): void {
   // Observe configuration errors immediately as well as through Fastify startup.
   void ready.catch(() => {});
   app.addHook('onReady', async () => { await ready; await status.ready(); });
-  app.addHook('preHandler', async (request, reply) => {
+  app.addHook(phase, async (request, reply) => {
     if (!request.url.startsWith('/v1/') || request.method === 'OPTIONS') return;
     const token = /^Bearer ([^\s]+)$/.exec(request.headers.authorization ?? '')?.[1];
     try {

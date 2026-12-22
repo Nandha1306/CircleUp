@@ -694,3 +694,7 @@ preferences, device isolation and retries. Test publishers, recipient lookup
 and mailbox remain synthetic. The second test uses a disposable CA, requires
 a client certificate and checks unauthorized and unready responses.
 No deployed gateway or external provider is involved.
+
+## Connected member sessions
+
+With MEMBER_JWT_PUBLIC_KEY_FILE configured, Notifications uses the shared member verifier and live Identity session-status RPC before resolving the current user. Configure the same public JWT labels and authorized private status peer as Groups. Legacy standalone/local configuration remains separate. The integrated gateway/browser tests verify inbox access and denial after logout; they do not prove external email delivery. See the [integration lesson](../../learning/tasks/05-integration.md).

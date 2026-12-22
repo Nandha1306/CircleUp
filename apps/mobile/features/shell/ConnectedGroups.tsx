@@ -1,0 +1,29 @@
+import React, { useEffect, useState } from 'react';
+import { Text } from 'react-native';
+import { Groups } from '../../../../packages/groups-ui/Groups';
+import type { MemberSessionAccess } from '../../../../packages/member-ui/session';
+import type { LoginController } from '../auth/controller';
+import { memberControls } from '../../MemberControls';
+import { Park } from '../../Park';
+import { controllerMemberSession } from './member-session';
+
+export function ConnectedGroups({ controller, baseUrl }: { controller: LoginController; baseUrl: string }) {
+  const [session, setSession] = useState<MemberSessionAccess>();
+  const [failed, setFailed] = useState(false);
+
+  useEffect(() => {
+    let active = true;
+    void controllerMemberSession(controller)
+      .then(session => { if (active) setSession(session); })
+      .catch(() => { if (active) setFailed(true); });
+    return () => { active = false; };
+  }, [controller]);
+
+  if (failed) return <Text accessibilityRole="alert">Your session is unavailable. Sign in again.</Text>;
+  if (!session) return <Text accessibilityLiveRegion="polite">Opening your circles…</Text>;
+
+  const origin = baseUrl.replace(/\/v1$/, '');
+  return <Groups {...memberControls} MapView={Park} session={session}
+    origin={origin} locationOrigin={origin}
+    feed={{ platform: 'mobile', origin, socketUrl: origin.replace(/^https:/, 'wss:') + '/v1/realtime/socket' }} />;
+}
