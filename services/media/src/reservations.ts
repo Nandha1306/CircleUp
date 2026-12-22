@@ -74,7 +74,10 @@ export class ReservationStore {
       await client.query('INSERT INTO media.albums (group_id) VALUES ($1) ON CONFLICT DO NOTHING', [groupId]);
       // Every quota mutation holds this album row lock, including expiry.
       await client.query('SELECT group_id FROM media.albums WHERE group_id = $1 FOR UPDATE', [groupId]);
-      await this.expire(client, groupId, now);
+      // Lock contention may outlast existing grants. Reclaim against the time
+      // we acquired the lock, and give the new grant its full lifetime from here.
+      const lockedAt = this.now();
+      await this.expire(client, groupId, lockedAt);
       const reserved = await client.query(`UPDATE media.albums
         SET reserved_bytes = reserved_bytes + $2
         WHERE group_id = $1 AND used_bytes + reserved_bytes + $2 <= $3
@@ -83,7 +86,7 @@ export class ReservationStore {
 
       const id = randomUUID();
       const token = randomBytes(32).toString('base64url');
-      const expires = new Date(now.getTime() + this.ttlMs);
+      const expires = new Date(lockedAt.getTime() + this.ttlMs);
       await client.query(`INSERT INTO media.photo_reservations
         (id, group_id, uploader_id, bytes, content_type, caption, object_key,
          upload_token, expires_at, idempotency_key, request_hash)
