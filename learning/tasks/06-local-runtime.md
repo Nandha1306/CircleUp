@@ -73,3 +73,7 @@ Verified after startup: all six services returned HTTP 200 for health and readin
 Exercise: request a demo code in the member app, retrieve it from the dashboard, open the demo circle, download its processed image and mark its welcome notification read. Then sign in to admin with the same demo email and the current dashboard authenticator code. Explain which steps use fixtures and which persist actual SQL changes.
 
 The realtime transport requires an absolute API origin because it constructs a URL before requesting a ticket. The web host now falls back to `window.location.origin`, while ordinary relative API requests still pass through the Vite proxy. An empty string worked for ordinary fetch paths but failed this URL-construction step once a circle became active. The three-member seeded circle exercises that path.
+
+## Draft PR verification
+
+On the integration candidate including release Media expiry fix #33, local `pnpm check` passed lint, type checks, contracts, 289 tests (109 opt-in cases skipped) and both builds. `pnpm integration:verify` separately passed 11 actual-provider/gateway/browser/mobile-adapter cases, with one older standalone browser case skipped. Generated screenshots/reports were moved under ignored `.tmp/working-features-evidence` and are excluded from source control. Hosted GitHub Actions were intentionally skipped at Nandha’s request because available Actions time was exhausted. These are local author checks, not independent review or production acceptance.
