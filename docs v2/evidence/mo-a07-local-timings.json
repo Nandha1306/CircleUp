@@ -1,0 +1,132 @@
+{
+  "schemaVersion": 1,
+  "criterion": "N-06",
+  "acceptance": "Pending",
+  "pendingReasons": [
+    "Sponsor has not confirmed the 4G profile or acceptance endpoint",
+    "Android device/real-network evidence is still pending"
+  ],
+  "definitions": {
+    "start": "Upload action begins, before reservation/authentication/network work; retry time is retained",
+    "preview": "Thumbnail image load callback in the uploader UI",
+    "processedReady": "First ready status observed; includes client polling delay",
+    "fullFileReady": "Authenticated approved-file download body received by an automatic timing-only probe",
+    "probe": "Adds concurrent download traffic in opt-in diagnostic mode; not the ordinary browsing workload"
+  },
+  "sampleCount": 3,
+  "failedOrRetriedCount": 0,
+  "incompleteCount": 0,
+  "previewMs": {
+    "count": 3,
+    "p50": 5254.800000000745,
+    "p95": 5329.10000000149,
+    "max": 5329.10000000149
+  },
+  "fullFileReadyMs": {
+    "count": 3,
+    "p50": 5249.10000000149,
+    "p95": 5325,
+    "max": 5325
+  },
+  "samples": [
+    {
+      "sample": 1,
+      "sourceBytes": 10000000,
+      "isTenDecimalMB": true,
+      "observer": "uploader",
+      "environment": {
+        "platform": "web",
+        "deviceModel": "isolated desktop Chrome",
+        "osVersion": "Windows",
+        "build": "release 8979a33 plus local A07 changes",
+        "sourceKind": "synthetic",
+        "network": {
+          "kind": "unshaped-local",
+          "uploadMbps": null,
+          "downloadMbps": null,
+          "rttMs": null,
+          "lossPercent": null
+        }
+      },
+      "timingsMs": {
+        "uploadAccepted": 117.20000000298023,
+        "completionAccepted": 153.10000000149012,
+        "processedReady": 5190.300000000745,
+        "fullFileReceived": 5249.10000000149,
+        "thumbnailReceived": 5250.60000000149,
+        "previewVisible": 5254.800000000745
+      },
+      "failures": [],
+      "result": "completed",
+      "previewVisibleMs": 5254.800000000745,
+      "fullFileReadyMs": 5249.10000000149,
+      "acceptance": "Pending"
+    },
+    {
+      "sample": 2,
+      "sourceBytes": 10000000,
+      "isTenDecimalMB": true,
+      "observer": "uploader",
+      "environment": {
+        "platform": "web",
+        "deviceModel": "isolated desktop Chrome",
+        "osVersion": "Windows",
+        "build": "release 8979a33 plus local A07 changes",
+        "sourceKind": "synthetic",
+        "network": {
+          "kind": "unshaped-local",
+          "uploadMbps": null,
+          "downloadMbps": null,
+          "rttMs": null,
+          "lossPercent": null
+        }
+      },
+      "timingsMs": {
+        "uploadAccepted": 90.90000000223517,
+        "completionAccepted": 119.10000000149012,
+        "processedReady": 5153,
+        "thumbnailReceived": 5177.900000002235,
+        "previewVisible": 5184.900000002235,
+        "fullFileReceived": 5227.300000000745
+      },
+      "failures": [],
+      "result": "completed",
+      "previewVisibleMs": 5184.900000002235,
+      "fullFileReadyMs": 5227.300000000745,
+      "acceptance": "Pending"
+    },
+    {
+      "sample": 3,
+      "sourceBytes": 10000000,
+      "isTenDecimalMB": true,
+      "observer": "uploader",
+      "environment": {
+        "platform": "web",
+        "deviceModel": "isolated desktop Chrome",
+        "osVersion": "Windows",
+        "build": "release 8979a33 plus local A07 changes",
+        "sourceKind": "synthetic",
+        "network": {
+          "kind": "unshaped-local",
+          "uploadMbps": null,
+          "downloadMbps": null,
+          "rttMs": null,
+          "lossPercent": null
+        }
+      },
+      "timingsMs": {
+        "uploadAccepted": 99.60000000149012,
+        "completionAccepted": 127.20000000298023,
+        "processedReady": 5278.300000000745,
+        "fullFileReceived": 5325,
+        "thumbnailReceived": 5326.20000000298,
+        "previewVisible": 5329.10000000149
+      },
+      "failures": [],
+      "result": "completed",
+      "previewVisibleMs": 5329.10000000149,
+      "fullFileReadyMs": 5325,
+      "acceptance": "Pending"
+    }
+  ]
+}

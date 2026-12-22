@@ -2,5 +2,6 @@
 
 1. [Release integration](01-release-integration.md)
 2. [Android location sharing](02-android-location-sharing.md)
+3. [Image performance evidence](03-image-performance-evidence.md)
 
 [Mobile setup](../../apps/mobile/README.md)
