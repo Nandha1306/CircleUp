@@ -27,7 +27,7 @@ concurrency:
 jobs:
   # Test the metadata validator, then check the selected PR's title and description.
   pr-format:
-    runs-on: [self-hosted, Linux, X64]
+    runs-on: ubuntu-latest
     timeout-minutes: 5
     steps:
       - uses: actions/checkout@v4
@@ -59,7 +59,7 @@ jobs:
           POSTGRES_PASSWORD: groups_test
         ports: ["5432:5432"]
         options: --health-cmd="pg_isready -U postgres" --health-interval=5s --health-timeout=5s --health-retries=10
-    runs-on: [self-hosted, Linux, X64]
+    runs-on: ubuntu-latest
     timeout-minutes: 20
     steps:
       - uses: actions/checkout@v4
@@ -90,7 +90,7 @@ jobs:
           node --import tsx scripts/media-db-tests.ts
   # Real PostgreSQL acceptance is separate because ordinary unit tests deliberately skip this suite.
   identity-db:
-    runs-on: [self-hosted, Linux, X64]
+    runs-on: ubuntu-latest
     timeout-minutes: 10
     services:
       postgres:
@@ -120,7 +120,6 @@ jobs:
       - name: Verify registration, sessions, HTTPS cookies and private eligibility
         run: pnpm exec vitest run tests/identity-registration-db.test.ts tests/identity-sessions-db.test.ts
   event-delivery:
-    # Playwright installs OS packages; the local runner requires an interactive sudo password.
     runs-on: ubuntu-latest
     timeout-minutes: 15
     services:
@@ -190,7 +189,7 @@ jobs:
           if-no-files-found: ignore
   # Build each service's Docker image in a separate matrix job.
   images:
-    runs-on: [self-hosted, Linux, X64]
+    runs-on: ubuntu-latest
     timeout-minutes: 20
     strategy:
       # Continue the remaining service builds if one service fails.
@@ -215,7 +214,7 @@ jobs:
     # Run even if a dependency fails or is skipped so the gate can report failure.
     if: always()
     needs: [pr-format, checks, identity-db, event-delivery, images, gateway-transport]
-    runs-on: [self-hosted, Linux, X64]
+    runs-on: ubuntu-latest
     steps:
       - name: Require all checks and image builds
         # Each shell test fails unless that job (or the entire matrix) succeeded.
