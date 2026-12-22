@@ -1,9 +1,13 @@
-import { useState } from 'react';
+import { WorkspaceNavigation } from '../../../../packages/browser/Workspace';
+import { Preferences } from './Preferences';
+import { useContext, useState } from 'react';
 import { api, feedback } from '../../../../packages/browser/api';
 
-type Item = {id:string; title:string; read:boolean; createdAt:string};
+type Item = {groupId?:string; id:string; title:string; read:boolean; createdAt:string};
 
 export function Inbox() {
+  const navigate = useContext(WorkspaceNavigation);
+  const [onlyUnread, filter] = useState(false);
   const [items, update] = useState<Item[]>();
   const [cursor, next] = useState<string>();
   const [busy, wait] = useState(false);
@@ -19,19 +23,38 @@ export function Inbox() {
       } else {
         const page = await api<{items:Item[]; nextCursor?:string}>('/notifications' +
           (after ? '?cursor=' + encodeURIComponent(after) : ''));
-        update(after ? [...(items ?? []), ...page.items] : page.items);
+        const merged = new Map((after ? items ?? [] : []).map(item => [item.id, item]));
+        for (const item of page.items) {
+          const previous = merged.get(item.id);
+          merged.set(item.id, previous?.read ? previous : item);
+        }
+        update([...merged.values()]);
         next(page.nextCursor);
       }
     } catch (error) { report(feedback(error)); }
     finally { wait(false); }
   }
-  return <>
-    <button disabled={busy} onClick={() => load()}>Load inbox</button>
-    <p role="status">{busy ? 'Loading…' : message || (items?.length === 0 && 'No notifications yet.')}</p>
-    {items?.map(item => <article key={item.id}>
-      <h2>{item.title}</h2><p>{new Date(item.createdAt).toLocaleString()}</p>
-      {item.read ? 'Read' : <button disabled={busy} onClick={() => load(item.id)}>Mark read</button>}
-    </article>)}
-    {cursor && <button disabled={busy} onClick={() => load(undefined,cursor)}>More</button>}
-  </>;
+  const unread = items?.filter(item => !item.read);
+  const visible = onlyUnread ? unread : items;
+  return <div className="ni-layout">
+    <div aria-busy={busy}>
+      <div className="member-hero">
+        <h2 aria-live="polite">{items ? unread?.length + (cursor ? ' unread on loaded pages' : ' unread') : 'Your inbox'}</h2>
+        <p>{items ? items.length + ' loaded' : 'Catch up on updates from your circles.'}</p>
+      </div>
+      <button disabled={busy} onClick={() => load()}>{items ? 'Refresh inbox' : 'Load inbox'}</button>
+      {items && <button aria-pressed={onlyUnread} onClick={() => filter(!onlyUnread)}>Unread only</button>}
+      <p role="status">{busy ? 'Updating inbox...' : message || (visible?.length === 0 &&
+        (items?.length ? 'No unread notifications on loaded pages.' : 'No notifications yet.'))}</p>
+      {visible?.map(item => <article key={item.id}>
+        <span className="ni-state">{item.read ? 'Read' : 'Unread'}</span>
+        <time dateTime={item.createdAt}>{new Date(item.createdAt).toLocaleString()}</time>
+        <h2>{item.title}</h2>
+        {!item.read && <button disabled={busy} onClick={() => load(item.id)}>Mark read</button>}
+        {item.groupId && navigate && <button onClick={() => navigate('Groups')}>Open my circles</button>}
+      </article>)}
+      {cursor && <button disabled={busy} onClick={() => load(undefined,cursor)}>More</button>}
+    </div>
+    <Preferences />
+  </div>;
 }

@@ -42,6 +42,8 @@ export function identityEmail(mail:Mailer, deliveryId:string) {
     throw Error('A stable delivery UUID is required');
   return {
     async send(message:{readonly recipient:string; readonly code:string; readonly expiresAt:number}) {
+      // Legacy fixture only. Production OTPs require the private Identity resolver.
+      if (process.env.NODE_ENV !== 'test') throw Error('Test only');
       if (!Number.isFinite(message.expiresAt) || message.expiresAt <= Date.now())
         throw Error('Expired email request');
       await mail.send(providerKey('otp.requested',deliveryId),{

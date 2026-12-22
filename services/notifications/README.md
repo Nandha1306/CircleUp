@@ -633,10 +633,9 @@ upstream without logging the payload. Only the test harness uses plaintext loopb
   as a recipient.
 - Niviya needs provider selection and idempotency support confirmed with
   Nandha. The provider key combines the event type and stable business
-  UUID. For direct Identity delivery bind identityEmail(mail, deliveryId)
-  separately for each OTP and reuse the same UUID on retries. Identity's
-  existing singleton send interface lacks this ID. Choose one delivery path
-  per message. No live adapter or exactly-once guarantee is in place.
+  UUID. Direct identityEmail is test-only. Production must resolve an opaque
+  delivery ID through workload-authenticated Identity. Keep codes out of
+  public APIs, logs and streams. No live adapter or exactly-once guarantee is in place.
 - Current local policy for Nandha and Pavi to confirm uses the database
   default of email off for members. An unmuted invite creates an inbox item
   even with email disabled. A muted group suppresses both. Optional member
@@ -698,3 +697,5 @@ No deployed gateway or external provider is involved.
 ## Connected member sessions
 
 With MEMBER_JWT_PUBLIC_KEY_FILE configured, Notifications uses the shared member verifier and live Identity session-status RPC before resolving the current user. Configure the same public JWT labels and authorized private status peer as Groups. Legacy standalone/local configuration remains separate. The integrated gateway/browser tests verify inbox access and denial after logout; they do not prove external email delivery. See the [integration lesson](../../learning/tasks/05-integration.md).
+
+The mailbox requires explicit NODE_ENV=test or both NODE_ENV=development and CIRCLEUP_LOCAL=1. An unset mode is denied. Browser registrations require absolute HTTPS endpoints without embedded credentials and nonblank subscription keys. Delivery stays disconnected pending provider approval.

@@ -35,3 +35,11 @@ body:has(.member-app) { background: #f5efe5; color: #181818; }
 .member-app .member-circle-card button { background: transparent; color: #38533f; padding: 0; font-weight: 600; }
 .member-app .member-workspace section > label { display: block; }
 .member-app .member-workspace section > label input { display: block; margin-top: 8px; }
+
+.ni-layout { display: grid; grid-template-columns: minmax(0, 1fr) minmax(260px, 34%); gap: 24px; align-items: start; }
+.ni-layout fieldset { min-width: 0; border: none; margin: 0; padding: 0; }
+.ni-layout time { font-size: 14px; color: #665b4e; }
+.ni-layout article h2 { margin: 16px 0; }
+.ni-state { display: inline-block; background: #e6d7bf; border-radius: 20px; padding: 4px 12px; margin-right: 12px; font-size: 14px; }
+.member-app section[aria-label=Inbox] .ni-layout button[aria-pressed=true] { background: #38533f; }
+@media (max-width: 1000px) { .ni-layout { grid-template-columns: minmax(0, 1fr); } }

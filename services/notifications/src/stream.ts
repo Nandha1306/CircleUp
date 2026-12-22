@@ -2,7 +2,7 @@ import { Redis } from 'ioredis';
 import { readFileSync } from 'node:fs';
 import { Ajv2020 as Ajv } from 'ajv/dist/2020.js';
 import { createRequire } from 'node:module';
-import type { Entry } from './consumer.js';
+import { runDeliveryRuntime, type Entry } from './consumer.js';
 
 const group = 'notifications-delivery-v1';
 const streams = ['identity.events','groups.events'] as const;
@@ -61,4 +61,15 @@ export async function* entries(url:string, name:string, signal:AbortSignal): Asy
       }
     }
   } finally { db.disconnect(); }
+}
+
+// The host supplies protected lookups and a mailer. Never fall back to a fixture.
+type DeliveryAdapters = Omit<Parameters<typeof runDeliveryRuntime>[0], 'entries' | 'validate'>;
+
+export function runStreamDelivery(url:string, name:string, adapters:DeliveryAdapters, stop:AbortSignal) {
+  return runDeliveryRuntime({
+    ...adapters,
+    validate,
+    entries:signal => entries(url,name,signal),
+  }, stop);
 }

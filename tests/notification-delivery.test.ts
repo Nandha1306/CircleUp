@@ -1,3 +1,4 @@
+import { identityEmail } from '../services/notifications/src/consumer.js';
 import Fastify from 'fastify';
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 import { register } from '../services/notifications/src/routes.js';
@@ -53,6 +54,9 @@ it('scopes reads to the local owner and hides unknown records',async () => {
 it('rejects ambiguous platforms and incorrect preference types before SQL',async () => {
   for (const [url,payload] of [
     [device,{platform:'web',token:'1234567890123456'}],
+    [device,{platform:'web',webPush:{endpoint:'/relative',p256dh:'key',auth:'auth'}}],
+    [device,{platform:'web',webPush:{endpoint:'http://example.invalid',p256dh:'key',auth:'auth'}}],
+    [device,{platform:'web',webPush:{endpoint:'https://example.invalid',p256dh:'key',auth:''}}],
     [device,{platform:'ios',token:'too short'}],
     [prefs,{email:'false',push:true,mutedGroupIds:[]}],
     [prefs,{email:true,push:true,mutedGroupIds:['invalid']}],
@@ -120,4 +124,16 @@ it.each(['production','staging'])('rejects fixed identity in %s even with local 
     expect(reply.statusCode).toBe(401);
   }
   expect(query).not.toHaveBeenCalled();
+});
+
+it.each(['production','staging',undefined])('fails closed for fixture delivery in %s',async mode => {
+  const box = localMailbox();
+  vi.stubEnv('NODE_ENV',mode);
+  expect(box.clear).toThrow('Local only');
+  expect(localMailbox).toThrow('Local only');
+  expect(() => box.read(letter.recipient)).toThrow('Local only');
+  await expect(box.send(id,letter)).rejects.toThrow('Local only');
+  const send = vi.fn();
+  await expect(identityEmail({send},id).send({...letter,code:'fixture'})).rejects.toThrow('Test only');
+  expect(send).not.toHaveBeenCalled();
 });
