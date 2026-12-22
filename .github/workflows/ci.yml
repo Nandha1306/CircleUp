@@ -180,6 +180,8 @@ jobs:
         run: |
           docker pull apache/apisix:3.14.1-debian
           pnpm exec vitest run tests/a06-gateway.test.ts --maxWorkers=1
+      - name: Verify connected release workspace and persisted self-profile
+        run: pnpm integration:verify
       - name: Preserve actual member-screen evidence
         if: always()
         uses: actions/upload-artifact@v4

@@ -1,6 +1,7 @@
 import { api, feedback, bindMemberSession } from '../../packages/browser/api';
 import type { MemberSession } from '../../packages/member-ui/session';
 import { MemberAlbums } from './features/MemberAlbums';
+import { MemberProfile } from './features/MemberProfile';
 import { Inbox } from './features/notifications/Inbox';
 import { Park } from './Park';
 import React, { useEffect, useState } from 'react';
@@ -69,8 +70,7 @@ function MemberWorkspace({ session, token }: { session: MemberSession; token: st
     Location: <><div className="member-hero"><h2>Live location</h2><p>Share your whereabouts on your terms.</p></div>{groups}</>,
     Albums: <MemberAlbums />,
     Inbox: <Inbox />,
-    Profile: <article><h2>Your profile</h2><p>{session.identity?.email}</p>
-      <p>Member account</p></article>,
+    Profile: <MemberProfile session={session} />,
   }} /></div>;
 }
 

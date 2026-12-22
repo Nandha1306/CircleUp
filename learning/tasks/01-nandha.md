@@ -4,6 +4,8 @@
 
 Read these sections in numeric order. Source presence means implemented code exists; it does not by itself mean the task is signed off. Verification is recorded separately in [integration evidence](05-integration.md).
 
+The CU-040/CU-041 gap review, self-profile implementation and today's task evidence are in [07 · Identity closeout](07-identity-closeout.md). Unresolved CU-096 provider/content contracts are explicitly proposed in [08 · Delivery decisions](08-delivery-decisions.md).
+
 ## NA-A01 · Identity contract and local policy
 
 **Task goal:** Implement email OTP contract and registration-age defaults in Identity. Agree verified-contact claims with Pavi.

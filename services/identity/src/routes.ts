@@ -1,5 +1,5 @@
 // Fastify boundary: validate HTTP input and translate internal decisions into contract responses.
-import type { FastifyError, FastifyInstance } from 'fastify';
+import type { FastifyError, FastifyInstance, FastifyRequest } from 'fastify';
 import cookie from '@fastify/cookie';
 import cors from '@fastify/cors';
 import { refreshSchema, requestOtpSchema, verifyOtpSchema } from './http-schemas.js';
@@ -16,6 +16,7 @@ import { RequestEmailOtp } from './request-email-otp.js';
 import { IdentityError } from './registration/errors.js';
 import type { RegistrationOperations, RegistrationProfile, SessionFactory } from './registration/types.js';
 import type { AdminService } from './admin.js';
+import type { ProfileService } from './profile.js';
 
 export interface IdentityDependencies {
   registration: RegistrationOperations;
@@ -25,6 +26,7 @@ export interface IdentityDependencies {
   webOrigin?: string;
   adminWebOrigin?: string;
   admin?: AdminService;
+  profile?: ProfileService;
 }
 
 /** Check unknown keys before Fastify's default validator can strip them from the body. */
@@ -48,11 +50,50 @@ export function register(app: FastifyInstance, dependencies?: IdentityDependenci
     app.register(cors, {
       origin: [dependencies.webOrigin, ...(dependencies.adminWebOrigin ? [dependencies.adminWebOrigin] : [])],
       credentials: true,
-      methods: ['POST', 'DELETE', 'OPTIONS'],
+      methods: ['GET', 'PATCH', 'POST', 'DELETE', 'OPTIONS'],
       allowedHeaders: ['Content-Type', 'Authorization', 'X-CircleUp-Client'],
     });
   }
   const requestOtp = dependencies ? new RequestEmailOtp(dependencies.registration, dependencies.delivery) : undefined;
+
+  async function profileAccount(request: FastifyRequest) {
+    if (!dependencies?.sessions || !dependencies.profile) {
+      throw new IdentityError(503, 'DEPENDENCY_UNAVAILABLE', 'Identity profile is unavailable');
+    }
+    // Browsers omit Origin on same-origin GETs; Fetch Metadata still identifies that read.
+    // Writes continue to require the existing exact-Origin transport check.
+    const sameOriginRead = request.method === 'GET' &&
+      request.headers['x-circleup-client'] === 'web' &&
+      request.headers.origin === undefined &&
+      request.headers['sec-fetch-site'] === 'same-origin';
+    const client = sameOriginRead
+      ? 'web'
+      : sessionClient(request, dependencies.webOrigin!, dependencies.adminWebOrigin);
+    const identity = await dependencies.sessions.authenticate(accessCredential(request, client));
+    return { accountId: identity.accountId, profile: dependencies.profile };
+  }
+
+  app.get('/v1/auth/profile', async request => {
+    const { accountId, profile } = await profileAccount(request);
+    return profile.read(accountId);
+  });
+
+  app.patch<{ Body: { displayName: string } }>('/v1/auth/profile', {
+    preValidation: async request => assertProperties(request.body, ['displayName']),
+    schema: {
+      body: {
+        type: 'object',
+        required: ['displayName'],
+        additionalProperties: false,
+        properties: {
+          displayName: { type: 'string', minLength: 1, maxLength: 80 },
+        },
+      },
+    },
+  }, async request => {
+    const { accountId, profile } = await profileAccount(request);
+    return profile.rename(accountId, request.body.displayName);
+  });
 
   // Convert expected and unexpected failures into stable Problem JSON without leaking provider details.
   app.setErrorHandler<FastifyError>((error, request, reply) => {

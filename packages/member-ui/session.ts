@@ -11,6 +11,14 @@ export interface SessionOptions {
   changed(): void;
 }
 
+export interface MemberProfile {
+  id: string;
+  email: string;
+  displayName: string;
+  region: string;
+  dateOfBirthLocked: true;
+}
+
 /** Public labels are decoded for presentation only; every API independently verifies the credential. */
 export function readMemberIdentity(token: string): MemberIdentity {
   const value = JSON.parse(decodeURIComponent(Array.from(atob(token.split('.')[1].replaceAll('-', '+').replaceAll('_', '/')))
@@ -65,6 +73,22 @@ export class MemberSession {
   /** Request delivery through the configured mailbox; the UI never reads an internal OTP inbox. */
   async request(email: string): Promise<void> {
     await this.call('otp/request', { email });
+  }
+
+  /** Reuse the current login and reject responses that arrive after logout/account replacement. */
+  async profile(displayName?: string, signal?: AbortSignal): Promise<MemberProfile> {
+    const epoch = this.generation;
+    const token = await this.access(signal);
+    if (epoch !== this.generation) throw new Error('Session changed');
+    const result = await this.call(
+      'profile',
+      displayName === undefined ? undefined : { displayName },
+      displayName === undefined ? 'GET' : 'PATCH',
+      this.options.platform === 'mobile' ? token : undefined,
+      signal,
+    );
+    if (epoch !== this.generation) throw new Error('Session changed');
+    return result;
   }
 
   /** Commit returned credentials only if this login attempt was not disposed in the meantime. */

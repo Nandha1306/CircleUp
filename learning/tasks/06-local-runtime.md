@@ -1,8 +1,10 @@
 # 06 · Run the persistent local workspace
 
-[Task index](README.md) | [Previous · Integration](05-integration.md)
+[Task index](README.md) | [Previous · Integration](05-integration.md) | [Next · Identity closeout](07-identity-closeout.md)
 
 Before: the integration command created real providers, verified them, then closed all listeners. After: `pnpm local:up` keeps the same service composition running for manual browser use. Acceptance tests and the launcher now share [providers.ts](../../scripts/local/providers.ts), [certificates.ts](../../scripts/local/certificates.ts) and [gateway.ts](../../scripts/local/gateway.ts), so startup fixes do not create a separate test-only architecture.
+
+The gateway helper now creates the ignored `.tmp` parent before allocating its private scratch directory. `mkdirSync(path, { recursive: true })` creates missing parent directories and succeeds when they already exist; `mkdtempSync` then creates a unique child. A fresh checkout previously failed with ENOENT before APISIX started because ignored directories are not copied by Git. This fix changes local startup only and adds no dependency.
 
 ## Start and stop
 
