@@ -106,8 +106,10 @@ describe.skipIf(process.env.RELEASE_MEMBER_TEST !== '1')('release member integra
   }, 60_000);
 
   afterAll(async () => {
-    await Promise.all([browser?.close(), vite?.close()]);
+    await browser?.close();
+    // Stop upstream proxy connections before waiting for Vite's HTTP server.
     gateway?.close();
+    await vite?.close();
     await Promise.all([notifications?.close(), media?.close()]);
     peer?.close();
     await notificationPool?.end(); await pool?.end(); await env?.close();

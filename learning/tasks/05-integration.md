@@ -135,7 +135,13 @@ The normal [LoginShell](../../apps/mobile/features/auth/LoginShell.tsx) receives
 | Configuration and proof | Web/admin Vite configs, Identity/Media configuration examples, root package script, [verification runner](../../scripts/verify-release.mjs), [isolated Compose](../../tests/integration/compose.yaml), [cross-service tests](../../tests/release-member-integration.test.ts), existing browser/member-provider test helpers and new origin/mobile-bridge tests |
 | Learning | Root/task/client indexes, four owner walkthroughs and affected browser/media/mobile lessons and operational READMEs |
 
-The runtime integration is isolated on feat/release-end-to-end. It is not a merge into release or a production deployment. The existing unrelated working-tree changes were preserved.
+The runtime integration is delivered through [PR #35](https://github.com/Nandha1306/CircleUp/pull/35) to release. This is local integration evidence, not a production deployment. Existing unrelated working-tree changes were preserved.
+
+### 22 December release verification
+
+After merging the latest release into the candidate, lint, root/mobile types and contracts passed. On Node 24.24.0, the maintained suite passed 296 tests with 109 opt-in skips; server/web/admin builds passed. The dedicated integration runner passed 11 tests with one older standalone browser case skipped; the connected gateway browser case ran.
+
+The first sandbox run could not create certificate/filesystem fixtures and hit worker-contention timeouts. Rerunning with filesystem access and two workers passed without changing business code. Integration acceptance then exposed a shutdown-order issue: Vite could wait for proxy connections while APISIX was still running. The test now closes the browser, stops its disposable gateway, then awaits Vite before closing providers. All three integration suites, including cleanup, passed after this change. Keep this order when extending the fixture; increasing the timeout would leave the connection dependency unresolved.
 
 The release snapshot ignored the whole learning directory. This integration removes that blanket ignore so the required new task guides and indexes are versioned with their code; generated .tmp files and credentials remain ignored.
 
