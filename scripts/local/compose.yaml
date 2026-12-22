@@ -1,0 +1,25 @@
+name: circleup-local-app
+services:
+  postgres:
+    image: postgres:17-alpine
+    environment:
+      POSTGRES_USER: local_app
+      POSTGRES_PASSWORD: local-development-only
+      POSTGRES_DB: circleup_local_identity
+    ports: ["127.0.0.1:35434:5432"]
+    volumes: ["local-postgres:/var/lib/postgresql/data"]
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U local_app -d circleup_local_identity"]
+      interval: 2s
+      timeout: 3s
+      retries: 30
+  valkey:
+    image: valkey/valkey:8-alpine
+    ports: ["127.0.0.1:36380:6379"]
+    healthcheck:
+      test: ["CMD", "valkey-cli", "ping"]
+      interval: 2s
+      timeout: 3s
+      retries: 30
+volumes:
+  local-postgres:

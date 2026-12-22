@@ -58,7 +58,7 @@ function MemberWorkspace({ session, token }: { session: MemberSession; token: st
       </article>} initial={token} session={session}
       origin={import.meta.env.VITE_GROUPS_ORIGIN ?? ''}
       locationOrigin={import.meta.env.VITE_LOCATION_ORIGIN ?? ''}
-      feed={{ platform: 'web', origin: import.meta.env.VITE_REALTIME_ORIGIN ?? '',
+      feed={{ platform: 'web', origin: import.meta.env.VITE_REALTIME_ORIGIN ?? window.location.origin,
         socketUrl: import.meta.env.VITE_REALTIME_SOCKET ?? new URL('/v1/realtime/socket', location.href).href.replace(/^http/, 'ws') }} />;
 
   return <div className="member-workspace"><Workspace initial={token ? 'Groups' : 'Home'} labels={{

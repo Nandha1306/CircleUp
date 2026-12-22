@@ -1,6 +1,6 @@
 # 05 · Integrated release flow and evidence
 
-[Task index](README.md) | [Previous · Niviya](04-niviya.md)
+[Task index](README.md) | [Previous · Niviya](04-niviya.md) | [Next · Run locally](06-local-runtime.md)
 
 ## Before and after
 
@@ -138,3 +138,5 @@ The normal [LoginShell](../../apps/mobile/features/auth/LoginShell.tsx) receives
 The runtime integration is isolated on feat/release-end-to-end. It is not a merge into release or a production deployment. The existing unrelated working-tree changes were preserved.
 
 The release snapshot ignored the whole learning directory. This integration removes that blanket ignore so the required new task guides and indexes are versioned with their code; generated .tmp files and credentials remain ignored.
+
+The persistent manual launcher is now implemented: see [06 · Local runtime](06-local-runtime.md). The integration checker still closes its listeners after testing; use local:up to keep the apps open.
