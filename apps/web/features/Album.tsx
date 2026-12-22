@@ -1,15 +1,28 @@
 ﻿import React,{useEffect,useRef,useState} from 'react';
 import type {MediaClient,Photo} from '../../../packages/media-client';
+import {photoTimings,enablePhotoTimings} from '../../../packages/media-client/timing';
 import {useAlbum} from '../../../packages/media-client/useAlbum';
+
+if (import.meta.env.DEV && import.meta.env.VITE_MEDIA_TIMING === '1') enablePhotoTimings('web');
+
+function exportTimings() {
+  const blob = new Blob([JSON.stringify(photoTimings.report(), null, 2)], {type: 'application/json'});
+  const url = URL.createObjectURL(blob);
+  const link = document.createElement('a');
+  link.href = url;
+  link.download = 'circleup-image-timings.json';
+  link.click();
+  setTimeout(() => URL.revokeObjectURL(url), 1000);
+}
 
 function Thumbnail({photo,client,group,onError}:{photo:Photo;client:MediaClient;group:string;onError:(e:unknown)=>void}){
   const [url,setUrl]=useState<string>();
   useEffect(()=>{
     const abort=new AbortController();let objectUrl:string|undefined;
-    void client.content(group,photo.id,'thumbnail',abort.signal).then(blob=>{if(abort.signal.aborted)return;objectUrl=URL.createObjectURL(blob);setUrl(objectUrl);}).catch(e=>{if(!abort.signal.aborted)onError(e);});
+    void client.content(group,photo.id,'thumbnail',abort.signal).then(blob=>{if(abort.signal.aborted)return;objectUrl=URL.createObjectURL(blob);setUrl(objectUrl);}).catch(e=>{if(!abort.signal.aborted){photoTimings.fail(photo.id,'preview-failed');onError(e);}});
     return()=>{abort.abort();if(objectUrl)URL.revokeObjectURL(objectUrl);};
   },[client,group,photo.id,onError]);
-  return url?<img src={url} alt={photo.caption||'Shared photo'} loading="lazy"/>:<div className="photo-placeholder">Loading preview…</div>;
+  return url?<img src={url} alt={photo.caption||'Shared photo'} loading="lazy" onLoad={()=>photoTimings.mark(photo.id,'previewVisible')} onError={()=>photoTimings.fail(photo.id,'preview-failed')}/>:<div className="photo-placeholder">Loading preview…</div>;
 }
 export function Album({client,group}:{client:MediaClient;group:string}){
   const album=useAlbum(client,group);
@@ -30,6 +43,7 @@ export function Album({client,group}:{client:MediaClient;group:string}){
     catch(e){if(!downloads.current.signal.aborted)album.fail(e);}finally{if(!downloads.current.signal.aborted)setDownloading(undefined);}
   }
   return <section aria-label="Shared album">
+    {photoTimings.enabled && <button onClick={exportTimings}>Export image timing evidence</button>}
     <div className="album-heading"><div><p className="eyebrow">SHARED MOMENTS</p><h2>Your group album</h2><p>Keep the moments that bring you together.</p></div><button className="secondary" disabled={album.loading} onClick={()=>void album.refresh()}>Refresh album</button></div>
     <div className="upload-card"><div><h3>Add a moment</h3><p>JPEG, PNG or WebP · up to 12 MiB</p></div>
       <label className="file-picker">Choose photo<input aria-label="Choose photo" type="file" accept="image/jpeg,image/png,image/webp" disabled={album.busy} onChange={e=>{album.select(e.target.files?.[0]);e.target.value='';}}/></label>
