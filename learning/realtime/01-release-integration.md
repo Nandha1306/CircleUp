@@ -27,3 +27,10 @@ await this.stream.ack(entry.id);
 `await` waits for each operation. This order avoids acknowledging an event before its cache effect exists. Duplicate deliveries are harmless within retained replay history. Expired or reset history tells clients to reload a fresh snapshot instead of inventing missing history. Server membership checks still decide access; client labels never grant authorization.
 
 Apply the documented Groups and Location owner migrations before starting their APIs and publisher workers. CI runs full checks, Media PostgreSQL acceptance, replay/adapter integration and actual producer-to-Chromium recovery against disposable providers. Production gateway/private TLS, physical-device testing, email delivery and A06 proactive invalidation remain separate acceptance boundaries. The simulated map positions are fixtures.
+
+When verifying a PR, inspect `gh pr checks 35` as well as the Actions run list.
+A successful manual run can exist while old PR checks still fail. The previous
+documentation commit used `[skip ci]`, which suppressed automatic PR workflows.
+This follow-up commit deliberately omits that marker so the PR receives actual
+checks. A queued or running check is still pending; record acceptance only after
+the PR's required checks pass. Use `gh pr checks 35 --watch` to follow them.
