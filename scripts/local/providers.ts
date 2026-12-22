@@ -5,6 +5,8 @@ import { join } from 'node:path';
 import { createServer } from 'node:net';
 import { request } from 'node:https';
 import { generateKeyPair, exportSPKI } from 'jose';
+import { ProfileService } from '../../services/identity/src/profile.js';
+import { PostgresProfileRepository } from '../../services/identity/src/profile-repository.js';
 import pg from 'pg';
 import { createService } from '../../packages/server/index.js';
 import { register as identityRoutes } from '../../services/identity/src/routes.js';
@@ -93,6 +95,7 @@ export async function startLocalProviders(options: {
   setEnvironment('MEMBER_IDENTITY_TARGET', 'localhost:' + eligibility.port);
   setEnvironment('MEMBER_IDENTITY_TLS_DIR', groupTls);
   const identity = createService('identity', app => identityRoutes(app, { registration, delivery: mailbox,
+    profile: new ProfileService(new PostgresProfileRepository(identityPool)),
     sessions, webOrigin, adminWebOrigin: options.adminWebOrigin, admin: new AdminService(identityPool, sessions, tokens, adminGrantsFile),
     session: (account, writer) => sessions.create(account, writer) }));
   const groupApp = createService('groups', groupRoutes);
@@ -140,8 +143,16 @@ export async function startLocalProviders(options: {
         key: certificate.read('groups-key.pem'), cert: certificate.read('groups.pem'),
       } : {}),
       headers: Object.fromEntries(new Headers(init?.headers)), signal: init?.signal ?? undefined }, response => {
+      const headers = new Headers();
+      for (const [name, value] of Object.entries(response.headers)) {
+        const values = Array.isArray(value) ? value : value === undefined ? [] : [value];
+        for (const item of values) headers.append(name, item);
+      }
       const chunks: Buffer[] = []; response.on('data', chunk => chunks.push(Buffer.from(chunk)));
-      response.on('end', () => resolve(new Response(response.statusCode === 204 ? null : new Uint8Array(Buffer.concat(chunks)), { status: response.statusCode })));
+      response.on('end', () => resolve(new Response(response.statusCode === 204 ? null : new Uint8Array(Buffer.concat(chunks)), {
+        status: response.statusCode,
+        headers,
+      })));
     });
     req.once('error', reject); if (init?.body) req.write(init.body instanceof Uint8Array ? init.body : String(init.body)); req.end();
   });

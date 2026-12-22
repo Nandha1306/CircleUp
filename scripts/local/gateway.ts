@@ -1,6 +1,6 @@
 import { execFileSync } from 'node:child_process';
 import { randomUUID } from 'node:crypto';
-import { mkdtempSync, readFileSync, writeFileSync } from 'node:fs';
+import { mkdirSync, mkdtempSync, readFileSync, writeFileSync } from 'node:fs';
 import { join, resolve } from 'node:path';
 
 /** Route actual service listeners through an isolated APISIX container with verified mTLS. */
@@ -10,6 +10,8 @@ export function localGateway(
   client: { cert: Buffer; key: Buffer },
   port?: number,
 ) {
+  // A clean checkout has no ignored scratch directory yet.
+  mkdirSync(resolve('.tmp'), { recursive: true });
   const directory = mkdtempSync(resolve('.tmp/local-gateway-'));
   const container = 'circleup-local-gateway-' + randomUUID();
   const docker = (...args: string[]) => execFileSync('docker', args, {

@@ -204,11 +204,55 @@ describe.skipIf(process.env.RELEASE_MEMBER_TEST !== '1')('release member integra
     await page.getByRole('button', { name: 'Notifications', exact: true }).click();
     await page.getByRole('button', { name: 'Load inbox', exact: true }).click();
     await page.getByText('No notifications yet.', { exact: true }).waitFor();
+    await page.getByRole('button', { name: 'Profile', exact: true }).click();
+    await page.getByLabel('Display name', { exact: true }).fill('Updated browser member');
+    await page.getByRole('button', { name: 'Save profile', exact: true }).click();
+    await page.getByText('Profile saved.', { exact: true }).waitFor();
+    await page.getByRole('button', { name: 'Home', exact: true }).click();
+    await page.getByRole('button', { name: 'Profile', exact: true }).click();
+    await expect.poll(() => page.getByLabel('Display name', { exact: true }).inputValue()).toBe('Updated browser member');
     await page.getByRole('button', { name: 'Sign out', exact: true }).click();
     await page.getByRole('button', { name: 'Request code', exact: true }).waitFor();
     await context.close();
   }, 60_000);
 
+
+  it('persists only the current member name through APISIX and rejects DOB changes and logout', async () => {
+    if (!gateway) throw new Error('Profile integration requires RELEASE_GATEWAY_TEST=1');
+    const member = await env.nativeLogin();
+    const other = await env.nativeLogin();
+    const headers = { Authorization: 'Bearer ' + await member.access(), 'X-CircleUp-Client': 'mobile' };
+    const path = gateway.origin + '/v1/auth/profile';
+    const before = (await env.identityPool.query(
+      'SELECT date_of_birth::text FROM identity.accounts WHERE id=$1', [member.identity!.userId],
+    )).rows[0];
+    const changed = await env.trustedFetch(path, {
+      method: 'PATCH', headers: { ...headers, 'Content-Type': 'application/json' },
+      body: JSON.stringify({ displayName: '  Persisted profile  ' }),
+    });
+    expect(changed.status).toBe(200);
+    expect(changed.headers.get('cache-control')).toBe('no-store');
+    expect(await changed.json()).toEqual({
+      id: member.identity!.userId, email: member.identity!.email,
+      displayName: 'Persisted profile', region: 'IN', dateOfBirthLocked: true,
+    });
+    const locked = await env.trustedFetch(path, {
+      method: 'PATCH', headers: { ...headers, 'Content-Type': 'application/json' },
+      body: JSON.stringify({ displayName: 'Should not change', dateOfBirth: '2001-01-01' }),
+    });
+    expect(locked.status).toBe(400);
+    const after = (await env.identityPool.query(
+      'SELECT date_of_birth::text, display_name FROM identity.accounts WHERE id=$1', [member.identity!.userId],
+    )).rows[0];
+    expect(after).toEqual({ date_of_birth: before.date_of_birth, display_name: 'Persisted profile' });
+    expect(await (await env.trustedFetch(path, { headers })).json()).toMatchObject({ displayName: after.display_name });
+    const otherProfile = await env.trustedFetch(path, { headers: {
+      ...headers, Authorization: 'Bearer ' + await other.access(),
+    } });
+    expect(await otherProfile.json()).toMatchObject({ id: other.identity!.userId, displayName: 'Member' });
+    await member.logout();
+    expect((await env.trustedFetch(path, { headers })).status).toBe(401);
+  });
 
   it('reuses the normal mobile login owner for connected group features', async () => {
     if (!gateway) throw new Error('Mobile integration requires RELEASE_GATEWAY_TEST=1');

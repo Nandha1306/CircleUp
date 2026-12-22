@@ -4,6 +4,8 @@ Start with the [task-by-task path](tasks/README.md). It covers all four owners f
 
 | Existing area guide | Reading path |
 | --- | --- |
+| Identity self-profile, DOB protection and closeout | [Identity increment](tasks/07-identity-closeout.md) |
+| Pending delivery contracts and team decisions | [Decision register](tasks/08-delivery-decisions.md) |
 | Browser sessions, navigation and policies | [Browser](browser/README.md) |
 | Realtime and replay | [Realtime](realtime/README.md) |
 | Media upload, processing and albums | [Media](media/README.md) |
