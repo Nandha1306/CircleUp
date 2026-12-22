@@ -1,0 +1,128 @@
+{
+  "schemaVersion": 1,
+  "criterion": "N-06",
+  "acceptance": "Pending",
+  "pendingReasons": [
+    "Sponsor has not confirmed the 4G profile or acceptance endpoint",
+    "Android device/real-network evidence is still pending"
+  ],
+  "definitions": {
+    "start": "Upload action begins, before reservation/authentication/network work; retry time is retained",
+    "preview": "Thumbnail image load callback in the uploader UI",
+    "processedReady": "First ready status observed; includes client polling delay",
+    "fullFileReady": "Authenticated approved-file download body received by an automatic timing-only probe",
+    "probe": "Adds concurrent download traffic in opt-in diagnostic mode; not the ordinary browsing workload"
+  },
+  "sampleCount": 3,
+  "failedOrRetriedCount": 0,
+  "incompleteCount": 1,
+  "previewMs": {
+    "count": 2,
+    "p50": 5563.199999999255,
+    "p95": 10306.300000000745,
+    "max": 10306.300000000745
+  },
+  "fullFileReadyMs": {
+    "count": 2,
+    "p50": 5556.5,
+    "p95": 10345,
+    "max": 10345
+  },
+  "samples": [
+    {
+      "sample": 1,
+      "sourceBytes": 10000000,
+      "isTenDecimalMB": true,
+      "observer": "uploader",
+      "environment": {
+        "platform": "web",
+        "deviceModel": "isolated desktop Chrome",
+        "osVersion": "Windows",
+        "build": "release 8979a33 plus local A07 changes",
+        "sourceKind": "synthetic",
+        "network": {
+          "kind": "unshaped-local",
+          "uploadMbps": null,
+          "downloadMbps": null,
+          "rttMs": null,
+          "lossPercent": null
+        }
+      },
+      "timingsMs": {
+        "uploadAccepted": 114,
+        "completionAccepted": 151.89999999850988,
+        "processedReady": 5501.599999997765,
+        "fullFileReceived": 5556.5,
+        "thumbnailReceived": 5558.800000000745,
+        "previewVisible": 5563.199999999255
+      },
+      "failures": [],
+      "result": "completed",
+      "previewVisibleMs": 5563.199999999255,
+      "fullFileReadyMs": 5556.5,
+      "acceptance": "Pending"
+    },
+    {
+      "sample": 2,
+      "sourceBytes": 10000000,
+      "isTenDecimalMB": true,
+      "observer": "uploader",
+      "environment": {
+        "platform": "web",
+        "deviceModel": "isolated desktop Chrome",
+        "osVersion": "Windows",
+        "build": "release 8979a33 plus local A07 changes",
+        "sourceKind": "synthetic",
+        "network": {
+          "kind": "unshaped-local",
+          "uploadMbps": null,
+          "downloadMbps": null,
+          "rttMs": null,
+          "lossPercent": null
+        }
+      },
+      "timingsMs": {
+        "uploadAccepted": 3528.800000000745,
+        "completionAccepted": 3559.900000002235,
+        "processedReady": 10279.5,
+        "thumbnailReceived": 10298,
+        "previewVisible": 10306.300000000745,
+        "fullFileReceived": 10345
+      },
+      "failures": [],
+      "result": "completed",
+      "previewVisibleMs": 10306.300000000745,
+      "fullFileReadyMs": 10345,
+      "acceptance": "Pending"
+    },
+    {
+      "sample": 3,
+      "sourceBytes": 10000000,
+      "isTenDecimalMB": true,
+      "observer": "uploader",
+      "environment": {
+        "platform": "web",
+        "deviceModel": "isolated desktop Chrome",
+        "osVersion": "Windows",
+        "build": "release 8979a33 plus local A07 changes",
+        "sourceKind": "synthetic",
+        "network": {
+          "kind": "unshaped-local",
+          "uploadMbps": null,
+          "downloadMbps": null,
+          "rttMs": null,
+          "lossPercent": null
+        }
+      },
+      "timingsMs": {
+        "uploadAccepted": 4241.39999999851,
+        "completionAccepted": 4275.199999999255
+      },
+      "failures": [],
+      "result": "incomplete",
+      "previewVisibleMs": null,
+      "fullFileReadyMs": null,
+      "acceptance": "Pending"
+    }
+  ]
+}

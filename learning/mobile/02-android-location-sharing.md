@@ -1,6 +1,6 @@
 # 02 - Android location sharing (MO-A06)
 
-[Previous: release integration](01-release-integration.md) | [Learning index](README.md)
+[Previous: release integration](01-release-integration.md) | [Learning index](README.md) | [Next: image performance evidence](03-image-performance-evidence.md)
 
 ## Before and after
 
