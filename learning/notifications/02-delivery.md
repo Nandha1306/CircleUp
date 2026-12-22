@@ -61,3 +61,6 @@ after sending instead needs the same provider key on retry. The mailbox test
 demonstrates the distinction. Real delivery needs owner resolvers and a provider.
 
 Next [Run with PostgreSQL and Valkey](../../services/notifications/README.md#integration-verification).
+
+### Connecting the stream
+`runStreamDelivery(url, name, adapters, stop)` binds the schema validator and Valkey reader to the existing consumer and polling worker. The live acceptance script sends a test OTP event and stops after the test mailbox receives it. The HTTP process stays separate. Production needs an authorized invite-to-member lookup, a protected unexpired letter resolver for OTP and invitation references, and a mailer. Only opaque OTP references may travel through events. Resolve them through workload-authenticated Identity. Direct OTP delivery is test-only. Never reconstruct invitation links from hashes.

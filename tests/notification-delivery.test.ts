@@ -1,3 +1,4 @@
+import { identityEmail } from '../services/notifications/src/consumer.js';
 import Fastify from 'fastify';
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 import { register } from '../services/notifications/src/routes.js';
@@ -120,4 +121,15 @@ it.each(['production','staging'])('rejects fixed identity in %s even with local 
     expect(reply.statusCode).toBe(401);
   }
   expect(query).not.toHaveBeenCalled();
+});
+
+it.each(['production','staging'])('fails closed for fixture delivery in %s',async mode => {
+  const box = localMailbox();
+  vi.stubEnv('NODE_ENV',mode);
+  expect(localMailbox).toThrow('Local only');
+  expect(() => box.read(letter.recipient)).toThrow('Local only');
+  await expect(box.send(id,letter)).rejects.toThrow('Local only');
+  const send = vi.fn();
+  await expect(identityEmail({send},id).send({...letter,code:'fixture'})).rejects.toThrow('Test only');
+  expect(send).not.toHaveBeenCalled();
 });

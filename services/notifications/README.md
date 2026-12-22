@@ -633,10 +633,9 @@ upstream without logging the payload. Only the test harness uses plaintext loopb
   as a recipient.
 - Niviya needs provider selection and idempotency support confirmed with
   Nandha. The provider key combines the event type and stable business
-  UUID. For direct Identity delivery bind identityEmail(mail, deliveryId)
-  separately for each OTP and reuse the same UUID on retries. Identity's
-  existing singleton send interface lacks this ID. Choose one delivery path
-  per message. No live adapter or exactly-once guarantee is in place.
+  UUID. Direct identityEmail is test-only. Production must resolve an opaque
+  delivery ID through workload-authenticated Identity. Keep codes out of
+  public APIs, logs and streams. No live adapter or exactly-once guarantee is in place.
 - Current local policy for Nandha and Pavi to confirm uses the database
   default of email off for members. An unmuted invite creates an inbox item
   even with email disabled. A muted group suppresses both. Optional member

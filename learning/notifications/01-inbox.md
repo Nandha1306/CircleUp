@@ -63,3 +63,7 @@ Run pnpm check from the root. The route tests mock SQL. Use the linked
 Chrome check for PostgreSQL persistence within a rolled-back transaction.
 Try a limit of zero and expect 400 before SQL. If readiness fails, check
 DATABASE_URL and both migrations. See the service README for recorded results.
+
+### Member inbox
+Choose Notifications and Load inbox. More follows the server cursor. The unread count covers loaded pages. Mark read waits for the authenticated PUT before updating the row. Group notices open My circles through WorkspaceNavigation, where membership is checked again. No invitation secret is carried in a notification.
+Preferences replace the entire record. The contract has no GET for preferences, so explicitly choose both channels and all muted circles. Register browser reads an existing PushManager subscription only. No configured subscription means no device request or delivery.

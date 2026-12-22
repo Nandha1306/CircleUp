@@ -88,8 +88,9 @@ export async function processOne(resolve:(job:Job)=>Promise<Letter>, mail:Mailer
 export function localMailbox() {
   const letters = new Map<string,Letter>();
   function guard() {
-    if (process.env.NODE_ENV === 'production' ||
-      (process.env.NODE_ENV !== 'test' && process.env.CIRCLEUP_LOCAL !== '1')) throw Error('Local only');
+    const mode = process.env.NODE_ENV ?? 'development';
+    if (mode !== 'test' && !(mode === 'development' && process.env.CIRCLEUP_LOCAL === '1'))
+      throw Error('Local only');
   }
   guard();
   return {
@@ -102,6 +103,6 @@ export function localMailbox() {
       return [...letters.values()].filter(x => x.recipient === recipient && x.expiresAt > Date.now())
         .map(x => ({...x}));
     },
-    clear() { letters.clear(); },
+    clear() { guard(); letters.clear(); },
   };
 }

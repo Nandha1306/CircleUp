@@ -1,5 +1,7 @@
-import { useState, type ReactNode } from 'react';
+import { createContext, useState, type ReactNode } from 'react';
 import './style.css';
+
+export const WorkspaceNavigation = createContext<((page:string)=>void) | null>(null);
 
 export type Pages = Record<string, ReactNode>;
 
@@ -17,7 +19,7 @@ export function Workspace({ pages, actions, retainGroups, initial, labels }: Pro
   const names = Object.keys(pages);
   const [active, select] = useState(initial && names.includes(initial) ? initial : names[0]);
 
-  return <>
+  return <WorkspaceNavigation.Provider value={page => { if (names.includes(page)) select(page); }}>
     <nav aria-label="Workspace">
       {names.map(name => <button key={name} type="button" aria-pressed={name === active}
         onClick={() => select(name)}>{labels?.[name] ?? name}</button>)}
@@ -30,7 +32,7 @@ export function Workspace({ pages, actions, retainGroups, initial, labels }: Pro
         {pages[name]}
       </section>;
     })}
-  </>;
+  </WorkspaceNavigation.Provider>;
 }
 
 // Only the join route owns the invitation fragment. Remove it before mounting
