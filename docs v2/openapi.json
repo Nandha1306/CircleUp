@@ -49,6 +49,107 @@
     }
   ],
   "paths": {
+    "/auth/profile": {
+      "get": {
+        "operationId": "getOwnProfile",
+        "summary": "Read the authenticated member profile",
+        "tags": [
+          "Identity"
+        ],
+        "x-upstream-port": 8101,
+        "description": "Uses the active session account only. Requires X-CircleUp-Client. Web uses its access cookie and exact trusted Origin. A GET without Origin instead requires Sec-Fetch-Site: same-origin and the web client header. Writes always require exact Origin. Mobile uses Bearer without Origin or browser cookies. DOB and consent metadata are omitted. Responses are no-store.",
+        "security": [
+          {
+            "bearerAuth": []
+          },
+          {
+            "webSession": []
+          }
+        ],
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/ProfileClient"
+          }
+        ],
+        "responses": {
+          "200": {
+            "$ref": "#/components/responses/OwnProfile"
+          },
+          "401": {
+            "$ref": "#/components/responses/Error401"
+          },
+          "403": {
+            "$ref": "#/components/responses/Error403"
+          },
+          "503": {
+            "$ref": "#/components/responses/Error503"
+          }
+        }
+      },
+      "patch": {
+        "operationId": "updateOwnProfile",
+        "summary": "Update the authenticated member display name",
+        "tags": [
+          "Identity"
+        ],
+        "x-upstream-port": 8101,
+        "description": "Same protected transport as GET. Trims displayName and rejects blank names and unknown properties. DOB, email, region, consent and account authority cannot be changed here. Requires an active session; returns no-store.",
+        "security": [
+          {
+            "bearerAuth": []
+          },
+          {
+            "webSession": []
+          }
+        ],
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/ProfileClient"
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "required": [
+                  "displayName"
+                ],
+                "additionalProperties": false,
+                "properties": {
+                  "displayName": {
+                    "type": "string",
+                    "minLength": 1,
+                    "maxLength": 80
+                  }
+                }
+              },
+              "example": {
+                "displayName": "Ana Updated"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "$ref": "#/components/responses/OwnProfile"
+          },
+          "400": {
+            "$ref": "#/components/responses/Error400"
+          },
+          "401": {
+            "$ref": "#/components/responses/Error401"
+          },
+          "403": {
+            "$ref": "#/components/responses/Error403"
+          },
+          "503": {
+            "$ref": "#/components/responses/Error503"
+          }
+        }
+      }
+    },
     "/auth/otp/request": {
       "post": {
         "operationId": "requestOtp",
@@ -5358,12 +5459,6 @@
       "post": {
         "x-upstream-port": 8101,
         "responses": {
-          "429": {
-            "description": "MFA attempt limit reached"
-          },
-          "401": {
-            "description": "Invalid session, MFA code or replay"
-          },
           "200": {
             "content": {
               "application/json": {
@@ -5387,8 +5482,14 @@
             },
             "description": "Elevated admin access token"
           },
+          "401": {
+            "description": "Invalid session, MFA code or replay"
+          },
           "403": {
             "description": "No provisioned admin grant"
+          },
+          "429": {
+            "description": "MFA attempt limit reached"
           },
           "503": {
             "description": "Admin provider unavailable"
@@ -5425,6 +5526,42 @@
   },
   "components": {
     "schemas": {
+      "MemberProfile": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "id",
+          "email",
+          "displayName",
+          "region",
+          "dateOfBirthLocked"
+        ],
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "email": {
+            "type": "string",
+            "format": "email"
+          },
+          "displayName": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 80
+          },
+          "region": {
+            "type": "string",
+            "pattern": "^[A-Z]{2}$"
+          },
+          "dateOfBirthLocked": {
+            "type": "boolean",
+            "enum": [
+              true
+            ]
+          }
+        }
+      },
       "Problem": {
         "type": "object",
         "properties": {
@@ -7654,6 +7791,23 @@
       }
     },
     "responses": {
+      "OwnProfile": {
+        "description": "Authenticated member profile; Cache-Control: no-store",
+        "content": {
+          "application/json": {
+            "schema": {
+              "$ref": "#/components/schemas/MemberProfile"
+            },
+            "example": {
+              "id": "00000000-0000-4000-8000-000000000001",
+              "email": "ana@example.org",
+              "displayName": "Ana",
+              "region": "IN",
+              "dateOfBirthLocked": true
+            }
+          }
+        }
+      },
       "Error400": {
         "description": "Invalid request",
         "content": {
@@ -7809,6 +7963,18 @@
       }
     },
     "parameters": {
+      "ProfileClient": {
+        "in": "header",
+        "name": "X-CircleUp-Client",
+        "required": true,
+        "schema": {
+          "type": "string",
+          "enum": [
+            "web",
+            "mobile"
+          ]
+        }
+      },
       "IdempotencyKey": {
         "name": "Idempotency-Key",
         "in": "header",

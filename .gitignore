@@ -11,6 +11,8 @@ coverage/
 .DS_Store
 ~$*
 .tmp/
+outputs/
+.pnpm-store/
 
 __pycache__/
 

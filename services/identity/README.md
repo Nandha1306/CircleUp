@@ -1,5 +1,9 @@
 # Identity service
 
+GET/PATCH `/v1/auth/profile` reads the current account and changes only its display name. It reuses protected web-cookie/mobile-Bearer transport and active-session checks. DOB, email, region, consent and roles cannot be changed through this endpoint; DOB is omitted from responses. No migration is needed. The connected web Profile screen uses this API. See the [profile and closeout lesson](../../learning/tasks/07-identity-closeout.md) for code, examples, checks and remaining CU-040/CU-041 scope.
+
+Browser writes require the configured exact Origin. A same-origin browser GET without Origin must carry `Sec-Fetch-Site: same-origin` and `X-CircleUp-Client: web`; other requests use the existing explicit transport checks.
+
 A06 adds POST /v1/auth/admin/session: an active member session plus provisioned TOTP
 MFA issues a five-minute policy credential. Apply migration 004 first and configure
 IDENTITY_ADMIN_GRANTS_FILE privately. Private SessionStatusService shares the existing

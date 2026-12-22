@@ -14,7 +14,7 @@ export class GroupFeed {
   constructor(
     private readonly source: 'groups' | 'location',
     private readonly stream: EventStream,
-    private readonly replay: ValkeyReplay,
+    private readonly replay: Pick<ValkeyReplay, 'append'>,
     private readonly pool: Pool,
     private readonly idleMs = 30_000,
   ) {}

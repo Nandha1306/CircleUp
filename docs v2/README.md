@@ -1,5 +1,7 @@
 # CircleUp documentation baseline
 
+Use the original [public master Tracker](https://docs.google.com/spreadsheets/d/1QQPGrBOUH8EN3gBO4m1HdLQDOyrNzI8y/edit?gid=1457933889#gid=1457933889) for current statuses and yellow MVP scope. The recovered [full-app schedule](CircleUp%20-%20Full%20App%20Plan%20-%2018%20to%2027%20Dec%202026.xlsx), [individual progress](CircleUp%20-%20Team%20and%20Individual%20Progress.xlsx) and [scheduled progress](CircleUp%20-%20Team%20and%20Individual%20Progress%20-%20Scheduled.xlsx) are preserved planning snapshots. They do not replace the public original or establish task acceptance. See the [schedule lesson](../learning/project-tracking/01-estimated-schedule.md).
+
 Stage A targets 21 December 2026. Stage B targets 4 January 2027 provisionally, correcting the supplied year that predates Stage A. Review the capacity and pending acceptance decisions at kickoff.
 
 Use [Architecture and Delivery Plan](CircleUp%20-%20Microservices%20Architecture%20and%20Delivery%20Plan.pdf), [Stage A Build Plan](CircleUp%20-%20Stage%20A%20Build%20Plan.pdf), [Stage A Excel tracker](CircleUp%20-%20Stage%20A%20-%20Team%20and%20DevOps.xlsx) and [interactive flows](CircleUp%20-%20Flows.html).

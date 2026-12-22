@@ -1,10 +1,14 @@
 # CircleUp · Stage A
 
+The original [public task Tracker](https://docs.google.com/spreadsheets/d/1QQPGrBOUH8EN3gBO4m1HdLQDOyrNzI8y/edit?gid=1457933889#gid=1457933889) owns current task status and yellow MVP scope. Local Excel files are dated planning snapshots. Current web/mobile work follows the [approved UI baseline](learning/clients/ui-baseline.md).
+
+Use `D:\fullstack-project` as the primary release checkout after reconciliation. Separate `.tmp` worktrees keep their own branches and indexes; a PR merge does not update another checkout automatically. See [safe reconciliation and recovery](learning/git-and-ci/02-worktree-reconciliation.md) before switching a dirty workspace.
+
 Start with the [learning handbook](learning/README.md) for beginner explanations, service guides and practical exercises. Every implementation change must update its matching lesson so you can explain and modify the code independently.
 
 [CI runner lessons](learning/git-and-ci/README.md) explain browser test runner requirements.
 
-This is the local starter for two MVP sprints. The [Excel tracker](docs%20v2/CircleUp%20-%20Stage%20A%20-%20Team%20and%20DevOps.xlsx) is the current source of ownership, estimates and story IDs. Earlier planning documents use the previous split.
+This is the local starter for two MVP sprints. The [Excel tracker](docs%20v2/CircleUp%20-%20Stage%20A%20-%20Team%20and%20DevOps.xlsx) retains historical ownership, estimates and story IDs. Use the public Tracker above for current work; earlier planning documents use the previous split.
 
 ## Start locally
 

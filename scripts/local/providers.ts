@@ -5,6 +5,8 @@ import { join } from 'node:path';
 import { createServer } from 'node:net';
 import { request } from 'node:https';
 import { generateKeyPair, exportSPKI } from 'jose';
+import { ProfileService } from '../../services/identity/src/profile.js';
+import { PostgresProfileRepository } from '../../services/identity/src/profile-repository.js';
 import pg from 'pg';
 import { createService } from '../../packages/server/index.js';
 import { register as identityRoutes } from '../../services/identity/src/routes.js';
@@ -93,6 +95,7 @@ export async function startLocalProviders(options: {
   setEnvironment('MEMBER_IDENTITY_TARGET', 'localhost:' + eligibility.port);
   setEnvironment('MEMBER_IDENTITY_TLS_DIR', groupTls);
   const identity = createService('identity', app => identityRoutes(app, { registration, delivery: mailbox,
+    profile: new ProfileService(new PostgresProfileRepository(identityPool)),
     sessions, webOrigin, adminWebOrigin: options.adminWebOrigin, admin: new AdminService(identityPool, sessions, tokens, adminGrantsFile),
     session: (account, writer) => sessions.create(account, writer) }));
   const groupApp = createService('groups', groupRoutes);
@@ -109,7 +112,12 @@ export async function startLocalProviders(options: {
   const rt = createRealtime({ verifier: new PublicActorVerifier(config), tickets: new TicketService(tickets, revocationLookup(realtime)),
     replay, membership: member, webOrigin, pollMs: 40, ready: async () => {}, close: async () => {} }, true);
   // Fastify's custom serverFactory address label defaults to HTTP even for our HTTPS server.
-  const fixtureHost = process.env.A06_GATEWAY_TEST === '1' && process.platform !== 'win32' ? '0.0.0.0' : '127.0.0.1';
+  // Linux containers reach the host bridge, not its loopback listener. Only expose
+  // these non-production fixture listeners when gateway acceptance requires mTLS.
+  const gatewayFixture = process.env.A06_GATEWAY_TEST === '1' || process.env.RELEASE_GATEWAY_TEST === '1';
+  const fixtureHost = gatewayFixture && process.env.CIRCLEUP_LOCAL_MTLS === '1' && process.platform !== 'win32'
+    ? '0.0.0.0'
+    : '127.0.0.1';
   const address = async (app: typeof identity) => (await app.listen({ host: fixtureHost, port: 0 }))
     .replace('http:', 'https:').replace('0.0.0.0', '127.0.0.1');
   const urls = { identity: await address(identity), groups: await address(groupApp),
@@ -135,13 +143,21 @@ export async function startLocalProviders(options: {
   // Standard HTTPS checks the disposable CA; browser acceptance separately trusts only its test context.
   const trustedFetch: typeof fetch = async (input, init) => new Promise((resolve, reject) => {
     const requestUrl = typeof input === 'string' || input instanceof URL ? input : input.url;
-    const req = request(requestUrl, { method: init?.method ?? 'GET', ca: certificate.read('ca.pem'),
+    const req = request(requestUrl, { method: init?.method ?? 'GET', ca: certificate.read('ca.pem'), agent: false,
       ...(process.env.CIRCLEUP_LOCAL_MTLS === '1' ? {
         key: certificate.read('groups-key.pem'), cert: certificate.read('groups.pem'),
       } : {}),
       headers: Object.fromEntries(new Headers(init?.headers)), signal: init?.signal ?? undefined }, response => {
+      const headers = new Headers();
+      for (const [name, value] of Object.entries(response.headers)) {
+        const values = Array.isArray(value) ? value : value === undefined ? [] : [value];
+        for (const item of values) headers.append(name, item);
+      }
       const chunks: Buffer[] = []; response.on('data', chunk => chunks.push(Buffer.from(chunk)));
-      response.on('end', () => resolve(new Response(response.statusCode === 204 ? null : new Uint8Array(Buffer.concat(chunks)), { status: response.statusCode })));
+      response.on('end', () => resolve(new Response(response.statusCode === 204 ? null : new Uint8Array(Buffer.concat(chunks)), {
+        status: response.statusCode,
+        headers,
+      })));
     });
     req.once('error', reject); if (init?.body) req.write(init.body instanceof Uint8Array ? init.body : String(init.body)); req.end();
   });
@@ -158,21 +174,41 @@ export async function startLocalProviders(options: {
       body: body ? JSON.stringify(body) : undefined });
     return { status: response.status, body: response.status === 204 ? undefined : await response.json() };
   };
-  return { urls, webOrigin, frontendPort, membershipPort: membership.port, memberTls: groupTls, tls, adminGrantsFile, identityPool, realtimePool: realtime,
+  return { urls, webOrigin, frontendPort, fixtureHost, membershipPort: membership.port, memberTls: groupTls, tls, adminGrantsFile, identityPool, realtimePool: realtime,
     clientTls: { ca: certificate.read('ca.pem'), key: certificate.read('groups-key.pem'), cert: certificate.read('groups.pem') },
     ca: certificate.read('ca.pem'), mailbox, nativeLogin, api, groups, locations, replay, trustedFetch,
     pause(value: boolean) { paused = value; },
     async close() {
-      stopped = true; await loop;
-      await rt.close(); await location.close(); await groupApp.close(); await identity.close();
-      member.close(); tickets.close(); replay.close(); for (const stream of streams) stream.close();
-      membership.server.forceShutdown(); eligibility.server.forceShutdown();
-      await locations.end(); await realtime.end(); await identityPool.end(); await groups.end();
-      for (const [name, value] of saved) {
-        if (value === undefined) delete process.env[name];
-        else process.env[name] = value;
+      const failures: unknown[] = [];
+      const close = async (step: string, cleanup: () => unknown) => {
+        if (process.env.A05_DEBUG_CLOSE === '1') console.info('Provider cleanup: ' + step);
+        try { await cleanup(); } catch (error) { failures.push(error); }
+      };
+      stopped = true;
+      try {
+        await close('worker loop', () => loop);
+        await close('realtime', () => rt.close());
+        await close('location', () => location.close());
+        await close('groups', () => groupApp.close());
+        await close('identity', () => identity.close());
+        await close('member', () => member.close());
+        await close('tickets', () => tickets.close());
+        await close('replay', () => replay.close());
+        for (const stream of streams) await close('stream', () => stream.close());
+        await close('membership RPC', () => membership.server.forceShutdown());
+        await close('eligibility RPC', () => eligibility.server.forceShutdown());
+        await close('locations pool', () => locations.end());
+        await close('realtime pool', () => realtime.end());
+        await close('identity pool', () => identityPool.end());
+        await close('groups pool', () => groups.end());
+      } finally {
+        for (const [name, value] of saved) {
+          if (value === undefined) delete process.env[name];
+          else process.env[name] = value;
+        }
       }
-      if (failure) throw failure;
+      if (failure) failures.push(failure);
+      if (failures.length) throw new AggregateError(failures, 'Provider cleanup failed');
     },
   };
 }
