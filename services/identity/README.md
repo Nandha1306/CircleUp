@@ -11,6 +11,8 @@ mTLS port 9101; authorize owner certificate fingerprints with
 IDENTITY_SESSION_CLIENT_FINGERPRINTS. Provisioning, request examples and limits:
 [A06 learning guide](../../learning/services/realtime/11-live-revocation-and-tls.md).
 
+Teens and parents: an account under 18 without an approved parent gets a waiting token that every other service refuses. `GET /v1/auth/guardianship`, `POST /v1/auth/guardian-links`, `POST …/{linkId}/decision` and `DELETE …/{linkId}` manage the link; `GuardianshipService.CheckGuardian` answers other services on port 9101. Apply migration 006 before starting this version. The default minimum registration age stays 18, so teens can register only after an administrator lowers it. See the [teen and parent lesson](../../learning/services/identity/14-teens-and-parents.md).
+
 Identity owns registration-age checks, email verification and sessions. NA-A01 connects OTP/account registration; NA-A02 adds signed access tokens, durable refresh rotation, logout and private join eligibility. Fake email delivery remains local-only. Production delivery and enrollment approval remain separate work. A06 adds MFA-backed owner policy grants and private live-session checks; see the learning guide below.
 
 ## Current files and flow
