@@ -42,6 +42,7 @@
     "media:test:db": "node --env-file=.env.local --import tsx scripts/media-db-tests.ts",
     "media:integration": "node --env-file=.env.local --import tsx scripts/media-integration.ts",
     "media:storage": "node --import tsx scripts/media-storage.ts",
+    "media:s3:probe": "node --import tsx scripts/media-s3-staging-probe.ts",
     "media:worker": "node --env-file=.env.local --import tsx services/media/src/worker.ts",
     "media:test:worker": "node --env-file=.env.local --import tsx scripts/media-worker-tests.ts",
     "media:album:demo": "node --env-file=.env.local --import tsx scripts/media-album-demo.ts"
