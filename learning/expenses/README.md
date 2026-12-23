@@ -7,3 +7,5 @@ Read these in order.
 3. [Balance engine](03-balance-engine.md)
 4. [Balances and settlements](04-balances-and-settlements.md)
 5. [Stored group currency](05-group-currency-integration.md)
+
+6. [Expense screens](06-expense-screens.md)

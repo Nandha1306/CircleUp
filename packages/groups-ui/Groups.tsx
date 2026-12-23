@@ -43,6 +43,10 @@ type Controls = {
   feed?: { origin: string; socketUrl: string; platform: 'web' | 'mobile' };
   /** Only real member web apps pass this; demo and mobile screens show no calls. */
   Calls?: ComponentType<{ groupId: string; members: Member[]; version: number; session: MemberSessionAccess }>;
+  Expenses?: ComponentType<{
+    groupId: string; members: Member[]; session: MemberSessionAccess; origin: string;
+    Button: Controls['Button']; Field: Controls['Field']; Line: Controls['Line'];
+  }>;
   /** Open this circle, for example when a call from it is answered on another page. */
   openGroup?: string;
 };
@@ -54,11 +58,11 @@ export function Groups({
   Field,
   Line,
   initial = '',
-  session, locationOrigin, feed, Calls, openGroup,
+  session, locationOrigin, feed, Calls, Expenses, openGroup,
 }: Controls) {
   const [account, switchTo] = useState(1);
   if (session?.identity) return <Panel key={session.identity.userId + '/' + session.identity.sessionId}
-    {...{ account: 0, MapView, GroupCard, origin, Button, Field, Line, initial, session, locationOrigin, feed, Calls, openGroup }} />;
+    {...{ account: 0, MapView, GroupCard, origin, Button, Field, Line, initial, session, locationOrigin, feed, Calls, Expenses, openGroup }} />;
   return (
     <>
       <Line text={'Local demo · User ' + account} />
@@ -89,7 +93,7 @@ function Panel({
   Field,
   Line,
   initial,
-  session, locationOrigin, feed, Calls, openGroup,
+  session, locationOrigin, feed, Calls, Expenses, openGroup,
 }: Controls & { account: number }) {
   const snapshots = useRef(new ConditionalSnapshots());
   const [groups, setGroups] = useState<Group[]>([]),
@@ -280,6 +284,10 @@ function Panel({
           {/* Keyed by group, so switching circles closes the old call's media. */}
           {Calls && session && active.status === 'active' && (
             <Calls key={id} groupId={id} members={members} version={updates} session={session} />
+          )}
+          {Expenses && session && active.status === 'active' && (
+            <Expenses key={id} groupId={id} members={members} session={session}
+              {...{ origin, Button, Field, Line }} />
           )}
           {active.status === 'active' && (
             <Location key={id} {...{ id, account, MapView, Line, Button, session, locationOrigin }}

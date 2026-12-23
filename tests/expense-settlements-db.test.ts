@@ -98,6 +98,62 @@ describe.skipIf(!url)('settlements PostgreSQL and HTTP', () => {
     expect(result.statusCode).toBe(201);
   }
 
+  function history(query = '', actor = sender, groupId = group) {
+    return app.inject({ method: 'GET', url: `/v1/groups/${groupId}/settlements${query}`,
+      headers: { authorization: 'Bearer ' + actor } });
+  }
+
+  it('pages pending and confirmed payments deterministically without leaking storage fields', async () => {
+    const first = (await create(input, 'history-payment-0001')).json();
+    const second = (await create({ ...input, amountMinor: '501' }, 'history-payment-0002')).json();
+    await confirm(first.id);
+    await create(input, 'other-group-payment-001', sender, other);
+    // Equal timestamps exercise the UUID tie-breaker independently of clock resolution.
+    await pool.query('UPDATE expense_settlements SET created_at=$1 WHERE group_id=$2',
+      ['2026-12-24T12:00:00.000Z', group]);
+    const page = await history('?limit=1', third);
+    expect(page.statusCode).toBe(200);
+    expect(page.headers['cache-control']).toBe('no-store');
+    expect(page.json().items).toHaveLength(1);
+    const next = await history('?limit=1&cursor=' + encodeURIComponent(page.json().nextCursor));
+    expect(next.statusCode).toBe(200);
+    expect(next.json().nextCursor).toBeUndefined();
+    const items = [...page.json().items, ...next.json().items];
+    expect(items.map(item => item.id)).toEqual([first.id, second.id].sort().reverse());
+    expect(items.find(item => item.id === first.id).status).toBe('confirmed');
+    expect(items.find(item => item.id === second.id).status).toBe('pending');
+    for (const item of items) expect(Object.keys(item).sort()).toEqual(
+      ['amountMinor', 'fromUserId', 'id', 'status', 'toUserId']);
+    expect((await history('', sender, other)).json().items).toHaveLength(1);
+    expect((await history('?cursor=' + page.json().nextCursor, sender, other)).statusCode).toBe(400);
+  });
+
+  it('protects payment history with authentication, membership, feature and currency checks', async () => {
+    expect((await history('', 'invalid')).statusCode).toBe(401);
+    for (const change of [{ active: false }, { groupFeaturesAvailable: false }, { role: 3 }]) {
+      members.set(group + ':' + sender, { ...member, ...change });
+      expect((await history()).statusCode).toBe(403);
+    }
+    members.set(group + ':' + sender, member);
+    await create();
+    members.set(group + ':' + sender, { ...member, currency: 'GBP' });
+    expect((await history()).statusCode).toBe(503);
+    members.set(group + ':' + sender, member);
+    await pool.query('UPDATE expense_policy SET enabled=false');
+    expect((await history()).statusCode).toBe(403);
+  });
+
+  it('rejects invalid payment pagination and accepts an empty group history', async () => {
+    expect((await history()).json()).toEqual({ items: [] });
+    for (const query of ['?limit=0', '?limit=101', '?limit=1.5', '?cursor=bad',
+      '?limit=1&limit=2', '?status=pending', '?cursor=']) {
+      expect((await history(query)).statusCode, query).toBe(400);
+    }
+    const expenseCursor = Buffer.from(JSON.stringify({ groupId: group,
+      createdAt: '2026-12-24T12:00:00.000Z', id: group })).toString('base64url');
+    expect((await history('?cursor=' + expenseCursor)).statusCode).toBe(400);
+  });
+
   it('changes balances only after the recipient confirms receipt', async () => {
     expect((await balances()).json()).toEqual({ currency: 'USD', balances: [], suggestedPayments: [] });
     await seedExpense();

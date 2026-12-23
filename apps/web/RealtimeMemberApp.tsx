@@ -6,6 +6,7 @@ import { Inbox } from './features/notifications/Inbox';
 import { Park } from './Park';
 import { GroupCalls } from './features/GroupCalls';
 import { CallRingingProvider, RingingBar, useCallRinging } from './features/CallRinging';
+import { GroupExpenses } from './features/GroupExpenses';
 import React, { useEffect, useState } from 'react';
 import { Groups } from '../../packages/groups-ui/Groups';
 import { Family } from '../../packages/groups-ui/Family';
@@ -68,7 +69,7 @@ function MemberGroups({ session, token }: { session: MemberSession; token: strin
   const openGroup = useCallRinging()?.answering?.groupId;
 
   return <Groups {...controls} MapView={Park}
-    GroupCard={GroupCard} initial={token} session={session} Calls={GroupCalls} openGroup={openGroup}
+    GroupCard={GroupCard} initial={token} session={session} Calls={GroupCalls} Expenses={GroupExpenses} openGroup={openGroup}
     origin={import.meta.env.VITE_GROUPS_ORIGIN ?? ''}
     locationOrigin={import.meta.env.VITE_LOCATION_ORIGIN ?? ''}
     feed={liveFeed()} />;

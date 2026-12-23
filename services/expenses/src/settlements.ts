@@ -49,6 +49,54 @@ function checkedCurrency(currency: string) {
   }
 }
 
+/** Group-bound keyset pages keep a growing payment history bounded. */
+export async function listSettlements(
+  pool: pg.Pool, groupId: string, currency: string, limit: number, cursor?: string,
+) {
+  checkedCurrency(currency);
+  let position: { id: string; createdAt: string } | undefined;
+  if (cursor !== undefined) {
+    try {
+      if (cursor.length > 512 || !/^[A-Za-z0-9_-]+$/.test(cursor)) throw Error();
+      const value = JSON.parse(Buffer.from(cursor, 'base64url').toString('utf8'));
+      if (!value || value.kind !== 'settlements' || value.groupId !== groupId ||
+          normalizedId(value.id) !== value.id || typeof value.createdAt !== 'string' ||
+          new Date(value.createdAt).toISOString() !== value.createdAt) throw Error();
+      position = value;
+    } catch {
+      throw new ExpenseError(400, 'INVALID_CURSOR');
+    }
+  }
+  const client = await pool.connect();
+  try {
+    await client.query('BEGIN ISOLATION LEVEL REPEATABLE READ');
+    await assertEnabled(client);
+    const { rows: [ledger] } = await client.query(
+      'SELECT currency FROM expense_ledgers WHERE group_id=$1', [groupId],
+    );
+    if (ledger && ledger.currency !== currency) throw new ExpenseError(503, 'GROUP_CURRENCY_UNAVAILABLE');
+    const { rows } = await client.query<SettlementRow & { created_at: Date }>(
+      `SELECT id,from_user_id,to_user_id,amount_minor,status,created_at
+        FROM expense_settlements WHERE group_id=$1
+        AND ($2::timestamptz IS NULL OR (created_at,id)<($2::timestamptz,$3::uuid))
+        ORDER BY created_at DESC,id DESC LIMIT $4`,
+      [groupId, position?.createdAt ?? null, position?.id ?? null, limit + 1],
+    );
+    const page = rows.slice(0, limit);
+    const last = page.at(-1);
+    const nextCursor = rows.length > limit && last ? Buffer.from(JSON.stringify({
+      kind: 'settlements', groupId, createdAt: last.created_at.toISOString(), id: last.id,
+    })).toString('base64url') : undefined;
+    await client.query('COMMIT');
+    return { items: page.map(settlementView), ...(nextCursor ? { nextCursor } : {}) };
+  } catch (error) {
+    await client.query('ROLLBACK');
+    throw error;
+  } finally {
+    client.release();
+  }
+}
+
 export async function getBalances(pool: pg.Pool, groupId: string, currency: string) {
   checkedCurrency(currency);
   const client = await pool.connect();
