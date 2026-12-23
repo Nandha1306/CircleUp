@@ -58,13 +58,12 @@ ignored `.env.expenses.local`, then use `pnpm expenses:migrate` and
 other local providers. `pnpm expenses:test` runs the focused test files;
 database tests require a disposable `EXPENSES_TEST_URL` or `GROUPS_TEST_URL`.
 
-The existing Groups membership response has no currency field. Until the
-team approves and implements a compatible field, the adapter cannot supply
-the authoritative group currency. Expense requests fail closed with
-`GROUP_CURRENCY_UNAVAILABLE`; do not replace it with a hard-coded currency.
-Missing verification configuration makes the service unavailable instead of
-enabling a fake member. Database-backed tests with injected membership
-decisions prove the ledger behavior, not real Groups integration.
+The merged Groups membership response includes the stored currency.
+Expenses requires a valid value and fails closed with
+`GROUP_CURRENCY_UNAVAILABLE` when it is missing. Missing verification
+configuration makes the service unavailable. The local integration in
+[lesson 05](05-group-currency-integration.md) exercises the real Groups RPC
+and signed-token verification.
 
 CU-051 balances and settlements now use these routes and migrations. Policy
 administration, outbox delivery and CU-119 screens remain later increments.

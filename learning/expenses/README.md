@@ -6,3 +6,4 @@ Read these in order.
 2. [Service wiring](02-service-wiring.md)
 3. [Balance engine](03-balance-engine.md)
 4. [Balances and settlements](04-balances-and-settlements.md)
+5. [Stored group currency](05-group-currency-integration.md)

@@ -1,6 +1,6 @@
 # 04 · Balances and settlements
 
-[Previous](03-balance-engine.md) · [Contents](README.md)
+[Previous](03-balance-engine.md) · [Contents](README.md) · [Next](05-group-currency-integration.md)
 
 ## Before and after
 
@@ -98,7 +98,8 @@ senders, and rollback after an outbox failure. The authentication test also
 uses signed tokens and a local mTLS session-status service. Groups membership
 and currency are supplied by a test seam there.
 
-The real Groups response still needs its authoritative currency extension.
+The merged Groups currency response is exercised locally in
+[lesson 05](05-group-currency-integration.md).
 Policy administration, event publication, browser screens and phone
 acceptance remain pending. The migration adds tables without rewriting
 existing expenses. Run migrations before deploying this version.
@@ -149,10 +150,10 @@ locally under `.tmp/expense-final-check.log`.
 ```text
 Task ID: CU-050 / CU-051 / CU-054 backend increment
 G Status: Partially implemented
-J Blocker: Real group currency integration awaits Pavi; browser/phone acceptance is deferred.
+J Blocker: Deployed currency and browser/phone acceptance remain pending.
 O Completed work: Expense persistence and APIs, balances, pending settlements, recipient confirmation, repeat-safe transactions, outbox persistence, auth/DB/concurrency checks and learning guides.
-P Remaining work: Live currency and gateway acceptance, screens, policy administration, outbox publication, teammate review, CI and merge.
+P Remaining work: Deployed currency and gateway acceptance, screens, policy administration, outbox publication, teammate review, CI and merge.
 Q Evidence: 23 Dec 2026; 31 focused tests; pnpm check passed (363 passed, 112 skipped); Docker build and bundled migration passed; git diff --check passed. Base 826c12c; branch feat/expense-apis-and-settlements; implementation SHA is recorded in the PR.
 ```
 
-[Previous](03-balance-engine.md) · [Contents](README.md)
+[Previous](03-balance-engine.md) · [Contents](README.md) · [Next](05-group-currency-integration.md)

@@ -29,7 +29,7 @@ The `n` suffix marks a bigint literal. Bigint division discards the fractional p
 
 ## Verify access and save
 
-In [routes.ts](../../services/expenses/src/routes.ts), `memberFor(request)` retrieves the identity established by the shared token and session verifier. The service checks the caller, payer and each participant through Groups. It checks again on retries and reads. An active role, available group features and an authoritative three-letter currency are required. Missing currency fails closed while the Groups contract extension is pending.
+In [routes.ts](../../services/expenses/src/routes.ts), `memberFor(request)` retrieves the identity established by the shared token and session verifier. The service checks the caller, payer and each participant through Groups. It checks again on retries and reads. An active role, available group features and an authoritative three-letter currency are required. Missing currency fails closed. The merged Groups contract supplies stored currency, as verified locally in [lesson 05](05-group-currency-integration.md).
 
 In [repository.ts](../../services/expenses/src/repository.ts), the ledger row serializes writes for a group.
 
@@ -53,11 +53,10 @@ On 23 December 2026, `pnpm expenses:test` passed 13 tests with the disposable Po
 
 The local policy has one enabled flag. Balances and settlement confirmation are implemented in lesson 04. Policy administration and event delivery remain future work. Events are stored in the outbox for a future publisher.
 
-Pavi owns the Groups
-currency extension; no Groups or protobuf changes are included here. Full
-browser/phone testing is deferred to the Stage B integration phase at Mohan's
-request. Focused automated checks still run for each increment. CU-050 remains
-partially implemented until real currency integration and acceptance succeed.
+The Groups currency extension has since merged. Local integration is covered
+in [lesson 05](05-group-currency-integration.md). Browser and phone testing
+remains deferred to the Stage B integration phase at Mohan's request.
+Deployed acceptance remains pending.
 
 The readiness check verifies that an unconfigured Expenses service returns
 503. Current verification for the combined API and settlement increment is
