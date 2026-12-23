@@ -1,6 +1,6 @@
 # 07 — Expense event publisher
 
-[Previous](05-group-currency-integration.md) · [Index](README.md)
+[Previous](06-expense-screens.md) · [Index](README.md)
 
 ## Before and after
 

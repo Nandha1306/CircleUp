@@ -70,6 +70,9 @@ export function createCallApi({ origin, groupId, session, fetch: send }: CallApi
     /** Ask for a fresh room grant. */
     join: callId => request<Grant>(`/${callId}/join`, 'POST', { key: retryKey() }),
 
+    /** Say no, so every device of this member stops ringing. */
+    decline: callId => request<void>(`/${callId}/decline`, 'POST'),
+
     /** Leave the call; keepalive lets the request finish while the page closes. */
     leave: (callId, closing) => request<void>(`/${callId}/participation`, 'DELETE', { keepalive: closing }),
 

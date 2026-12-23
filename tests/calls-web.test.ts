@@ -67,8 +67,18 @@ describe.skipIf(process.env.CALLS_WEB_TEST !== '1')('Calls web screen with real 
         return stream;
       };
     });
-    await env.identityPool.query('DELETE FROM identity.email_challenges WHERE email=$1', [email]);
     const page = await context.newPage();
+    await signIn(page, email);
+    await page.getByRole('button', { name: 'My circles', exact: true }).click();
+    await page.getByRole('button', { name: 'Open circle' }).click();
+    await page.getByText('Live updates connected', { exact: true }).waitFor();
+
+    return page;
+  }
+
+  /** Sign in with a fresh email code. */
+  async function signIn(page: Page, email: string): Promise<void> {
+    await env.identityPool.query('DELETE FROM identity.email_challenges WHERE email=$1', [email]);
     page.setDefaultTimeout(20_000);
     await page.goto(env.webOrigin);
     await page.getByLabel('Email', { exact: true }).fill(email);
@@ -77,11 +87,7 @@ describe.skipIf(process.env.CALLS_WEB_TEST !== '1')('Calls web screen with real 
     await vi.waitFor(() => expect(env.mailbox.read(email).length).toBeGreaterThan(sent));
     await page.getByLabel('Verification code').fill(env.mailbox.read(email).at(-1)!.code);
     await page.getByRole('button', { name: 'Verify and sign in' }).click();
-    await page.getByRole('button', { name: 'My circles', exact: true }).click();
-    await page.getByRole('button', { name: 'Open circle' }).click();
-    await page.getByText('Live updates connected', { exact: true }).waitFor();
-
-    return page;
+    await page.getByRole('button', { name: 'My circles', exact: true }).waitFor();
   }
 
   /** Add up the audio bytes this page has received from others. */
@@ -149,6 +155,7 @@ describe.skipIf(process.env.CALLS_WEB_TEST !== '1')('Calls web screen with real 
     await second.getByRole('button', { name: 'Join', exact: true }).click();
     await vi.waitFor(async () => expect(await people(first).count()).toBe(2), { timeout: 30_000 });
 
+    const ringingBar = second.getByRole('region', { name: 'Incoming calls' });
     await first.getByRole('button', { name: 'End for everyone' }).click();
     await second.getByRole('alert').filter({ hasText: 'The call ended.' }).waitFor();
 
@@ -161,5 +168,25 @@ describe.skipIf(process.env.CALLS_WEB_TEST !== '1')('Calls web screen with real 
       expect(left.live).toBe(0);
       expect(left.stored).not.toContain('eyJ');
     }
+
+    // The bar rings on any page. Declining quiets every tab of that person.
+    const otherTab = await second.context().newPage();
+    await signIn(otherTab, emails[1]);
+    await second.getByRole('button', { name: 'Notifications', exact: true }).click();
+    await first.getByRole('button', { name: 'Start audio call' }).click();
+    await ringingBar.getByText('Call circle is starting an audio call').waitFor();
+    const otherBar = otherTab.getByRole('region', { name: 'Incoming calls' });
+    await otherBar.getByRole('button', { name: 'Decline' }).click();
+    await vi.waitFor(async () => expect(await ringingBar.getByRole('button').count()).toBe(0), { timeout: 15_000 });
+    await first.getByText('1 person declined.').waitFor();
+    await first.getByRole('button', { name: 'Leave call' }).click();
+
+    // Answering opens the circle and joins in one press.
+    await first.getByRole('button', { name: 'Start audio call' }).click();
+    await ringingBar.getByRole('button', { name: 'Answer' }).click();
+    await vi.waitFor(async () => expect(await people(second).count()).toBe(2), { timeout: 30_000 });
+    await vi.waitFor(async () => expect(await otherBar.getByRole('button').count()).toBe(0), { timeout: 15_000 });
+    await first.getByRole('button', { name: 'End for everyone' }).click();
+    await second.getByRole('alert').filter({ hasText: 'The call ended.' }).waitFor();
   });
 });

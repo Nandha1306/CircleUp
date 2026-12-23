@@ -1,0 +1,280 @@
+import { describe, expect, it, vi } from 'vitest';
+import { createExpenseApi } from '../packages/expenses-ui/api';
+import { ExpenseController } from '../packages/expenses-ui/controller';
+import { basisPoints, currencyMinor, expenseInput, formatCurrency } from '../packages/expenses-ui/form';
+import { ExpenseRequestError, type ExpenseApi, type ExpenseInput, type ExpensePage } from '../packages/expenses-ui/model';
+import type { MemberSessionAccess } from '../packages/member-ui/session';
+
+const members = [{ userId: 'a', role: 'owner' }, { userId: 'b', role: 'member' }];
+const input: ExpenseInput = {
+  description: 'Lunch', payerId: 'a', totalMinor: '1001', split: { mode: 'equal', userIds: ['a', 'b'] },
+};
+const expense = {
+  id: 'e', description: 'Lunch', payerId: 'a', totalMinor: '1001', currency: 'GBP',
+  shares: [], createdAt: '2026-01-01T00:00:00Z',
+};
+const settlement = { id: 's', fromUserId: 'a', toUserId: 'b', amountMinor: '100', status: 'pending' as const };
+
+function setup() {
+  const api = {
+    balances: vi.fn(async () => ({ currency: 'GBP', balances: [], suggestedPayments: [] })),
+    list: vi.fn<ExpenseApi['list']>(async (): Promise<ExpensePage> => ({ items: [expense] })),
+    settlements: vi.fn(async () => ({ items: [settlement] })),
+    create: vi.fn(async () => expense),
+    settle: vi.fn(async () => settlement),
+    confirm: vi.fn(async () => ({ ...settlement, status: 'confirmed' as const })),
+  } satisfies ExpenseApi;
+  let key = 0;
+  return { api, controller: new ExpenseController(api, () => 'key-' + ++key) };
+}
+
+function deferred<T>() {
+  let resolve!: (value: T) => void;
+  const promise = new Promise<T>(done => { resolve = done; });
+  return { promise, resolve };
+}
+
+describe('expense amounts and splits', () => {
+  it('converts currency amounts exactly at the currency precision', () => {
+    expect(currencyMinor('10.01', 'GBP')).toBe('1001');
+    expect(currencyMinor('12', 'JPY')).toBe('12');
+    expect(currencyMinor('1.005', 'KWD')).toBe('1005');
+    expect(currencyMinor('9999999999999999.99', 'GBP')).toBe('999999999999999999');
+    expect(currencyMinor('10.001', 'GBP')).toBeUndefined();
+    expect(currencyMinor('1.0', 'JPY')).toBeUndefined();
+    expect(currencyMinor('1e3', 'GBP')).toBeUndefined();
+    expect(currencyMinor('0', 'GBP')).toBeUndefined();
+    expect(formatCurrency('-1001', 'GBP')).toBe('GBP -10.01');
+    expect(formatCurrency('1', 'KWD')).toBe('KWD 0.001');
+    expect(formatCurrency('12', 'JPY')).toBe('JPY 12');
+  });
+
+  it('validates fixed amounts and percentages before creating a payload', () => {
+    const draft = {
+      description: ' Lunch ', payerId: 'a', total: '10.01', mode: 'fixed' as const,
+      participants: { a: { selected: true, value: '5.01' }, b: { selected: true, value: '5.00' } },
+    };
+    expect(expenseInput(draft, members, 'GBP')).toEqual({ input: {
+      description: 'Lunch', payerId: 'a', totalMinor: '1001',
+      split: { mode: 'fixed', shares: [{ userId: 'a', amountMinor: '501' }, { userId: 'b', amountMinor: '500' }] },
+    } });
+    expect(expenseInput({ ...draft, total: '10.02' }, members, 'GBP')).toHaveProperty('error');
+    const percent = { ...draft, mode: 'percent' as const,
+      participants: { a: { selected: true, value: '33.33' }, b: { selected: true, value: '66.67' } } };
+    expect(expenseInput(percent, members, 'GBP')).toMatchObject({
+      input: { split: { mode: 'percent', shares: [{ userId: 'a', basisPoints: 3333 }, { userId: 'b', basisPoints: 6667 }] } },
+    });
+    expect(basisPoints('100.01')).toBeUndefined();
+    expect(expenseInput({ ...draft, mode: 'equal' }, members, 'GBP')).toMatchObject({
+      input: { split: { mode: 'equal', userIds: ['a', 'b'] } },
+    });
+  });
+});
+
+describe('expense controller', () => {
+  it('ignores stale reads after disposal and after a newer refresh', async () => {
+    const { api, controller } = setup();
+    const old = deferred<ExpensePage>();
+    api.list.mockImplementationOnce(() => old.promise);
+    const first = controller.start();
+    await controller.refresh();
+    old.resolve({ items: [] });
+    await first;
+    expect(controller.getState().items).toEqual([expense]);
+    const late = deferred<ExpensePage>();
+    api.list.mockImplementationOnce(() => late.promise);
+    const refresh = controller.refresh();
+    controller.dispose();
+    late.resolve({ items: [expense] });
+    await refresh;
+    expect(controller.getState().items).toEqual([]);
+  });
+
+  it('reuses the key after an ambiguous failure, blocks duplicate writes and refreshes on success', async () => {
+    const { api, controller } = setup();
+    await controller.start();
+    api.create.mockRejectedValueOnce(new ExpenseRequestError(503));
+    expect(await controller.create(input)).toBe(false);
+    const pending = deferred<typeof expense>();
+    api.create.mockImplementationOnce(() => pending.promise);
+    const retry = controller.create(input);
+    expect(await controller.create(input)).toBe(false);
+    pending.resolve(expense);
+    expect(await retry).toBe(true);
+    expect(api.create.mock.calls.map(call => (call as unknown[])[1])).toEqual(['key-1', 'key-1']);
+    expect(api.balances).toHaveBeenCalledTimes(2);
+    expect(controller.getState().notice).toBe('Expense saved.');
+  });
+
+  it('refreshes payment history after confirmation and reports refresh failures honestly', async () => {
+    const { api, controller } = setup();
+    await controller.start();
+    api.balances.mockRejectedValueOnce(new Error('offline'));
+    expect(await controller.confirm('s')).toBe(true);
+    expect(controller.getState().notice).toContain('Payment confirmed. Refresh failed.');
+    expect(controller.getState().balances).toBeUndefined();
+  });
+
+  it('loads additional expense and payment pages', async () => {
+    const { api, controller } = setup();
+    api.list.mockResolvedValueOnce({ items: [expense], nextCursor: 'e2' })
+      .mockResolvedValueOnce({ items: [{ ...expense, id: 'e2' }] });
+    api.settlements.mockResolvedValueOnce({ items: [settlement], nextCursor: 's2' } as never)
+      .mockResolvedValueOnce({ items: [{ ...settlement, id: 's2' }] });
+    await controller.start();
+    await Promise.all([controller.more(), controller.moreSettlements()]);
+    expect(controller.getState().items).toHaveLength(2);
+    expect(controller.getState().settlements).toHaveLength(2);
+  });
+});
+
+describe('expense transport', () => {
+  it('posts confirmation without a body and rejects responses after session replacement', async () => {
+    const identity = { userId: 'a', sessionId: 'session', email: '', expiresAt: 0 };
+    const session: MemberSessionAccess = { identity, access: async () => 'token' };
+    const send = vi.fn(async () => new Response(JSON.stringify(settlement), { status: 200 }));
+    const api = createExpenseApi({ origin: 'http://test/', groupId: 'g', session, fetch: send });
+    const signal = new AbortController().signal;
+    await api.confirm('s', 'key-1234567890123456', signal);
+    const [url, options] = send.mock.calls[0] as unknown as [string, RequestInit];
+    expect(url).toBe('http://test/v1/groups/g/settlements/s/confirm');
+    expect(options.method).toBe('POST');
+    expect(options.body).toBeUndefined();
+    const response = deferred<Response>();
+    send.mockImplementationOnce(() => response.promise);
+    const request = api.balances(signal);
+    await Promise.resolve();
+    session.identity = undefined;
+    response.resolve(new Response('{}', { status: 200 }));
+    await expect(request).rejects.toMatchObject({ status: 401 });
+  });
+});
+
+describe('expense validation boundaries', () => {
+  const draft = {
+    description: 'Lunch', payerId: 'a', total: '10.01', mode: 'equal' as const,
+    participants: { a: { selected: true, value: '' } },
+  };
+
+  it('rejects unavailable people, empty selections, and invalid percentages', () => {
+    expect(expenseInput({ ...draft, payerId: 'unknown' }, members, 'GBP')).toHaveProperty('error');
+    expect(expenseInput({ ...draft, participants: { unknown: { selected: true, value: '' } } }, members, 'GBP'))
+      .toHaveProperty('error');
+    expect(expenseInput({ ...draft, participants: {} }, members, 'GBP')).toHaveProperty('error');
+    expect(expenseInput({ ...draft, mode: 'percent', participants: { a: { selected: true, value: '99.999' } } },
+      members, 'GBP')).toHaveProperty('error');
+    expect(expenseInput({ ...draft, mode: 'percent', participants: { a: { selected: true, value: '99' } } },
+      members, 'GBP')).toHaveProperty('error');
+    expect(currencyMinor('10000000000000000.00', 'GBP')).toBeUndefined();
+    expect(currencyMinor('0.0001', 'KWD')).toBeUndefined();
+  });
+});
+
+describe('expense access and retry boundaries', () => {
+  it('clears protected snapshots on denied pagination and ignores concurrent stale reads', async () => {
+    const { api, controller } = setup();
+    api.list.mockResolvedValueOnce({ items: [expense], nextCursor: 'next' });
+    await controller.start();
+    const late = deferred<ExpensePage>();
+    api.list.mockImplementationOnce(() => late.promise);
+    const refresh = controller.refresh();
+    api.settlements.mockRejectedValueOnce(new ExpenseRequestError(403));
+    await controller.refresh();
+    late.resolve({ items: [expense] });
+    await refresh;
+    expect(controller.getState()).toMatchObject({
+      balances: undefined, items: [], settlements: [], notice: 'You no longer have access to these expenses.',
+    });
+  });
+
+  it('clears protected data on denied pagination and writes', async () => {
+    const { api, controller } = setup();
+    api.list.mockResolvedValueOnce({ items: [expense], nextCursor: 'next' });
+    await controller.start();
+    api.list.mockRejectedValueOnce(new ExpenseRequestError(401));
+    await controller.more();
+    expect(controller.getState().items).toEqual([]);
+    expect(controller.getState().notice).toContain('Sign in again');
+    await controller.refresh();
+    api.create.mockRejectedValueOnce(new ExpenseRequestError(403));
+    await controller.create(input);
+    expect(controller.getState().balances).toBeUndefined();
+    expect(controller.getState().settlements).toEqual([]);
+  });
+
+  it('keeps a separate key for changed details after an uncertain result', async () => {
+    const { api, controller } = setup();
+    await controller.start();
+    api.create.mockRejectedValueOnce(new ExpenseRequestError(503));
+    await controller.create(input);
+    await controller.create({ ...input, description: 'Dinner' });
+    await controller.create(input);
+    expect(api.create.mock.calls.map(call => (call as unknown[])[1])).toEqual(['key-1', 'key-2', 'key-1']);
+  });
+
+  it('retains pages on transient pagination failure', async () => {
+    const { api, controller } = setup();
+    api.list.mockResolvedValueOnce({ items: [expense], nextCursor: 'next' });
+    await controller.start();
+    api.list.mockRejectedValueOnce(new ExpenseRequestError(503));
+    await controller.more();
+    expect(controller.getState()).toMatchObject({ items: [expense], nextCursor: 'next' });
+    expect(controller.getState().notice).toContain('Could not load more');
+  });
+});
+
+describe('expense transport boundaries', () => {
+  it('encodes cursors and sends bearer credentials with no caching', async () => {
+    const session: MemberSessionAccess = {
+      identity: { userId: 'a', sessionId: 's', email: '', expiresAt: 0 }, access: async () => 'token',
+    };
+    const send = vi.fn(async () => new Response('{"items":[]}', { status: 200 }));
+    const api = createExpenseApi({ origin: '', groupId: 'g', session, fetch: send });
+    await api.list('a+b/=', new AbortController().signal);
+    const [url, options] = send.mock.calls[0] as unknown as [string, RequestInit];
+    expect(url).toBe('/v1/groups/g/expenses?cursor=a%2Bb%2F%3D');
+    expect(options).toMatchObject({ method: 'GET', credentials: 'omit', cache: 'no-store',
+      headers: { Authorization: 'Bearer token' } });
+  });
+
+  it('returns safe errors for non-JSON, failed and cancelled responses', async () => {
+    const session: MemberSessionAccess = {
+      identity: { userId: 'a', sessionId: 's', email: '', expiresAt: 0 }, access: async () => 'token',
+    };
+    const send = vi.fn(async () => new Response('private response', { status: 200 }));
+    const api = createExpenseApi({ origin: '', groupId: 'g', session, fetch: send });
+    const signal = new AbortController().signal;
+    await expect(api.balances(signal)).rejects.toMatchObject({ status: 503, message: 'Expense request failed' });
+    send.mockResolvedValueOnce(new Response('private response', { status: 403 }));
+    await expect(api.balances(signal)).rejects.toMatchObject({ status: 403, message: 'Expense request failed' });
+    const cancelled = new AbortController();
+    cancelled.abort();
+    await expect(api.balances(cancelled.signal)).rejects.toMatchObject({ status: 503 });
+    expect(send).toHaveBeenCalledTimes(2);
+  });
+});
+
+it('handles an expired session before sending a request', async () => {
+  const session: MemberSessionAccess = {
+    identity: { userId: 'a', sessionId: 's', email: '', expiresAt: 0 },
+    access: async () => { throw Object.assign(new Error('private detail'), { status: 401 }); },
+  };
+  const send = vi.fn();
+  const api = createExpenseApi({ origin: '', groupId: 'g', session, fetch: send });
+  await expect(api.balances(new AbortController().signal))
+    .rejects.toMatchObject({ status: 401, message: 'Expense request failed' });
+  expect(send).not.toHaveBeenCalled();
+});
+
+it('ignores a page that arrives after a refresh', async () => {
+  const { api, controller } = setup();
+  api.list.mockResolvedValueOnce({ items: [expense], nextCursor: 'next' });
+  await controller.start();
+  const late = deferred<ExpensePage>();
+  api.list.mockImplementationOnce(() => late.promise);
+  const more = controller.more();
+  await controller.refresh();
+  late.resolve({ items: [{ ...expense, id: 'stale' }] });
+  await more;
+  expect(controller.getState().items).toEqual([expense]);
+});

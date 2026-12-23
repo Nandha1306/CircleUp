@@ -1,6 +1,15 @@
 .call-panel .call-actions { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; }
 .call-banner { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; background: #d8c7ad; color: #181818; border-radius: 14px; padding: 12px 16px; }
 .call-banner p { margin: 0; flex: 1 1 200px; }
+.call-ringing { position: fixed; top: 16px; left: 50%; transform: translateX(-50%); z-index: 50; display: grid; gap: 8px; width: min(520px, calc(100vw - 32px)); }
+.call-ringing { font-family: system-ui, sans-serif; }
+.call-ringing .call-banner { border: 2px solid #181818; }
+.call-ringing button { min-height: 44px; padding: 0 18px; border: 0; border-radius: 8px; background: #181818; color: #fff; font: inherit; cursor: pointer; }
+@media (max-width: 560px) {
+  .call-ringing .call-banner p { flex-basis: 100%; }
+  .call-ringing button { flex: 1; }
+}
+.call-ringing button:focus-visible { outline: 3px solid #38533f; outline-offset: 2px; }
 .call-tiles { display: grid; grid-template-columns: repeat(auto-fit, minmax(180px, 1fr)); gap: 12px; list-style: none; padding: 0; }
 .call-tile { display: flex; flex-direction: column; gap: 6px; align-items: center; background: #f5efe5; color: #181818; border: 3px solid transparent; border-radius: 16px; padding: 12px; }
 .call-tile[data-speaking=true] { border-color: #38533f; }

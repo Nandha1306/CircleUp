@@ -3262,6 +3262,77 @@
             }
           }
         }
+      },
+      "get": {
+        "operationId": "listSettlements",
+        "summary": "List group payments pending or confirmed",
+        "tags": [
+          "Expenses"
+        ],
+        "x-upstream-port": 8108,
+        "x-use-cases": [
+          "UC-05"
+        ],
+        "responses": {
+          "200": {
+            "description": "Success",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Settlements"
+                },
+                "example": {
+                  "items": [
+                    {
+                      "id": "00000000-0000-4000-8000-000000000004",
+                      "fromUserId": "00000000-0000-4000-8000-000000000002",
+                      "toUserId": "00000000-0000-4000-8000-000000000001",
+                      "amountMinor": "500",
+                      "status": "pending"
+                    }
+                  ]
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/Error400"
+          },
+          "401": {
+            "$ref": "#/components/responses/Error401"
+          },
+          "403": {
+            "$ref": "#/components/responses/Error403"
+          },
+          "404": {
+            "$ref": "#/components/responses/Error404"
+          },
+          "429": {
+            "$ref": "#/components/responses/Error429"
+          },
+          "503": {
+            "$ref": "#/components/responses/Error503"
+          }
+        },
+        "parameters": [
+          {
+            "name": "groupId",
+            "in": "path",
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            },
+            "required": true,
+            "example": "00000000-0000-4000-8000-000000000003"
+          },
+          {
+            "$ref": "#/components/parameters/Cursor"
+          },
+          {
+            "$ref": "#/components/parameters/Limit"
+          }
+        ],
+        "description": "Active group members can read payment history. Only the recipient can confirm a pending payment using confirmSettlement. Pages use group-bound opaque cursors ordered by creation time and ID, newest first."
       }
     },
     "/groups/{groupId}/settlements/{settlementId}/confirm": {
@@ -3365,7 +3436,11 @@
                   "id": "00000000-0000-4000-8000-000000000004",
                   "mode": "audio",
                   "status": "ringing",
-                  "expiresAt": "2027-01-16T12:00:00Z"
+                  "expiresAt": "2027-01-16T12:00:00Z",
+                  "startedBy": "00000000-0000-4000-8000-000000000001",
+                  "ringsUntil": "2027-01-16T11:01:00Z",
+                  "response": "none",
+                  "declinedCount": 0
                 }
               }
             }
@@ -3445,7 +3520,11 @@
                   "id": "00000000-0000-4000-8000-000000000004",
                   "mode": "audio",
                   "status": "ringing",
-                  "expiresAt": "2027-01-16T12:00:00Z"
+                  "expiresAt": "2027-01-16T12:00:00Z",
+                  "startedBy": "00000000-0000-4000-8000-000000000001",
+                  "ringsUntil": "2027-01-16T11:01:00Z",
+                  "response": "none",
+                  "declinedCount": 0
                 }
               }
             }
@@ -3555,6 +3634,67 @@
           },
           {
             "$ref": "#/components/parameters/IdempotencyKey"
+          }
+        ]
+      }
+    },
+    "/groups/{groupId}/calls/{callId}/decline": {
+      "post": {
+        "operationId": "declineCall",
+        "summary": "Decline the call",
+        "tags": [
+          "Calls"
+        ],
+        "x-upstream-port": 8109,
+        "x-use-cases": [
+          "UC-06"
+        ],
+        "responses": {
+          "204": {
+            "description": "Success with no response body"
+          },
+          "400": {
+            "$ref": "#/components/responses/Error400"
+          },
+          "401": {
+            "$ref": "#/components/responses/Error401"
+          },
+          "403": {
+            "$ref": "#/components/responses/Error403"
+          },
+          "404": {
+            "$ref": "#/components/responses/Error404"
+          },
+          "409": {
+            "$ref": "#/components/responses/Error409"
+          },
+          "429": {
+            "$ref": "#/components/responses/Error429"
+          },
+          "503": {
+            "$ref": "#/components/responses/Error503"
+          }
+        },
+        "parameters": [
+          {
+            "name": "groupId",
+            "in": "path",
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            },
+            "required": true,
+            "example": "00000000-0000-4000-8000-000000000003"
+          },
+          {
+            "name": "callId",
+            "in": "path",
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            },
+            "required": true,
+            "example": "00000000-0000-4000-8000-000000000004"
           }
         ]
       }
@@ -8489,13 +8629,40 @@
           "expiresAt": {
             "type": "string",
             "format": "date-time"
+          },
+          "startedBy": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "ringsUntil": {
+            "type": "string",
+            "format": "date-time",
+            "description": "People who have not answered are rung until this time."
+          },
+          "response": {
+            "type": "string",
+            "enum": [
+              "none",
+              "joined",
+              "left",
+              "declined"
+            ],
+            "description": "The answer of the person asking."
+          },
+          "declinedCount": {
+            "type": "integer",
+            "minimum": 0
           }
         },
         "required": [
           "id",
           "mode",
           "status",
-          "expiresAt"
+          "expiresAt",
+          "startedBy",
+          "ringsUntil",
+          "response",
+          "declinedCount"
         ],
         "additionalProperties": false
       },
@@ -9076,6 +9243,24 @@
             "type": "array",
             "items": {
               "$ref": "#/components/schemas/Photo"
+            }
+          },
+          "nextCursor": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "items"
+        ],
+        "additionalProperties": false
+      },
+      "Settlements": {
+        "type": "object",
+        "properties": {
+          "items": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/Settlement"
             }
           },
           "nextCursor": {

@@ -103,7 +103,7 @@ The merged Groups currency response is exercised locally in
 [lesson 05](05-group-currency-integration.md).
 Policy administration, deployed publisher verification and browser/phone
 acceptance remain pending. Local publication is covered in [lesson 07](07-event-publisher.md);
-CU-119 screens are delivered separately in [PR #53](https://github.com/Nandha1306/CircleUp/pull/53).
+CU-119 screens are included in release through [PR #55](https://github.com/Nandha1306/CircleUp/pull/55).
 The migration adds tables without rewriting
 existing expenses. Run migrations before deploying this version.
 

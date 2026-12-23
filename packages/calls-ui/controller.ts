@@ -15,6 +15,7 @@ export type Notice =
   | 'full'
   | 'disabled'
   | 'ended'
+  | 'unanswered'
   | 'denied'
   | 'group_unavailable'
   | 'unavailable'
@@ -32,7 +33,7 @@ export interface CallState {
   micBlocked: boolean;
   cameraBlocked: boolean;
   audioBlocked: boolean;
-  dismissed: boolean;
+  declined: boolean;
   busy: boolean;
   notice: Notice;
 }
@@ -65,11 +66,11 @@ function noticeOf(error: unknown): Notice {
  * Room tokens live only in local variables and never enter the state.
  */
 export class CallController {
-  private state: CallState = { phase: 'loading', ...notJoined, dismissed: false, busy: false, notice: '' };
+  private state: CallState = { phase: 'loading', ...notJoined, declined: false, busy: false, notice: '' };
   private readonly listeners = new Set<() => void>();
   private room?: CallRoom;
   private joinedId?: string;
-  private dismissedId?: string;
+  private declinedId?: string;
   private attempt = 0;
   private reads = 0;
   private disposed = false;
@@ -92,7 +93,8 @@ export class CallController {
     if (this.disposed) return;
 
     const next = { ...this.state, ...change };
-    next.dismissed = next.call !== undefined && next.call.id === this.dismissedId;
+    next.declined = next.call !== undefined
+      && (next.call.id === this.declinedId || next.call.response === 'declined');
     this.state = next;
     this.listeners.forEach(listener => listener());
   }
@@ -126,7 +128,7 @@ export class CallController {
     if (read !== this.reads || attempt !== this.attempt) return;
 
     if (this.joinedId && call?.id !== this.joinedId) {
-      await this.drop({ call, notice: 'ended' }, false);
+      await this.drop({ call, notice: this.endedNotice() }, false);
       return;
     }
 
@@ -135,6 +137,37 @@ export class CallController {
       phase: this.state.phase === 'loading' ? 'idle' : this.state.phase,
       notice: this.state.notice === 'unavailable' ? '' : this.state.notice,
     });
+  }
+
+  /** Choose the message for a call that is gone: nobody came, or it simply ended. */
+  private endedNotice(): Notice {
+    return this.state.call?.status === 'ringing' ? 'unanswered' : 'ended';
+  }
+
+  /** Join a call that was answered outside this screen, if it is still the live one. */
+  async answer(callId: string): Promise<void> {
+    if (this.disposed || this.state.busy || this.joinedId) return;
+
+    const attempt = ++this.attempt;
+    this.set({ busy: true, phase: 'connecting', notice: '' });
+    let call: Call | undefined;
+    let notice: Notice = 'ended';
+
+    try {
+      call = await this.api.active();
+    } catch (error) {
+      notice = noticeOf(error);
+    }
+
+    if (attempt !== this.attempt || this.disposed) return;
+
+    if (call?.id !== callId) {
+      this.set({ busy: false, phase: 'idle', call, notice });
+      return;
+    }
+
+    this.set({ call, busy: false });
+    await this.join();
   }
 
   /** Start a call and join it; if someone else was faster, join theirs. */
@@ -215,6 +248,7 @@ export class CallController {
     }
 
     this.joinedId = call.id;
+    this.declinedId = undefined;
     this.set({ busy: false, phase: 'in-call' });
     this.sync();
     // A refused microphone or camera still leaves the user able to listen.
@@ -271,10 +305,19 @@ export class CallController {
     this.sync();
   }
 
-  /** Hide the incoming-call banner for this call only. */
-  dismiss(): void {
-    this.dismissedId = this.state.call?.id;
+  /** Say no to the incoming call; it goes quiet here even if the server cannot be reached. */
+  async decline(): Promise<void> {
+    const call = this.state.call;
+    if (!call || this.joinedId || this.state.busy) return;
+
+    this.declinedId = call.id;
     this.set({});
+
+    try {
+      await this.api.decline(call.id);
+    } catch (error) {
+      if (this.state.call?.id === call.id) this.set({ notice: noticeOf(error) });
+    }
   }
 
   /** Stop all media first, then tell the server if asked to. */
@@ -293,13 +336,14 @@ export class CallController {
 
   /** The server or network closed the room: find out whether the call still exists. */
   private async lost(): Promise<void> {
+    const gone = this.endedNotice();
     await this.drop({ notice: 'disconnected' }, false);
     const attempt = this.attempt;
     const call = await this.api.active().catch(() => this.state.call);
     // The user may already have joined again while we were asking.
     if (attempt !== this.attempt) return;
 
-    this.set({ call, notice: call ? 'disconnected' : 'ended' });
+    this.set({ call, notice: call ? 'disconnected' : gone });
   }
 
   /** Leave the call; it may go on for the others. */

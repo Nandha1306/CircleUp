@@ -150,7 +150,16 @@ describe.skipIf(!process.env.CALLS_TEST_URL)('Calls on PostgreSQL', () => {
     const { groupId, id, path } = await started(2);
 
     const view = await call(3, 'GET', `groups/${groupId}/calls/active`);
-    expect(view.body).toEqual({ id, mode: 'video', status: 'ringing', expiresAt: expect.any(String) });
+    expect(view.body).toEqual({
+      id,
+      mode: 'video',
+      status: 'ringing',
+      expiresAt: expect.any(String),
+      startedBy: user(2),
+      ringsUntil: expect.any(String),
+      response: 'none',
+      declinedCount: 0,
+    });
 
     const grant = await call(2, 'POST', path + '/join');
     expect(grant.status).toBe(200);
@@ -171,6 +180,35 @@ describe.skipIf(!process.env.CALLS_TEST_URL)('Calls on PostgreSQL', () => {
     expect((await call(1, 'DELETE', path)).status).toBe(204);
     expect(await events(id, 'call.ringing')).toBe(1);
     expect(await events(id, 'call.ended')).toBe(1);
+  });
+
+  it('stops ringing one person after a decline and lets them change their mind', async () => {
+    const { groupId, id, path } = await started(1);
+    /** Read the call as one member sees it. */
+    const seen = async (n: number) => (await call(n, 'GET', `groups/${groupId}/calls/active`)).body;
+    await call(1, 'POST', path + '/join');
+    expect(await events(id, 'call.changed')).toBe(1);
+
+    // Several devices of one person may answer at the same moment.
+    const answers = await Promise.all([1, 2, 3].map(() => call(2, 'POST', path + '/decline')));
+    expect(answers.map(answer => answer.status)).toEqual([204, 204, 204]);
+    expect(await events(id, 'call.changed')).toBe(2);
+    expect(await seen(2)).toMatchObject({ response: 'declined', declinedCount: 1, status: 'ringing' });
+    expect(await seen(3)).toMatchObject({ response: 'none', declinedCount: 1 });
+    expect(await seen(1)).toMatchObject({ response: 'joined', declinedCount: 1 });
+
+    expect((await call(1, 'POST', path + '/decline')).body.code).toBe('ALREADY_IN_CALL');
+    expect((await call(9, 'POST', path + '/decline')).status).toBe(403);
+    expect((await call(3, 'POST', `groups/${randomUUID()}/calls/${id}/decline`)).status).toBe(404);
+
+    expect((await call(2, 'POST', path + '/join')).status).toBe(200);
+    expect(await seen(2)).toMatchObject({ response: 'joined', declinedCount: 0, status: 'active' });
+    await call(2, 'DELETE', path + '/participation');
+    expect((await seen(2)).response).toBe('left');
+
+    await call(1, 'DELETE', path);
+    expect((await call(3, 'POST', path + '/decline')).status).toBe(204);
+    expect(await events(id, 'call.changed')).toBe(3);
   });
 
   it('denies outsiders, removed members, other groups and missing tokens', async () => {
