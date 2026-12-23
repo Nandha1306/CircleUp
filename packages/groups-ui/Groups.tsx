@@ -1,4 +1,5 @@
 import { Roster } from './RosterForm';
+import { JoinApprovals } from './JoinApprovals';
 import { Location } from '../location-ui/Location';
 import type { MapProps } from '../location-ui/model';
 import React, { useState, useEffect, useRef, type ComponentType } from 'react';
@@ -106,6 +107,7 @@ function Panel({
   const [liveSnapshot, setLiveSnapshot] = useState<Snapshot>();
   const [connection, setConnection] = useState('');
   const [updates, setUpdates] = useState(0);
+  const [refreshes, setRefreshes] = useState(0);
   async function api(
     path = '',
     method = 'GET',
@@ -157,6 +159,7 @@ function Panel({
     const current = list.find((g) => g.id === next);
     setMembers(current ? (await api('/' + next + '/members')).items : []);
     select(current ? next : '');
+    setRefreshes(count => count + 1);
   }
   async function run(fn: () => Promise<void>) {
     setBusy(true);
@@ -234,15 +237,21 @@ function Panel({
     <Button disabled={busy} label={label} press={() => void run(fn)} />
   );
   const respond = (decision: string) => async () => {
-    await api('/invites/response', 'POST', { decision }, token);
+    const answer = await api('/invites/response', 'POST', { decision }, token);
     setToken('');
     await refresh();
-    say(decision === 'accept' ? 'Joined group' : 'Invitation declined');
+    if (answer?.status === 'waiting_for_parent') say('Your parent must approve this circle before you join.');
+    else say(decision === 'accept' ? 'Joined group' : 'Invitation declined');
   };
   return (
     <>
       <Line text={busy ? 'Working…' : message || 'My groups'} />
       {session && connection && <Line text={connection} />}
+      {refreshes > 0 && (
+        <JoinApprovals Button={Button} Line={Line} version={refreshes}
+          load={() => api('/join-approvals')}
+          decide={(approvalId, decision) => api('/join-approvals/' + approvalId, 'POST', { decision })} />
+      )}
       {groups.map((group) => GroupCard ? (
         <GroupCard key={group.id} name={group.name} memberCount={group.memberCount}
           status={group.status} disabled={busy} open={() => void run(() => refresh(group.id))} />

@@ -4,7 +4,7 @@ import * as grpc from '@grpc/grpc-js';
 import {
   eligibilityService,
   identityChecker,
-  joinChecker,
+  identityClients,
 } from './eligibility.js';
 
 it('refuses incomplete Identity configuration even in the demo', async () => {
@@ -13,7 +13,7 @@ it('refuses incomplete Identity configuration even in the demo', async () => {
     vi.stubEnv('CIRCLEUP_LOCAL', '1');
     vi.stubEnv('GROUPS_IDENTITY_TARGET', 'localhost:9000');
     vi.stubEnv('GROUPS_IDENTITY_TLS_DIR', undefined);
-    expect(() => joinChecker(app)).toThrow(/client TLS/);
+    expect(() => identityClients(app)).toThrow(/client TLS/);
   } finally {
     vi.unstubAllEnvs();
     await app.close();
@@ -35,6 +35,8 @@ it('checks the current age bounds, rejects stale decisions and fails closed on R
       done(null, {
         eligible: requests.length !== 2,
         policyVersion: requests.length === 3 ? 'v1' : 'v2',
+        // The fifth reply imitates an older Identity that does not know about parents.
+        ...(requests.length === 5 ? {} : { parentApprovalRequired: requests.length === 2 }),
       });
     },
   });
@@ -55,7 +57,7 @@ it('checks the current age bounds, rejects stale decisions and fails closed on R
     );
     const user = { id: '11111111-1111-4111-8111-111111111111', age: 25 },
       policy = { min_age: 18, max_age: 90, revision: '2' };
-    expect(await check(user, policy)).toBe(true);
+    expect(await check(user, policy)).toEqual({ eligible: true, needsParent: false });
     expect(requests[0]).toEqual({
       userId: user.id,
       minimumAge: 18,
@@ -63,11 +65,8 @@ it('checks the current age bounds, rejects stale decisions and fails closed on R
       policyVersion: 'v2',
       scopeTimeZone: 'Asia/Kolkata',
     });
-    expect(await check(user, policy)).toBe(false);
-    await expect(check(user, policy)).rejects.toMatchObject({
-      statusCode: 503,
-    });
-    await expect(check(user, policy)).rejects.toMatchObject({
+    expect(await check(user, policy)).toEqual({ eligible: false, needsParent: true });
+    for (let reply = 3; reply <= 5; reply++) await expect(check(user, policy)).rejects.toMatchObject({
       statusCode: 503,
     });
   } finally {

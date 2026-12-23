@@ -1,6 +1,7 @@
 import React, { useEffect, useState } from 'react';
 import { Text } from 'react-native';
 import { Groups } from '../../../../packages/groups-ui/Groups';
+import { Family } from '../../../../packages/groups-ui/Family';
 import type { MemberSessionAccess } from '../../../../packages/member-ui/session';
 import type { LoginController } from '../auth/controller';
 import { memberControls } from '../../MemberControls';
@@ -24,7 +25,8 @@ export function ConnectedGroups({ controller, baseUrl }: { controller: LoginCont
   if (!session) return <Text accessibilityLiveRegion="polite">Opening your circles…</Text>;
 
   const origin = baseUrl.replace(/\/v1$/, '');
-  return <Groups {...memberControls} MapView={Park} session={session} Expenses={GroupExpenses}
+  return <><Groups {...memberControls} MapView={Park} session={session} Expenses={GroupExpenses}
     origin={origin} locationOrigin={origin}
-    feed={{ platform: 'mobile', origin, socketUrl: origin.replace(/^https:/, 'wss:') + '/v1/realtime/socket' }} />;
+    feed={{ platform: 'mobile', origin, socketUrl: origin.replace(/^https:/, 'wss:') + '/v1/realtime/socket' }} />
+    <Family embedded Button={memberControls.Button} Line={memberControls.Line} session={session} origin={origin} /></>;
 }

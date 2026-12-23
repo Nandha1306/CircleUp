@@ -1,12 +1,13 @@
 import { groupPolicyRoutes } from './policies.js';
-import { joinChecker } from './eligibility.js';
+import { identityClients } from './eligibility.js';
+import { approvalRoutes, askParent, isWaiting } from './approvals.js';
+import { childRoutes } from './children.js';
+import { addMember, bump, fail, joinPolicy, lock, requireSeat, transaction } from './joining.js';
 import type { FastifyInstance, FastifyRequest } from 'fastify';
 import { randomBytes, createHash } from 'node:crypto';
-import type { PoolClient } from 'pg';
 import { getPool } from './db.js';
 import { getGroupById } from './repositories/group.repository.js';
 import { memberFor, memberMode, adminFor } from '../../../packages/member-auth/requests.js';
-import { queueGroupChange } from '../../../packages/events/producer.js';
 
 // Registered only for loopback development. Contacts come from fixtures, never the invite response.
 export function actor(r: FastifyRequest) {
@@ -36,48 +37,20 @@ export function actor(r: FastifyRequest) {
     admin: n === '1',
   };
 }
-function fail(statusCode: number): never {
-  throw Object.assign(new Error('Group action denied'), { statusCode });
-}
 const hash = (s: string) => createHash('sha256').update(s).digest('hex');
-async function transaction<T>(fn: (db: PoolClient) => Promise<T>) {
-  const db = await getPool().connect();
-  try {
-    await db.query('BEGIN');
-    const result = await fn(db);
-    await db.query('COMMIT');
-    return result;
-  } catch (e) {
-    await db.query('ROLLBACK');
-    throw e;
-  } finally {
-    db.release();
-  }
-}
-// Serialize joins, transfers and removals on the same group before counting seats.
-async function lock(db: PoolClient, id: string) {
-  const {
-    rows: [g],
-  } = await db.query('SELECT * FROM groups WHERE id=$1 FOR UPDATE', [id]);
-  if (!g || g.is_disabled) fail(404);
-  return g;
-}
-/** Advance membership version and persist its invalidation before the caller commits. */
-async function bump(db: PoolClient, id: string, userId: string, action: 'joined' | 'removed' | 'left' | 'transferred') {
-  const result = await db.query(
-    'UPDATE groups SET membership_revision=membership_revision+1,updated_at=now() WHERE id=$1 RETURNING membership_revision',
-    [id],
-  );
-  await queueGroupChange(db, 'groups', id, { userId, action, revision: Number(result.rows[0].membership_revision) });
-}
 const base = '/v1/groups/:groupId';
+// The reply to a teen who accepted: the parent must answer before they become a member.
+const waiting = { status: 'waiting_for_parent' };
 function uuid(value: unknown) {
   if (typeof value !== 'string' || !/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(value)) fail(400);
   return value.toLowerCase();
 }
 export function registerActions(app: FastifyInstance) {
-  const eligible = joinChecker(app);
+  const { eligible, children } = identityClients(app);
   groupPolicyRoutes(app);
+  const userId = (request: unknown) => actor(request as FastifyRequest)!.id;
+  approvalRoutes(app, { userId, children, eligible });
+  childRoutes(app, { userId, children });
   app.get(base + '/members', async (r) => {
     const id = uuid((r.params as Record<string, string>).groupId);
     const { rows } = await getPool().query(
@@ -222,7 +195,7 @@ export function registerActions(app: FastifyInstance) {
               i.decision === decision &&
               i.decided_by === u.id
             )
-              return;
+              return decision === 'accept' && (await isWaiting(db, id, u.id)) ? waiting : undefined;
             fail(409);
           }
           if (method === 'GET')
@@ -232,28 +205,15 @@ export function registerActions(app: FastifyInstance) {
               expiresAt: i.expires_at,
             };
           if (decision !== 'accept' && decision !== 'decline') fail(400);
+          let needsParent = false;
           if (decision === 'accept') {
-            await db.query("SELECT pg_advisory_xact_lock_shared(hashtext('groups:scoped-policy'))");
-            const {
-              rows: [p],
-            } = await db.query(
-              `SELECT (p.settings->>'joinAgeMin')::int AS min_age,(p.settings->>'joinAgeMax')::int AS max_age,(p.settings->>'groupMax')::int AS max_size,p.revision FROM group_effective_policy($1,$2) p`,
-              [g.region,g.organization_id],
-            );
-            if (!(await eligible(u, p))) fail(403);
-            const {
-              rows: [count],
-            } = await db.query(
-              "SELECT count(*)::int AS n FROM memberships WHERE group_id=$1 AND status='active'",
-              [id],
-            );
-            if (count.n >= p.max_size) fail(409);
-            const added = await db.query(
-              `INSERT INTO memberships(group_id,user_id,role) VALUES($1,$2,'member') ON CONFLICT(group_id,user_id) DO UPDATE SET status='active', role='member',joined_at=now(),updated_at=now() WHERE memberships.status!='active'`,
-              [id, u.id],
-            );
-            if (!added.rowCount) fail(409);
-            await bump(db, id, u.id, 'joined');
+            const policy = await joinPolicy(db, g);
+            const join = await eligible(u, policy);
+            if (!join.eligible) fail(403);
+            await requireSeat(db, id, u.id, policy);
+            needsParent = join.needsParent;
+            if (needsParent) await askParent(db, id, u.id);
+            else await addMember(db, id, u.id);
           }
           // An invitation can expire during the RPC. Roll back the membership too.
           const consumed = await db.query(
@@ -261,7 +221,9 @@ export function registerActions(app: FastifyInstance) {
             [decision, u.id, i.id],
           );
           if (!consumed.rowCount) fail(404);
+          return needsParent ? waiting : undefined;
         });
+        if (preview === waiting) reply.code(202);
         return preview ?? reply.code(204).send();
       },
     });

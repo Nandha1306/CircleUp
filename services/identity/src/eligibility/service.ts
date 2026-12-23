@@ -1,5 +1,6 @@
 import type { EligibilityAccounts } from './repository.js';
 import { checkRegistrationAge } from '../registration-age-policy.js';
+import { ADULT_AGE } from '../guardians/rules.js';
 
 export interface EligibilityRequest {
   userId: string;
@@ -35,7 +36,11 @@ export class EligibilityService {
   ) { }
 
   /** Apply Groups' policy and echo its version; registration policy is a separate decision. */
-  async check(request: EligibilityRequest): Promise<{ eligible: boolean; policyVersion: string }> {
+  async check(request: EligibilityRequest): Promise<{
+    eligible: boolean;
+    policyVersion: string;
+    parentApprovalRequired: boolean;
+  }> {
     if (!/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(request.userId) ||
       !/^v[1-9][0-9]{0,18}$/.test(request.policyVersion) ||
       !Number.isSafeInteger(request.minimumAge) || !Number.isSafeInteger(request.maximumAge) ||
@@ -59,6 +64,12 @@ export class EligibilityService {
       registrationAgeMax: request.maximumAge,
     }).eligible : false;
 
-    return { eligible, policyVersion: request.policyVersion };
+    // An unknown account is not eligible anyway, so answer the stricter way.
+    const adult = birthDate !== undefined && checkRegistrationAge(birthDate, today, {
+      registrationAgeMin: ADULT_AGE,
+      registrationAgeMax: Number.MAX_SAFE_INTEGER,
+    }).eligible;
+
+    return { eligible, policyVersion: request.policyVersion, parentApprovalRequired: !adult };
   }
 }

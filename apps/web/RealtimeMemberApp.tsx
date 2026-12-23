@@ -8,6 +8,7 @@ import { GroupCalls } from './features/GroupCalls';
 import { GroupExpenses } from './features/GroupExpenses';
 import React, { useEffect, useState } from 'react';
 import { Groups } from '../../packages/groups-ui/Groups';
+import { Family } from '../../packages/groups-ui/Family';
 import './groups.css';
 import './member.css';
 import { Workspace, takeInvite } from '../../packages/browser/Workspace';
@@ -70,6 +71,8 @@ function MemberWorkspace({ session, token }: { session: MemberSession; token: st
     Home: <Home />,
     Groups: <><div className="member-hero"><h2>My circles</h2><p>Every connection starts here.</p></div>{groups}</>,
     Location: <><div className="member-hero"><h2>Live location</h2><p>Share your whereabouts on your terms.</p></div>{groups}</>,
+    Family: <><div className="member-hero"><h2>Family</h2><p>See the circles your teens are in and answer their requests.</p></div>
+      <Family Button={controls.Button} Line={controls.Line} session={session} origin={import.meta.env.VITE_GROUPS_ORIGIN ?? ''} /></>,
     Albums: <MemberAlbums />,
     Inbox: <Inbox />,
     Profile: <MemberProfile session={session} />,

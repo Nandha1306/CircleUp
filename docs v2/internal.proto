@@ -19,6 +19,7 @@ service SessionStatusService {
 // True only while an adult has an approved link to a person under 18.
 service GuardianshipService {
   rpc CheckGuardian(CheckGuardianRequest) returns (Guardianship);
+  rpc ListChildren(ListChildrenRequest) returns (Children);
 }
 
 message CheckGuardianRequest {
@@ -28,6 +29,18 @@ message CheckGuardianRequest {
 
 message Guardianship {
   bool active = 1;
+}
+
+message ListChildrenRequest {
+  string guardian_id = 1;
+}
+
+message Children {
+  message Child {
+    string id = 1;
+    string display_name = 2;
+  }
+  repeated Child children = 1;
 }
 
 message CheckSessionRequest {
@@ -74,6 +87,8 @@ message CheckJoinEligibilityRequest {
 message Eligibility {
   bool eligible = 1;
   string policy_version = 2;
+  // Always sent. Absent means an older Identity, so callers must not assume false.
+  optional bool parent_approval_required = 3;
 }
 
 message StartEventCallRequest {

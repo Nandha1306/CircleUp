@@ -1395,6 +1395,31 @@
           "UC-02"
         ],
         "responses": {
+          "202": {
+            "description": "The person is under 18. Their parent must approve before they become a member.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "additionalProperties": false,
+                  "required": [
+                    "status"
+                  ],
+                  "properties": {
+                    "status": {
+                      "type": "string",
+                      "enum": [
+                        "waiting_for_parent"
+                      ]
+                    }
+                  }
+                },
+                "example": {
+                  "status": "waiting_for_parent"
+                }
+              }
+            }
+          },
           "204": {
             "description": "Success with no response body"
           },
@@ -1448,6 +1473,221 @@
                 "decision": "accept"
               }
             }
+          }
+        }
+      }
+    },
+    "/groups/join-approvals": {
+      "get": {
+        "operationId": "getJoinApprovals",
+        "summary": "Read group joins that wait for a parent",
+        "tags": [
+          "Groups"
+        ],
+        "x-upstream-port": 8102,
+        "x-use-cases": [
+          "UC-02"
+        ],
+        "description": "items are open requests from teens the signed-in parent currently supervises. mine are the caller's own requests, waiting or declined. Requests close after seven days.",
+        "responses": {
+          "200": {
+            "description": "Success",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/JoinApprovals"
+                },
+                "example": {
+                  "items": [
+                    {
+                      "id": "00000000-0000-4000-8000-000000000005",
+                      "groupName": "Weekend crew",
+                      "memberCount": 4,
+                      "child": {
+                        "id": "00000000-0000-4000-8000-000000000002",
+                        "displayName": "Mia"
+                      },
+                      "createdAt": "2026-12-24T09:00:00.000Z",
+                      "expiresAt": "2026-12-31T09:00:00.000Z"
+                    }
+                  ],
+                  "mine": []
+                }
+              }
+            }
+          },
+          "401": {
+            "$ref": "#/components/responses/Error401"
+          },
+          "503": {
+            "$ref": "#/components/responses/Error503"
+          }
+        }
+      }
+    },
+    "/groups/join-approvals/{approvalId}": {
+      "post": {
+        "operationId": "decideJoinApproval",
+        "summary": "Approve or decline a teen's group join",
+        "tags": [
+          "Groups"
+        ],
+        "x-upstream-port": 8102,
+        "x-use-cases": [
+          "UC-02"
+        ],
+        "description": "Only a parent with an approved link to the teen can answer; anyone else gets 404. Approval checks the joining age and free seats again. Repeating the same answer changes nothing.",
+        "parameters": [
+          {
+            "name": "approvalId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            },
+            "example": "00000000-0000-4000-8000-000000000005"
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/Decision"
+              },
+              "example": {
+                "decision": "accept"
+              }
+            }
+          }
+        },
+        "responses": {
+          "204": {
+            "description": "Answer saved"
+          },
+          "400": {
+            "$ref": "#/components/responses/Error400"
+          },
+          "401": {
+            "$ref": "#/components/responses/Error401"
+          },
+          "403": {
+            "$ref": "#/components/responses/Error403"
+          },
+          "404": {
+            "$ref": "#/components/responses/Error404"
+          },
+          "409": {
+            "$ref": "#/components/responses/Error409"
+          },
+          "503": {
+            "$ref": "#/components/responses/Error503"
+          }
+        }
+      }
+    },
+    "/groups/children": {
+      "get": {
+        "operationId": "listChildGroups",
+        "summary": "Read the circles of the teens I supervise",
+        "tags": [
+          "Groups"
+        ],
+        "x-upstream-port": 8102,
+        "x-use-cases": [
+          "UC-02"
+        ],
+        "description": "One entry per teen with an approved link to the caller; empty for anyone else. Shows circle names and sizes only, never other members, messages or locations.",
+        "responses": {
+          "200": {
+            "description": "Success",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ChildGroups"
+                },
+                "example": {
+                  "items": [
+                    {
+                      "id": "00000000-0000-4000-8000-000000000002",
+                      "displayName": "Mia",
+                      "groups": [
+                        {
+                          "id": "00000000-0000-4000-8000-000000000003",
+                          "name": "Weekend crew",
+                          "status": "active",
+                          "memberCount": 4,
+                          "role": "member"
+                        }
+                      ]
+                    }
+                  ]
+                }
+              }
+            }
+          },
+          "401": {
+            "$ref": "#/components/responses/Error401"
+          },
+          "503": {
+            "$ref": "#/components/responses/Error503"
+          }
+        }
+      }
+    },
+    "/groups/children/{childId}/groups/{groupId}": {
+      "delete": {
+        "operationId": "removeChildFromGroup",
+        "summary": "Take my teen out of a circle",
+        "tags": [
+          "Groups"
+        ],
+        "x-upstream-port": 8102,
+        "x-use-cases": [
+          "UC-02"
+        ],
+        "description": "Only for a parent with an approved link to the teen; anyone else gets 404. A teen who owns the circle must transfer it first (409). Repeating the request changes nothing.",
+        "parameters": [
+          {
+            "name": "childId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            },
+            "example": "00000000-0000-4000-8000-000000000002"
+          },
+          {
+            "name": "groupId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            },
+            "example": "00000000-0000-4000-8000-000000000003"
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "The teen is not a member"
+          },
+          "400": {
+            "$ref": "#/components/responses/Error400"
+          },
+          "401": {
+            "$ref": "#/components/responses/Error401"
+          },
+          "404": {
+            "$ref": "#/components/responses/Error404"
+          },
+          "409": {
+            "$ref": "#/components/responses/Error409"
+          },
+          "503": {
+            "$ref": "#/components/responses/Error503"
           }
         }
       }
@@ -9159,7 +9399,7 @@
           },
           "joinAgeMin": {
             "type": "integer",
-            "minimum": 1
+            "minimum": 13
           },
           "joinAgeMax": {
             "type": "integer",
@@ -9760,6 +10000,179 @@
                       "type": "string",
                       "format": "email",
                       "maxLength": 254
+                    }
+                  }
+                }
+              }
+            }
+          }
+        }
+      },
+      "JoinApprovals": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "items",
+          "mine"
+        ],
+        "properties": {
+          "items": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "additionalProperties": false,
+              "required": [
+                "id",
+                "groupName",
+                "createdAt",
+                "expiresAt",
+                "memberCount",
+                "child"
+              ],
+              "properties": {
+                "id": {
+                  "type": "string",
+                  "format": "uuid"
+                },
+                "groupName": {
+                  "type": "string"
+                },
+                "createdAt": {
+                  "type": "string",
+                  "format": "date-time"
+                },
+                "expiresAt": {
+                  "type": "string",
+                  "format": "date-time"
+                },
+                "memberCount": {
+                  "type": "integer",
+                  "minimum": 0
+                },
+                "child": {
+                  "type": "object",
+                  "additionalProperties": false,
+                  "required": [
+                    "id",
+                    "displayName"
+                  ],
+                  "properties": {
+                    "id": {
+                      "type": "string",
+                      "format": "uuid"
+                    },
+                    "displayName": {
+                      "type": "string"
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "mine": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "additionalProperties": false,
+              "required": [
+                "id",
+                "groupName",
+                "createdAt",
+                "expiresAt",
+                "status"
+              ],
+              "properties": {
+                "id": {
+                  "type": "string",
+                  "format": "uuid"
+                },
+                "groupName": {
+                  "type": "string"
+                },
+                "createdAt": {
+                  "type": "string",
+                  "format": "date-time"
+                },
+                "expiresAt": {
+                  "type": "string",
+                  "format": "date-time"
+                },
+                "status": {
+                  "type": "string",
+                  "enum": [
+                    "pending",
+                    "declined"
+                  ]
+                }
+              }
+            }
+          }
+        }
+      },
+      "ChildGroups": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "items"
+        ],
+        "properties": {
+          "items": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "additionalProperties": false,
+              "required": [
+                "id",
+                "displayName",
+                "groups"
+              ],
+              "properties": {
+                "id": {
+                  "type": "string",
+                  "format": "uuid"
+                },
+                "displayName": {
+                  "type": "string"
+                },
+                "groups": {
+                  "type": "array",
+                  "items": {
+                    "type": "object",
+                    "additionalProperties": false,
+                    "required": [
+                      "id",
+                      "name",
+                      "status",
+                      "memberCount",
+                      "role"
+                    ],
+                    "properties": {
+                      "id": {
+                        "type": "string",
+                        "format": "uuid"
+                      },
+                      "name": {
+                        "type": "string"
+                      },
+                      "status": {
+                        "type": "string",
+                        "enum": [
+                          "forming",
+                          "active",
+                          "disabled"
+                        ]
+                      },
+                      "memberCount": {
+                        "type": "integer",
+                        "minimum": 1
+                      },
+                      "role": {
+                        "type": "string",
+                        "enum": [
+                          "owner",
+                          "member"
+                        ]
+                      }
                     }
                   }
                 }

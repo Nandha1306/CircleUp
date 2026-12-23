@@ -22,16 +22,22 @@ describe('private eligibility decisions', () => {
   ])('checks inclusive ages for DOB %s and returns no DOB', async (dob, eligible) => {
     const accounts = { findBirthDate: vi.fn().mockResolvedValue(dob) };
     const service = new EligibilityService(accounts, () => Date.parse('2026-12-19T20:00:00Z'));
-    expect(await service.check(request)).toEqual({ eligible, policyVersion: 'v2' });
+    expect(await service.check(request)).toEqual({
+      eligible, policyVersion: 'v2', parentApprovalRequired: dob === '2008-12-20',
+    });
     if (dob === '2008-12-20') {
-      expect(await service.check({ ...request, scopeTimeZone: 'Asia/Kolkata' })).toEqual({ eligible: true, policyVersion: 'v2' });
+      expect(await service.check({ ...request, scopeTimeZone: 'Asia/Kolkata' })).toEqual({
+        eligible: true, policyVersion: 'v2', parentApprovalRequired: false,
+      });
     }
   });
 
   it('denies a missing account and rejects invalid caller inputs before a database read', async () => {
     const accounts = { findBirthDate: vi.fn().mockResolvedValue(undefined) };
     const service = new EligibilityService(accounts);
-    expect(await service.check(request)).toEqual({ eligible: false, policyVersion: 'v2' });
+    expect(await service.check(request)).toEqual({
+      eligible: false, policyVersion: 'v2', parentApprovalRequired: true,
+    });
     accounts.findBirthDate.mockClear();
     for (const override of [
       { userId: 'invalid' }, { policyVersion: 'v0' }, { minimumAge: 0 },

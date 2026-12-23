@@ -17,7 +17,10 @@ export interface EligibilityListenerOptions {
   localTest?: boolean;
   sessions?: { active(userId: string, sessionId: string): Promise<boolean> };
   sessionClientFingerprints?: string[];
-  guardians?: { isGuardian(guardianId: string, childId: string): Promise<boolean> };
+  guardians?: {
+    isGuardian(guardianId: string, childId: string): Promise<boolean>;
+    children(guardianId: string): Promise<{ id: string; displayName: string }[]>;
+  };
 }
 
 /** Require authenticated Groups transport; plaintext is limited to explicit loopback tests. */
@@ -47,27 +50,38 @@ export async function startEligibility(service: EligibilityService, options: Eli
     const definition = loadSync('docs v2/internal.proto')[
       'circleup.internal.v1.GuardianshipService'
     ] as grpc.ServiceDefinition;
-    server.addService(definition, {
-      CheckGuardian: async (
-        call: grpc.ServerUnaryCall<{ guardianId: string; childId: string }, unknown>,
-        done: grpc.sendUnaryData<unknown>,
-      ) => {
+    const isId = (id: string) => /^[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}$/i.test(id);
+
+    /** Check the caller and the ids, then answer or report that Identity is unavailable. */
+    function guarded<T>(ids: (request: T) => string[], answer: (request: T) => Promise<object>) {
+      return async (call: grpc.ServerUnaryCall<T, unknown>, done: grpc.sendUnaryData<unknown>) => {
         if (!knownService(call)) {
           done({ code: grpc.status.PERMISSION_DENIED, message: 'Service is not authorized' });
           return;
         }
-        const { guardianId, childId } = call.request;
-        if (![guardianId, childId].every(id => /^[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}$/i.test(id))) {
+        if (!ids(call.request).every(isId)) {
           done({ code: grpc.status.INVALID_ARGUMENT, message: 'Invalid account identity' });
           return;
         }
         try {
-          const active = await options.guardians!.isGuardian(guardianId, childId);
-          if (!call.cancelled) done(null, { active });
+          const reply = await answer(call.request);
+          if (!call.cancelled) done(null, reply);
         } catch {
           if (!call.cancelled) done({ code: grpc.status.UNAVAILABLE, message: 'Guardianship unavailable' });
         }
-      },
+      };
+    }
+
+    const guardians = options.guardians;
+    server.addService(definition, {
+      CheckGuardian: guarded<{ guardianId: string; childId: string }>(
+        request => [request.guardianId, request.childId],
+        async request => ({ active: await guardians.isGuardian(request.guardianId, request.childId) }),
+      ),
+      ListChildren: guarded<{ guardianId: string }>(
+        request => [request.guardianId],
+        async request => ({ children: await guardians.children(request.guardianId) }),
+      ),
     });
   }
   if (options.sessions) {

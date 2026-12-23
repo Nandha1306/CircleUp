@@ -85,6 +85,68 @@ describe.skipIf(process.env.A05_FULL_TEST !== '1')('A05 actual producer, actor a
     } finally { client.close(); }
   });
 
+  it('lets a teen join a circle only after a parent approves the account and the circle, and stops access on withdrawal', async () => {
+    const region = 'QT';
+    await env.identityPool.query(`INSERT INTO identity.policies(scope_type,scope_id,version,age_min,age_max)
+      VALUES('region',$1,1,13,90) ON CONFLICT DO NOTHING`, [region]);
+    await env.groups.query(`INSERT INTO group_scoped_policy(scope,revision,settings)
+      VALUES('region:' || $1,nextval('group_policy_revision_seq'),
+        '{"groupMin":2,"groupMax":20,"joinAgeMin":13,"joinAgeMax":120}') ON CONFLICT DO NOTHING`, [region]);
+
+    const owner = await env.nativeLogin();
+    const parent = await env.nativeLogin();
+    const teen = await env.nativeLogin(undefined, {
+      dateOfBirth: `${new Date().getUTCFullYear() - 15}-01-01`, region,
+    });
+    const groupId = (await env.api(owner, env.urls.groups, '/v1/groups', 'POST', { name: 'Family trip' })).body.id;
+    await env.groups.query('UPDATE groups SET region=$1 WHERE id=$2', [region, groupId]);
+    const invite = await env.api(owner, env.urls.groups, `/v1/groups/${groupId}/invites`, 'POST', { channel: 'link' });
+    const join = () => env.api(teen, env.urls.groups, '/v1/groups/invites/response', 'POST',
+      { decision: 'accept' }, invite.body.link);
+
+    /** Call Identity as a mobile client; the shared api helper does not send that header. */
+    const identity = async (session: typeof teen, path: string, method: string, body?: object) => {
+      const response = await env.trustedFetch(env.urls.identity + '/v1/auth/' + path, {
+        method,
+        headers: { Authorization: 'Bearer ' + await session.access(), 'X-CircleUp-Client': 'mobile',
+          ...(body ? { 'Content-Type': 'application/json' } : {}) },
+        body: body ? JSON.stringify(body) : undefined,
+      });
+      return { status: response.status, body: response.status === 204 ? undefined : await response.json() };
+    };
+
+    expect((await join()).status).toBe(401);
+    const link = await identity(teen, 'guardian-links', 'POST', { email: parent.identity!.email });
+    expect(link.status).toBe(201);
+    expect((await identity(parent, `guardian-links/${link.body.id}/decision`, 'POST',
+      { decision: 'accept', consentVersion: 'v1' })).status).toBe(204);
+
+    // Make the session refresh now, as the app does after approval.
+    teen.identity!.expiresAt = 0;
+    const members = () => env.api(teen, env.urls.groups, `/v1/groups/${groupId}/members`);
+    expect(await join()).toMatchObject({ status: 202, body: { status: 'waiting_for_parent' } });
+    expect((await members()).status).toBe(404);
+
+    expect((await env.api(owner, env.urls.groups, '/v1/groups/join-approvals')).body.items).toEqual([]);
+    const [request] = (await env.api(parent, env.urls.groups, '/v1/groups/join-approvals')).body.items;
+    expect(request).toMatchObject({ groupName: 'Family trip', child: { id: teen.identity!.userId } });
+    const approve = (person: typeof teen) => env.api(person, env.urls.groups,
+      `/v1/groups/join-approvals/${request.id}`, 'POST', { decision: 'accept' });
+    expect((await approve(owner)).status).toBe(404);
+    expect((await approve(teen)).status).toBe(404);
+    expect((await approve(parent)).status).toBe(204);
+    expect((await members()).status).toBe(200);
+
+    const family = async (person: typeof teen) =>
+      (await env.api(person, env.urls.groups, '/v1/groups/children')).body.items;
+    expect(await family(parent)).toMatchObject([{ id: teen.identity!.userId, groups: [{ id: groupId }] }]);
+    expect(await family(owner)).toEqual([]);
+
+    expect((await identity(parent, `guardian-links/${link.body.id}`, 'DELETE')).status).toBe(204);
+    expect(await family(parent)).toEqual([]);
+    expect((await members()).status).toBe(401);
+  });
+
   it('rejects fixture identities and member attempts to use admin policy routes', async () => {
     for (const origin of [env.urls.groups, env.urls.location]) {
       const path = origin === env.urls.groups ? '/v1/groups' : `/v1/groups/${randomUUID()}/location`;
