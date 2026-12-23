@@ -6,7 +6,7 @@ import { checkExpenseDatabase, createExpensePool } from './db.js';
 import { ExpenseError } from './errors.js';
 import { createMembershipClient, type ExpenseMember } from './membership.js';
 import { createExpense, listExpenses } from './repository.js';
-import { confirmSettlement, createSettlement, getBalances, parseSettlement } from './settlements.js';
+import { confirmSettlement, createSettlement, getBalances, listSettlements, parseSettlement } from './settlements.js';
 import { normalizedId, parseExpense } from './split.js';
 
 type Dependencies = {
@@ -112,6 +112,27 @@ export function register(app: FastifyInstance, dependencies: Dependencies = {}) 
       return failure(reply, error);
     }
   });
+
+  app.get<{ Params: { groupId: string }; Querystring: { limit?: string; cursor?: string } }>(
+    '/v1/groups/:groupId/settlements', async (request, reply) => {
+      try {
+        const actorId = await caller(request);
+        const groupId = normalizedId(request.params.groupId);
+        const { limit = '25', cursor } = request.query;
+        if (Object.keys(request.query).some(key => key !== 'limit' && key !== 'cursor') ||
+            typeof limit !== 'string' || !/^[1-9][0-9]*$/.test(limit) || Number(limit) > 100 ||
+            (cursor !== undefined && typeof cursor !== 'string')) {
+          throw new ExpenseError(400, 'INVALID_PAGINATION');
+        }
+        const actor = await authorize(groupId, actorId);
+        if (!pool) throw new ExpenseError(503, 'EXPENSES_UNAVAILABLE');
+        const result = await listSettlements(pool, groupId, actor.currency, Number(limit), cursor);
+        return reply.header('Cache-Control', 'no-store').send(result);
+      } catch (error) {
+        return failure(reply, error);
+      }
+    },
+  );
 
   app.post<{ Params: { groupId: string }; Body: unknown }>(
     '/v1/groups/:groupId/settlements', async (request, reply) => {

@@ -3262,6 +3262,77 @@
             }
           }
         }
+      },
+      "get": {
+        "operationId": "listSettlements",
+        "summary": "List group payments pending or confirmed",
+        "tags": [
+          "Expenses"
+        ],
+        "x-upstream-port": 8108,
+        "x-use-cases": [
+          "UC-05"
+        ],
+        "responses": {
+          "200": {
+            "description": "Success",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Settlements"
+                },
+                "example": {
+                  "items": [
+                    {
+                      "id": "00000000-0000-4000-8000-000000000004",
+                      "fromUserId": "00000000-0000-4000-8000-000000000002",
+                      "toUserId": "00000000-0000-4000-8000-000000000001",
+                      "amountMinor": "500",
+                      "status": "pending"
+                    }
+                  ]
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/Error400"
+          },
+          "401": {
+            "$ref": "#/components/responses/Error401"
+          },
+          "403": {
+            "$ref": "#/components/responses/Error403"
+          },
+          "404": {
+            "$ref": "#/components/responses/Error404"
+          },
+          "429": {
+            "$ref": "#/components/responses/Error429"
+          },
+          "503": {
+            "$ref": "#/components/responses/Error503"
+          }
+        },
+        "parameters": [
+          {
+            "name": "groupId",
+            "in": "path",
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            },
+            "required": true,
+            "example": "00000000-0000-4000-8000-000000000003"
+          },
+          {
+            "$ref": "#/components/parameters/Cursor"
+          },
+          {
+            "$ref": "#/components/parameters/Limit"
+          }
+        ],
+        "description": "Active group members can read payment history. Only the recipient can confirm a pending payment using confirmSettlement. Pages use group-bound opaque cursors ordered by creation time and ID, newest first."
       }
     },
     "/groups/{groupId}/settlements/{settlementId}/confirm": {
@@ -9172,6 +9243,24 @@
             "type": "array",
             "items": {
               "$ref": "#/components/schemas/Photo"
+            }
+          },
+          "nextCursor": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "items"
+        ],
+        "additionalProperties": false
+      },
+      "Settlements": {
+        "type": "object",
+        "properties": {
+          "items": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/Settlement"
             }
           },
           "nextCursor": {
