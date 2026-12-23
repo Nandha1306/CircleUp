@@ -7,7 +7,9 @@ import { memberMode } from '../../../packages/member-auth/requests.js';
 
 type Policy = { revision: string; min_age: number; max_age: number };
 type Candidate = { id: string; age?: number };
-type Eligibility = { eligible?: boolean; policyVersion?: string };
+type Eligibility = { eligible?: boolean; policyVersion?: string; parentApprovalRequired?: boolean };
+export type JoinDecision = { eligible: boolean; needsParent: boolean };
+export type Child = { id: string; displayName: string };
 
 // The server already verified the invite recipient. Only Identity needs the date of birth.
 export function eligibilityService() {
@@ -44,21 +46,44 @@ export function identityChecker(
       scopeTimeZone: timeZone,
     };
     // Bound the wait while the transaction holds the final-seat lock.
-    return new Promise<boolean>((resolve, reject) => {
+    return new Promise<JoinDecision>((resolve, reject) => {
       client.CheckJoinEligibility(
         request,
         { deadline: Date.now() + 1200 },
         (error: grpc.ServiceError | null, result?: Eligibility) => {
-          if (error || !result || result.policyVersion !== version)
+          // A missing parent answer comes from an older Identity; refuse instead of skipping the parent.
+          if (error || !result || result.policyVersion !== version || result.parentApprovalRequired === undefined)
             return reject(unavailable());
-          resolve(result.eligible === true);
+          resolve({ eligible: result.eligible === true, needsParent: result.parentApprovalRequired });
         },
       );
     });
   };
 }
 
-export function joinChecker(app: FastifyInstance) {
+/** Ask Identity which teens this adult supervises right now. */
+export function identityChildren(app: FastifyInstance, target: string, credentials: grpc.ChannelCredentials) {
+  const Client = grpc.makeGenericClientConstructor(
+    loadSync('docs v2/internal.proto')['circleup.internal.v1.GuardianshipService'] as grpc.ServiceDefinition,
+    'GuardianshipService',
+  );
+  const client = new Client(target, credentials);
+  app.addHook('onClose', async () => client.close());
+
+  return (guardianId: string) => new Promise<Child[]>((resolve, reject) => {
+    client.ListChildren(
+      { guardianId },
+      { deadline: Date.now() + 1200 },
+      (error: grpc.ServiceError | null, result?: { children?: Child[] }) => {
+        if (error || !result) reject(unavailable());
+        else resolve(result.children ?? []);
+      },
+    );
+  });
+}
+
+/** Connect the age check and the parent check to Identity, or to fixtures in the local demo. */
+export function identityClients(app: FastifyInstance) {
   const target = process.env.GROUPS_IDENTITY_TARGET;
   if (
     target === undefined &&
@@ -66,8 +91,18 @@ export function joinChecker(app: FastifyInstance) {
     process.env.CIRCLEUP_LOCAL === '1' &&
     process.env.NODE_ENV !== 'production'
   ) {
-    return async (user: Candidate, p: Policy) =>
-      user.age !== undefined && user.age >= p.min_age && user.age <= p.max_age;
+    // Demo user 3 is the parent of demo user 4, who is 17.
+    const teen = { id: '44444444-4444-4444-8444-444444444444', displayName: 'User 4' };
+    return {
+      eligible: async (user: Candidate, p: Policy): Promise<JoinDecision> => {
+        const age = user.age ?? (user.id === teen.id ? 17 : undefined);
+        return {
+          eligible: age !== undefined && age >= p.min_age && age <= p.max_age,
+          needsParent: age !== undefined && age < 18,
+        };
+      },
+      children: async (guardianId: string): Promise<Child[]> => guardianId.startsWith('3') ? [teen] : [],
+    };
   }
   // The incoming gateway certificate is server-only. Use a separate client identity.
   const dir = process.env.GROUPS_IDENTITY_TLS_DIR;
@@ -77,10 +112,9 @@ export function joinChecker(app: FastifyInstance) {
       'Identity requires target, client TLS directory and policy time zone',
     );
   const read = (name: string) => readFileSync(join(dir, name + '.pem'));
-  return identityChecker(
-    app,
-    target,
-    grpc.credentials.createSsl(read('ca'), read('key'), read('cert')),
-    zone,
-  );
+  const credentials = grpc.credentials.createSsl(read('ca'), read('key'), read('cert'));
+  return {
+    eligible: identityChecker(app, target, credentials, zone),
+    children: identityChildren(app, target, credentials),
+  };
 }

@@ -309,11 +309,12 @@ describe.skipIf(process.env.IDENTITY_DB_TEST !== '1')('teen accounts and parent 
       'circleup.internal.v1.GuardianshipService'] as grpc.ServiceDefinition, 'GuardianshipService');
 
     /** Ask as one named workload and return the reply or the gRPC error code. */
-    async function ask(workload: string, guardianId: string, childId: string) {
+    async function ask(workload: string, guardianId: string, childId?: string) {
       const client = new Client(`localhost:${listener.port}`, grpc.credentials.createSsl(
         certificates.read('ca.pem'), certificates.read(`${workload}-key.pem`), certificates.read(`${workload}.pem`)));
       try {
-        return await new Promise(resolve => client.CheckGuardian({ guardianId, childId },
+        // Without a child, ask for the whole list.
+        return await new Promise(resolve => client[childId ? 'CheckGuardian' : 'ListChildren']({ guardianId, childId },
           (error: grpc.ServiceError | null, reply: unknown) => resolve(error ? error.code : reply)));
       } finally {
         client.close();
@@ -323,6 +324,9 @@ describe.skipIf(process.env.IDENTITY_DB_TEST !== '1')('teen accounts and parent 
     try {
       expect(await ask('groups', parent.id, teen.id)).toEqual({ active: true });
       expect(await ask('groups', teen.id, parent.id)).toEqual({ active: false });
+      expect(await ask('groups', parent.id)).toEqual({ children: [{ id: teen.id, displayName: 'Person' }] });
+      expect(await ask('groups', teen.id)).toEqual({});
+      expect(await ask('other', parent.id)).toBe(grpc.status.PERMISSION_DENIED);
       expect(await ask('groups', 'not-an-id', teen.id)).toBe(grpc.status.INVALID_ARGUMENT);
       expect(await ask('other', parent.id, teen.id)).toBe(grpc.status.PERMISSION_DENIED);
     } finally {

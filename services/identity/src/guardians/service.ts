@@ -202,6 +202,12 @@ export class GuardianService {
     });
   }
 
+  /** List the teens this adult supervises, for another service's parent screens. */
+  async children(guardianId: string): Promise<{ id: string; displayName: string }[]> {
+    const { children } = await this.overview(guardianId);
+    return children.map(({ child }) => ({ id: child.id, displayName: child.displayName }));
+  }
+
   /** Tell another service whether this adult currently supervises this teen. */
   async isGuardian(guardianId: string, childId: string): Promise<boolean> {
     const birthDate = await this.repository.linkedChildBirthDate(guardianId, childId);

@@ -138,7 +138,7 @@ During development we removed `FOR SHARE` and ran the race test. It failed, whic
 
 `GuardianshipService.CheckGuardian` in [internal.proto](../../../docs%20v2/internal.proto) answers one question: does this adult supervise this teen now? It uses the same private port (9101) and the same certificate allow-list as `CheckSession`. It returns only `active: true` or `false`, never a birth date. It becomes false when the parent withdraws or the teen turns 18.
 
-No other service calls it yet. The parent dashboard and group-join approval stories are the planned users.
+No other service calls `CheckGuardian` yet. `ListChildren` returns the id and name of each teen an adult supervises. Groups uses it to let a parent [approve a circle](../../groups/04-parent-approves-a-join.md).
 
 ## Limits and errors
 
