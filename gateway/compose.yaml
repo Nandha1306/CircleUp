@@ -22,6 +22,7 @@ services:
       - media
       - notifications
       - expenses
+      - calls
   identity:
     # All APIs follow this pattern: own image, own certificate and private DNS.
     build: {context: .., dockerfile: services/identity/Dockerfile}
@@ -50,6 +51,17 @@ services:
   expenses:
     build: {context: .., dockerfile: services/expenses/Dockerfile}
     volumes: ["../.tmp/gateway/expenses:/run/tls:ro"]
+    networks: [backend]
+  calls:
+    build: {context: .., dockerfile: services/calls/Dockerfile}
+    volumes: ["../.tmp/gateway/calls:/run/tls:ro"]
+    # Calls stops at startup without these. Supply them from your shell; never commit values.
+    environment:
+      CALLS_DATABASE_URL: ${CALLS_DATABASE_URL:-}
+      LIVEKIT_API_URL: ${LIVEKIT_API_URL:-}
+      LIVEKIT_API_KEY: ${LIVEKIT_API_KEY:-}
+      LIVEKIT_API_SECRET: ${LIVEKIT_API_SECRET:-}
+      CALLS_SIGNALING_URL: ${CALLS_SIGNALING_URL:-}
     networks: [backend]
 networks:
   # A Compose network provides DNS and container connectivity. It is not a

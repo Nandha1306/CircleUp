@@ -3,8 +3,8 @@ import type { Pool, PoolClient } from 'pg';
 import { memberMode } from '../member-auth/requests.js';
 import { groupInvalidation } from './group.js';
 
-export type Producer = 'groups' | 'location';
-const tables = { groups: 'group_event_outbox', location: 'location_event_outbox' };
+export type Producer = 'groups' | 'location' | 'calls';
+const tables = { groups: 'group_event_outbox', location: 'location_event_outbox', calls: 'call_event_outbox' };
 
 /** Real member mode requires delivery; old isolated fixtures may explicitly keep their original schema. */
 export function producerEnabled(): boolean {
@@ -14,7 +14,7 @@ export function producerEnabled(): boolean {
 /** Persist safe invalidation metadata on the business transaction's existing connection. */
 export async function queueGroupChange(
   client: PoolClient,
-  source: Producer,
+  source: 'groups' | 'location',
   groupId: string,
   detail?: { userId: string; action: 'joined' | 'removed' | 'left' | 'transferred'; revision: number },
 ): Promise<void> {

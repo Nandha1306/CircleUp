@@ -21,5 +21,21 @@ services:
       interval: 2s
       timeout: 3s
       retries: 30
+  livekit:
+    image: livekit/livekit-server:v1.9.1
+    command: ["--config", "/etc/livekit.yaml", "--node-ip", "127.0.0.1"]
+    environment:
+      # app.mts generates a new key and secret for every run; none is stored in the repository.
+      LIVEKIT_KEYS: ${CIRCLEUP_LIVEKIT_KEYS:-}
+    ports:
+      - "127.0.0.1:7880:7880"
+      - "127.0.0.1:7881:7881"
+      - "127.0.0.1:7882:7882/udp"
+    volumes: ["./livekit.yaml:/etc/livekit.yaml:ro"]
+    healthcheck:
+      test: ["CMD", "wget", "-qO-", "http://127.0.0.1:7880"]
+      interval: 2s
+      timeout: 3s
+      retries: 30
 volumes:
   local-postgres:

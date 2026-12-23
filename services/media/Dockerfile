@@ -13,6 +13,8 @@ RUN node --check /out/worker.mjs
 # Validate the actual Docker artifact, not only the TypeScript source. A bundle
 # with a duplicate import must fail CI's image build instead of crashing later.
 RUN node --check /out/server.mjs
+RUN pnpm exec esbuild scripts/media-s3-staging-probe.ts --bundle --platform=node --format=esm --banner:js="import {createRequire as __circleupS3ProbeCreateRequire} from 'node:module'; const require=__circleupS3ProbeCreateRequire(import.meta.url);" --outfile=/out/s3-probe.mjs
+RUN node --check /out/s3-probe.mjs
 
 # Install only locked production dependencies for the native Sharp runtime.
 FROM node:24-bookworm-slim AS runtime-deps
@@ -24,7 +26,7 @@ FROM node:24-bookworm-slim
 WORKDIR /app
 ENV NODE_ENV=production
 ENV MEDIA_INTERNAL_PROTO=/app/contracts/internal.proto
-COPY --from=build /out/server.mjs /out/worker.mjs ./
+COPY --from=build /out/server.mjs /out/worker.mjs /out/s3-probe.mjs ./
 # Includes Sharp and its platform-specific optional packages from the Linux build.
 COPY --from=runtime-deps /deps/node_modules ./node_modules
 COPY --from=build ["/src/docs v2/internal.proto", "./contracts/internal.proto"]

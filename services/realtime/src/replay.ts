@@ -123,7 +123,7 @@ export class ValkeyReplay implements ReplayStore {
     }
     const scopes = ['global', ...(region ? [`region:${region.toLowerCase()}`] : []),
       ...(organization ? [`organization:${organization.toLowerCase()}`] : [])];
-    const keys = ['identity', 'groups', 'location', 'media']
+    const keys = ['identity', 'groups', 'location', 'media', 'calls']
       .flatMap(domain => scopes.map(scope => `realtime:policy:${domain}:${scope}`));
     await this.ready();
     const values = await this.client.mget(...keys);

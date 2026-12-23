@@ -1,5 +1,6 @@
 import { createHash, randomBytes, randomUUID } from 'node:crypto';
 import { IdentityError } from '../registration/errors.js';
+import { waitsForParent, type GuardianFacts } from '../guardians/rules.js';
 import type { VerifiedAccount } from '../registration/types.js';
 import { SessionRepository } from './repository.js';
 import { AccessTokens } from './tokens.js';
@@ -62,12 +63,14 @@ export class SessionService implements SessionOperations {
   private async response(
     session: SessionRecord,
     refreshToken: string,
+    facts: GuardianFacts,
   ): Promise<SessionCredentials> {
+    const waiting = waitsForParent(facts, this.now());
     const accessToken = await this.tokens.issue({
       accountId: session.accountId,
       sessionId: session.id,
       email: session.email,
-    });
+    }, waiting);
 
     return {
       accessToken,
@@ -75,6 +78,7 @@ export class SessionService implements SessionOperations {
       tokenType: 'Bearer',
       expiresIn: this.tokens.lifetimeSeconds,
       refreshExpiresIn: Math.max(0, Math.floor((session.expiresAt.getTime() - this.now()) / 1000)),
+      ...(waiting ? { accountState: 'WAITING_FOR_PARENT' as const } : {}),
     };
   }
 
@@ -90,7 +94,7 @@ export class SessionService implements SessionOperations {
     };
     const refresh = this.generation(session);
     // Prepare the signed result first; a signing failure must not leave committed session rows.
-    const response = await this.response(session, refresh.token);
+    const response = await this.response(session, refresh.token, await writer.lockGuardianFacts(account.id));
 
     await writer.createSession(session, refresh.record);
     return response;
@@ -119,7 +123,8 @@ export class SessionService implements SessionOperations {
       if (session.expiresAt <= now || refresh.expiresAt <= now) return undefined;
 
       const next = this.generation(session);
-      const response = await this.response(session, next.token);
+      // Rechecked on every refresh: a parent's approval or an 18th birthday opens the app here.
+      const response = await this.response(session, next.token, await queries.guardianFacts(session.accountId));
 
       // Both writes commit together. An error restores the old generation to its prior state.
       await queries.useRefresh(refresh.digest, now);
@@ -140,14 +145,24 @@ export class SessionService implements SessionOperations {
 
   /** Combine library verification with live session state for immediate Identity-side revocation. */
   async authenticate(token: string): Promise<AccessIdentity> {
-    let identity: AccessIdentity;
+    const identity = await this.tokens.verify(token).catch(async () => {
+      // Name the real reason for a waiting teen, so the app can show the parent screen.
+      await this.authenticateWaiting(token);
+      throw new IdentityError(403, 'PARENT_APPROVAL_REQUIRED', 'A parent must approve this account first');
+    });
+    return this.liveIdentity(identity);
+  }
 
-    try {
-      identity = await this.tokens.verify(token);
-    } catch {
-      throw unauthorized();
-    }
+  /** Accept a normal login or a waiting teen's login; used only for sign-out and parent links. */
+  async authenticateWaiting(token: string): Promise<AccessIdentity> {
+    const identity = await this.tokens.verify(token)
+      .catch(() => this.tokens.verify(token, true))
+      .catch(() => { throw unauthorized(); });
+    return this.liveIdentity(identity);
+  }
 
+  /** Confirm the login named by a verified token still exists and belongs to that account. */
+  private async liveIdentity(identity: AccessIdentity): Promise<AccessIdentity> {
     // Signature validity alone does not say whether this login has since been revoked.
     const session = await this.repository.find(identity.sessionId);
 
@@ -162,7 +177,7 @@ export class SessionService implements SessionOperations {
 
   /** Revoke the current family; valid signed tokens from other logins are unaffected. */
   async logout(token: string, requestId: string = randomUUID()): Promise<void> {
-    const identity = await this.authenticate(token);
+    const identity = await this.authenticateWaiting(token);
 
     await this.repository.transaction(async (queries) => {
       await queries.revoke(identity.sessionId, new Date(this.now()), requestId);

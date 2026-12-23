@@ -15,6 +15,7 @@ function setup() {
   };
   const sessions = {
     ready: vi.fn(), create: vi.fn(), refresh: vi.fn(), logout: vi.fn(),
+    authenticateWaiting: vi.fn(),
     authenticate: vi.fn().mockResolvedValue({ accountId: profile.id, sessionId: 'login', email: profile.email }),
   };
   const app = Fastify();

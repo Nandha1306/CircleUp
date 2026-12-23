@@ -40,8 +40,11 @@ export class AccessTokens {
     }
   }
 
-  /** Issue a member access token containing verified contact and session ID, never DOB or age. */
-  async issue(identity: AccessIdentity): Promise<string> {
+  /**
+   * Issue a member access token containing verified contact and session ID, never DOB or age.
+   * A waiting teen gets another purpose and audience, so every other service refuses the token.
+   */
+  async issue(identity: AccessIdentity, waiting = false): Promise<string> {
     // JWT NumericDate claims use seconds; Date.now supplies milliseconds.
     const issuedAt = Math.floor(this.now() / 1000);
 
@@ -52,9 +55,9 @@ export class AccessTokens {
       email_verified: true,
     })
       // The library signs this header too: algorithm, token purpose and configured key label.
-      .setProtectedHeader({ alg: 'ES256', typ: 'at+jwt', kid: this.configuration.keyId })
+      .setProtectedHeader({ alg: 'ES256', typ: waiting ? 'waiting+jwt' : 'at+jwt', kid: this.configuration.keyId })
       .setIssuer(this.configuration.issuer)
-      .setAudience(this.configuration.audience)
+      .setAudience(this.configuration.audience + (waiting ? ':waiting' : ''))
       .setSubject(identity.accountId)
       // jti gives this individual access token its own identifier; it is not the family ID.
       .setJti(randomUUID())
@@ -74,13 +77,13 @@ export class AccessTokens {
   }
 
   /** Verify signature, purpose and trusted claims before exposing an identity to application code. */
-  async verify(token: string): Promise<AccessIdentity> {
+  async verify(token: string, waiting = false): Promise<AccessIdentity> {
     // Await library verification before trusting payload fields; decoding alone is insufficient.
     const { payload, protectedHeader } = await jwtVerify(token, this.configuration.publicKey, {
       algorithms: ['ES256'],
-      typ: 'at+jwt',
+      typ: waiting ? 'waiting+jwt' : 'at+jwt',
       issuer: this.configuration.issuer,
-      audience: this.configuration.audience,
+      audience: this.configuration.audience + (waiting ? ':waiting' : ''),
       requiredClaims: ['sub', 'sid', 'email', 'email_verified', 'iat', 'exp', 'jti'],
       currentDate: new Date(this.now()),
       clockTolerance: 0,

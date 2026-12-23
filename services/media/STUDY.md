@@ -3,9 +3,11 @@
 ## MO-A03 provider/gateway follow-up — 20 December
 
 Upload/completion now has an S3-compatible adapter, the documented mTLS
-membership client, and actual TLS Valkey delivery. The normal production
-composition still waits for verified Identity/session and admin-MFA adapters;
-it never substitutes test credentials. Mohan confirmed no DevOps handoff exists.
+membership client, and actual TLS Valkey delivery. Connected mode verifies
+Identity sessions and scoped Media admin grants and uses the private Groups
+peer. It never substitutes test credentials. The 23 December S3 handoff is
+recorded in the [staging guide](../../learning/media/03-s3-staging-iam.md);
+deployed verification remains pending.
 
 Follow the new part: Groups returns a membership decision over a bounded mTLS
 RPC; Media reserves/uploads/completes using its existing policy and quota locks.
@@ -34,8 +36,7 @@ restart recover pending work; 10 MB synthetic upload and size limits pass.
 The S3 HTTPS wire fixture also passes. See [the acceptance guide](testing/README.md)
 for exact commands, fixture boundaries and cleanup.
 
-Pending: real S3-provider profile (image transfer stalled), deployed Identity/
-Groups/storage/Valkey handoff, independent review, and MO-A04 worker processing.
+Pending: deployed S3 role and bucket verification, deployed Identity/Groups/Valkey acceptance and independent review. See the [S3 staging guide](../../learning/media/03-s3-staging-iam.md).
 Mobile automated tests resumed on its separate branch; emulator image/native
 UI testing is blocked by interrupted downloads. Nothing in this follow-up is
 pushed and no new PR is raised.
