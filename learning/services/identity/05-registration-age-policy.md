@@ -65,7 +65,7 @@ If a DOB is rejected unexpectedly, inspect its exact format, whether it is in th
 
 ## Make a change independently
 
-To try a minimum of 21, pass { registrationAgeMin: 21, registrationAgeMax: 90 } in a new test. Use a DOB one day before its 21st birthday and another exactly on the birthday. Expect denial then acceptance. You should not need to change the age calculation. Production policy updates will be implemented in a later increment.
+To try a minimum of 21, pass { registrationAgeMin: 21, registrationAgeMax: 90 } in a new test. Use a DOB one day before its 21st birthday and another exactly on the birthday. Expect denial then acceptance. You should not need to change the age calculation. Scoped updates are implemented in [lesson 13](13-scoped-policy.md). Regional timezones remain a planned extension.
 
 Exercise: add a test for a policy of 18–18 and prove that an 18-year-old passes while a 19-year-old fails.
 

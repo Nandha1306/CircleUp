@@ -18,6 +18,20 @@ export class AdminService {
     private readonly grantsFile: string,
   ) {}
 
+  async authorize(token: string, scope: import('../../../packages/member-auth/admin.js').PolicyScope) {
+    const { permits } = await import('../../../packages/member-auth/admin.js');
+    const actor = await this.tokens.verifyAdmin(token).catch(() => {
+      throw new IdentityError(403, 'ADMIN_REQUIRED', 'Admin access required');
+    });
+    const active = await this.pool.query(
+      'SELECT 1 FROM identity.sessions WHERE id=$1 AND account_id=$2 AND revoked_at IS NULL AND expires_at>now()',
+      [actor.sessionId, actor.userId],
+    );
+    if (!active.rowCount) throw new IdentityError(401, 'INVALID_SESSION', 'Session expired');
+    if (!permits(actor, 'identity', scope)) throw new IdentityError(403, 'ADMIN_SCOPE_DENIED', 'Scope denied');
+    return actor.userId;
+  }
+
   async elevate(token: string, code: string): Promise<{ accessToken: string; expiresIn: number }> {
     const identity = await this.sessions.authenticate(token);
     const raw = readFileSync(this.grantsFile, 'utf8');

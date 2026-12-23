@@ -17,6 +17,7 @@ import { IdentityError } from './registration/errors.js';
 import type { RegistrationOperations, RegistrationProfile, SessionFactory } from './registration/types.js';
 import type { AdminService } from './admin.js';
 import type { ProfileService } from './profile.js';
+import { parseScope, parseUpdate, type IdentityPolicies } from './policies.js';
 
 export interface IdentityDependencies {
   registration: RegistrationOperations;
@@ -27,6 +28,7 @@ export interface IdentityDependencies {
   adminWebOrigin?: string;
   admin?: AdminService;
   profile?: ProfileService;
+  policies?: IdentityPolicies;
 }
 
 /** Check unknown keys before Fastify's default validator can strip them from the body. */
@@ -55,6 +57,96 @@ export function register(app: FastifyInstance, dependencies?: IdentityDependenci
     });
   }
   const requestOtp = dependencies ? new RequestEmailOtp(dependencies.registration, dependencies.delivery) : undefined;
+
+  async function policyAdmin(request: FastifyRequest, scope: import('./policies.js').Scope) {
+    if (!dependencies?.admin || !dependencies.policies) {
+      throw new IdentityError(503, 'DEPENDENCY_UNAVAILABLE', 'Identity policies unavailable');
+    }
+    const token = /^Bearer ([^\s]+)$/.exec(request.headers.authorization ?? '')?.[1];
+    if (!token || token.length > 8192) throw new IdentityError(401, 'ADMIN_REQUIRED', 'Admin access required');
+    return dependencies.admin.authorize(token, scope);
+  }
+
+  function policyScope(request: FastifyRequest) {
+    const query = request.query as Record<string, unknown>;
+    if (Object.keys(query).some(key => !['scopeType', 'scopeId'].includes(key))) {
+      throw new IdentityError(400, 'INVALID_POLICY_INPUT', 'Unexpected query');
+    }
+    return parseScope({ type: query.scopeType, ...(query.scopeId !== undefined ? { id: query.scopeId } : {}) });
+  }
+
+  function policyKey(request: FastifyRequest): string {
+    const key = request.headers['idempotency-key'];
+    if (typeof key !== 'string' || !/^[a-zA-Z0-9_-]{8,128}$/.test(key)) {
+      throw new IdentityError(400, 'INVALID_POLICY_INPUT', 'Idempotency key required');
+    }
+    return key;
+  }
+
+  app.get('/v1/admin/policies/identity', async (request, reply) => {
+    const scope = policyScope(request);
+    await policyAdmin(request, scope);
+    const view = await dependencies!.policies!.read(scope);
+    const etag = `"${view.version}"`;
+    reply.header('Cache-Control', 'private, no-cache').header('ETag', etag);
+    if (request.headers['if-none-match']?.split(',').some(tag =>
+      tag.trim() === '*' || tag.trim().replace(/^W\//, '') === etag)) return reply.code(304).send();
+    return view;
+  });
+
+  app.put('/v1/admin/policies/identity', async request => {
+    const input = parseUpdate(request.body);
+    const actor = await policyAdmin(request, input.scope);
+    const match = request.headers['if-match'];
+    if (match && match !== `"${input.expectedVersion}"`) {
+      throw new IdentityError(412, 'VERSION_CONFLICT', 'Version headers disagree');
+    }
+    return dependencies!.policies!.update(actor, policyKey(request), input, request.id, undefined, Boolean(match));
+  });
+
+  app.get('/v1/admin/policies/identity/history', async request => {
+    const query = request.query as Record<string, unknown>;
+    const { before, ...scopeQuery } = query;
+    if (before !== undefined && (typeof before !== 'string' || !/^[1-9][0-9]{0,8}$/.test(before))) {
+      throw new IdentityError(400, 'INVALID_POLICY_INPUT', 'Invalid history cursor');
+    }
+    const scope = parseScope({ type: scopeQuery.scopeType,
+      ...(scopeQuery.scopeId !== undefined ? { id: scopeQuery.scopeId } : {}) });
+    if (Object.keys(scopeQuery).some(key => !['scopeType', 'scopeId'].includes(key))) {
+      throw new IdentityError(400, 'INVALID_POLICY_INPUT', 'Unexpected query');
+    }
+    await policyAdmin(request, scope);
+    const rows = await dependencies!.policies!.history(scope, before ? Number(before) : undefined);
+    return { items: rows.slice(0, 100), ...(rows.length > 100 ? { nextCursor: String(rows[99].version) } : {}) };
+  });
+
+  app.get('/v1/admin/policies/identity/resolve', async request => {
+    const query = request.query as Record<string, unknown>;
+    if (Object.keys(query).some(key => !['region', 'organization'].includes(key))) {
+      throw new IdentityError(400, 'INVALID_POLICY_INPUT', 'Unexpected query');
+    }
+    const region = query.region === undefined ? undefined : parseScope({ type: 'region', id: query.region });
+    const organization = query.organization === undefined ? undefined : parseScope({ type: 'organization', id: query.organization });
+    await policyAdmin(request, region ?? organization ?? { type: 'global' });
+    if (region && organization) await policyAdmin(request, organization);
+    return dependencies!.policies!.resolve(
+      region?.type === 'region' ? region.id : undefined,
+      organization?.type === 'organization' ? organization.id : undefined,
+    );
+  });
+
+  app.post('/v1/admin/policies/identity/rollback', async request => {
+    const body = request.body as Record<string, unknown>;
+    if (!body || typeof body.version !== 'string' || !/^v[1-9][0-9]{0,8}$/.test(body.version) ||
+      typeof body.expectedVersion !== 'string' || !/^v(0|[1-9][0-9]{0,8})$/.test(body.expectedVersion) ||
+      typeof body.reason !== 'string' || !body.reason.trim() || body.reason.length > 400) {
+      throw new IdentityError(400, 'INVALID_POLICY_INPUT', 'Invalid rollback');
+    }
+    const scope = parseScope(body.scope);
+    const actor = await policyAdmin(request, scope);
+    return dependencies!.policies!.rollback(actor, policyKey(request), scope, body.version.slice(1),
+      body.expectedVersion, body.reason, request.id);
+  });
 
   async function profileAccount(request: FastifyRequest) {
     if (!dependencies?.sessions || !dependencies.profile) {

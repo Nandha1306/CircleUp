@@ -253,4 +253,6 @@ Concrete retry trace: event E is stored once for family S. Worker A appends E, t
 Root scripts start separate publisher/consumer processes through tsx, which executes TypeScript in Node. --env-file reads the ignored configuration files; it does not create a database. ioredis is the established Valkey client; pg manages PostgreSQL connections. Each Docker build bundles its own worker and migration entry point and copies the runtime event schema/SQL. Source migrations resolve beside their module; bundled migrations use the image's explicit migrations-directory variable. See [service operations](../../../services/realtime/README.md) for the exact commands and expected behavior.
 
 
-[Next: A06 live sessions, admin MFA and scoped policy integration](../realtime/11-live-revocation-and-tls.md)
+[Next: Scoped policy and history](13-scoped-policy.md)
+
+The [live session integration lesson](../realtime/11-live-revocation-and-tls.md) covers the shared consumer.

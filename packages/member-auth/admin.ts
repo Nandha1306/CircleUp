@@ -1,14 +1,14 @@
 import { MemberError, uuid, type Actor } from './server.js';
 
 export interface PolicyScope { type: 'global' | 'region' | 'organization'; id?: string }
-export interface PolicyGrant extends PolicyScope { domain: 'groups' | 'location' | 'media' }
+export interface PolicyGrant extends PolicyScope { domain: 'identity' | 'groups' | 'location' | 'media' }
 export interface AdminActor extends Actor { grants: PolicyGrant[] }
 
 /** Accept only provisioned policy scopes, never caller-chosen role strings. */
 export function validGrant(value: unknown): value is PolicyGrant {
   if (!value || typeof value !== 'object') return false;
   const grant = value as PolicyGrant;
-  return ['groups', 'location', 'media'].includes(grant.domain) &&
+  return ['identity', 'groups', 'location', 'media'].includes(grant.domain) &&
     Object.keys(grant).every(key => ['domain', 'type', 'id'].includes(key)) && (
       grant.type === 'global' && grant.id === undefined ||
       grant.type === 'region' && /^[A-Z]{2}$/.test(grant.id ?? '') ||

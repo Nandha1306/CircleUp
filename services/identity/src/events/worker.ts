@@ -2,7 +2,7 @@ import { EventStream } from '../../../../packages/events/stream.js';
 import { runWorker } from '../../../../packages/events/worker.js';
 import { createIdentityPool } from '../registration/database.js';
 import { OutboxRepository } from './repository.js';
-import { OutboxPublisher } from './publisher.js';
+import { OutboxPublisher, publishPolicy } from './publisher.js';
 
 /** Run separately from HTTP: a broker outage cannot block a committed logout response. */
 async function main(): Promise<void> {
@@ -15,7 +15,11 @@ async function main(): Promise<void> {
   await runWorker(async () => {
     await repository.ready();
     await stream.ready();
-  }, () => publisher.tick(), async () => {
+  }, async () => {
+    const count = await publisher.tick();
+    await publishPolicy(pool, stream);
+    return count;
+  }, async () => {
     stream.close();
     await pool.end();
   });

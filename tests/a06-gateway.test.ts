@@ -73,7 +73,7 @@ describe.skipIf(process.env.A06_GATEWAY_TEST !== '1')('A06 APISIX to actual mTLS
     const secret = new Secret({ size: 20 });
     writeFileSync(env.adminGrantsFile, JSON.stringify([{
       accountId: owner.identity!.userId, secret: secret.base32,
-      grants: [{ domain: 'location', type: 'region', id: 'IN' }],
+      grants: [{ domain: 'location', type: 'region', id: 'IN' }, { domain: 'identity', type: 'global' }],
     }]));
     const elevation = await env.trustedFetch(origin + '/v1/auth/admin/session', {
       method: 'POST', headers: { Authorization: 'Bearer ' + await owner.access(),
@@ -82,6 +82,46 @@ describe.skipIf(process.env.A06_GATEWAY_TEST !== '1')('A06 APISIX to actual mTLS
     });
     expect(elevation.status).toBe(200);
     const adminToken = (await elevation.json()).accessToken;
+    const organization = randomUUID();
+    const policyPath = origin + '/v1/admin/policies/identity';
+    const scope = { type: 'organization', id: organization };
+    const query = '?scopeType=organization&scopeId=' + organization;
+    const auth = { Authorization: 'Bearer ' + adminToken };
+    const loaded = await env.trustedFetch(policyPath + query, { headers: auth });
+    expect(loaded.status).toBe(200);
+    const initial = await loaded.json();
+    const etag = loaded.headers.get('etag')!;
+    expect((await env.trustedFetch(policyPath + query, {
+      headers: { ...auth, 'If-None-Match': etag },
+    })).status).toBe(304);
+    expect((await env.trustedFetch(policyPath + query, {
+      headers: { 'If-None-Match': etag },
+    })).status).toBe(401);
+    const put = (version: string, min: number) => env.trustedFetch(policyPath, {
+      method: 'PUT', headers: { ...auth, 'Content-Type': 'application/json',
+        'Idempotency-Key': randomUUID(), 'If-Match': '"' + version + '"' },
+      body: JSON.stringify({ scope, expectedVersion: version, reason: 'Gateway test',
+        values: { registrationAgeMin: min, registrationAgeMax: 90 } }),
+    });
+    const updated = await put(initial.version, 20);
+    expect(updated.status).toBe(200);
+    const first = await updated.json();
+    expect((await put(initial.version, 21)).status).toBe(412);
+    const next = await put(first.version, 22);
+    expect(next.status).toBe(200);
+    const second = await next.json();
+    const history = await env.trustedFetch(policyPath + '/history' + query, { headers: auth });
+    expect(history.status).toBe(200);
+    expect((await history.json()).items).toHaveLength(2);
+    const restored = await env.trustedFetch(policyPath + '/rollback', {
+      method: 'POST', headers: { ...auth, 'Content-Type': 'application/json', 'Idempotency-Key': randomUUID() },
+      body: JSON.stringify({ scope, version: first.version, expectedVersion: second.version, reason: 'Restore' }),
+    });
+    expect(restored.status).toBe(200);
+    expect((await restored.json()).values).toEqual(first.values);
+    const resolved = await env.trustedFetch(policyPath + '/resolve?region=IN&organization=' + organization, { headers: auth });
+    expect(resolved.status).toBe(200);
+    expect((await resolved.json()).ageMin).toBe(20);
     expect((await env.trustedFetch(origin + '/v1/admin/policies/location?scopeType=global', {
       headers: { Authorization: 'Bearer ' + adminToken },
     })).status).toBe(403);
@@ -117,6 +157,7 @@ describe.skipIf(process.env.A06_GATEWAY_TEST !== '1')('A06 APISIX to actual mTLS
     expect(frames).toContainEqual({ type: 'error', code: 'SUBSCRIPTION_DENIED' });
     expect((await env.api(viewer, origin, `/v1/groups/${groupId}/location`)).status).toBe(403);
     await owner.logout();
+    expect((await env.trustedFetch(policyPath + query, { headers: auth })).status).toBe(401);
     expect((await env.trustedFetch(origin + '/v1/admin/policies/location?scopeType=region&scopeId=IN', {
       headers: { Authorization: 'Bearer ' + adminToken },
     })).status).toBe(401);
