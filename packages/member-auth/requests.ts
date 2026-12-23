@@ -30,6 +30,8 @@ export function memberFor(request: FastifyRequest): Actor | undefined {
 export function installMembers(
   app: FastifyInstance,
   phase: 'onRequest' | 'preHandler' = 'preHandler',
+  /** Exact route paths that prove the caller in another way, such as a signed webhook. */
+  exempt: readonly string[] = [],
 ): void {
   const status = SessionStatusClient.configured();
   app.addHook('onClose', async () => status.close());
@@ -48,6 +50,7 @@ export function installMembers(
   app.addHook('onReady', async () => { await ready; await status.ready(); });
   app.addHook(phase, async (request, reply) => {
     if (!request.url.startsWith('/v1/') || request.method === 'OPTIONS') return;
+    if (exempt.includes(request.routeOptions.url ?? '')) return;
     const token = /^Bearer ([^\s]+)$/.exec(request.headers.authorization ?? '')?.[1];
     try {
       if (!token || token.length > 8192) throw new Error('Missing member token');
