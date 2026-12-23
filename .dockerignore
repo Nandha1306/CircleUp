@@ -17,6 +17,8 @@
 !scripts/gateway/
 !scripts/gateway/fixture.mjs
 !services/groups/migrations/
+!services/events/migrations/
+!services/events/migrations/*.sql
 !services/groups/migrations/*.sql
 !docs v2/
 docs v2/**

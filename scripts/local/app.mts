@@ -9,6 +9,8 @@ import pg from 'pg';
 import sharp from 'sharp';
 import { TOTP, Secret } from 'otpauth';
 import { startLocalProviders } from './providers';
+import { register as eventRoutes, readiness } from '../../services/events/src/routes';
+import { registerDocs } from '../../services/events/src/swagger';
 import { localGateway } from './gateway';
 import { localDashboard } from './dashboard';
 import { createService } from '../../packages/server';
@@ -32,7 +34,7 @@ import { RevocationConsumer } from '../../services/realtime/src/events/consumer'
 
 if (process.env.NODE_ENV === 'production') throw new Error('Local app cannot start in production');
 // Fail before provisioning if another application already owns the requested links.
-for (const port of [5173, 5174, 5175, 18444]) {
+for (const port of [5173, 5174, 5175, 8110, 18444]) {
   await new Promise<void>((resolve, reject) => {
     const probe = probeServer();
     probe.once('error', () => reject(new Error('Local app port is already in use: ' + port)));
@@ -53,7 +55,7 @@ execFileSync('docker', ['compose', '-f', 'scripts/local/compose.yaml', 'up', '-d
 const base = 'postgres://local_app:local-development-only@127.0.0.1:35434/';
 const bootstrap = new pg.Pool({ connectionString: base + 'circleup_local_identity' });
 try {
-  for (const name of ['identity', 'groups', 'location', 'realtime', 'media', 'notifications']) {
+  for (const name of ['identity', 'groups', 'location', 'realtime', 'media', 'notifications', 'events']) {
     const database = 'circleup_' + name;
     if (!(await bootstrap.query('SELECT 1 FROM pg_database WHERE datname=$1', [database])).rowCount) {
       await bootstrap.query('CREATE DATABASE "' + database + '"');
@@ -68,6 +70,7 @@ Object.assign(process.env, {
 });
 const providers = await startLocalProviders({ webOrigin: 'http://localhost:5173', adminWebOrigin: 'http://localhost:5174' });
 const mediaPool = new pg.Pool({ connectionString: base + 'circleup_media' });
+const eventPool = new pg.Pool({ connectionString: base + 'circleup_events' });
 const notificationPool = new pg.Pool({ connectionString: base + 'circleup_notifications' });
 async function migrate(pool: pg.Pool, folder: string) {
   await pool.query('CREATE TABLE IF NOT EXISTS local_migrations(name text PRIMARY KEY)');
@@ -86,6 +89,7 @@ async function migrate(pool: pg.Pool, folder: string) {
     finally { client.release(); }
   }
 }
+await migrate(eventPool, 'services/events/migrations');
 await migrate(mediaPool, 'services/media/migrations');
 await migrate(notificationPool, 'services/notifications/migrations');
 const peer = new GrpcMembership({ address: 'localhost:' + providers.membershipPort,
@@ -103,9 +107,14 @@ const media = createService('media', app => mediaRoutes(app, {
   access: memberAccess(peer), outbox: dispatcher, membershipPeer: peer,
 }));
 process.env.DATABASE_URL = base + 'circleup_notifications';
+const eventApp = createService('events', app => {
+  eventRoutes(app, eventPool, peer);
+  registerDocs(app);
+}, readiness(eventPool, peer));
+const eventUrl = (await eventApp.listen({ host: '127.0.0.1', port: 8110 })).replace('http:', 'https:');
 const notifications = createService('notifications', notificationRoutes);
 const address = async (app: typeof media) => (await app.listen({ host: '127.0.0.1', port: 0 })).replace('http:', 'https:');
-const urls = { ...providers.urls, media: await address(media), notifications: await address(notifications) };
+const urls = { ...providers.urls, events: eventUrl, media: await address(media), notifications: await address(notifications) };
 const gateway = localGateway(urls, providers.tls, providers.clientTls, 18444);
 process.once('uncaughtException', error => {
   console.error(error.message);
@@ -201,7 +210,9 @@ try {
 } finally { globalThis.fetch = originalFetch; }
 await providers.identityPool.query('DELETE FROM identity.email_challenges WHERE email=ANY($1::text[])', [accounts.map(account => account.email)]);
 providers.mailbox.clear();
-const proxy = { '/v1': { target: gateway.origin, changeOrigin: true, ws: true, agent: new Agent({ ca: providers.ca }) } };
+const proxy = {
+  '^/docs(?:/|$)': { target: eventUrl, changeOrigin: true, agent: new Agent(providers.clientTls) },
+  '/v1': { target: gateway.origin, changeOrigin: true, ws: true, agent: new Agent({ ca: providers.ca }) } };
 const web = await createViteServer({ configFile: false, root: 'apps/web', mode: 'member', server: {
   host: '127.0.0.1', port: 5173, strictPort: true, proxy, fs: { allow: [resolve('.')] },
 } });
@@ -221,8 +232,15 @@ async function close() {
   await Promise.all([web.close(), admin.close()]);
   await new Promise<void>(resolve => dashboard.close(() => resolve()));
   gateway.close();
-  await Promise.all([notifications.close(), media.close()]);
+  await Promise.all([eventApp.close(), notifications.close(), media.close()]);
   peer.close(); revocations.close(); await events.close();
-  await notificationPool.end(); await mediaPool.end(); await providers.close();
+  await eventPool.end(); await notificationPool.end(); await mediaPool.end(); await providers.close();
 }
 for (const signal of ['SIGINT', 'SIGTERM'] as const) process.once(signal, () => { void close().then(() => process.exit(0)); });
+
+if (process.env.CU058_ACCEPTANCE === '1') {
+  try {
+    const { verifyEvents } = await import('../../tests/acceptance/events-live');
+    await verifyEvents(providers, gateway.origin, eventUrl);
+  } finally { await close(); }
+}
