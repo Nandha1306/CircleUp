@@ -79,6 +79,7 @@ describe('Calls configuration and tokens', () => {
     };
 
     expect(groupInvalidation(event).kind).toBe('snapshot.changed');
+    expect(groupInvalidation({ ...event, type: 'call.changed' }).kind).toBe('snapshot.changed');
     expect(groupInvalidation({ ...event, type: 'call.ended' }).kind).toBe('snapshot.changed');
     expect(() => groupInvalidation({ ...event, source: 'groups' })).toThrow();
   });

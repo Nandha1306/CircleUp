@@ -58,7 +58,7 @@ On Windows Git Bash, prefix `docker run` with `MSYS_NO_PATHCONV=1` and use
 | gRPC `StartEventCall` and mobile not built | out of scope | events/mobile work starts |
 | Switching to another tab of the app leaves the call | the circle screen is closed, and media must not stay hidden | a call bar that stays across screens is designed |
 | People are labelled "You", "Circle owner", "Member 2" | Groups returns the user id as `displayName` | Groups returns real names |
-| Ringing only while the circle is open | in-app only | push notifications are built |
+| Ringing only while the web app is open | in-app only ([Ringing](09-ringing-and-decline.md)) | push notifications are built |
 | Gateway compose has no LiveKit or calls database | real deployment settings are undecided | deployment design |
 
 ## Exercises

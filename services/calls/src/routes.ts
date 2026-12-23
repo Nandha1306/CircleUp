@@ -2,7 +2,7 @@ import type { FastifyInstance, FastifyRequest } from 'fastify';
 import cors from '@fastify/cors';
 import pg from 'pg';
 import { installMembers, memberFor, memberMode } from '../../../packages/member-auth/requests.js';
-import { activeCall, endCall, joinCall, leaveCall, startCall, type Actor } from './calls.js';
+import { activeCall, declineCall, endCall, joinCall, leaveCall, startCall, type Actor } from './calls.js';
 import { fail } from './errors.js';
 import { liveKit, liveKitConfig, type LiveKit } from './livekit.js';
 import { groupsMembership, requireMember, type Membership } from './membership.js';
@@ -79,6 +79,7 @@ export function register(app: FastifyInstance, dependencies: CallsDependencies =
     try {
       await pool.query('SELECT id FROM calls LIMIT 0');
       await pool.query('SELECT id FROM call_event_outbox LIMIT 0');
+      await pool.query('SELECT call_id FROM call_declines LIMIT 0');
     } catch {
       return reply.code(503).send({ service: 'calls', status: 'not_ready' });
     }
@@ -161,9 +162,9 @@ export function register(app: FastifyInstance, dependencies: CallsDependencies =
 
   app.get(base + '/active', async (request, reply) => {
     reply.header('Cache-Control', 'no-store');
-    const { groupId } = await member(request, true);
+    const { actor, groupId } = await member(request, true);
 
-    return activeCall(pool, groupId);
+    return activeCall(pool, groupId, actor.userId);
   });
 
   app.post(base + '/:callId/join', async (request, reply) => {
@@ -171,7 +172,19 @@ export function register(app: FastifyInstance, dependencies: CallsDependencies =
     reply.header('Cache-Control', 'no-store');
     const { actor, groupId, callId } = await member(request, true);
 
-    return joinCall(pool, rooms, actor, { groupId, callId, key: retryKey(request) });
+    return joinCall(pool, rooms, actor, {
+      groupId,
+      callId,
+      key: retryKey(request),
+      requestId: request.id,
+    });
+  });
+
+  app.post(base + '/:callId/decline', async (request, reply) => {
+    const { actor, groupId, callId } = await member(request, false);
+    await declineCall(pool, actor, { groupId, callId, requestId: request.id });
+
+    return reply.code(204).send();
   });
 
   app.delete(base + '/:callId/participation', async (request, reply) => {

@@ -43,6 +43,8 @@ type Controls = {
   feed?: { origin: string; socketUrl: string; platform: 'web' | 'mobile' };
   /** Only real member web apps pass this; demo and mobile screens show no calls. */
   Calls?: ComponentType<{ groupId: string; members: Member[]; version: number; session: MemberSessionAccess }>;
+  /** Open this circle, for example when a call from it is answered on another page. */
+  openGroup?: string;
 };
 export function Groups({
   MapView,
@@ -52,11 +54,11 @@ export function Groups({
   Field,
   Line,
   initial = '',
-  session, locationOrigin, feed, Calls,
+  session, locationOrigin, feed, Calls, openGroup,
 }: Controls) {
   const [account, switchTo] = useState(1);
   if (session?.identity) return <Panel key={session.identity.userId + '/' + session.identity.sessionId}
-    {...{ account: 0, MapView, GroupCard, origin, Button, Field, Line, initial, session, locationOrigin, feed, Calls }} />;
+    {...{ account: 0, MapView, GroupCard, origin, Button, Field, Line, initial, session, locationOrigin, feed, Calls, openGroup }} />;
   return (
     <>
       <Line text={'Local demo · User ' + account} />
@@ -87,7 +89,7 @@ function Panel({
   Field,
   Line,
   initial,
-  session, locationOrigin, feed, Calls,
+  session, locationOrigin, feed, Calls, openGroup,
 }: Controls & { account: number }) {
   const snapshots = useRef(new ConditionalSnapshots());
   const [groups, setGroups] = useState<Group[]>([]),
@@ -169,8 +171,12 @@ function Panel({
     }
   }
   useEffect(() => {
-    void run(() => refresh());
+    void run(() => refresh(openGroup));
   }, []);
+  // Wait for the first list, so the slower of two loads cannot close the circle again.
+  useEffect(() => {
+    if (refreshes && openGroup && openGroup !== id) void run(() => refresh(openGroup));
+  }, [openGroup, refreshes > 0]);
   // One group feed refreshes membership and Location together using the same verified actor.
   useEffect(() => {
     if (!session?.identity || !feed || active?.status !== 'active') return;

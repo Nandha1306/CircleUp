@@ -84,7 +84,7 @@ new starts; it does not end or block joining a call already running.
 /** Save a call event in the same transaction as the change that caused it. */
 async function queueEvent(
   db: PoolClient,
-  type: 'call.ringing' | 'call.ended',
+  type: 'call.ringing' | 'call.changed' | 'call.ended',
   call: CallRow,
   requestId: string,
 ): Promise<void> {
@@ -108,7 +108,7 @@ The **outbox** pattern: save the event in the same database transaction as the
 change, then a separate publisher sends it to the Valkey stream `calls.events`.
 You never get a change without its event, or an event for a rolled-back change.
 
-Realtime turns `call.ringing` and `call.ended` into `snapshot.changed`, meaning
+Realtime turns `call.ringing`, `call.changed` and `call.ended` into `snapshot.changed`, meaning
 "ask the API again". So the socket protocol did not change. The client then calls
 `GET /calls/active`.
 

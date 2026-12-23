@@ -115,7 +115,7 @@ export function startCall(
     if (retry.callId) {
       const call = (await db.query<CallRow>('SELECT * FROM calls WHERE id=$1', [retry.callId])).rows[0];
 
-      return callView(call);
+      return callView(db, call, actor.userId);
     }
 
     const { rows: [policy] } = await db.query(
@@ -162,7 +162,7 @@ export function startCall(
       return fail(503, 'DEPENDENCY_UNAVAILABLE');
     }
 
-    return callView(call);
+    return callView(db, call, actor.userId);
   });
 }
 ```
@@ -192,9 +192,9 @@ export async function joinCall(
   pool: Pool,
   liveKit: LiveKit,
   actor: Actor,
-  input: { groupId: string; callId: string; key: string },
+  input: { groupId: string; callId: string; key: string; requestId: string },
 ): Promise<RoomGrant> {
-  const { groupId, callId, key } = input;
+  const { groupId, callId, key, requestId } = input;
 
   await transaction(pool, async db => {
     const retry = await receipt(db, actor.userId, 'join', key, [groupId, callId]);
@@ -223,6 +223,11 @@ export async function joinCall(
        AND (SELECT count(*) FROM call_participants WHERE call_id=$1)>=2`,
       [callId],
     );
+    // Joining replaces an earlier "no".
+    await db.query('DELETE FROM call_declines WHERE call_id=$1 AND user_id=$2', [callId, actor.userId]);
+    // Tells this person's other devices to stop ringing.
+    if (!present.mine) await queueEvent(db, 'call.changed', call, requestId);
+
     await retry.save(callId);
   });
 
@@ -236,5 +241,7 @@ count "7 of 8" and both get in. With it, the second waits and counts "8 of 8".
 
 `ON CONFLICT ... DO UPDATE` means: insert, or if this user already has a row,
 reopen it (rejoin). `count(*) FILTER (WHERE ...)` counts only matching rows.
+
+Declines and `call.changed` are explained in [Ringing](09-ringing-and-decline.md).
 
 Previous: [Database](02-database.md) · [Index](README.md) · Next: [Tokens](04-tokens-and-security.md)

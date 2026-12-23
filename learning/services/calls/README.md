@@ -10,6 +10,7 @@ Group audio and video calls (backend). Read in order.
 6. [Policy, events and local wiring](06-policy-events-wiring.md)
 7. [Tests, troubleshooting, limits and interview questions](07-tests-limits-interview.md)
 8. [The web call screen](08-web-client.md)
+9. [Ringing and decline](09-ringing-and-decline.md)
 
 Source: [services/calls](../../../services/calls). Contract:
 [openapi.json](../../../docs%20v2/openapi.json) (operations on port 8109).
@@ -27,3 +28,4 @@ screen.
 | Events came from Groups, Location, Identity, Media | Calls also publishes `calls.events` |
 | Local stack: PostgreSQL and Valkey | Also a LiveKit server |
 | Circle screen without calls | Start, join and take part in calls on the web |
+| An incoming call showed only inside its open circle | It rings on every page, and people can decline |

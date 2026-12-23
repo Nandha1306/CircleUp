@@ -83,7 +83,12 @@ All member routes are under `/v1/groups/{groupId}/calls`.
     reply.header('Cache-Control', 'no-store');
     const { actor, groupId, callId } = await member(request, true);
 
-    return joinCall(pool, rooms, actor, { groupId, callId, key: retryKey(request) });
+    return joinCall(pool, rooms, actor, {
+      groupId,
+      callId,
+      key: retryKey(request),
+      requestId: request.id,
+    });
   });
 ```
 

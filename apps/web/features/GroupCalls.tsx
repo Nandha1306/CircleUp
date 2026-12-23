@@ -2,6 +2,7 @@ import React, { useMemo } from 'react';
 import { createCallApi } from '../../../packages/calls-ui/api';
 import { Calls, type CallMember } from '../../../packages/calls-ui/Calls';
 import { createWebRoom } from '../../../packages/calls-ui/web-room';
+import { useCallRinging } from './CallRinging';
 import type { MemberSessionAccess } from '../../../packages/member-ui/session';
 
 /** Connect the shared call screen to this web app's session and service address. */
@@ -11,6 +12,7 @@ export function GroupCalls({ groupId, members, version, session }: {
   version: number;
   session: MemberSessionAccess;
 }) {
+  const calls = useCallRinging();
   const api = useMemo(
     () => createCallApi({ origin: import.meta.env.VITE_CALLS_ORIGIN ?? '', groupId, session }),
     [groupId, session],
@@ -23,6 +25,9 @@ export function GroupCalls({ groupId, members, version, session }: {
       members={members}
       selfId={session.identity?.userId ?? ''}
       version={version}
+      answering={calls?.answering?.groupId === groupId ? calls.answering.callId : undefined}
+      answered={calls?.answered}
+      handled={calls?.handled}
     />
   );
 }

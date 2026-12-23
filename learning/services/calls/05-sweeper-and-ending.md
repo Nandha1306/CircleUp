@@ -195,7 +195,7 @@ export async function sweep(pool: Pool, liveKit: LiveKit, membership: Membership
       `SELECT *, expires_at<=now() AS expired,
        status='ringing' AND created_at<=now()-make_interval(secs=>$1) AS unanswered
        FROM calls WHERE status<>'ended' ORDER BY created_at`,
-      [UNANSWERED_SECONDS],
+      [RING_SECONDS],
     )).rows;
 
     // Each worker uses at most one connection at a time: 4 plus the lock leaves half of the pool of 10 for users.
