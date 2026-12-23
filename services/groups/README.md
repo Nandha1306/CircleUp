@@ -26,3 +26,15 @@ Local fixture mode without MEMBER_JWT_PUBLIC_KEY_FILE remains available only wit
 CIRCLEUP_LOCAL=1 outside production. The member UI requires HTTPS for Identity's secure cookie.
 See [producer logic](../../learning/services/realtime/09-producers-and-member-access.md)
 and [screen setup](../../learning/services/realtime/10-member-screens-and-verification.md).
+
+## Roster invitation groups (APP-US-019 foundation)
+
+POST /v1/groups/roster accepts a name and an email roster. The shared Groups
+screen previews recipients before confirmation. One transaction creates the group,
+owner membership and all recipient-bound invitations. Duplicates, the owner's
+email and rosters exceeding policy capacity are rejected. Recipients must accept.
+
+Returned links require manual private sharing. This does not send mail, import
+CSV columns, authorize teachers or implement guardian consent. After an interrupted
+creation request, inspect the group list before retrying.
+See [the roster guide](../../learning/groups/01-roster-groups.md).
