@@ -1,3 +1,4 @@
+import { Roster } from './RosterForm';
 import { Location } from '../location-ui/Location';
 import type { MapProps } from '../location-ui/model';
 import React, { useState, useEffect, type ComponentType } from 'react';
@@ -229,6 +230,13 @@ function Panel({
         setName('');
         await refresh(g.id);
       })}
+      <Roster
+        Button={Button}
+        Field={Field}
+        Line={Line}
+        create={(name, roster) => api('/roster', 'POST', { name, roster })}
+        selected={groupId => refresh(groupId)}
+      />
       {active && (
         <>
           {active.status === 'active' && (

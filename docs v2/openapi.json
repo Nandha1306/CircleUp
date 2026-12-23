@@ -533,6 +533,118 @@
         ]
       }
     },
+    "/groups/roster": {
+      "post": {
+        "operationId": "createGroupFromRoster",
+        "summary": "Create a group with recipient-bound email invitations",
+        "tags": [
+          "Groups"
+        ],
+        "x-upstream-port": 8102,
+        "x-use-cases": [
+          "UC-02"
+        ],
+        "description": "Creates the owner membership and email invitations atomically. Recipients must accept under the current joining policy. Email delivery is not performed. The roster is an email list, not a school-role or guardian authorization.",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "required": [
+                  "name",
+                  "roster"
+                ],
+                "additionalProperties": false,
+                "properties": {
+                  "name": {
+                    "type": "string",
+                    "minLength": 1,
+                    "maxLength": 100
+                  },
+                  "roster": {
+                    "type": "string",
+                    "minLength": 1,
+                    "maxLength": 30000
+                  }
+                }
+              },
+              "example": {
+                "name": "Class A",
+                "roster": "ana@example.org,bob@example.org"
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": "Created with manual invitation links. Do not cache the response.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": [
+                    "group",
+                    "invitations",
+                    "delivery"
+                  ],
+                  "properties": {
+                    "group": {
+                      "$ref": "#/components/schemas/Group"
+                    },
+                    "delivery": {
+                      "type": "string",
+                      "const": "manual"
+                    },
+                    "invitations": {
+                      "type": "array",
+                      "items": {
+                        "type": "object",
+                        "required": [
+                          "email",
+                          "id",
+                          "expiresAt",
+                          "link"
+                        ],
+                        "properties": {
+                          "email": {
+                            "type": "string",
+                            "format": "email"
+                          },
+                          "id": {
+                            "type": "string",
+                            "format": "uuid"
+                          },
+                          "expiresAt": {
+                            "type": "string",
+                            "format": "date-time"
+                          },
+                          "link": {
+                            "type": "string"
+                          }
+                        }
+                      }
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/Error400"
+          },
+          "401": {
+            "$ref": "#/components/responses/Error401"
+          },
+          "403": {
+            "$ref": "#/components/responses/Error403"
+          },
+          "503": {
+            "$ref": "#/components/responses/Error503"
+          }
+        }
+      }
+    },
     "/groups/{groupId}": {
       "get": {
         "operationId": "getGroup",

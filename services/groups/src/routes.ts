@@ -1,3 +1,4 @@
+import { createRosterGroup } from './repositories/roster.repository.js';
 import type { FastifyInstance } from 'fastify';
 import cors from '@fastify/cors';
 
@@ -58,6 +59,29 @@ export function register(app: FastifyInstance) {
       return reply.code(401).send();
   });
   registerActions(app);
+  app.post<{ Body: { name: string; roster: string } }>(
+    '/v1/groups/roster',
+    {
+      schema: {
+        body: {
+          type: 'object',
+          required: ['name', 'roster'],
+          additionalProperties: false,
+          properties: {
+            name: { type: 'string', minLength: 1, maxLength: 100 },
+            roster: { type: 'string', minLength: 1, maxLength: 30000 },
+          },
+        },
+      },
+    },
+    async (request, reply) => {
+      if (!request.body.name.trim()) return reply.code(400).send({ message: 'Group name cannot be empty' });
+      const user = actor(request)!;
+      const result = await createRosterGroup(request.body.name, request.body.roster, user);
+      return reply.header('Cache-Control', 'no-store').code(201).send(result);
+    },
+  );
+
   // 1. Create Group
   app.post<{ Body: CreateGroupBody }>(
     '/v1/groups',
