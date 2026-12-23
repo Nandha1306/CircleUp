@@ -9,6 +9,7 @@ import pg from 'pg';
 import sharp from 'sharp';
 import { TOTP, Secret } from 'otpauth';
 import { startLocalProviders } from './providers';
+import { webhookRelay } from './webhook-relay';
 import { localGateway } from './gateway';
 import { localDashboard } from './dashboard';
 import { createService } from '../../packages/server';
@@ -35,7 +36,7 @@ import { RevocationConsumer } from '../../services/realtime/src/events/consumer'
 
 if (process.env.NODE_ENV === 'production') throw new Error('Local app cannot start in production');
 // Fail before provisioning if another application already owns the requested links.
-for (const port of [5173, 5174, 5175, 18444]) {
+for (const port of [5173, 5174, 5175, 18444, 18445]) {
   await new Promise<void>((resolve, reject) => {
     const probe = probeServer();
     probe.once('error', () => reject(new Error('Local app port is already in use: ' + port)));
@@ -50,8 +51,8 @@ const temporary = join(directory, 'temp');
 mkdirSync(temporary, { recursive: true });
 process.env.TEMP = temporary;
 process.env.TMP = temporary;
-// A fresh LiveKit key pair per run, shared only through this process and the container environment.
-const liveKitKey = 'API' + randomBytes(8).toString('hex');
+// The key name is fixed because livekit.yaml repeats it. The secret is new for every run, shared only through this process and the container environment.
+const liveKitKey = 'APIlocal';
 const liveKitSecret = randomBytes(32).toString('base64url');
 Object.assign(process.env, {
   CIRCLEUP_LIVEKIT_KEYS: `${liveKitKey}: ${liveKitSecret}`, LIVEKIT_API_KEY: liveKitKey,
@@ -126,6 +127,7 @@ const address = async (app: typeof media) => (await app.listen({ host: '127.0.0.
 const urls = { ...providers.urls, calls: providers.callsUrl!, media: await address(media), notifications: await address(notifications),
   expenses: await address(expenses) };
 const gateway = localGateway(urls, providers.tls, providers.clientTls, 18444);
+const relay = webhookRelay(18445, () => gateway.origin, readFileSync(join(providers.tls, 'ca.pem')));
 process.once('uncaughtException', error => {
   console.error(error.message);
   try { gateway.close(); } finally { process.exit(1); }
@@ -239,6 +241,7 @@ async function close() {
   await worker;
   await Promise.all([web.close(), admin.close()]);
   await new Promise<void>(resolve => dashboard.close(() => resolve()));
+  relay.close();
   gateway.close();
   await Promise.all([notifications.close(), media.close(), expenses.close()]);
   peer.close(); revocations.close(); await events.close();
