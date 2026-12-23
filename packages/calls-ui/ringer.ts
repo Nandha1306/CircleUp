@@ -1,0 +1,166 @@
+import { CallError, isRinging, type Call } from './model';
+
+export interface Circle {
+  id: string;
+  name: string;
+  status: string;
+}
+
+export interface RingingCall {
+  circle: Circle;
+  call: Call;
+}
+
+/** The live-update connection as the ringer sees it. */
+export interface RingFeed {
+  subscribe(groupId: string): void;
+  unsubscribe(groupId: string): void;
+  connect(): void;
+  close(): void;
+}
+
+export interface RingerOptions {
+  selfId: string;
+  circles(signal: AbortSignal): Promise<Circle[]>;
+  active(groupId: string, signal: AbortSignal): Promise<Call | undefined>;
+  /** Open one connection; "changed" asks for a circle's call, "denied" means it was refused. */
+  feed(events: {
+    changed(groupId: string, signal: AbortSignal): Promise<void>;
+    denied(): void;
+  }): RingFeed;
+  /** Receives the calls that should ring now, and whether this person is already in a call. */
+  update(ringing: RingingCall[], inCall: boolean): void;
+}
+
+// The live-update service accepts at most this many circles on one connection.
+const MAX_CIRCLES = 32;
+const RECHECK_MS = 30_000;
+
+/** Watch every circle of one member and report the calls that should ring. */
+export class Ringer {
+  private circles = new Map<string, Circle>();
+  private readonly calls = new Map<string, Call>();
+  private readonly unread = new Set<string>();
+  private readonly handled = new Set<string>();
+  private readonly reads = new Map<string, number>();
+  private readonly stop = new AbortController();
+  private feed?: RingFeed;
+  private checking = false;
+  private recheck?: ReturnType<typeof setInterval>;
+  private silence?: ReturnType<typeof setTimeout>;
+
+  /** Receive the server calls and the screen's update function. */
+  constructor(private readonly options: RingerOptions) {}
+
+  /** Begin watching, and look for new circles from time to time. */
+  start(): void {
+    void this.check();
+    this.recheck = setInterval(() => { void this.check(); }, RECHECK_MS);
+  }
+
+  /** Compare the circle list with what we watch, and repeat reads that failed. */
+  async check(): Promise<void> {
+    if (this.checking || this.stop.signal.aborted) return;
+
+    this.checking = true;
+
+    try {
+      const circles = (await this.options.circles(this.stop.signal))
+        .filter(circle => circle.status === 'active')
+        .slice(0, MAX_CIRCLES);
+      if (this.stop.signal.aborted) return;
+
+      const next = new Map(circles.map(circle => [circle.id, circle]));
+      const previous = this.circles;
+      this.circles = next;
+
+      // Free the places first, so the limit is never passed.
+      for (const id of previous.keys()) {
+        if (next.has(id)) continue;
+        this.feed?.unsubscribe(id);
+        this.calls.delete(id);
+        this.unread.delete(id);
+      }
+
+      if (next.size && !this.feed) this.connect();
+      else for (const id of next.keys()) if (!previous.has(id)) this.feed?.subscribe(id);
+
+      this.publish();
+      await Promise.all([...this.unread].map(id => this.read(id, this.stop.signal)));
+    } catch {
+      // The next check tries again.
+    } finally {
+      this.checking = false;
+    }
+  }
+
+  /** Open one connection that follows all circles. */
+  private connect(): void {
+    const feed = this.options.feed({
+      changed: (groupId, signal) => this.read(groupId, signal),
+      denied: () => {
+        // One lost circle closes the whole connection; the next check opens a new one.
+        if (this.feed === feed) this.feed = undefined;
+      },
+    });
+    this.feed = feed;
+    for (const id of this.circles.keys()) feed.subscribe(id);
+    feed.connect();
+  }
+
+  /** Read one circle's call. A failure is remembered, never thrown, so the connection stays up. */
+  private async read(groupId: string, signal: AbortSignal): Promise<void> {
+    const read = (this.reads.get(groupId) ?? 0) + 1;
+    this.reads.set(groupId, read);
+    let call: Call | undefined;
+
+    try {
+      call = await this.options.active(groupId, signal);
+    } catch (error) {
+      const refused = error instanceof CallError && [403, 404].includes(error.status);
+      if (!refused) {
+        this.unread.add(groupId);
+        return;
+      }
+    }
+
+    // An older answer must not overwrite a newer one.
+    if (signal.aborted || read !== this.reads.get(groupId) || !this.circles.has(groupId)) return;
+
+    this.unread.delete(groupId);
+    if (call) this.calls.set(groupId, call);
+    else this.calls.delete(groupId);
+    this.publish();
+  }
+
+  /** Stop ringing for a call that was answered or declined on this screen. */
+  handle(callId: string): void {
+    this.handled.add(callId);
+    this.publish();
+  }
+
+  /** Tell the screen what rings now, and wake up when the next ring time ends. */
+  private publish(): void {
+    clearTimeout(this.silence);
+    if (this.stop.signal.aborted) return;
+
+    const ringing = [...this.calls]
+      .filter(([, call]) => !this.handled.has(call.id) && isRinging(call, this.options.selfId))
+      .map(([groupId, call]) => ({ circle: this.circles.get(groupId)!, call }));
+
+    this.options.update(ringing, [...this.calls.values()].some(call => call.response === 'joined'));
+
+    if (ringing.length) {
+      const next = Math.min(...ringing.map(({ call }) => Date.parse(call.ringsUntil)));
+      this.silence = setTimeout(() => this.publish(), Math.max(0, next - Date.now()) + 50);
+    }
+  }
+
+  /** Release the connection and the timers. */
+  close(): void {
+    this.stop.abort();
+    clearInterval(this.recheck);
+    clearTimeout(this.silence);
+    this.feed?.close();
+  }
+}
