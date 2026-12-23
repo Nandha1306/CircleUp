@@ -1,8 +1,9 @@
 import { Roster } from './RosterForm';
 import { Location } from '../location-ui/Location';
 import type { MapProps } from '../location-ui/model';
-import React, { useState, useEffect, type ComponentType } from 'react';
-import type { MemberSession } from '../member-ui/session';
+import React, { useState, useEffect, useRef, type ComponentType } from 'react';
+import { ConditionalSnapshots } from '../realtime-client/snapshots';
+import type { MemberSessionAccess } from '../member-ui/session';
 import { createWebClient } from '../realtime-client/web';
 import { createNativeClient } from '../realtime-client/native';
 import type { Snapshot } from '../location-ui/model';
@@ -16,6 +17,13 @@ type Group = {
 type Member = { userId: string; role: string };
 type Controls = {
   MapView: ComponentType<MapProps>;
+  GroupCard?: ComponentType<{
+    name: string;
+    memberCount: number;
+    status: string;
+    disabled: boolean;
+    open(): void;
+  }>;
   origin: string;
   Button: ComponentType<{
     label: string;
@@ -29,12 +37,13 @@ type Controls = {
   }>;
   Line: ComponentType<{ text: string }>;
   initial?: string;
-  session?: MemberSession;
+  session?: MemberSessionAccess;
   locationOrigin?: string;
   feed?: { origin: string; socketUrl: string; platform: 'web' | 'mobile' };
 };
 export function Groups({
   MapView,
+  GroupCard,
   origin,
   Button,
   Field,
@@ -44,7 +53,7 @@ export function Groups({
 }: Controls) {
   const [account, switchTo] = useState(1);
   if (session?.identity) return <Panel key={session.identity.userId + '/' + session.identity.sessionId}
-    {...{ account: 0, MapView, origin, Button, Field, Line, initial, session, locationOrigin, feed }} />;
+    {...{ account: 0, MapView, GroupCard, origin, Button, Field, Line, initial, session, locationOrigin, feed }} />;
   return (
     <>
       <Line text={'Local demo · User ' + account} />
@@ -61,7 +70,7 @@ export function Groups({
         ))}
       <Panel
         key={account}
-        {...{ account, MapView, origin, Button, Field, Line, initial }}
+        {...{ account, MapView, GroupCard, origin, Button, Field, Line, initial }}
       />
     </>
   );
@@ -69,6 +78,7 @@ export function Groups({
 function Panel({
   account,
   MapView,
+  GroupCard,
   origin,
   Button,
   Field,
@@ -76,6 +86,7 @@ function Panel({
   initial,
   session, locationOrigin, feed,
 }: Controls & { account: number }) {
+  const snapshots = useRef(new ConditionalSnapshots());
   const [groups, setGroups] = useState<Group[]>([]),
     [members, setMembers] = useState<Member[]>([]);
   const [id, select] = useState(''),
@@ -95,6 +106,13 @@ function Panel({
     invite?: string,
     signal?: AbortSignal,
   ) {
+    if (method === 'GET') {
+      return snapshots.current.json(origin + '/v1/groups' + path, {
+        signal, credentials: 'omit',
+        headers: { Authorization: 'Bearer ' + (session ? await session.access(signal) : 'local-' + account) },
+      });
+    }
+    snapshots.current.clear();
     const res = await fetch(origin + '/v1/groups' + path, {
       method,
       signal,
@@ -159,11 +177,11 @@ function Panel({
         const [current, members, locations] = await Promise.all([
           api('/' + groupId, 'GET', undefined, undefined, signal),
           api('/' + groupId + '/members', 'GET', undefined, undefined, signal),
-          fetch((locationOrigin ?? 'http://127.0.0.1:8105') + '/v1/groups/' + groupId + '/location', {
+          snapshots.current.json<Snapshot>((locationOrigin ?? 'http://127.0.0.1:8105') + '/v1/groups/' + groupId + '/location', {
             signal, credentials: 'omit', headers: { Authorization: 'Bearer ' + await session.access(signal) },
-          }).then(async response => {
-            if (!response.ok) throw Object.assign(new Error('Snapshot unavailable'), { status: response.status });
-            return response.json();
+          }).catch(error => {
+            if (error.status === 403) return { shares: [], pins: [] };
+            throw error;
           }),
         ]);
         return { current, members, locations };
@@ -217,11 +235,12 @@ function Panel({
     <>
       <Line text={busy ? 'Working…' : message || 'My groups'} />
       {session && connection && <Line text={connection} />}
-      {groups.map((g) => (
-        <React.Fragment key={g.id}>
-          {action(g.name + ' · ' + g.memberCount + ' · ' + g.status, () =>
-            refresh(g.id),
-          )}
+      {groups.map((group) => GroupCard ? (
+        <GroupCard key={group.id} name={group.name} memberCount={group.memberCount}
+          status={group.status} disabled={busy} open={() => void run(() => refresh(group.id))} />
+      ) : (
+        <React.Fragment key={group.id}>
+          {action(group.name + ' · ' + group.memberCount + ' · ' + group.status, () => refresh(group.id))}
         </React.Fragment>
       ))}
       <Field label="Group name" value={name} change={setName} />

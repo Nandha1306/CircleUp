@@ -44,7 +44,12 @@ it.skipIf(!process.env.GROUPS_TEST_URL)(
         'groups/migrations/001_group_foundation',
         'groups/migrations/002_invites',
         'groups/migrations/003_policy_version',
+        'groups/migrations/004_event_outbox',
+        'groups/migrations/005_scoped_policy',
         'location/migrations/001_location',
+        'location/migrations/002_organization_scope',
+        'location/migrations/003_event_outbox',
+        'location/migrations/004_policy_history',
       ])
         await db.query(readFileSync('services/' + path + '.sql', 'utf8'));
       await db.query(
@@ -123,7 +128,7 @@ it.skipIf(!process.env.GROUPS_TEST_URL)(
       const regional = await call(
         'PUT',
         admin,
-        { ...edit, scope: { type: 'region', id: 'US' }, expectedVersion: 'v0' },
+        { ...edit, scope: { type: 'region', id: 'US' }, expectedVersion: 'v1' },
         'admin',
       );
       expect(regional.statusCode, regional.body).toBe(200);
@@ -140,7 +145,7 @@ it.skipIf(!process.env.GROUPS_TEST_URL)(
             admin,
             {
               ...edit,
-              expectedVersion: 'v2',
+              expectedVersion: disabled.json().version,
               values: { ...edit.values, enabled: true },
             },
             'admin',
@@ -161,7 +166,7 @@ it.skipIf(!process.env.GROUPS_TEST_URL)(
       const orgEdit = {
         ...edit,
         scope: { type: 'organization', id: org.toUpperCase() },
-        expectedVersion: 'v0',
+        expectedVersion: (await call('GET', admin + '?scopeType=organization&scopeId=' + org, undefined, 'admin')).json().version,
       };
       const saved = await call('PUT', admin, orgEdit, 'admin');
       expect(saved.statusCode, saved.body).toBe(200);
@@ -175,7 +180,7 @@ it.skipIf(!process.env.GROUPS_TEST_URL)(
         expect(read.statusCode, read.body).toBe(200);
         expect(read.json()).toEqual({
           scope: { type: 'organization', id: org },
-          version: 'v1',
+          version: saved.json().version,
           values: edit.values,
         });
       }
@@ -192,7 +197,7 @@ it.skipIf(!process.env.GROUPS_TEST_URL)(
         admin,
         {
           ...lowerEdit,
-          expectedVersion: 'v1',
+          expectedVersion: saved.json().version,
           values: { ...edit.values, enabled: true },
         },
         'admin',

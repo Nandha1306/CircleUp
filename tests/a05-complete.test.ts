@@ -21,7 +21,15 @@ describe.skipIf(process.env.A05_FULL_TEST !== '1')('A05 actual producer, actor a
     env = await completeEnvironment();
     vi.stubGlobal('fetch', env.trustedFetch);
   }, 30_000);
-  afterAll(async () => { await browser?.close(); await vite?.close(); await env?.close(); vi.unstubAllGlobals(); });
+  afterAll(async () => {
+    const failures: unknown[] = [];
+    for (const close of [() => browser?.close(), () => vite?.close(), () => env?.close()]) {
+      try { await close(); } catch (error) { failures.push(error); }
+    }
+    vi.unstubAllGlobals();
+    vi.unstubAllEnvs();
+    if (failures.length) throw new AggregateError(failures, 'A05 cleanup failed');
+  }, 30_000);
 
   it('uses real signup, recipient-bound join, snapshots and automatic producer delivery for native', async () => {
     const owner = await env.nativeLogin(); const other = await env.nativeLogin(); const third = await env.nativeLogin();
@@ -124,9 +132,13 @@ describe.skipIf(process.env.A05_FULL_TEST !== '1')('A05 actual producer, actor a
     try {
       await stream.ready(); await stream.group();
       const entry = await stream.publish(JSON.stringify(event));
-      const feed = new GroupFeed('location', stream, env.replay, pool, 0);
-      const append = vi.spyOn(env.replay, 'append').mockRejectedValueOnce(new Error('Cache unavailable'));
-      await expect(feed.tick()).rejects.toThrow('Cache unavailable'); append.mockRestore();
+      let available = false;
+      // Only this consumer sees the outage. The producer keeps its real cache.
+      const feed = new GroupFeed('location', stream, {
+        append: (...args) => available ? env.replay.append(...args) : Promise.reject(new Error('Cache unavailable')),
+      }, pool, 0);
+      await expect(feed.tick()).rejects.toThrow('Cache unavailable');
+      available = true;
       expect((await pool.query('SELECT entry_id FROM realtime.delivery_failures WHERE entry_id=$1', [entry])).rowCount).toBe(0);
       expect(await feed.tick()).toBeGreaterThan(0);
       const poison = await stream.publish('{broken');
@@ -140,9 +152,12 @@ describe.skipIf(process.env.A05_FULL_TEST !== '1')('A05 actual producer, actor a
     for (const [key, value] of Object.entries({ VITE_IDENTITY_ORIGIN: env.urls.identity, VITE_GROUPS_ORIGIN: env.urls.groups,
       VITE_LOCATION_ORIGIN: env.urls.location, VITE_REALTIME_ORIGIN: env.urls.realtime,
       VITE_REALTIME_SOCKET: env.urls.realtime.replace('https:', 'wss:') + '/v1/realtime/socket' })) vi.stubEnv(key, value);
+    vi.stubEnv('CIRCLEUP_GATEWAY_CA_FILE', process.env.CIRCLEUP_LOCAL_TLS_DIR + '/ca.pem');
     vite = await createServer({ root: 'apps/web', mode: 'member', server: { host: '127.0.0.1', port: env.frontendPort, strictPort: true } });
     await vite.listen();
-    browser = await chromium.launch({ channel: process.platform === 'win32' ? 'chrome' : undefined });
+    browser = await chromium.launch({
+      channel: process.env.A05_BROWSER_CHANNEL || (process.platform === 'win32' ? 'chrome' : undefined),
+    });
     const context = await browser.newContext({ ignoreHTTPSErrors: true }); // Disposable test CA only.
     await context.addInitScript(() => {
       const original = window.WebSocket;
@@ -164,7 +179,7 @@ describe.skipIf(process.env.A05_FULL_TEST !== '1')('A05 actual producer, actor a
     const page = await context.newPage(); page.setDefaultTimeout(15_000);
     const errors: string[] = []; page.on('pageerror', error => errors.push(error.message));
     let tickets = 0; page.on('request', request => { if (request.url().endsWith('/v1/realtime/tickets')) tickets++; });
-    await page.goto(env.webOrigin); await page.getByRole('button', { name: 'Groups', exact: true }).click();
+    await page.goto(env.webOrigin);
     const email = randomUUID() + '@example.test';
     await page.getByLabel('Email', { exact: true }).fill(email);
     await page.getByRole('button', { name: 'Request code', exact: true }).click();
@@ -173,6 +188,7 @@ describe.skipIf(process.env.A05_FULL_TEST !== '1')('A05 actual producer, actor a
     await page.getByLabel('Display name').fill('Browser owner');
     await page.getByLabel('Date of birth (YYYY-MM-DD)').fill('2000-01-01');
     await page.getByRole('button', { name: 'Verify and sign in' }).click();
+    await page.getByRole('button', { name: 'My circles', exact: true }).click();
     await page.getByLabel('Group name').fill('Browser integration');
     await page.getByRole('button', { name: 'Create group', exact: true }).click();
     await page.getByRole('button', { name: 'Create invitation', exact: true }).click();
@@ -207,7 +223,10 @@ describe.skipIf(process.env.A05_FULL_TEST !== '1')('A05 actual producer, actor a
       expect(tickets).toBeGreaterThan(before); expect(errors).toEqual([]);
       expect(await page.evaluate(() => (window as unknown as { a05Resyncs: number }).a05Resyncs)).toBeGreaterThan(1);
       mkdirSync('.tmp', { recursive: true });
-      await page.screenshot({ path: '.tmp/a05-member-live.png', fullPage: true });
+      await page.screenshot({
+        path: '.tmp/a05-member-live.png', fullPage: true,
+        mask: [page.getByLabel('Invitation link or token')],
+      });
     } finally { raw.disconnect(); }
     await page.getByRole('button', { name: 'Sign out', exact: true }).click();
     await page.getByRole('button', { name: 'Verify and sign in' }).waitFor();

@@ -15,11 +15,16 @@ function Button({ label, onPress, disabled = false, secondary = false }: {
 
 function Field({ label, ...props }: React.ComponentProps<typeof TextInput> & { label: string }) {
   return <View style={styles.field}><Text style={styles.label}>{label}</Text>
-    <TextInput {...props} accessibilityLabel={label} placeholderTextColor="#73849A" style={styles.input} />
+    <TextInput {...props} accessibilityLabel={label} placeholderTextColor="#756F66" style={styles.input} />
   </View>;
 }
 
-export function LoginShell({ controller, config, slots }: { controller: LoginController; config: MobileConfig; slots?: GroupSlots }) {
+export function LoginShell({ controller, config, slots, community }: {
+  controller: LoginController;
+  config: MobileConfig;
+  slots?: GroupSlots;
+  community?: React.ReactNode;
+}) {
   const state = useSyncExternalStore(controller.subscribe, controller.snapshot);
   const [signup, setSignup] = useState(false);
   const [email, setEmail] = useState('');
@@ -29,6 +34,7 @@ export function LoginShell({ controller, config, slots }: { controller: LoginCon
   const [region, setRegion] = useState('IN');
   const [consent, setConsent] = useState(false);
   const [clock, setClock] = useState(Date.now());
+  const [communityOpen, setCommunityOpen] = useState(false);
   const [selectedId, setSelectedId] = useState<string>();
   // The countdown is display-only. Identity remains responsible for OTP expiry,
   // attempts and server throttling. Clear codes/profile inputs after sign-in.
@@ -46,7 +52,7 @@ export function LoginShell({ controller, config, slots }: { controller: LoginCon
     return () => subscription.remove();
   }, [controller]);
   useEffect(() => {
-    if (state.screen !== 'groups') setSelectedId(undefined);
+    if (state.screen !== 'groups') { setSelectedId(undefined); setCommunityOpen(false); }
     if (state.screen === 'groups') { setCode(''); setName(''); setBirthDate(''); setConsent(false); }
   }, [state.screen]);
   const selected = state.groups.find(group => group.id === selectedId);
@@ -59,7 +65,7 @@ export function LoginShell({ controller, config, slots }: { controller: LoginCon
         <View style={styles.container}>
           <View style={styles.brandRow}>
             <View style={styles.mark}><Text style={styles.markText}>C</Text></View>
-            <Text style={styles.brand}>CircleUp</Text>
+            <Text style={styles.brand}>circleup.</Text>
             {config.mode === 'mock' && <View style={styles.badge}><Text style={styles.badgeText}>Demo API</Text></View>}
           </View>
           {state.screen === 'groups' ? <>
@@ -68,11 +74,16 @@ export function LoginShell({ controller, config, slots }: { controller: LoginCon
                 <Text style={styles.link}>Sign out</Text>
               </Pressable>
             </View>
-            {selected ? <GroupScreen key={selected.id} group={selected} onBack={() => setSelectedId(undefined)} slots={slots} /> : <>
+            {communityOpen && community ? <>
+              <Button secondary label="Back to my circles" disabled={false} onPress={() => {
+                setCommunityOpen(false); void controller.loadGroups();
+              }} />
+              {community}
+            </> : selected ? <GroupScreen key={selected.id} group={selected} onBack={() => setSelectedId(undefined)} slots={slots} /> : <>
               <Text style={styles.title}>Good to have{ '\n' }you here.</Text>
               <Text style={styles.subtitle}>Your people, all in one place.</Text>
               {state.error && <Text accessibilityRole="alert" accessibilityLiveRegion="polite" style={styles.error}>{state.error}</Text>}
-              {state.busy && <View style={styles.loading}><ActivityIndicator color="#1D5FD1" /><Text style={styles.hint}>Loading your groups…</Text></View>}
+              {state.busy && <View style={styles.loading}><ActivityIndicator color="#181818" /><Text style={styles.hint}>Loading your groups…</Text></View>}
               {state.groups.map(group => <Pressable key={group.id} accessibilityRole="button" accessibilityLabel={`Open ${group.name}`}
                 onPress={() => setSelectedId(group.id)} style={styles.groupCard}>
                 <View style={styles.groupIcon}><Text style={styles.groupInitial}>{group.name.charAt(0).toUpperCase()}</Text></View>
@@ -85,13 +96,27 @@ export function LoginShell({ controller, config, slots }: { controller: LoginCon
                 <Text style={styles.subtitle}>Groups you create or join will appear here.</Text>
               </View>}
               <View style={styles.actions}>
+                {community && <Button label="Manage circles and invitations" disabled={state.busy}
+                  onPress={() => setCommunityOpen(true)} />}
                 <Button secondary label="Refresh groups" disabled={state.busy} onPress={() => { void controller.loadGroups(); }} />
                 {!!state.nextCursor && <Button secondary label="Load more" disabled={state.busy} onPress={() => { void controller.loadGroups(true); }} />}
               </View>
             </>}
           </> : <>
+            {state.screen === 'email' && <View style={styles.welcome}>
+              <Text style={styles.welcomeLabel}>YOUR PRIVATE SPACE</Text>
+              <Text style={styles.welcomeTitle}>Closer, wherever life takes you.</Text>
+              {[
+                ['01  Your circles', 'Create groups and bring people together.'],
+                ['02  Live location', 'Share your whereabouts on your terms.'],
+                ['03  Shared memories', 'Keep the little moments in one place.'],
+              ].map(([title, detail]) => <View key={title} style={styles.welcomeFeature}>
+                <Text style={styles.welcomeFeatureTitle}>{title}</Text>
+                <Text style={styles.welcomeLabel}>{detail}</Text>
+              </View>)}
+            </View>}
             <Text style={styles.eyebrow}>BETTER, TOGETHER</Text>
-            <Text style={styles.title}>{state.screen === 'code' ? 'Check your\nemail.' : signup ? 'Make room for\nyour people.' : 'Welcome to\nyour circle.'}</Text>
+            <Text style={styles.title}>{state.screen === 'code' ? 'Check your\nemail.' : signup ? 'Make room for\nyour people.' : 'Life is better\ntogether.'}</Text>
             <Text style={styles.subtitle}>{state.screen === 'code' ? `Enter the six-digit code sent to ${state.email}.`
               : 'Share moments. Stay connected. Start with your email.'}</Text>
             <View style={styles.card}>
@@ -141,27 +166,32 @@ export function LoginShell({ controller, config, slots }: { controller: LoginCon
 }
 
 const styles = StyleSheet.create({
-  safe: { flex: 1, backgroundColor: '#F4F7FB' }, flex: { flex: 1 },
+  welcome: { backgroundColor: '#181818', borderRadius: 26, padding: 24, gap: 16 },
+  welcomeLabel: { color: '#D8C7AD', fontSize: 12, lineHeight: 18 },
+  welcomeTitle: { color: '#FFFAF2', fontSize: 28, lineHeight: 35, fontWeight: '600' },
+  welcomeFeature: { backgroundColor: '#292823', borderRadius: 12, padding: 12, gap: 4 },
+  welcomeFeatureTitle: { color: '#FFFAF2', fontSize: 14, fontWeight: '600' },
+  safe: { flex: 1, backgroundColor: '#F5EFE5' }, flex: { flex: 1 },
   page: { flexGrow: 1, paddingHorizontal: 24, paddingTop: 24, paddingBottom: 40, alignItems: 'center' },
   container: { width: '100%', maxWidth: 520, gap: 18 }, brandRow: { flexDirection: 'row', alignItems: 'center', gap: 10, marginBottom: 28 },
-  mark: { width: 36, height: 36, borderRadius: 12, backgroundColor: '#1D5FD1', alignItems: 'center', justifyContent: 'center' },
-  markText: { color: '#FFFFFF', fontWeight: '800', fontSize: 24 }, brand: { color: '#16324F', fontWeight: '700', fontSize: 22 },
+  mark: { width: 36, height: 36, borderRadius: 12, backgroundColor: '#181818', alignItems: 'center', justifyContent: 'center' },
+  markText: { color: '#FFFFFF', fontWeight: '800', fontSize: 24 }, brand: { color: '#181818', fontWeight: '700', fontSize: 22 },
   badge: { marginLeft: 'auto', borderRadius: 20, backgroundColor: '#DDF2EE', paddingHorizontal: 10, paddingVertical: 6 },
-  badgeText: { color: '#087767', fontSize: 12, fontWeight: '600' }, eyebrow: { fontSize: 11, letterSpacing: 2.1, fontWeight: '700', color: '#0F8A7A' },
-  title: { color: '#16324F', fontSize: 39, lineHeight: 46, fontWeight: '700', letterSpacing: -1.2 },
-  subtitle: { color: '#586B80', fontSize: 16, lineHeight: 24 }, card: { padding: 22, gap: 18, borderRadius: 24, backgroundColor: '#FFFFFF', borderWidth: 1, borderColor: '#DCE5F0' },
-  cardTitle: { color: '#16324F', fontSize: 20, fontWeight: '600' }, field: { gap: 8 }, label: { color: '#354C65', fontWeight: '600', fontSize: 13 },
-  input: { backgroundColor: '#F8FAFD', borderWidth: 1, borderColor: '#CBD7E5', borderRadius: 12, paddingHorizontal: 14, paddingVertical: 14, fontSize: 16, color: '#16324F', minHeight: 50 },
-  modeRow: { flexDirection: 'row', backgroundColor: '#F0F4F9', borderRadius: 12, padding: 4 }, mode: { flex: 1, paddingVertical: 10, alignItems: 'center', borderRadius: 9 },
-  modeSelected: { backgroundColor: '#FFFFFF' }, link: { color: '#1D5FD1', fontWeight: '600', fontSize: 14 }, hint: { color: '#586B80', fontSize: 13, lineHeight: 20 },
-  button: { backgroundColor: '#1D5FD1', borderRadius: 12, minHeight: 50, padding: 14, alignItems: 'center', justifyContent: 'center' },
-  buttonText: { color: '#FFFFFF', fontWeight: '600', fontSize: 15 }, secondary: { backgroundColor: '#E8F0FC' }, secondaryText: { color: '#1D5FD1' }, dim: { opacity: 0.5 },
-  consent: { flexDirection: 'row', alignItems: 'center', gap: 10, paddingVertical: 5 }, checkbox: { width: 24, height: 24, borderWidth: 1, borderColor: '#A5B8D1', borderRadius: 6, alignItems: 'center', justifyContent: 'center' },
-  checked: { backgroundColor: '#1D5FD1', borderColor: '#1D5FD1' }, checkText: { color: '#FFFFFF', fontWeight: '700' }, consentText: { flex: 1, fontSize: 13, lineHeight: 20, color: '#586B80' },
+  badgeText: { color: '#087767', fontSize: 12, fontWeight: '600' }, eyebrow: { fontSize: 11, letterSpacing: 2.1, fontWeight: '700', color: '#756F66' },
+  title: { color: '#181818', fontSize: 39, lineHeight: 46, fontWeight: '700', letterSpacing: -1.2 },
+  subtitle: { color: '#756F66', fontSize: 16, lineHeight: 24 }, card: { padding: 22, gap: 18, borderRadius: 24, backgroundColor: '#FFFFFF', borderWidth: 1, borderColor: '#D8C7AD' },
+  cardTitle: { color: '#181818', fontSize: 20, fontWeight: '600' }, field: { gap: 8 }, label: { color: '#35312B', fontWeight: '600', fontSize: 13 },
+  input: { backgroundColor: '#FFFAF2', borderWidth: 1, borderColor: '#D8C7AD', borderRadius: 12, paddingHorizontal: 14, paddingVertical: 14, fontSize: 16, color: '#181818', minHeight: 50 },
+  modeRow: { flexDirection: 'row', backgroundColor: '#EAE0D2', borderRadius: 12, padding: 4 }, mode: { flex: 1, paddingVertical: 10, alignItems: 'center', borderRadius: 9 },
+  modeSelected: { backgroundColor: '#FFFFFF' }, link: { color: '#181818', fontWeight: '600', fontSize: 14 }, hint: { color: '#756F66', fontSize: 13, lineHeight: 20 },
+  button: { backgroundColor: '#181818', borderRadius: 12, minHeight: 50, padding: 14, alignItems: 'center', justifyContent: 'center' },
+  buttonText: { color: '#FFFFFF', fontWeight: '600', fontSize: 15 }, secondary: { backgroundColor: '#D8C7AD' }, secondaryText: { color: '#181818' }, dim: { opacity: 0.5 },
+  consent: { flexDirection: 'row', alignItems: 'center', gap: 10, paddingVertical: 5 }, checkbox: { width: 24, height: 24, borderWidth: 1, borderColor: '#BBAA91', borderRadius: 6, alignItems: 'center', justifyContent: 'center' },
+  checked: { backgroundColor: '#181818', borderColor: '#181818' }, checkText: { color: '#FFFFFF', fontWeight: '700' }, consentText: { flex: 1, fontSize: 13, lineHeight: 20, color: '#756F66' },
   textAction: { paddingVertical: 12, alignItems: 'center' }, error: { color: '#A51E32', backgroundColor: '#FFF0F2', padding: 14, borderRadius: 12, lineHeight: 21, fontSize: 14 },
-  footer: { textAlign: 'center', color: '#586B80', fontSize: 12, marginTop: 5 }, topline: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between' },
-  groupCard: { flexDirection: 'row', gap: 14, alignItems: 'center', backgroundColor: '#FFFFFF', padding: 18, borderRadius: 18, borderWidth: 1, borderColor: '#DCE5F0' },
-  groupIcon: { width: 48, height: 48, borderRadius: 16, backgroundColor: '#E8F0FC', alignItems: 'center', justifyContent: 'center' },
-  groupInitial: { color: '#1D5FD1', fontSize: 22, fontWeight: '700' }, groupTitle: { color: '#16324F', fontWeight: '600', fontSize: 17, marginBottom: 4 },
-  chevron: { fontSize: 28, color: '#73849A' }, loading: { flexDirection: 'row', alignItems: 'center', gap: 10 }, actions: { gap: 10 },
+  footer: { textAlign: 'center', color: '#756F66', fontSize: 12, marginTop: 5 }, topline: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between' },
+  groupCard: { flexDirection: 'row', gap: 14, alignItems: 'center', backgroundColor: '#FFFFFF', padding: 18, borderRadius: 18, borderWidth: 1, borderColor: '#D8C7AD' },
+  groupIcon: { width: 48, height: 48, borderRadius: 16, backgroundColor: '#D8C7AD', alignItems: 'center', justifyContent: 'center' },
+  groupInitial: { color: '#181818', fontSize: 22, fontWeight: '700' }, groupTitle: { color: '#181818', fontWeight: '600', fontSize: 17, marginBottom: 4 },
+  chevron: { fontSize: 28, color: '#756F66' }, loading: { flexDirection: 'row', alignItems: 'center', gap: 10 }, actions: { gap: 10 },
 });

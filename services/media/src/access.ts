@@ -1,3 +1,4 @@
+import type { FastifyRequest } from 'fastify';
 import { MediaError } from './errors.js';
 import { uuidPattern, type PolicyContext, type Scope } from './policies.js';
 
@@ -10,9 +11,9 @@ export interface Membership extends PolicyContext {
 // Inject verified Identity and mTLS Groups adapters at composition time. Neither
 // browser headers nor local policy edits establish membership/admin privileges.
 export interface MediaAccess {
-  authenticate(authorization?: string): Promise<string>;
+  authenticate(authorization?: string, request?: FastifyRequest): Promise<string>;
   membership(userId: string, groupId: string): Promise<Membership>;
-  authorizeAdmin(userId: string, scope: Scope): Promise<void>;
+  authorizeAdmin(userId: string, scope: Scope, request?: FastifyRequest): Promise<void>;
 }
 
 // Bound peer calls without retaining request processing after a timeout. Real

@@ -1,0 +1,81 @@
+# 06 · Run the persistent local workspace
+
+[Task index](README.md) | [Previous · Integration](05-integration.md) | [Next · Identity closeout](07-identity-closeout.md)
+
+Before: the integration command created real providers, verified them, then closed all listeners. After: `pnpm local:up` keeps the same service composition running for manual browser use. Acceptance tests and the launcher now share [providers.ts](../../scripts/local/providers.ts), [certificates.ts](../../scripts/local/certificates.ts) and [gateway.ts](../../scripts/local/gateway.ts), so startup fixes do not create a separate test-only architecture.
+
+The gateway helper now creates the ignored `.tmp` parent before allocating its private scratch directory. `mkdirSync(path, { recursive: true })` creates missing parent directories and succeeds when they already exist; `mkdtempSync` then creates a unique child. A fresh checkout previously failed with ENOENT before APISIX started because ignored directories are not copied by Git. This fix changes local startup only and adds no dependency.
+
+## Start and stop
+
+From the integration checkout, with Docker Desktop running:
+
+```powershell
+cd D:\fullstack-project\.tmp\release-end-to-end
+pnpm local:up
+```
+
+Keep that terminal open. The launcher prints LOCAL_APP_READY after all providers, demo setup and browser listeners are ready. To stop it from another terminal:
+
+```powershell
+cd D:\fullstack-project\.tmp\release-end-to-end
+pnpm local:down
+```
+
+The stop command checks the running instance identifier before stopping its process, removes only that instance's gateway, and stops the circleup-local-app database containers. It does not delete the persistent PostgreSQL volume. If the process is already gone, it only cleans up its recorded gateway and containers.
+
+| Local link | Purpose |
+| --- | --- |
+| http://localhost:5175 | Developer dashboard, demo account list, local OTP inbox and development MFA code |
+| http://localhost:5173 | Connected member app: circles, maps, memories and notifications |
+| http://localhost:5174 | Connected admin app: Groups, Location and Media policies |
+
+Use localhost consistently. These listeners bind only to this computer. They are not public deployment links or a native Android installation. The separate launcher uses HTTP localhost for browser development, which Chromium treats as a potentially trustworthy local origin and permits for localhost Secure cookies. Private API/gRPC calls still use verified TLS/mTLS. The ordinary HTTPS Vite configuration and production transport rules are unchanged; do not deploy this launcher.
+
+## Real behavior and fixtures
+
+The APIs, database changes, membership checks, token verification, MFA, APISIX routing and workers are real local implementations. PostgreSQL uses a named local-postgres volume in the isolated circleup-local-app project. Valkey uses its own loopback port. This is separate from integration-test databases and the older development gateway.
+
+The launcher provisions three reserved demo accounts, creates their circle through actual APIs, joins members through invitations, enables Media using an actual elevated admin credential and submits a sample image. A running image consumer processes the upload through its stream. A map pin and welcome notification are synthetic demo data, not actual people/location/delivery evidence.
+
+The OTP mailbox captures local messages instead of sending email. The dashboard deliberately shows the development authenticator code for the seeded local admin. It is a developer tool, never a product route or production recovery method. Its HTTP server checks Host, rejects cross-site fetches, binds loopback, disables caching and does not enable CORS. It exposes neither signing keys nor arbitrary files.
+
+Keys, certificates and the demo admin secret are recreated at startup. Existing browser sessions therefore require sign-in after a restart. Certificates are short-lived local development material; restarting refreshes them. The fixture setup clears OTP cooldown only for the three reserved demo emails in this launcher's own database, so interactive requests can begin immediately. The reserved synthetic admin’s MFA attempt/counter fixture is also reset before browser listeners open, so seeding does not consume the first interactive authenticator code. Ordinary user OTP and MFA rules are unchanged.
+
+## Important syntax and startup order
+
+From [app.mts](../../scripts/local/app.mts):
+
+```ts
+const providers = await startLocalProviders({ webOrigin: 'http://localhost:5173', adminWebOrigin: 'http://localhost:5174' });
+```
+
+The object supplies two exact browser origins. `await` ensures Identity, Groups, Location, Realtime and their private dependencies are initialized before Media is connected. `.mts` explicitly selects a TypeScript ES module, allowing top-level await without changing every package's module format.
+
+Media and Notifications migrations run against their own local databases before their routes start. Each migration and its filename receipt commit together, so restart does not blindly replay an existing table definition. The checked-in migration files remain the source of schema changes.
+
+```ts
+const gateway = localGateway(urls, providers.tls, providers.clientTls, 18444);
+```
+
+The shared gateway builder receives actual listener URLs and temporary TLS material. APISIX validates backend certificates and presents its authorized client certificate. The browser apps use relative /v1 requests; the Vite proxy forwards these through verified HTTPS rather than sending requests to mocks.
+
+The worker loop serializes revocation publication/consumption, Media outbox dispatch and image processing. It retries dependency failures instead of acknowledging unfinished work. The existing Groups/Location producer and feed loop runs in the shared providers. The loopback dashboard reports the local worker status.
+
+## Known limits
+
+Identity-policy and aggregate-audit handlers are absent from the release snapshot. The local admin menu omits those unfinished pages rather than substituting mock results. The normal deployed/admin entry retains its existing menu. External email, deployed private storage/queue infrastructure and physical Android behavior remain separate acceptance work.
+
+If a port is busy, stop the owner intentionally before retrying; this launcher does not kill unrelated processes or silently choose another browser port. Inspect `.tmp/local-app.err.log` and `.tmp/local-app.out.log` when started by the assistant in the background. Start from the documented directory because source paths and runtime records are relative to it.
+
+## Verification
+
+Verified after startup: all six services returned HTTP 200 for health and readiness over mTLS. A real Chrome session passed admin email login, authenticator MFA and a Groups policy read. A separate member session passed login, opening the three-member circle, live realtime connection, viewing the processed sample image and loading the persisted welcome notification. The browser used ordinary HTTP localhost without a certificate-validation bypass. Focused TLS/session/browser tests passed 26 cases; the developer-dashboard boundary test also passed.
+
+Exercise: request a demo code in the member app, retrieve it from the dashboard, open the demo circle, download its processed image and mark its welcome notification read. Then sign in to admin with the same demo email and the current dashboard authenticator code. Explain which steps use fixtures and which persist actual SQL changes.
+
+The realtime transport requires an absolute API origin because it constructs a URL before requesting a ticket. The web host now falls back to `window.location.origin`, while ordinary relative API requests still pass through the Vite proxy. An empty string worked for ordinary fetch paths but failed this URL-construction step once a circle became active. The three-member seeded circle exercises that path.
+
+## Draft PR verification
+
+On the integration candidate including release Media expiry fix #33, local `pnpm check` passed lint, type checks, contracts, 289 tests (109 opt-in cases skipped) and both builds. `pnpm integration:verify` separately passed 11 actual-provider/gateway/browser/mobile-adapter cases, with one older standalone browser case skipped. Generated screenshots/reports were moved under ignored `.tmp/working-features-evidence` and are excluded from source control. Hosted GitHub Actions were intentionally skipped at Nandha’s request because available Actions time was exhausted. These are local author checks, not independent review or production acceptance.

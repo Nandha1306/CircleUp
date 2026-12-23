@@ -1,0 +1,228 @@
+import { execFileSync } from 'node:child_process';
+import { randomUUID } from 'node:crypto';
+import { mkdirSync, readFileSync, readdirSync, writeFileSync } from 'node:fs';
+import { join, resolve } from 'node:path';
+import { Agent } from 'node:https';
+import { createServer as probeServer } from 'node:net';
+import { createServer as createViteServer } from 'vite';
+import pg from 'pg';
+import sharp from 'sharp';
+import { TOTP, Secret } from 'otpauth';
+import { startLocalProviders } from './providers';
+import { localGateway } from './gateway';
+import { localDashboard } from './dashboard';
+import { createService } from '../../packages/server';
+import { register as mediaRoutes } from '../../services/media/src/routes';
+import { register as notificationRoutes } from '../../services/notifications/src/routes';
+import { memberAccess } from '../../services/media/src/member-access';
+import { GrpcMembership } from '../../services/media/src/membership-grpc';
+import { ReservationStore } from '../../services/media/src/reservations';
+import { PolicyStore } from '../../services/media/src/policies';
+import { UploadStore } from '../../services/media/src/uploads';
+import { AlbumStore } from '../../services/media/src/albums';
+import { FilePrivateObjects } from '../../services/media/src/objects';
+import { ImageWorker } from '../../services/media/src/image-worker';
+import { ImageConsumer } from '../../services/media/src/image-consumer';
+import { ValkeyEvents, OutboxDispatcher } from '../../services/media/src/outbox';
+import { EventStream, identityStream, revocationGroup } from '../../packages/events/stream';
+import { OutboxRepository } from '../../services/identity/src/events/repository';
+import { OutboxPublisher } from '../../services/identity/src/events/publisher';
+import { RevocationRepository } from '../../services/realtime/src/events/repository';
+import { RevocationConsumer } from '../../services/realtime/src/events/consumer';
+
+if (process.env.NODE_ENV === 'production') throw new Error('Local app cannot start in production');
+// Fail before provisioning if another application already owns the requested links.
+for (const port of [5173, 5174, 5175, 18444]) {
+  await new Promise<void>((resolve, reject) => {
+    const probe = probeServer();
+    probe.once('error', () => reject(new Error('Local app port is already in use: ' + port)));
+    probe.listen(port, '127.0.0.1', () => probe.close(() => resolve()));
+  });
+}
+Object.assign(process.env, { CIRCLEUP_LOCAL: '1', CIRCLEUP_LOCAL_MTLS: '1',
+  EVENTS_LOCAL_FIXTURE: '1', REALTIME_LOCAL_FIXTURE: '1' });
+const directory = resolve('.tmp/local-app');
+mkdirSync(directory, { recursive: true });
+const temporary = join(directory, 'temp');
+mkdirSync(temporary, { recursive: true });
+process.env.TEMP = temporary;
+process.env.TMP = temporary;
+execFileSync('docker', ['compose', '-f', 'scripts/local/compose.yaml', 'up', '-d', '--wait'], {
+  stdio: 'inherit', timeout: 120_000,
+});
+const base = 'postgres://local_app:local-development-only@127.0.0.1:35434/';
+const bootstrap = new pg.Pool({ connectionString: base + 'circleup_local_identity' });
+try {
+  for (const name of ['identity', 'groups', 'location', 'realtime', 'media', 'notifications']) {
+    const database = 'circleup_' + name;
+    if (!(await bootstrap.query('SELECT 1 FROM pg_database WHERE datname=$1', [database])).rowCount) {
+      await bootstrap.query('CREATE DATABASE "' + database + '"');
+    }
+  }
+} finally { await bootstrap.end(); }
+Object.assign(process.env, {
+  IDENTITY_DATABASE_URL: base + 'circleup_identity', GROUPS_TEST_URL: base + 'circleup_groups',
+  LOCATION_TEST_URL: base + 'circleup_location', REALTIME_DATABASE_URL: base + 'circleup_realtime',
+  EVENTS_VALKEY_URL: 'redis://127.0.0.1:36380', REALTIME_TICKETS_URL: 'redis://127.0.0.1:36380/1',
+  REALTIME_REPLAY_URL: 'redis://127.0.0.1:36380/2',
+});
+const providers = await startLocalProviders({ webOrigin: 'http://localhost:5173', adminWebOrigin: 'http://localhost:5174' });
+const mediaPool = new pg.Pool({ connectionString: base + 'circleup_media' });
+const notificationPool = new pg.Pool({ connectionString: base + 'circleup_notifications' });
+async function migrate(pool: pg.Pool, folder: string) {
+  await pool.query('CREATE TABLE IF NOT EXISTS local_migrations(name text PRIMARY KEY)');
+  for (const file of readdirSync(folder).filter(file => file.endsWith('.sql')).sort()) {
+    const client = await pool.connect();
+    try {
+      await client.query('BEGIN');
+      if (!(await client.query('SELECT 1 FROM local_migrations WHERE name=$1', [file])).rowCount) {
+        // Strip only standalone transaction delimiters from these checked-in migrations.
+        const sql = readFileSync(join(folder, file), 'utf8').replace(/^\s*(?:BEGIN|COMMIT);\s*$/gim, '');
+        await client.query(sql);
+        await client.query('INSERT INTO local_migrations(name) VALUES($1)', [file]);
+      }
+      await client.query('COMMIT');
+    } catch (error) { await client.query('ROLLBACK'); throw error; }
+    finally { client.release(); }
+  }
+}
+await migrate(mediaPool, 'services/media/migrations');
+await migrate(notificationPool, 'services/notifications/migrations');
+const peer = new GrpcMembership({ address: 'localhost:' + providers.membershipPort,
+  caPath: join(providers.memberTls, 'ca.pem'), certPath: join(providers.memberTls, 'cert.pem'), keyPath: join(providers.memberTls, 'key.pem') });
+await peer.ready();
+const objects = new FilePrivateObjects(join(directory, 'objects'));
+const uploads = new UploadStore(mediaPool, objects);
+const reservations = new ReservationStore(mediaPool);
+const events = new ValkeyEvents('redis://127.0.0.1:36380/3');
+const dispatcher = new OutboxDispatcher(mediaPool, events);
+const images = new ImageConsumer(mediaPool, events, new ImageWorker(mediaPool, objects), 'local-' + randomUUID());
+await images.ready();
+const media = createService('media', app => mediaRoutes(app, {
+  store: reservations, policies: new PolicyStore(mediaPool), uploads, albums: new AlbumStore(mediaPool, objects),
+  access: memberAccess(peer), outbox: dispatcher, membershipPeer: peer,
+}));
+process.env.DATABASE_URL = base + 'circleup_notifications';
+const notifications = createService('notifications', notificationRoutes);
+const address = async (app: typeof media) => (await app.listen({ host: '127.0.0.1', port: 0 })).replace('http:', 'https:');
+const urls = { ...providers.urls, media: await address(media), notifications: await address(notifications) };
+const gateway = localGateway(urls, providers.tls, providers.clientTls, 18444);
+process.once('uncaughtException', error => {
+  console.error(error.message);
+  try { gateway.close(); } finally { process.exit(1); }
+});
+const revocations = new EventStream(process.env.EVENTS_VALKEY_URL!, identityStream, revocationGroup);
+await revocations.ready(); await revocations.group();
+const publisher = new OutboxPublisher(new OutboxRepository(providers.identityPool), revocations);
+const consumer = new RevocationConsumer(new RevocationRepository(providers.realtimePool), revocations, 'local-app');
+let workerStatus = 'running';
+let stopped = false;
+const worker = (async () => {
+  let ticks = 0;
+  while (!stopped) {
+    try {
+      await publisher.tick(); await consumer.tick(); await dispatcher.flush(); await images.tick();
+      if (++ticks % 100 === 0) { await reservations.expireReservations(); await uploads.cleanupExpired(); }
+      workerStatus = 'running';
+    } catch { workerStatus = 'retrying a dependency'; }
+    await new Promise(resolve => setTimeout(resolve, 250));
+  }
+})();
+const accounts = [
+  { email: 'nandha.demo@example.test', name: 'Nandha · local admin' },
+  { email: 'pavi.demo@example.test', name: 'Pavi · local member' },
+  { email: 'mohan.demo@example.test', name: 'Mohan · local member' },
+];
+// Reset OTP cooldown only for reserved fixture accounts in this launcher's own database.
+await providers.identityPool.query('DELETE FROM identity.email_challenges WHERE email=ANY($1::text[])', [accounts.map(account => account.email)]);
+const originalFetch = globalThis.fetch;
+globalThis.fetch = providers.trustedFetch;
+const secret = new Secret({ size: 20 });
+const authenticator = new TOTP({ secret });
+try {
+  const members = [];
+  for (const account of accounts) members.push(await providers.nativeLogin(account.email));
+  const owner = members[0];
+  writeFileSync(providers.adminGrantsFile, JSON.stringify([{ accountId: owner.identity!.userId, secret: secret.base32,
+    grants: ['identity', 'groups', 'location', 'media'].map(domain => ({ domain, type: 'global' })) }]));
+  const listed = await providers.api(owner, urls.groups, '/v1/groups');
+  let circle = listed.body.items.find((item: { name: string }) => item.name === 'CircleUp demo');
+  if (!circle) circle = (await providers.api(owner, urls.groups, '/v1/groups', 'POST', { name: 'CircleUp demo' })).body;
+  for (const member of members.slice(1)) {
+    const mine = await providers.api(member, urls.groups, '/v1/groups');
+    if (mine.body.items.some((item: { id: string }) => item.id === circle.id)) continue;
+    const invite = await providers.api(owner, urls.groups, `/v1/groups/${circle.id}/invites`, 'POST', { channel: 'email', email: member.identity!.email });
+    const joined = await providers.api(member, urls.groups, '/v1/groups/invites/response', 'POST', { decision: 'accept' }, invite.body.link);
+    if (joined.status !== 204) throw new Error('Local demo join failed');
+  }
+  // This reserved fixture admin is reprovisioned before any browser listener starts.
+  await providers.identityPool.query('DELETE FROM identity.admin_mfa_state WHERE account_id=$1', [owner.identity!.userId]);
+  const elevated = await providers.trustedFetch(urls.identity + '/v1/auth/admin/session', {
+    method: 'POST', headers: { Authorization: 'Bearer ' + await owner.access(), 'X-CircleUp-Client': 'mobile', 'Content-Type': 'application/json' },
+    body: JSON.stringify({ code: authenticator.generate() }),
+  });
+  if (!elevated.ok) throw new Error('Local admin provisioning failed');
+  const adminToken = (await elevated.json()).accessToken;
+  const adminHeaders = { Authorization: 'Bearer ' + adminToken, 'Content-Type': 'application/json', 'Idempotency-Key': randomUUID() };
+  const policyPath = '/v1/admin/policies/media';
+  const current = await (await providers.trustedFetch(urls.media + policyPath + '?scopeType=global', { headers: adminHeaders })).json();
+  const enabled = await providers.trustedFetch(urls.media + policyPath, { method: 'PUT', headers: adminHeaders,
+    body: JSON.stringify({ scope: { type: 'global' }, expectedVersion: current.version,
+      values: { ...current.values, enabled: true }, reason: 'Enable isolated local demonstration' }) });
+  if (!enabled.ok) throw new Error('Local Media activation failed');
+  await providers.api(owner, urls.location, `/v1/groups/${circle.id}/location/pins`, 'POST', {
+    latitude: 0.001, longitude: 0.001, label: 'Demo meeting point',
+  });
+  const existing = await (await providers.trustedFetch(urls.media + `/v1/groups/${circle.id}/photos`, {
+    headers: { Authorization: 'Bearer ' + await owner.access() },
+  })).json();
+  if (!existing.items?.length) {
+    const bytes = await sharp({ create: { width: 400, height: 240, channels: 3, background: '#d8c7ad' } }).png().toBuffer();
+    const reservation = await providers.trustedFetch(urls.media + `/v1/groups/${circle.id}/photos`, {
+      method: 'POST', headers: { Authorization: 'Bearer ' + await owner.access(), 'Content-Type': 'application/json', 'Idempotency-Key': randomUUID() },
+      body: JSON.stringify({ contentType: 'image/png', bytes: bytes.length, caption: 'Local sample image' }),
+    });
+    if (reservation.status !== 201) throw new Error('Local sample reservation failed');
+    const grant = await reservation.json();
+    const upload = await providers.trustedFetch(urls.media + `/v1/groups/${circle.id}/photos/${grant.photoId}/upload`, {
+      method: 'PUT', headers: { Authorization: 'Bearer ' + await owner.access(), 'Content-Type': 'image/png', 'Upload-Token': grant.uploadToken },
+      body: bytes as unknown as BodyInit,
+    });
+    if (upload.status !== 204) throw new Error('Local sample upload failed');
+    const complete = await providers.trustedFetch(urls.media + `/v1/groups/${circle.id}/photos/${grant.photoId}/complete`, {
+      method: 'POST', headers: { Authorization: 'Bearer ' + await owner.access(), 'Idempotency-Key': randomUUID() },
+    });
+    if (complete.status !== 202) throw new Error('Local sample completion failed');
+  }
+  await providers.identityPool.query('DELETE FROM identity.admin_mfa_state WHERE account_id=$1', [owner.identity!.userId]);
+  for (const member of members) await notificationPool.query(`INSERT INTO notifications(user_id,kind,title,group_id)
+    SELECT $1,'local.demo','Welcome to your local CircleUp workspace',$2
+    WHERE NOT EXISTS(SELECT 1 FROM notifications WHERE user_id=$1 AND kind='local.demo')`, [member.identity!.userId, circle.id]);
+} finally { globalThis.fetch = originalFetch; }
+await providers.identityPool.query('DELETE FROM identity.email_challenges WHERE email=ANY($1::text[])', [accounts.map(account => account.email)]);
+providers.mailbox.clear();
+const proxy = { '/v1': { target: gateway.origin, changeOrigin: true, ws: true, agent: new Agent({ ca: providers.ca }) } };
+const web = await createViteServer({ configFile: false, root: 'apps/web', mode: 'member', server: {
+  host: '127.0.0.1', port: 5173, strictPort: true, proxy, fs: { allow: [resolve('.')] },
+} });
+const admin = await createViteServer({ configFile: false, root: 'apps/admin', mode: 'desktop-local', server: {
+  host: '127.0.0.1', port: 5174, strictPort: true, proxy, fs: { allow: [resolve('.')] },
+} });
+await web.listen(); await admin.listen();
+const instance = randomUUID();
+const dashboard = await localDashboard({ instance, mailbox: providers.mailbox, authenticator, accounts,
+  workerStatus: () => workerStatus });
+writeFileSync(join(directory, 'runtime.json'), JSON.stringify({ pid: process.pid, instance, directory: resolve('.'), container: gateway.container }));
+console.log('LOCAL_APP_READY http://localhost:5175 | member http://localhost:5173 | admin http://localhost:5174');
+let closing = false;
+async function close() {
+  if (closing) return; closing = true; stopped = true;
+  await worker;
+  await Promise.all([web.close(), admin.close()]);
+  await new Promise<void>(resolve => dashboard.close(() => resolve()));
+  gateway.close();
+  await Promise.all([notifications.close(), media.close()]);
+  peer.close(); revocations.close(); await events.close();
+  await notificationPool.end(); await mediaPool.end(); await providers.close();
+}
+for (const signal of ['SIGINT', 'SIGTERM'] as const) process.once(signal, () => { void close().then(() => process.exit(0)); });

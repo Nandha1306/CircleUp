@@ -11,9 +11,9 @@ coverage/
 .DS_Store
 ~$*
 .tmp/
+outputs/
+.pnpm-store/
 
 __pycache__/
 
 docs v2\archive
-
-learning

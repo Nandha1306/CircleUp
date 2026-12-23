@@ -20,9 +20,12 @@ function device(body: unknown): body is Device {
     && typeof body.token === 'string' && body.token.length >= 16 && body.token.length <= 512;
   if (!exact(body,['platform','webPush']) || body.platform !== 'web') return false;
   const sub = body.webPush;
-  return exact(sub,['endpoint','p256dh','auth']) && typeof sub.endpoint === 'string'
-    && !/\s/.test(sub.endpoint) && URL.canParse(sub.endpoint,'https://localhost/')
-    && typeof sub.p256dh === 'string' && typeof sub.auth === 'string';
+  if (!exact(sub,['endpoint','p256dh','auth']) || typeof sub.endpoint !== 'string'
+    || /\s/.test(sub.endpoint) || !URL.canParse(sub.endpoint)) return false;
+  const url = new URL(sub.endpoint);
+  return url.protocol === 'https:' && !url.username && !url.password && !url.hash
+    && typeof sub.p256dh === 'string' && !!sub.p256dh.trim()
+    && typeof sub.auth === 'string' && !!sub.auth.trim();
 }
 
 export function registerWrites(app: FastifyInstance, authenticate: Principal) {

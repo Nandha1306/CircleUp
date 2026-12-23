@@ -1,5 +1,6 @@
 import { createRosterGroup } from './repositories/roster.repository.js';
 import type { FastifyInstance } from 'fastify';
+import { installSnapshotValidators } from '../../../packages/server/policy-http.js';
 import cors from '@fastify/cors';
 
 import {
@@ -8,7 +9,7 @@ import {
   getGroupById,
 } from './repositories/group.repository.js';
 
-import { checkDatabaseConnection, policy, getPool } from './db.js';
+import { checkDatabaseConnection, getPool } from './db.js';
 import { actor, registerActions } from './actions.js';
 import { installMembers, memberMode } from '../../../packages/member-auth/requests.js';
 import { producerEnabled } from '../../../packages/events/producer.js';
@@ -22,6 +23,7 @@ interface GroupParams {
 }
 
 export function register(app: FastifyInstance) {
+  installSnapshotValidators(app);
   const realMembers = memberMode();
   if (realMembers) installMembers(app);
   app.addHook('onRequest', async (request, reply) => {
@@ -48,6 +50,7 @@ export function register(app: FastifyInstance) {
       ...(process.env.MEMBER_WEB_ORIGIN ? [process.env.MEMBER_WEB_ORIGIN] : []),
     ],
     methods: ['GET', 'POST', 'PUT', 'DELETE', 'OPTIONS'],
+    exposedHeaders: ['ETag'],
   });
 
   app.addHook('preHandler', async (request, reply) => {
@@ -119,7 +122,6 @@ export function register(app: FastifyInstance) {
         currency,
         actor(request)!.id,
         'IN',
-        (await policy()).min_size,
       );
 
       return reply.code(201).send(group);
@@ -130,7 +132,6 @@ export function register(app: FastifyInstance) {
   app.get('/v1/groups', async (request, reply) => {
     const groups = await listGroups(
       actor(request)!.id,
-      (await policy()).min_size,
     );
 
     return reply.code(200).send(groups);
@@ -159,7 +160,6 @@ export function register(app: FastifyInstance) {
       const group = await getGroupById(
         groupId,
         actor(request)!.id,
-        (await policy()).min_size,
       );
 
       if (!group) {

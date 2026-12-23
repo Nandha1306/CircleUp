@@ -13,6 +13,9 @@ import { EligibilityService } from './eligibility/service.js';
 import { PostgresEligibilityAccounts } from './eligibility/repository.js';
 import { startEligibility } from './eligibility/server.js';
 import { AdminService } from './admin.js';
+import { ProfileService } from './profile.js';
+import { PostgresProfileRepository } from './profile-repository.js';
+import { IdentityPolicies } from './policies.js';
 
 /** Compose the guarded local providers; production email delivery remains a separate integration. */
 export async function localIdentity(pool: Pool) {
@@ -21,6 +24,7 @@ export async function localIdentity(pool: Pool) {
   }
   const secret = process.env.IDENTITY_OTP_SECRET;
   const webOrigin = process.env.IDENTITY_WEB_ORIGIN;
+  const adminWebOrigin = process.env.IDENTITY_ADMIN_WEB_ORIGIN;
   const tlsDirectory = process.env.IDENTITY_GRPC_TLS_DIR;
   const fingerprint = process.env.IDENTITY_GROUPS_CERT_FINGERPRINT;
 
@@ -30,6 +34,13 @@ export async function localIdentity(pool: Pool) {
   if (!webOrigin || new URL(webOrigin).origin !== webOrigin || !webOrigin.startsWith('https://')) {
     throw new Error('Identity requires an exact HTTPS web origin');
   }
+  if (
+    adminWebOrigin &&
+    (new URL(adminWebOrigin).origin !== adminWebOrigin || !adminWebOrigin.startsWith('https://'))
+  ) {
+    throw new Error('Identity requires an exact HTTPS admin origin');
+  }
+
   if (!tlsDirectory || !fingerprint) {
     throw new Error('Identity eligibility TLS configuration is incomplete');
   }
@@ -60,9 +71,12 @@ export async function localIdentity(pool: Pool) {
   });
 
   const dependencies: IdentityDependencies = {
+    policies: new IdentityPolicies(pool),
+    profile: new ProfileService(new PostgresProfileRepository(pool)),
     registration,
     sessions,
     webOrigin,
+    adminWebOrigin,
     delivery,
     session: (account, transaction) => sessions.create(account, transaction),
     ...(process.env.IDENTITY_ADMIN_GRANTS_FILE ? {

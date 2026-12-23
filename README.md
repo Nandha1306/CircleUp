@@ -1,8 +1,14 @@
 # CircleUp · Stage A
 
+The original [public task Tracker](https://docs.google.com/spreadsheets/d/1QQPGrBOUH8EN3gBO4m1HdLQDOyrNzI8y/edit?gid=1457933889#gid=1457933889) owns current task status and yellow MVP scope. Local Excel files are dated planning snapshots. Current web/mobile work follows the [approved UI baseline](learning/clients/ui-baseline.md).
+
+Use `D:\fullstack-project` as the primary release checkout after reconciliation. Separate `.tmp` worktrees keep their own branches and indexes; a PR merge does not update another checkout automatically. See [safe reconciliation and recovery](learning/git-and-ci/02-worktree-reconciliation.md) before switching a dirty workspace.
+
 Start with the [learning handbook](learning/README.md) for beginner explanations, service guides and practical exercises. Every implementation change must update its matching lesson so you can explain and modify the code independently.
 
-This is the local starter for two MVP sprints. The [Excel tracker](docs%20v2/CircleUp%20-%20Stage%20A%20-%20Team%20and%20DevOps.xlsx) is the current source of ownership, estimates and story IDs. Earlier planning documents use the previous split.
+[CI runner lessons](learning/git-and-ci/README.md) explain browser test runner requirements.
+
+This is the local starter for two MVP sprints. The [Excel tracker](docs%20v2/CircleUp%20-%20Stage%20A%20-%20Team%20and%20DevOps.xlsx) retains historical ownership, estimates and story IDs. Use the public Tracker above for current work; earlier planning documents use the previous split.
 
 ## Start locally
 
@@ -84,3 +90,11 @@ MO-A05: [Album, upload and download guide](services/media/album/README.md) and [
 [Stage A regression matrix](tests/NI-STAGE-A.md)
 
 MO-A06 local implementation: [Android sharing safety and remaining integration](apps/mobile/features/location/README.md). Integration base: release; changes stay on feature branches.
+
+## Integrated release verification and study
+
+Run `pnpm integration:verify` for isolated actual-service, APISIX and browser acceptance (Docker and a browser runtime required). See the [task-by-task learning path](learning/tasks/README.md) for all four owners, actual source excerpts, TypeScript syntax, business logic and current verification limits. Member/gateway web modes share one login across My circles, Live location, Memories and Notifications.
+
+## Persistent local app
+
+Run `pnpm local:up` with Docker Desktop running, then open http://localhost:5175 for member/admin links and local demo codes. Stop with `pnpm local:down`. This local-only launcher uses actual services with explicit demo email/data fixtures. See the [startup lesson](learning/tasks/06-local-runtime.md).

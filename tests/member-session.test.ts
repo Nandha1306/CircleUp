@@ -8,6 +8,44 @@ function response(seconds: number, sessionId = 'session-one') {
 }
 afterEach(() => { vi.unstubAllGlobals(); vi.useRealTimers(); });
 describe('member session lifecycle', () => {
+  it.each(['web', 'mobile'] as const)('reuses %s credential transport for profile changes', async platform => {
+    const profile = { id: 'user-one', displayName: 'New name' };
+    const fetch = vi.fn().mockResolvedValueOnce(Response.json(response(300)))
+      .mockResolvedValueOnce(Response.json(profile));
+    vi.stubGlobal('fetch', fetch);
+    const member = new MemberSession({ origin: 'https://identity.example', platform, changed() {} });
+    await member.verify('member@example.test', '123456');
+    expect(await member.profile('New name')).toEqual(profile);
+    const [url, request] = fetch.mock.calls[1];
+    expect(url).toBe('https://identity.example/v1/auth/profile');
+    expect(request.method).toBe('PATCH');
+    expect(JSON.parse(request.body)).toEqual({ displayName: 'New name' });
+    expect(request.headers.Authorization).toBe(platform === 'mobile' ? 'Bearer ' + await member.access() : undefined);
+  });
+
+  it('discards profile responses from a disposed login', async () => {
+    let finish!: (value: Response) => void;
+    vi.stubGlobal('fetch', vi.fn().mockResolvedValueOnce(Response.json(response(300)))
+      .mockImplementationOnce(() => new Promise(resolve => { finish = resolve; })));
+    const member = new MemberSession({ origin: 'https://identity.example', platform: 'mobile', changed() {} });
+    await member.verify('member@example.test', '123456');
+    const pending = member.profile();
+    await vi.waitFor(() => expect(finish).toBeTypeOf('function'));
+    member.dispose();
+    finish(Response.json({ displayName: 'Old account' }));
+    await expect(pending).rejects.toThrow('Session changed');
+  });
+  it('does not start a profile write if logout wins the credential wait', async () => {
+    const fetch = vi.fn().mockResolvedValueOnce(Response.json(response(300)));
+    vi.stubGlobal('fetch', fetch);
+    const member = new MemberSession({ origin: 'https://identity.example', platform: 'web', changed() {} });
+    await member.verify('member@example.test', '123456');
+    const pending = member.profile('Old account name');
+    member.dispose();
+    await expect(pending).rejects.toThrow('Session changed');
+    expect(fetch).toHaveBeenCalledTimes(1);
+  });
+
   it('serializes concurrent native rotations and keeps credentials in the explicit body', async () => {
     const fetch = vi.fn().mockResolvedValueOnce(Response.json(response(10))).mockResolvedValueOnce(Response.json(response(300)));
     vi.stubGlobal('fetch', fetch);

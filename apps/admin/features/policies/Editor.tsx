@@ -1,8 +1,11 @@
-import { useState } from 'react';
+import { useRef, useState } from 'react';
 import { api, feedback, HttpError } from '../../../../packages/browser/api';
 
 type View = {scope:{type:string; id?:string}; version:string; values:Record<string,number|boolean>};
 type Domain = 'identity'|'groups'|'media'|'location';
+type PolicyHistory = {
+  version: number; reason: string; createdAt: string; actorId: string; before: View; after: View;
+};
 
 // Keep a separate draft per owner. Changing the scope invalidates its version.
 export function Editor({domain}:{domain:Domain}) {
@@ -13,10 +16,56 @@ export function Editor({domain}:{domain:Domain}) {
   const [busy, wait] = useState(false);
   const [blocked, block] = useState(false);
   const [message, report] = useState('');
+  const cached = useRef<{ path: string; etag: string; value: View } | undefined>(undefined);
+  const [history, setHistory] = useState<PolicyHistory[]>([]);
+  const [cursor, setCursor] = useState<string>();
   const path = '/admin/policies/' + domain;
 
   function reset() {
-    show(undefined); explain(''); report('');
+    cached.current = undefined;
+    show(undefined); explain(''); report(''); setHistory([]); setCursor(undefined);
+  }
+
+  function matchesScope(result: View) {
+    const scopeId = scope === 'global' ? undefined : scope === 'organization' ? id.toLowerCase() : id;
+    return result.scope.type === scope && result.scope.id === scopeId &&
+      Boolean(result.version) && Boolean(result.values);
+  }
+
+  async function loadHistory(before?: string) {
+    wait(true);
+    try {
+      const query = new URLSearchParams({scopeType:scope});
+      if (scope !== 'global') query.set('scopeId', id);
+      if (before) query.set('before', before);
+      const result = await api<{items:PolicyHistory[]; nextCursor?:string}>(path + '/history?' + query);
+      setHistory(old => before ? old.concat(result.items) : result.items);
+      setCursor(result.nextCursor);
+    } catch (error) {
+      if (error instanceof HttpError && [401,403].includes(error.status)) reset();
+      report(feedback(error));
+    }
+    finally { wait(false); }
+  }
+
+  async function restore(version: number) {
+    if (!view || !reason.trim()) return;
+    wait(true);
+    try {
+      const result = await api<View>(path + '/rollback', 'POST', {
+        scope:view.scope, version:'v' + version, expectedVersion:view.version, reason:reason.trim(),
+      }, crypto.randomUUID());
+      if (!matchesScope(result)) {
+        reset(); report('Response does not match this scope.'); return;
+      }
+      cached.current = undefined;
+      show(result); explain(''); setHistory([]); setCursor(undefined);
+      report('Previous values restored as a new version.');
+    } catch (error) {
+      if (error instanceof HttpError && [401,403].includes(error.status)) reset();
+      block(true); report(feedback(error) + ' Reload before saving again.');
+    }
+    finally { wait(false); }
   }
 
   async function request(save:boolean) {
@@ -24,15 +73,20 @@ export function Editor({domain}:{domain:Domain}) {
     try {
       const query = new URLSearchParams({scopeType:scope});
       if (scope !== 'global') query.set('scopeId',id);
+      const readPath = path + '?' + query;
+      const previous = cached.current?.path === readPath ? cached.current : undefined;
       const result = save && view
         ? await api<View>(path,'PUT',{scope:view.scope,expectedVersion:view.version,
             values:view.values,reason:reason.trim()}, crypto.randomUUID())
-        : await api<View>(path + '?' + query);
+        : await api<View>(readPath, 'GET', undefined, undefined, {
+          etag: previous?.etag, cached: previous?.value,
+          received: (etag, value) => { cached.current = { path: readPath, etag, value }; },
+        });
       // A mock or misrouted response for another scope must never become an editable draft.
-      if (result.scope.type !== scope || result.scope.id !== (scope === 'global' ? undefined : id)
-        || !result.version || !result.values) {
+      if (!matchesScope(result)) {
         reset(); report('Response does not match this scope.'); return;
       }
+      if (save) cached.current = undefined;
       show(result); block(false); explain('');
       report(save ? 'Save acknowledged. Review the returned values.' : 'Policy loaded.');
     } catch (error) {
@@ -68,6 +122,16 @@ export function Editor({domain}:{domain:Domain}) {
         <button disabled={!reason.trim()}>Save policy</button>
       </fieldset>
     </form>}
+    {view && <section>
+      <button disabled={busy} onClick={() => loadHistory()}>Load policy history</button>
+      {history.map(entry => <article key={entry.version}>
+        <p>v{entry.version} · {entry.createdAt} · {entry.reason}</p>
+        <p>Actor {entry.actorId}</p>
+        <p>Before {JSON.stringify(entry.before.values)} · After {JSON.stringify(entry.after.values)}</p>
+        <button disabled={busy || blocked || !reason.trim()} onClick={() => restore(entry.version)}>Restore version</button>
+      </article>)}
+      {cursor && <button disabled={busy} onClick={() => loadHistory(cursor)}>More history</button>}
+    </section>}
     <p role="status">{busy ? 'Working…' : message}</p>
   </>;
 }

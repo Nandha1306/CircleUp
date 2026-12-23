@@ -1,4 +1,4 @@
-import { revocationEvent } from '../../../../packages/events/contract.js';
+import { identityPolicyEvent, revocationEvent } from '../../../../packages/events/contract.js';
 import { EventStream, type StreamEntry } from '../../../../packages/events/stream.js';
 import { RevocationRepository } from './repository.js';
 
@@ -21,7 +21,14 @@ export class RevocationConsumer {
   async process(entry: StreamEntry, afterCommit?: (entry: StreamEntry) => Promise<void>): Promise<void> {
     try {
       if (Buffer.byteLength(entry.body) > 16_384) throw new Error('INVALID_EVENT');
-      const event = revocationEvent(JSON.parse(entry.body));
+      const body = JSON.parse(entry.body);
+      // This consumer owns revocations only. Validate policy events before acknowledging them.
+      if (body.type === 'policy.changed' && body.source === 'identity') {
+        identityPolicyEvent(body);
+        await this.stream.ack(entry.id);
+        return;
+      }
+      const event = revocationEvent(body);
       await this.repository.apply(event);
     } catch {
       if (await this.repository.failed(entry.id) < this.maxAttempts) return;

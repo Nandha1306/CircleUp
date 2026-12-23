@@ -1,18 +1,23 @@
 ﻿import React,{useEffect,useRef,useState} from 'react';
-import {AppState,Image,Modal,Pressable,StyleSheet,Text,TextInput,View} from 'react-native';
+import {AppState,Platform,Image,Modal,Pressable,StyleSheet,Text,TextInput,View} from 'react-native';
 import * as ImagePicker from 'expo-image-picker';
 import {File,Paths} from 'expo-file-system';
 import * as Sharing from 'expo-sharing';
 import {maxPhotoBytes,type MediaClient,type Photo} from '../../../../packages/media-client';
+import {photoTimings,enablePhotoTimings} from '../../../../packages/media-client/timing';
 import {useAlbum} from '../../../../packages/media-client/useAlbum';
+
+if (__DEV__ && process.env.EXPO_PUBLIC_MEDIA_TIMING === '1') {
+  enablePhotoTimings(Platform.OS === 'ios' ? 'ios' : 'android', 'unrecorded', String(Platform.Version));
+}
 
 // Native FileReader works with React Native network blobs without requiring
 // browser object URLs or retaining protected thumbnails on disk.
 function dataUrl(blob:Blob){return new Promise<string>((resolve,reject)=>{const reader=new FileReader();reader.onload=()=>resolve(String(reader.result));reader.onerror=()=>reject(new Error('Cannot read photo.'));reader.readAsDataURL(blob);});}
 function Preview({photo,client,group,onError}:{photo:Photo;client:MediaClient;group:string;onError:(e:unknown)=>void}){
   const [uri,setUri]=useState<string>();
-  useEffect(()=>{const abort=new AbortController();void client.content(group,photo.id,'thumbnail',abort.signal).then(dataUrl).then(value=>{if(!abort.signal.aborted)setUri(value);}).catch(e=>{if(!abort.signal.aborted)onError(e);});return()=>abort.abort();},[client,group,photo.id,onError]);
-  return uri?<Image source={{uri}} accessibilityLabel={photo.caption||'Shared photo'} style={styles.image}/>:<Text style={styles.placeholder}>Loading preview…</Text>;
+  useEffect(()=>{const abort=new AbortController();void client.content(group,photo.id,'thumbnail',abort.signal).then(dataUrl).then(value=>{if(!abort.signal.aborted)setUri(value);}).catch(e=>{if(!abort.signal.aborted){photoTimings.fail(photo.id,'preview-failed');onError(e);}});return()=>abort.abort();},[client,group,photo.id,onError]);
+  return uri?<Image source={{uri}} accessibilityLabel={photo.caption||'Shared photo'} style={styles.image} onLoad={()=>photoTimings.mark(photo.id,'previewVisible')} onError={()=>photoTimings.fail(photo.id,'preview-failed')}/>:<Text style={styles.placeholder}>Loading preview…</Text>;
 }
 export function AlbumScreen({client,group}:{client:MediaClient;group:string}){
   const [active,setActive]=useState(AppState.currentState==='active');
@@ -26,6 +31,25 @@ export function AlbumScreen({client,group}:{client:MediaClient;group:string}){
   // Pause network reads on background, but retain a share-sheet file until
   // its explicit share finishes. Unmount/logout still removes all owned files.
   useEffect(()=>{if(active)downloads.current=new AbortController();else downloads.current.abort();},[active]);
+  async function exportTimings() {
+    if (sharing) return;
+    setSharing(true);
+    const file = new File(Paths.cache, `circleup-image-timings-${Date.now()}.json`);
+    files.current.add(file);
+    try {
+      if (!await Sharing.isAvailableAsync()) throw new Error('Sharing is unavailable on this device.');
+      file.create();
+      file.write(JSON.stringify(photoTimings.report(), null, 2));
+      if (!alive.current) return;
+      await Sharing.shareAsync(file.uri, {mimeType: 'application/json', dialogTitle: 'Export image timing evidence'});
+    } catch (error) {
+      if (alive.current) album.fail(error);
+    } finally {
+      files.current.delete(file);
+      if (file.exists) file.delete();
+      if (alive.current) setSharing(false);
+    }
+  }
   async function pick(){
     try{
       const result=await ImagePicker.launchImageLibraryAsync({mediaTypes:['images'],allowsMultipleSelection:false,quality:1,exif:false});
@@ -52,6 +76,7 @@ export function AlbumScreen({client,group}:{client:MediaClient;group:string}){
     }catch(e){if(!signal.aborted)album.fail(e);}finally{if(file){files.current.delete(file);try{await file.delete();}catch{/* File may already be removed on logout/background. */}}if(alive.current)setSharing(false);}
   }
   return <View style={styles.stack}>
+    {photoTimings.enabled && <Pressable accessibilityRole="button" disabled={sharing||!active} onPress={()=>void exportTimings()}><Text style={styles.link}>Export image timing evidence</Text></Pressable>}
     <Text style={styles.title}>Your shared album</Text><Text style={styles.muted}>Keep your favourite moments together.</Text>
     <Pressable accessibilityRole="button" disabled={album.busy} onPress={()=>void pick()} style={styles.button}><Text style={styles.buttonText}>Choose photo</Text></Pressable>
     <Text style={styles.muted}>JPEG, PNG or WebP · up to 12 MiB</Text>
@@ -70,8 +95,8 @@ export function AlbumScreen({client,group}:{client:MediaClient;group:string}){
       {photo.status==='ready'&&<Pressable accessibilityRole="button" disabled={!active} onPress={()=>void viewPhoto(photo)}><Text style={styles.link}>View photo</Text></Pressable>}
       {photo.status==='ready'&&<Pressable accessibilityRole="button" disabled={sharing||!active} onPress={()=>void share(photo)}><Text style={styles.link}>{sharing?'Preparing…':'Save or share photo'}</Text></Pressable>}
     </View>)}
-    <Modal visible={!!preview} animationType="fade" onRequestClose={()=>setPreview(undefined)}><View style={{flex:1,backgroundColor:'#F4F7FB',padding:24,paddingTop:60}}><Pressable accessibilityRole="button" onPress={()=>setPreview(undefined)}><Text style={styles.link}>Close preview</Text></Pressable>{preview&&<><Image source={{uri:preview.uri}} accessibilityLabel={preview.caption} style={{flex:1,resizeMode:'contain'}}/><Text>{preview.caption}</Text></>}</View></Modal>
+    <Modal visible={!!preview} animationType="fade" onRequestClose={()=>setPreview(undefined)}><View style={{flex:1,backgroundColor:'#F5EFE5',padding:24,paddingTop:60}}><Pressable accessibilityRole="button" onPress={()=>setPreview(undefined)}><Text style={styles.link}>Close preview</Text></Pressable>{preview&&<><Image source={{uri:preview.uri}} accessibilityLabel={preview.caption} style={{flex:1,resizeMode:'contain'}}/><Text>{preview.caption}</Text></>}</View></Modal>
     {album.next&&<Pressable accessibilityRole="button" disabled={album.loading} onPress={()=>void album.refresh(album.next)}><Text style={styles.link}>Load more photos</Text></Pressable>}
   </View>;
 }
-const styles=StyleSheet.create({stack:{gap:16},title:{fontSize:24,fontWeight:'700',color:'#16324F'},muted:{color:'#586B80',lineHeight:22},button:{backgroundColor:'#205B48',borderRadius:12,padding:16,alignItems:'center'},buttonText:{color:'white',fontWeight:'600'},link:{color:'#205B48',fontWeight:'600',paddingVertical:10},card:{backgroundColor:'white',borderColor:'#DCE5F0',borderWidth:1,borderRadius:16,padding:18,gap:14},image:{width:'100%',height:220,borderRadius:10,resizeMode:'cover'},placeholder:{paddingVertical:42,textAlign:'center',color:'#586B80'},input:{borderWidth:1,borderColor:'#CBD8D0',borderRadius:9,padding:12},error:{color:'#9E352D',padding:12,backgroundColor:'#FFF1ED'}});
+const styles=StyleSheet.create({stack:{gap:16},title:{fontSize:24,fontWeight:'700',color:'#181818'},muted:{color:'#756F66',lineHeight:22},button:{backgroundColor:'#181818',borderRadius:12,padding:16,alignItems:'center'},buttonText:{color:'white',fontWeight:'600'},link:{color:'#181818',fontWeight:'600',paddingVertical:10},card:{backgroundColor:'white',borderColor:'#D8C7AD',borderWidth:1,borderRadius:16,padding:18,gap:14},image:{width:'100%',height:220,borderRadius:10,resizeMode:'cover'},placeholder:{paddingVertical:42,textAlign:'center',color:'#756F66'},input:{borderWidth:1,borderColor:'#D8C7AD',borderRadius:9,padding:12},error:{color:'#9E352D',padding:12,backgroundColor:'#FFF1ED'}});

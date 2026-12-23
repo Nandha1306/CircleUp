@@ -30,7 +30,9 @@ describe.skipIf(process.env.MEDIA_DB_TEST!=='1')('Authorized album/content Postg
     app=createService('media',app=>register(app,{store,policies,access,get uploads(){return uploads;},get albums(){return albums;}}));
     expect((await pool.query('SELECT current_database() name')).rows[0].name).toBe('circleup_media');
     root=await mkdtemp(join(tmpdir(),'circleup-album-'));objects=new FilePrivateObjects(root);uploads=new UploadStore(pool,objects);albums=new AlbumStore(pool,objects);worker=new ImageWorker(pool,objects);await worker.ready();
-    await policies.update(user,randomUUID(),{scope:{type:'organization',id:organizationId},expectedVersion:'v0',values:{enabled:true,imageMaxBytes:1_000_000,groupStorageMaxBytes:10_000_000},reason:'Isolated album test'},'album-test');
+    const scope = {type:'organization' as const,id:organizationId};
+    const current = await policies.read(scope);
+    await policies.update(user,randomUUID(),{scope,expectedVersion:current.version,values:{enabled:true,imageMaxBytes:1_000_000,groupStorageMaxBytes:10_000_000},reason:'Isolated album test'},'album-test');
   });
   afterAll(async()=>{
     try{await app.close();

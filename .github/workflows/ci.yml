@@ -118,7 +118,7 @@ jobs:
       - run: npm install -g pnpm@10.28.2
       - run: pnpm install --frozen-lockfile
       - name: Verify registration, sessions, HTTPS cookies and private eligibility
-        run: pnpm exec vitest run tests/identity-registration-db.test.ts tests/identity-sessions-db.test.ts
+        run: pnpm exec vitest run tests/identity-registration-db.test.ts tests/identity-sessions-db.test.ts tests/identity-policies-db.test.ts
   event-delivery:
     runs-on: ubuntu-latest
     timeout-minutes: 15
@@ -180,6 +180,16 @@ jobs:
         run: |
           docker pull apache/apisix:3.14.1-debian
           pnpm exec vitest run tests/a06-gateway.test.ts --maxWorkers=1
+      - name: Verify connected release workspace and persisted self-profile
+        run: pnpm integration:verify
+      - name: Verify Notifications ownership and guarded stream delivery
+        env:
+          NODE_ENV: test
+          DATABASE_URL: postgres://event_test:local-events-only@127.0.0.1:5432/ni_test
+          NI_TEST_STREAM: redis://127.0.0.1:6379/4
+        run: |
+          node -e "const {Pool}=require('pg');const p=new Pool({connectionString:process.env.IDENTITY_DATABASE_URL});p.query('CREATE DATABASE ni_test').finally(()=>p.end()).catch(()=>{process.exitCode=1})"
+          node --import tsx tests/acceptance/notifications-live.mjs
       - name: Preserve actual member-screen evidence
         if: always()
         uses: actions/upload-artifact@v4

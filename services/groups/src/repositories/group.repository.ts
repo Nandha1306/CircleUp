@@ -6,8 +6,7 @@ export async function createGroup(
     name: string,
     currency: string,
     userId: string,
-    region: string,
-    groupMin: number
+    region: string
 ) {
     // Obtain a database connection from the pool
     const client = await getPool().connect();
@@ -15,17 +14,22 @@ export async function createGroup(
     try {
         // Start a database transaction
         await client.query('BEGIN');
+        await client.query("SELECT pg_advisory_xact_lock_shared(hashtext('groups:scoped-policy'))");
 
         // Insert the group and return its details
         const result = await client.query(
             `INSERT INTO groups (name, currency, region)
              VALUES ($1, $2, $3)
-             RETURNING id, name, currency`,
+             RETURNING id, name, currency, region, organization_id`,
             [name, currency, region]
         );
 
         // Get the newly created group
         const group = result.rows[0];
+        const { rows: [policy] } = await client.query(
+          "SELECT (settings->>'groupMin')::int AS min_size FROM group_effective_policy($1,$2)",
+          [group.region, group.organization_id],
+        );
 
         // Add the creator as the group owner
         await client.query(
@@ -43,7 +47,7 @@ export async function createGroup(
             id: group.id,
             name: group.name,
             currency: group.currency,
-            status: groupMin <= 1 ? 'active' : 'forming',
+            status: policy.min_size <= 1 ? 'active' : 'forming',
             ownerId: userId,
             memberCount: 1
         };
@@ -61,8 +65,7 @@ export async function createGroup(
 
 // Retrieve all groups where the user is an active member
 export async function listGroups(
-    userId: string,
-    groupMin: number
+    userId: string
 ) {
     const result = await getPool().query(
         `SELECT
@@ -73,7 +76,7 @@ export async function listGroups(
             -- Determine the group status based on member count
             CASE
                 WHEN g.is_disabled THEN 'disabled'
-                WHEN COUNT(m.user_id) >= $2 THEN 'active'
+                WHEN COUNT(m.user_id) >= (SELECT (settings->>'groupMin')::int FROM group_effective_policy(g.region,g.organization_id::text)) THEN 'active'
                 ELSE 'forming'
             END AS status,
 
@@ -106,7 +109,7 @@ export async function listGroups(
         -- Group membership records and sort by newest group
         GROUP BY g.id, owner.user_id
         ORDER BY g.created_at DESC`,
-        [userId, groupMin]
+        [userId]
     );
 
     // Return the list of matching groups
@@ -118,8 +121,7 @@ export async function listGroups(
 // Retrieve a specific group by its ID
 export async function getGroupById(
     groupId: string,
-    userId: string,
-    groupMin: number
+    userId: string
 ) {
     const result = await getPool().query(
         `SELECT
@@ -130,7 +132,7 @@ export async function getGroupById(
             -- Determine the current group status
             CASE
                 WHEN g.is_disabled THEN 'disabled'
-                WHEN COUNT(m.user_id) >= $3 THEN 'active'
+                WHEN COUNT(m.user_id) >= (SELECT (settings->>'groupMin')::int FROM group_effective_policy(g.region,g.organization_id::text)) THEN 'active'
                 ELSE 'forming'
             END AS status,
 
@@ -165,7 +167,7 @@ export async function getGroupById(
 
         -- Combine membership records into a single group result
         GROUP BY g.id, owner.user_id`,
-        [groupId, userId, groupMin]
+        [groupId, userId]
     );
 
     // Return the matching group or null if not found

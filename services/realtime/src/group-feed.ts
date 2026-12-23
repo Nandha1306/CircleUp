@@ -2,6 +2,7 @@ import type { Pool } from 'pg';
 import { EventStream } from '../../../packages/events/stream.js';
 import { workerName } from '../../../packages/events/worker.js';
 import { groupInvalidation } from '../../../packages/events/group.js';
+import { domainPolicyEvent, validateEventEnvelope, type DomainPolicyEvent } from '../../../packages/events/contract.js';
 import type { ValkeyReplay } from './replay.js';
 
 export const groupFeedName = 'realtime-group-feed-v1';
@@ -12,9 +13,9 @@ export class GroupFeed {
   private cursor = '0-0';
 
   constructor(
-    private readonly source: 'groups' | 'location',
+    private readonly source: 'identity' | 'groups' | 'location' | 'media',
     private readonly stream: EventStream,
-    private readonly replay: ValkeyReplay,
+    private readonly replay: Pick<ValkeyReplay, 'append'> & Partial<Pick<ValkeyReplay, 'recordPolicy'>>,
     private readonly pool: Pool,
     private readonly idleMs = 30_000,
   ) {}
@@ -25,12 +26,20 @@ export class GroupFeed {
     this.cursor = recovery.cursor;
     const entries = [...recovery.entries, ...await this.stream.read(this.name)];
     for (const entry of entries) {
-      let invalidation: ReturnType<typeof groupInvalidation>;
+      let invalidation: ReturnType<typeof groupInvalidation> | undefined;
+      let policy: DomainPolicyEvent | undefined;
+      let unrelated = false;
       try {
         if (Buffer.byteLength(entry.body) > 16_384) throw new Error('Oversized group event');
         const event = JSON.parse(entry.body);
         if (event.source !== this.source) throw new Error('Wrong producer');
-        invalidation = groupInvalidation(event);
+        if (event.type === 'policy.changed') policy = domainPolicyEvent(event);
+        else if (this.source === 'identity' || this.source === 'media') {
+          validateEventEnvelope(event);
+          // These streams also carry business events owned by other consumer groups.
+          // They are never converted into group invalidations by this projection.
+          unrelated = true;
+        } else invalidation = groupInvalidation(event);
       } catch {
         const consumer = `${groupFeedName}:${this.source}`;
         const attempts = (await this.pool.query<{ attempts: number }>(
@@ -44,7 +53,12 @@ export class GroupFeed {
         continue;
       }
       // A cache outage is retried as dependency work, not misclassified as a poison event.
-      await this.replay.append(invalidation.groupId, invalidation.id, invalidation.kind);
+      if (policy) {
+        if (!this.replay.recordPolicy) throw new Error('Policy projection unavailable');
+        await this.replay.recordPolicy(policy);
+      } else if (!unrelated && invalidation) {
+        await this.replay.append(invalidation.groupId, invalidation.id, invalidation.kind);
+      }
       // The replay effect/dedup is committed atomically in cache before this acknowledgement.
       // Cache reset is recoverable by snapshot; unlike A03 this is not a durable business effect.
       await this.stream.ack(entry.id);

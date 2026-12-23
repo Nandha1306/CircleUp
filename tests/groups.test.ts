@@ -62,7 +62,6 @@ describe('Groups REST API', () => {
         group.currency,
         group.ownerId,
         'IN',
-        3,
       );
     } finally {
       await app.close();

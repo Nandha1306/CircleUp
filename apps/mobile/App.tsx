@@ -1,3 +1,4 @@
+import { ConnectedGroups } from './features/shell/ConnectedGroups';
 import { createNativeSharing } from './features/location/native';
 import { LocationScreen } from './features/location/LocationScreen';
 import { createMediaClient } from '../../packages/media-client';
@@ -19,7 +20,13 @@ export default function App() {
       const config = mobileConfig(__DEV__, process.env.EXPO_PUBLIC_API_BASE_URL,
         process.env.EXPO_PUBLIC_API_MODE, process.env.EXPO_PUBLIC_CONSENT_VERSION);
       const controller=new LoginController(createMobileApi(config.baseUrl));
-      return {config,controller,sharing:createNativeSharing(controller),media:createMediaClient(config.baseUrl,()=>controller.accessToken())};
+      const origin = new URL(config.baseUrl).origin;
+      const media = createMediaClient(config.baseUrl, () => controller.accessToken(), fetch, undefined,
+        config.mode === 'gateway' ? {
+          platform: 'mobile', origin,
+          socketUrl: origin.replace(/^http/, 'ws') + '/v1/realtime/socket',
+        } : undefined);
+      return {config,controller,sharing:createNativeSharing(controller),media};
     } catch {
       return undefined;
     }
@@ -31,5 +38,7 @@ export default function App() {
     <Text style={{ fontSize: 26, color: '#16324F', fontWeight: '700' }}>CircleUp</Text>
     <Text style={{ marginTop: 14, color: '#586B80', lineHeight: 24 }}>The app cannot connect yet. Please contact support to check the connection settings.</Text>
   </SafeAreaView>;
-  return <LoginShell controller={setup.controller} config={setup.config} slots={{location:group=><LocationScreen key={group.id} sharing={setup.sharing} group={group.id} name={group.name}/>,photos:group=><AlbumScreen key={group.id} group={group.id} client={setup.media}/>}} />;
+  return <LoginShell controller={setup.controller} config={setup.config}
+    community={setup.config.mode === 'gateway' ? <ConnectedGroups controller={setup.controller} baseUrl={setup.config.baseUrl} /> : undefined}
+    slots={{location:group=><LocationScreen key={group.id} sharing={setup.sharing} group={group.id} name={group.name}/>,photos:group=><AlbumScreen key={group.id} group={group.id} client={setup.media}/>}} />;
 }

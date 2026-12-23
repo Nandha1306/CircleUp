@@ -2,7 +2,7 @@ import { randomUUID } from 'node:crypto';
 import { SignJWT, jwtVerify } from 'jose';
 import type { CryptoKey } from 'jose';
 import type { AccessIdentity } from './types.js';
-import type { PolicyGrant } from '../../../../packages/member-auth/admin.js';
+import { PublicAdminVerifier, type PolicyGrant } from '../../../../packages/member-auth/admin.js';
 
 const uuid = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
@@ -24,6 +24,10 @@ export interface TokenConfiguration {
 export class AccessTokens {
   readonly lifetimeSeconds: number;
   private readonly now: () => number;
+
+  verifyAdmin(token: string) {
+    return new PublicAdminVerifier(this.configuration).verify(token);
+  }
 
   /** Keep signing policy explicit; callers cannot choose an algorithm from token input. */
   constructor(private readonly configuration: TokenConfiguration) {

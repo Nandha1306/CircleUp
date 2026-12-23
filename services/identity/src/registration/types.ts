@@ -42,7 +42,7 @@ export interface RegistrationTransaction extends SessionWriter {
   saveAttempts(email: string, attempts: number): Promise<void>;
   consumeChallenge(email: string): Promise<void>;
   findAccount(email: string): Promise<AccountIdentity | undefined>;
-  readPolicy(): Promise<RegistrationPolicy>;
+  readPolicy(region?: string): Promise<RegistrationPolicy>;
   insertAccount(account: AccountIdentity, profile: RegistrationProfile, now: Date, policyVersion: number): Promise<void>;
 }
 

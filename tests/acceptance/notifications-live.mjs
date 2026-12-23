@@ -10,7 +10,7 @@ import { generateKeyPair, exportSPKI } from 'jose';
 import { testTokens } from '../helpers/identity-fixtures.ts';
 import { getPool, checkDatabaseReady } from '../../services/notifications/src/db.ts';
 import { register } from '../../services/notifications/src/routes.ts';
-import { entries, validate } from '../../services/notifications/src/stream.ts';
+import { entries, validate, runStreamDelivery } from '../../services/notifications/src/stream.ts';
 import { consumer } from '../../services/notifications/src/consumer.ts';
 import { processOne, localMailbox } from '../../services/notifications/src/delivery.ts';
 
@@ -65,6 +65,8 @@ try {
   }
   const prefs = {email:true,push:false,mutedGroupIds:[]};
   assert.deepEqual((await request(owner,'/preferences',prefs)).json(),prefs);
+  const web = {platform:'web',webPush:{endpoint:'https://example.invalid/push',auth:'fixture',p256dh:'fixture'}};
+  assert.equal((await request(owner,'/devices/'+randomUUID(),web)).statusCode,204);
   const device = '/devices/'+randomUUID();
   const payload = {platform:'android',token:randomUUID()};
   assert.equal((await request(owner,device,payload)).statusCode,204);
@@ -106,8 +108,17 @@ try {
   assert.equal((await request(owner)).json().items.length,1);
   const otp = examples.find(x=>x.type==='otp.requested');
   await redis.xadd('identity.events','*','event',JSON.stringify(otp));
-  assert.equal(await accept((await reader.next()).value),'queued');
-  assert.equal(await processOne(resolve,box),'sent');
+  await reader.return();
+  const controller = new AbortController();
+  await runStreamDelivery(NI_TEST_STREAM,'runtime',{
+    recipient:async () => member, resolve,
+    mail:{async send(key,letter) {
+      await box.send(key,letter);
+      controller.abort();
+    }},
+  }, AbortSignal.any([controller.signal,AbortSignal.timeout(10000)]));
+  assert.ok(controller.signal.aborted);
+  assert.equal(await processOne(resolve,box),'idle');
   assert.equal(box.read(recipient).length,2);
   console.log('Passed Identity JWT, four endpoints, isolation, Valkey reclaim and mailbox retry on PostgreSQL');
 } finally {

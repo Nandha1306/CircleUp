@@ -1,7 +1,13 @@
+import { api, feedback, bindMemberSession } from '../../packages/browser/api';
+import type { MemberSession } from '../../packages/member-ui/session';
+import { MemberAlbums } from './features/MemberAlbums';
+import { MemberProfile } from './features/MemberProfile';
+import { Inbox } from './features/notifications/Inbox';
 import { Park } from './Park';
-import React, { useState } from 'react';
+import React, { useEffect, useState } from 'react';
 import { Groups } from '../../packages/groups-ui/Groups';
 import './groups.css';
+import './member.css';
 import { Workspace, takeInvite } from '../../packages/browser/Workspace';
 import { MemberSignIn, type SignInControls } from '../../packages/member-ui/SignIn';
 
@@ -10,44 +16,73 @@ const controls: SignInControls = {
   Field: ({ label, value, change }) => <label>{label}<input value={value} onChange={event => change(event.target.value)} /></label>,
   Button: ({ label, press, disabled }) => <button disabled={disabled} onClick={press}>{label}</button>,
 };
+function Home() {
+  const [groups, setGroups] = useState<{ id: string; name: string; memberCount: number }[]>();
+  const [error, setError] = useState('');
+  const [attempt, retry] = useState(0);
+
+  useEffect(() => {
+    let active = true;
+    void api<{ items: { id: string; name: string; memberCount: number }[] }>('/groups')
+      .then(page => { if (active) setGroups(page.items); })
+      .catch(error => { if (active) setError(feedback(error)); });
+    return () => { active = false; };
+  }, [attempt]);
+
+  return <>
+    <div className="member-hero"><h2>Your people. Your circle.</h2><p>Good things happen together.</p></div>
+    {error ? <div role="alert">{error}<button onClick={() => { setError(''); retry(value => value + 1); }}>Try again</button></div>
+      : !groups ? <p role="status">Loading your circles…</p>
+      : groups.length === 0 ? <p>Your next circle starts here. Open My circles to create or join one.</p>
+      : <div className="circle-cards">{groups.map(group => <article key={group.id}>
+        <h2>{group.name}</h2><p>{group.memberCount} members</p>
+        <p>Open My circles to view members and share your location.</p>
+      </article>)}</div>}
+  </>;
+}
+
+function MemberWorkspace({ session, token }: { session: MemberSession; token: string }) {
+  const [ready, setReady] = useState(false);
+
+  useEffect(() => {
+    const release = bindMemberSession(session);
+    setReady(true);
+    return release;
+  }, [session]);
+
+  if (!ready) return <p role="status">Opening workspace…</p>;
+
+  const groups = <Groups {...controls} MapView={Park}
+      GroupCard={({ name, memberCount, status, disabled, open }) => <article className="member-circle-card">
+        <h2>{name}</h2><p>{memberCount} members · {status}</p>
+        <button disabled={disabled} onClick={open}>Open circle</button>
+      </article>} initial={token} session={session}
+      origin={import.meta.env.VITE_GROUPS_ORIGIN ?? ''}
+      locationOrigin={import.meta.env.VITE_LOCATION_ORIGIN ?? ''}
+      feed={{ platform: 'web', origin: import.meta.env.VITE_REALTIME_ORIGIN ?? window.location.origin,
+        socketUrl: import.meta.env.VITE_REALTIME_SOCKET ?? new URL('/v1/realtime/socket', location.href).href.replace(/^http/, 'ws') }} />;
+
+  return <div className="member-workspace"><Workspace initial={token ? 'Groups' : 'Home'} labels={{
+    Groups: 'My circles', Location: 'Live location', Albums: 'Memories', Inbox: 'Notifications',
+  }} pages={{
+    Home: <Home />,
+    Groups: <><div className="member-hero"><h2>My circles</h2><p>Every connection starts here.</p></div>{groups}</>,
+    Location: <><div className="member-hero"><h2>Live location</h2><p>Share your whereabouts on your terms.</p></div>{groups}</>,
+    Albums: <MemberAlbums />,
+    Inbox: <Inbox />,
+    Profile: <MemberProfile session={session} />,
+  }} /></div>;
+}
+
 export function RealtimeMemberApp() {
-  const [token, setToken] = useState(() => takeInvite(new URL(location.href), () => history.replaceState(null, '', '/')));
-  const member = <MemberSignIn {...controls} ended={() => setToken('')} platform="web" origin={import.meta.env.VITE_IDENTITY_ORIGIN ?? 'https://localhost:8101'}>
-    {session => <Groups {...controls} MapView={Park} initial={token} session={session}
-      origin={import.meta.env.VITE_GROUPS_ORIGIN ?? 'https://localhost:8102'}
-      locationOrigin={import.meta.env.VITE_LOCATION_ORIGIN ?? 'https://localhost:8105'}
-      feed={{ platform: 'web', origin: import.meta.env.VITE_REALTIME_ORIGIN ?? 'https://localhost:8104',
-        socketUrl: import.meta.env.VITE_REALTIME_SOCKET ?? 'wss://localhost:8104/v1/realtime/socket' }} />}
-  </MemberSignIn>;
-
-  // Preserve the owner's account switcher, local transport, controls and Park renderer.
-  const demo = import.meta.env.DEV ? (
-        <Groups
-          MapView={Park}
-          initial={token}
-          origin="http://127.0.0.1:8102"
-          Line={({ text }) => <p aria-live="polite">{text}</p>}
-          Field={({ label, value, change }) => (
-            <label>
-              {label}
-              <input value={value} onChange={(e) => change(e.target.value)} />
-            </label>
-          )}
-          Button={({ label, press, disabled }) => (
-            <button disabled={disabled} onClick={press}>
-              {label}
-            </button>
-          )}
-        />
-  ) : null;
-
-  return (
-    <main className="cu-shell">
-      <header><strong>CircleUp</strong> / Members</header>
-      <Workspace initial={token ? 'Groups' : 'Overview'} pages={{
-        Overview: <p>Welcome to CircleUp.</p>,
-        Groups: import.meta.env.MODE === 'member' || !import.meta.env.DEV ? member : demo,
-      }}/>
-    </main>
+  const [token, setToken] = useState(() =>
+    takeInvite(new URL(location.href), () => history.replaceState(null, '', '/'))
   );
+
+  return <main className="cu-shell member-app">
+    <header><strong>circleup.</strong><span>Your private space</span></header>
+    <MemberSignIn {...controls} ended={() => setToken('')} platform="web" origin={import.meta.env.VITE_IDENTITY_ORIGIN ?? ''}>
+      {session => <MemberWorkspace session={session} token={token} />}
+    </MemberSignIn>
+  </main>;
 }

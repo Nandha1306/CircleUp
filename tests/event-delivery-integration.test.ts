@@ -2,7 +2,7 @@ import { randomUUID } from 'node:crypto';
 import { spawn } from 'node:child_process';
 import { resolve } from 'node:path';
 import Redis from 'ioredis';
-import { beforeAll, afterAll, describe, expect, it } from 'vitest';
+import { beforeAll, afterAll, describe, expect, it, vi } from 'vitest';
 import { EventStream, identityStream, revocationGroup, deadLetterStream } from '../packages/events/stream.js';
 import { revocationEvent, type RevocationEvent } from '../packages/events/contract.js';
 import { createIdentityPool } from '../services/identity/src/registration/database.js';
@@ -124,8 +124,12 @@ describe.skipIf(process.env.EVENTS_TEST !== '1')('transactional events with Post
     expect(row.published_at).toBeNull();
     expect(row.payload).toEqual(value);
     await identity.query('UPDATE identity.event_outbox SET next_attempt_at=now() WHERE published_at IS NULL');
-    await new OutboxPublisher(outbox,stream).tick();
-    expect((await identity.query('SELECT published_at FROM identity.event_outbox WHERE id=$1',[value.id])).rows[0].published_at).not.toBeNull();
+    // Other maintained suites can leave revocations ahead of this event; each pass is bounded.
+    const recovering = new OutboxPublisher(outbox, stream);
+    await vi.waitFor(async () => {
+      await recovering.tick();
+      expect((await identity.query('SELECT published_at FROM identity.event_outbox WHERE id=$1', [value.id])).rows[0].published_at).not.toBeNull();
+    }, { timeout: 5000, interval: 25 });
   });
 
   it('keeps events pending on an actual disconnected transport and reconnects for delivery', async () => {
@@ -160,7 +164,12 @@ describe.skipIf(process.env.EVENTS_TEST !== '1')('transactional events with Post
     await identity.query('UPDATE identity.event_outbox SET lease_until=now()-interval \'1 second\' WHERE id=$1',[value.id]);
     expect(await child('publish')).toBe(0);
     const entries = await raw.xrange(identityStream,'-','+');
-    expect(entries.filter(([,fields])=>JSON.parse(fields[1]).id===value.id)).toHaveLength(2);
+    // Retained stream history may contain malformed fixtures from earlier runs.
+    const copies = entries.filter(([, fields]) => {
+      try { return JSON.parse(fields[1]).id === value.id; }
+      catch { return false; }
+    });
+    expect(copies).toHaveLength(2);
   });
 
   it('restarts a consumer after COMMIT-before-ACK and applies the persistent effect once', async () => {

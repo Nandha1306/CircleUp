@@ -50,7 +50,7 @@ function MemberApp() {
 }
 
 createRoot(document.getElementById('root')!).render(
-  import.meta.env.MODE === 'member'
+  (import.meta.env.MODE === 'member' || import.meta.env.MODE === 'gateway' || import.meta.env.PROD)
     ? <RealtimeMemberApp/>
     : import.meta.env.DEV && import.meta.env.MODE === 'album'
     ? <div className="media-albums"><AlbumDemo/></div>

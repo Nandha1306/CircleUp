@@ -82,7 +82,7 @@ export class RegistrationService implements RegistrationOperations {
       let account = await transaction.findAccount(key);
       if (!account) {
         const validProfile = this.requireProfile(profile);
-        const policy = await transaction.readPolicy();
+        const policy = await transaction.readPolicy(validProfile.region);
         const age = checkRegistrationAge(validProfile.dateOfBirth, now.toISOString().slice(0, 10), {
           registrationAgeMin: policy.ageMin, registrationAgeMax: policy.ageMax,
         });

@@ -11,8 +11,16 @@ export interface SessionOptions {
   changed(): void;
 }
 
+export interface MemberProfile {
+  id: string;
+  email: string;
+  displayName: string;
+  region: string;
+  dateOfBirthLocked: true;
+}
+
 /** Public labels are decoded for presentation only; every API independently verifies the credential. */
-function labels(token: string): MemberIdentity {
+export function readMemberIdentity(token: string): MemberIdentity {
   const value = JSON.parse(decodeURIComponent(Array.from(atob(token.split('.')[1].replaceAll('-', '+').replaceAll('_', '/')))
     .map(char => '%' + char.charCodeAt(0).toString(16).padStart(2, '0')).join('')));
   if (typeof value.sub !== 'string' || typeof value.sid !== 'string' || typeof value.email !== 'string' || typeof value.exp !== 'number') {
@@ -67,6 +75,22 @@ export class MemberSession {
     await this.call('otp/request', { email });
   }
 
+  /** Reuse the current login and reject responses that arrive after logout/account replacement. */
+  async profile(displayName?: string, signal?: AbortSignal): Promise<MemberProfile> {
+    const epoch = this.generation;
+    const token = await this.access(signal);
+    if (epoch !== this.generation) throw new Error('Session changed');
+    const result = await this.call(
+      'profile',
+      displayName === undefined ? undefined : { displayName },
+      displayName === undefined ? 'GET' : 'PATCH',
+      this.options.platform === 'mobile' ? token : undefined,
+      signal,
+    );
+    if (epoch !== this.generation) throw new Error('Session changed');
+    return result;
+  }
+
   /** Commit returned credentials only if this login attempt was not disposed in the meantime. */
   async verify(email: string, code: string, profile?: { displayName: string; dateOfBirth: string; region: string; consentVersion: string }): Promise<void> {
     const epoch = this.generation;
@@ -77,7 +101,7 @@ export class MemberSession {
 
   /** Keep UI identity derived from the same credential; it grants no admin authority. */
   private accept(result: { accessToken: string; refreshToken?: string }): string {
-    this.identity = labels(result.accessToken);
+    this.identity = readMemberIdentity(result.accessToken);
     this.token = result.accessToken;
     this.refreshToken = result.refreshToken ?? this.refreshToken;
     this.options.changed();
@@ -126,3 +150,6 @@ export class MemberSession {
     if (notify) this.options.changed();
   }
 }
+
+/** Feature clients need credential access and display identity, not another login owner. */
+export type MemberSessionAccess = Pick<MemberSession, 'identity' | 'access'>;

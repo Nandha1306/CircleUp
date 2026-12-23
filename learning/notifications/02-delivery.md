@@ -61,3 +61,12 @@ after sending instead needs the same provider key on retry. The mailbox test
 demonstrates the distinction. Real delivery needs owner resolvers and a provider.
 
 Next [Run with PostgreSQL and Valkey](../../services/notifications/README.md#integration-verification).
+
+### Connecting the stream
+`runStreamDelivery(url, name, adapters, stop)` binds the schema validator and Valkey reader to the existing consumer and polling worker. The live acceptance script sends a test OTP event and stops after the test mailbox receives it. The HTTP process stays separate. Production needs an authorized invite-to-member lookup, a protected unexpired letter resolver for OTP and invitation references, and a mailer. Only opaque OTP references may travel through events. Resolve them through workload-authenticated Identity. Direct OTP delivery is test-only. Never reconstruct invitation links from hashes.
+
+The guard reads NODE_ENV without a default and checks it again on send, read and clear. Only test or explicitly flagged development can open the mailbox. An unset mode now fails closed.
+
+The required CI event-delivery job also runs `notifications-live.mjs` with NODE_ENV=test, its own `ni_test` database and Valkey database index 4. These fixtures are separate from Identity/Realtime records and stream keys used earlier in the job. The script checks authenticated writes, cross-account denial, stream recovery and delivery through injected test resolvers/mailbox. This does not enable a production resolver or provider. Local Windows verification uses `tests/acceptance/notifications-live.ps1`, which starts and stops fresh disposable stores instead of changing the running developer application.
+
+The disposable live script passed on the combined candidate with latest release: Identity JWT denials, four member endpoints, ownership isolation, Valkey reclaim, retries and injected stream-to-mailbox processing. Root lint/types/contracts/builds and 312 ordinary tests also passed (110 opt-in skips). Hosted CI must verify the final commit separately.

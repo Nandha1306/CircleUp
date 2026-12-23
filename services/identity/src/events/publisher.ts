@@ -1,4 +1,5 @@
-import { revocationEvent } from '../../../../packages/events/contract.js';
+import { identityPolicyEvent, revocationEvent } from '../../../../packages/events/contract.js';
+import type { Pool } from 'pg';
 import type { EventStream } from '../../../../packages/events/stream.js';
 import { OutboxRepository, type OutboxClaim } from './repository.js';
 
@@ -22,4 +23,22 @@ export class OutboxPublisher {
     }
     return claims.length;
   }
+}
+
+// Lock one pending policy event until publication is recorded. A crash can redeliver it.
+export async function publishPolicy(pool: Pool, stream: Pick<EventStream, 'publish'>): Promise<void> {
+  const client = await pool.connect();
+  try {
+    await client.query('BEGIN');
+    const row = (await client.query(`SELECT id,payload FROM identity.policy_outbox
+      WHERE published_at IS NULL ORDER BY created_at,id LIMIT 1 FOR UPDATE SKIP LOCKED`)).rows[0];
+    if (row) {
+      await stream.publish(JSON.stringify(identityPolicyEvent(row.payload)));
+      await client.query('UPDATE identity.policy_outbox SET published_at=now() WHERE id=$1', [row.id]);
+    }
+    await client.query('COMMIT');
+  } catch (error) {
+    await client.query('ROLLBACK');
+    throw error;
+  } finally { client.release(); }
 }

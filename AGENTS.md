@@ -93,6 +93,10 @@ Use task-appropriate branch prefixes:
 Avoid assistant branding in branch names.
 
 ## 10. Token Efficiency
+- Apply token efficiency project-wide to every task: planning, implementation, tool use, reviews and chat.
+- Default to brief progress updates and minimal final answers; expand only when requested or needed for correctness.
+- Use targeted searches, bounded output and minimal relevant context; avoid redundant reads and tool calls.
+- Keep detailed teaching in the matching learning guides while preserving their required explanations.
 - Keep responses concise.
 - Do not repeat project context unnecessarily.
 - Avoid reading unrelated files.
@@ -100,5 +104,23 @@ Avoid assistant branding in branch names.
 - Do not generate duplicate documentation.
 - Do not explain basic concepts repeatedly.
 - Prefer incremental documentation updates.
-- Summarize changes in 5 bullets or fewer.
+- Read only task-relevant files and small excerpts.
+- Show concise errors instead of full logs.
+- Rerun focused tests while debugging; run the full suite once after fixes, repeating only when new changes or failures require it.
+- Update learning material incrementally, keeping detailed code and logic explanations in the matching learning files.
+- Keep chat summaries to 3 bullets or fewer.
 - Ask before making major architectural changes.
+
+## 11. Persistent Brain + Worker Workflow
+- Apply throughout this repository and future project sessions, including all services, clients, migrations, tests, documentation and deployment configuration.
+- Minimize Codex usage consumption while preserving correctness, security and existing architecture. Use native Codex agents only; no external orchestration, extra subscriptions or dependencies.
+- Brain default: `gpt-6.1-sol`, Light (`low` reasoning). Worker default: `gpt-6-luna`, `low` reasoning. Project defaults live in `.codex/config.toml`; custom Worker instructions live in `.codex/agents/worker.toml`.
+- Classify tasks before execution, without a verbose classification report. Simple fixes/configuration/docs: use the low-cost Worker alone where supported; otherwise complete directly without a separate planning/review cycle. Medium features/business logic/tests: one Worker implements, Brain performs focused review. Complex architecture/authentication/schema/cross-service/concurrency work: use the full workflow below.
+- Brain owns requirements, relevant architecture analysis, technical decisions, acceptance criteria and final review. Worker implements precise instructions, updates learning material, runs relevant tests/lint/type checks and makes targeted corrections.
+- For complex work: inspect relevant files, plan briefly, define acceptance criteria, delegate implementation, review the actual diff and automated checks, request targeted corrections if needed, then verify and report concisely.
+- Use at most one Worker at a time; reuse it for related corrections. Workers must not spawn agents, independently redesign architecture, modify unrelated files or commit/push without user approval.
+- Pass paths and precise instructions instead of complete source copies. Avoid duplicate analysis, unchanged-file rereads, broad scans and unnecessary agents. Review diffs with relevant context; prefer automated checks to repeated model reviews; summarize logs and inter-agent messages.
+- Allow at most two correction rounds by default. If still unsuccessful, stop and report the blocker instead of continuing an expensive loop.
+- Escalate reasoning only for demonstrated uncertainty, failed targeted verification or correctness/security risk. For complex tasks the default Brain cannot reliably resolve, use `gpt-6.2-sol`, starting at `low`, and raise effort only as needed. Return to defaults for subsequent ordinary tasks.
+- Model switching is conditional on client support: use the model picker or supported CLI model/reasoning overrides for the Brain. Do not claim a live parent model changed through instructions alone. If explicit model selection is available only for a subagent, a bounded `gpt-6.2-sol` consultation may temporarily occupy the single agent slot after the Worker finishes; it must not spawn agents. Otherwise report the limitation.
+- Verify availability and supported reasoning before changing models. If the requested model is unavailable, report it rather than silently substituting. Explicit user exceptions and higher-priority runtime instructions take precedence.

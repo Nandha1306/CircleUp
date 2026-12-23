@@ -1,5 +1,5 @@
 // Fastify boundary: validate HTTP input and translate internal decisions into contract responses.
-import type { FastifyError, FastifyInstance } from 'fastify';
+import type { FastifyError, FastifyInstance, FastifyRequest } from 'fastify';
 import cookie from '@fastify/cookie';
 import cors from '@fastify/cors';
 import { refreshSchema, requestOtpSchema, verifyOtpSchema } from './http-schemas.js';
@@ -16,6 +16,9 @@ import { RequestEmailOtp } from './request-email-otp.js';
 import { IdentityError } from './registration/errors.js';
 import type { RegistrationOperations, RegistrationProfile, SessionFactory } from './registration/types.js';
 import type { AdminService } from './admin.js';
+import type { ProfileService } from './profile.js';
+import { parseScope, parseUpdate, type IdentityPolicies } from './policies.js';
+import { policyMatch } from '../../../packages/server/policy-http.js';
 
 export interface IdentityDependencies {
   registration: RegistrationOperations;
@@ -23,7 +26,10 @@ export interface IdentityDependencies {
   session: SessionFactory;
   sessions?: SessionOperations;
   webOrigin?: string;
+  adminWebOrigin?: string;
   admin?: AdminService;
+  profile?: ProfileService;
+  policies?: IdentityPolicies;
 }
 
 /** Check unknown keys before Fastify's default validator can strip them from the body. */
@@ -45,13 +51,141 @@ export function register(app: FastifyInstance, dependencies?: IdentityDependenci
     if (!dependencies.webOrigin) throw new Error('Web origin is required for sessions');
 
     app.register(cors, {
-      origin: dependencies.webOrigin,
+      origin: [dependencies.webOrigin, ...(dependencies.adminWebOrigin ? [dependencies.adminWebOrigin] : [])],
       credentials: true,
-      methods: ['POST', 'DELETE', 'OPTIONS'],
-      allowedHeaders: ['Content-Type', 'Authorization', 'X-CircleUp-Client'],
+      methods: ['GET', 'PUT', 'PATCH', 'POST', 'DELETE', 'OPTIONS'],
+      allowedHeaders: ['Content-Type', 'Authorization', 'X-CircleUp-Client',
+        'Idempotency-Key', 'If-Match', 'If-None-Match'],
+      exposedHeaders: ['ETag'],
     });
   }
   const requestOtp = dependencies ? new RequestEmailOtp(dependencies.registration, dependencies.delivery) : undefined;
+
+  async function policyAdmin(request: FastifyRequest, scope: import('./policies.js').Scope) {
+    if (!dependencies?.admin || !dependencies.policies) {
+      throw new IdentityError(503, 'DEPENDENCY_UNAVAILABLE', 'Identity policies unavailable');
+    }
+    const token = /^Bearer ([^\s]+)$/.exec(request.headers.authorization ?? '')?.[1];
+    if (!token || token.length > 8192) throw new IdentityError(401, 'ADMIN_REQUIRED', 'Admin access required');
+    return dependencies.admin.authorize(token, scope);
+  }
+
+  function policyScope(request: FastifyRequest) {
+    const query = request.query as Record<string, unknown>;
+    if (Object.keys(query).some(key => !['scopeType', 'scopeId'].includes(key))) {
+      throw new IdentityError(400, 'INVALID_POLICY_INPUT', 'Unexpected query');
+    }
+    return parseScope({ type: query.scopeType, ...(query.scopeId !== undefined ? { id: query.scopeId } : {}) });
+  }
+
+  function policyKey(request: FastifyRequest): string {
+    const key = request.headers['idempotency-key'];
+    if (typeof key !== 'string' || !/^[a-zA-Z0-9_-]{8,128}$/.test(key)) {
+      throw new IdentityError(400, 'INVALID_POLICY_INPUT', 'Idempotency key required');
+    }
+    return key;
+  }
+
+  app.get('/v1/admin/policies/identity', async (request, reply) => {
+    const scope = policyScope(request);
+    await policyAdmin(request, scope);
+    const view = await dependencies!.policies!.read(scope);
+    const etag = `"${view.version}"`;
+    reply.header('Cache-Control', 'private, no-cache').header('ETag', etag);
+    if (request.headers['if-none-match']?.split(',').some(tag =>
+      tag.trim() === '*' || tag.trim().replace(/^W\//, '') === etag)) return reply.code(304).send();
+    return view;
+  });
+
+  app.put('/v1/admin/policies/identity', async request => {
+    const input = parseUpdate(request.body);
+    const actor = await policyAdmin(request, input.scope);
+    const conditional = policyMatch(request, input.expectedVersion);
+    return dependencies!.policies!.update(actor, policyKey(request), input, request.id, undefined, conditional);
+  });
+
+  app.get('/v1/admin/policies/identity/history', async request => {
+    const query = request.query as Record<string, unknown>;
+    const { before, ...scopeQuery } = query;
+    if (before !== undefined && (typeof before !== 'string' || !/^[1-9][0-9]{0,8}$/.test(before))) {
+      throw new IdentityError(400, 'INVALID_POLICY_INPUT', 'Invalid history cursor');
+    }
+    const scope = parseScope({ type: scopeQuery.scopeType,
+      ...(scopeQuery.scopeId !== undefined ? { id: scopeQuery.scopeId } : {}) });
+    if (Object.keys(scopeQuery).some(key => !['scopeType', 'scopeId'].includes(key))) {
+      throw new IdentityError(400, 'INVALID_POLICY_INPUT', 'Unexpected query');
+    }
+    await policyAdmin(request, scope);
+    const rows = await dependencies!.policies!.history(scope, before ? Number(before) : undefined);
+    return { items: rows.slice(0, 100), ...(rows.length > 100 ? { nextCursor: String(rows[99].version) } : {}) };
+  });
+
+  app.get('/v1/admin/policies/identity/resolve', async request => {
+    const query = request.query as Record<string, unknown>;
+    if (Object.keys(query).some(key => !['region', 'organization'].includes(key))) {
+      throw new IdentityError(400, 'INVALID_POLICY_INPUT', 'Unexpected query');
+    }
+    const region = query.region === undefined ? undefined : parseScope({ type: 'region', id: query.region });
+    const organization = query.organization === undefined ? undefined : parseScope({ type: 'organization', id: query.organization });
+    await policyAdmin(request, region ?? organization ?? { type: 'global' });
+    if (region && organization) await policyAdmin(request, organization);
+    return dependencies!.policies!.resolve(
+      region?.type === 'region' ? region.id : undefined,
+      organization?.type === 'organization' ? organization.id : undefined,
+    );
+  });
+
+  app.post('/v1/admin/policies/identity/rollback', async request => {
+    const body = request.body as Record<string, unknown>;
+    if (!body || typeof body.version !== 'string' || !/^v[1-9][0-9]{0,8}$/.test(body.version) ||
+      typeof body.expectedVersion !== 'string' || !/^v(0|[1-9][0-9]{0,8})$/.test(body.expectedVersion) ||
+      typeof body.reason !== 'string' || !body.reason.trim() || body.reason.length > 400) {
+      throw new IdentityError(400, 'INVALID_POLICY_INPUT', 'Invalid rollback');
+    }
+    const scope = parseScope(body.scope);
+    const actor = await policyAdmin(request, scope);
+    return dependencies!.policies!.rollback(actor, policyKey(request), scope, body.version.slice(1),
+      body.expectedVersion, body.reason, request.id, policyMatch(request, body.expectedVersion));
+  });
+
+  async function profileAccount(request: FastifyRequest) {
+    if (!dependencies?.sessions || !dependencies.profile) {
+      throw new IdentityError(503, 'DEPENDENCY_UNAVAILABLE', 'Identity profile is unavailable');
+    }
+    // Browsers omit Origin on same-origin GETs; Fetch Metadata still identifies that read.
+    // Writes continue to require the existing exact-Origin transport check.
+    const sameOriginRead = request.method === 'GET' &&
+      request.headers['x-circleup-client'] === 'web' &&
+      request.headers.origin === undefined &&
+      request.headers['sec-fetch-site'] === 'same-origin';
+    const client = sameOriginRead
+      ? 'web'
+      : sessionClient(request, dependencies.webOrigin!, dependencies.adminWebOrigin);
+    const identity = await dependencies.sessions.authenticate(accessCredential(request, client));
+    return { accountId: identity.accountId, profile: dependencies.profile };
+  }
+
+  app.get('/v1/auth/profile', async request => {
+    const { accountId, profile } = await profileAccount(request);
+    return profile.read(accountId);
+  });
+
+  app.patch<{ Body: { displayName: string } }>('/v1/auth/profile', {
+    preValidation: async request => assertProperties(request.body, ['displayName']),
+    schema: {
+      body: {
+        type: 'object',
+        required: ['displayName'],
+        additionalProperties: false,
+        properties: {
+          displayName: { type: 'string', minLength: 1, maxLength: 80 },
+        },
+      },
+    },
+  }, async request => {
+    const { accountId, profile } = await profileAccount(request);
+    return profile.rename(accountId, request.body.displayName);
+  });
 
   // Convert expected and unexpected failures into stable Problem JSON without leaking provider details.
   app.setErrorHandler<FastifyError>((error, request, reply) => {
@@ -108,7 +242,7 @@ export function register(app: FastifyInstance, dependencies?: IdentityDependenci
     if (!dependencies) throw new IdentityError(503, 'DEPENDENCY_UNAVAILABLE', 'Identity is unavailable');
     if (request.body.admin) throw new IdentityError(503, 'ADMIN_MFA_UNAVAILABLE', 'Admin MFA is not configured');
     const client = dependencies.sessions
-      ? sessionClient(request, dependencies.webOrigin!)
+      ? sessionClient(request, dependencies.webOrigin!, dependencies.adminWebOrigin)
       : undefined;
     const result = await dependencies.registration.verify(
       request.body.email,
@@ -133,7 +267,7 @@ export function register(app: FastifyInstance, dependencies?: IdentityDependenci
       throw new IdentityError(503, 'DEPENDENCY_UNAVAILABLE', 'Identity is unavailable');
     }
 
-    const client = sessionClient(request, dependencies.webOrigin!);
+    const client = sessionClient(request, dependencies.webOrigin!, dependencies.adminWebOrigin);
     const token = refreshCredential(request, client, request.body);
 
     try {
@@ -152,7 +286,7 @@ export function register(app: FastifyInstance, dependencies?: IdentityDependenci
       throw new IdentityError(503, 'DEPENDENCY_UNAVAILABLE', 'Identity is unavailable');
     }
 
-    const client = sessionClient(request, dependencies.webOrigin!);
+    const client = sessionClient(request, dependencies.webOrigin!, dependencies.adminWebOrigin);
     const token = accessCredential(request, client);
 
     try {
@@ -169,7 +303,7 @@ export function register(app: FastifyInstance, dependencies?: IdentityDependenci
       properties: { code: { type: 'string', pattern: '^[0-9]{6}$' } } } },
   }, async request => {
     if (!dependencies?.admin) throw new IdentityError(503, 'ADMIN_MFA_UNAVAILABLE', 'Admin MFA is not configured');
-    const client = sessionClient(request, dependencies.webOrigin!);
+    const client = sessionClient(request, dependencies.webOrigin!, dependencies.adminWebOrigin);
     return dependencies.admin.elevate(accessCredential(request, client), request.body.code);
   });
 }
