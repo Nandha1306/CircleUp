@@ -137,7 +137,13 @@ describe.skipIf(process.env.A05_FULL_TEST !== '1')('A05 actual producer, actor a
     expect((await approve(parent)).status).toBe(204);
     expect((await members()).status).toBe(200);
 
+    const family = async (person: typeof teen) =>
+      (await env.api(person, env.urls.groups, '/v1/groups/children')).body.items;
+    expect(await family(parent)).toMatchObject([{ id: teen.identity!.userId, groups: [{ id: groupId }] }]);
+    expect(await family(owner)).toEqual([]);
+
     expect((await identity(parent, `guardian-links/${link.body.id}`, 'DELETE')).status).toBe(204);
+    expect(await family(parent)).toEqual([]);
     expect((await members()).status).toBe(401);
   });
 

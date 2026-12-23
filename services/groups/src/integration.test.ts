@@ -145,15 +145,36 @@ it.skipIf(!process.env.GROUPS_TEST_URL)(
       expect((await db.query('SELECT membership_revision::int AS revision FROM groups WHERE id=$1', [first])).rows[0].revision)
         .toBe(2);
 
+      // The parent dashboard lists circles without exposing the other members.
+      const teenId = '44444444-4444-4444-8444-444444444444';
+      const family = (await api(3, 'GET', 'groups/children')).json().items;
+      expect(family).toMatchObject([{ id: teenId, groups: [{ id: first, role: 'member', memberCount: 2 }] }]);
+      expect(JSON.stringify(family)).not.toContain('11111111');
+      expect((await api(2, 'GET', 'groups/children')).json()).toEqual({ items: [] });
+
+      const takeOut = (n: number, id: string) => api(n, 'DELETE', `groups/children/${teenId}/groups/${id}`);
+      for (const outsider of [1, 2, 4]) expect((await takeOut(outsider, first)).statusCode).toBe(404);
+      expect((await takeOut(3, randomUUID())).statusCode).toBe(404);
+      const own = (await api(4, 'POST', 'groups', { name: 'Own circle' })).json().id;
+      expect((await takeOut(3, own)).statusCode).toBe(409);
+      expect((await Promise.all([takeOut(3, first), takeOut(3, first)])).map(r => r.statusCode)).toEqual([204, 204]);
+      expect(await memberCount(first)).toBe(1);
+      expect((await db.query('SELECT membership_revision::int AS revision FROM groups WHERE id=$1', [first])).rows[0].revision)
+        .toBe(3);
+      // Coming back needs a new invitation and a new approval.
+      expect((await accept(4, await invited(first))).statusCode).toBe(202);
+      await answer(3, (await waitingFor(3)).items[0].id, 'decline');
+
       const second = await teenGroup();
       await accept(4, await invited(second));
       const refused = (await waitingFor(3)).items[0].id;
       expect((await answer(3, refused, 'decline')).statusCode).toBe(204);
       expect(await memberCount(second)).toBe(1);
-      expect((await waitingFor(4)).mine).toMatchObject([{ status: 'declined' }]);
+      expect((await waitingFor(4)).mine).toMatchObject([{ status: 'declined' }, { status: 'declined' }]);
 
       // A request nobody answered closes, and the teen can use a new invitation.
       await accept(4, await invited(second));
+      expect((await waitingFor(4)).mine).toMatchObject([{ status: 'pending' }, { status: 'declined' }]);
       const late = (await waitingFor(3)).items[0].id;
       await db.query("UPDATE group_join_approvals SET expires_at=now()-interval '1 minute' WHERE id=$1", [late]);
       expect((await waitingFor(3)).items).toEqual([]);
