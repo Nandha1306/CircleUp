@@ -41,8 +41,7 @@ uses port 19000 and fresh test credentials, never the persistent bucket on 19001
 
 ## Switch to deployed S3
 
-DevOps must provision a private bucket and service permissions. Replace
-`MEDIA_S3_ENDPOINT`, `MEDIA_S3_BUCKET`, `AWS_REGION` and AWS SDK credentials.
+The 23 December handoff supplies the private bucket and workload role settings. See the [staging guide](../../../learning/media/03-s3-staging-iam.md) for permissions and verification.
 `MEDIA_S3_CA_FILE` is only needed for a custom CA. AWS uses system trust.
 No API or database migration is required to change providers.
 
@@ -50,8 +49,7 @@ Copy existing originals with exact keys/bytes and verify them before switching
 endpoints during a controlled write pause. Existing DB records must not point
 to an empty bucket. Retain old objects until verification finishes.
 
-Deployed Identity/session/MFA, Groups, AWS IAM/encryption/backups and independent
-review remain pending. Mobile testing remains deferred.
+Deployed Identity/session/MFA, Groups, AWS IAM/encryption verification and independent review remain pending. Mobile testing remains deferred.
 
 References: [RustFS TLS](https://docs.rustfs.com/en/integration/tls-configured),
 [MinIO distribution](https://github.com/minio/minio#readme).
@@ -74,6 +72,5 @@ mTLS, completion retries and quota transfer, expiry cleanup, Valkey outage/
 restart delivery and the 10 MB synthetic upload/size checks. Test containers
 and test-owned database rows were cleaned up. RustFS remains unverified.
 
-PR #28 is open for Niviya and Nandha review. Mohan deferred the DevOps handoff
-and deployed acceptance on 21 December. RustFS runtime verification is still
+PR #28 was open for Niviya and Nandha review on 21 December. The S3 handoff arrived on 23 December. RustFS runtime verification is still
 pending the image download. Local filesystem checks passed; mobile remains deferred.

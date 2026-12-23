@@ -100,7 +100,7 @@ Schema rollback is additive: old A03 APIs can keep working, but stopping the
 worker leaves submitted photos pending. Preserve receipts, outcomes and objects.
 Do not drop migration 004 while worker containers or approved-content readers run.
 
-Deployed acceptance awaits the deferred DevOps handoff. S3-compatible RustFS
+The S3 handoff is documented in the [staging guide](../../../learning/media/03-s3-staging-iam.md). Deployed acceptance remains pending. S3-compatible RustFS
 runtime validation still awaits image download recovery. Mobile testing remains
 pending at Mohan's request. These limits do not prevent local worker acceptance.
 

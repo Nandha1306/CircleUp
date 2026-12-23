@@ -65,3 +65,5 @@ timeout. Running the service, Media timing and Media client suites together with
 filesystem hard links and TLS fixture setup; the unrestricted rerun cleared
 those failures. These local results do not claim a full passing local suite;
 the combined branch also requires its hosted CI gate.
+
+[Previous: Release integration](01-release-integration.md) · [Media learning path](README.md) · [Next: S3 staging](03-s3-staging-iam.md)

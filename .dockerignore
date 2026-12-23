@@ -16,6 +16,7 @@
 !scripts/
 !scripts/gateway/
 !scripts/gateway/fixture.mjs
+!scripts/media-s3-staging-probe.ts
 !services/groups/migrations/
 !services/groups/migrations/*.sql
 !docs v2/
