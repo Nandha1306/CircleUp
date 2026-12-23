@@ -1,6 +1,6 @@
 # 03 · Letting approved teens join a circle
 
-Previous: [Stored currency](02-membership-currency.md) · [Index](README.md)
+Previous: [Stored currency](02-membership-currency.md) · Next: [A parent approves a circle](04-parent-approves-a-join.md) · [Index](README.md)
 
 ## Before and after
 
@@ -27,7 +27,7 @@ Groups never receives a request from a teen who is still waiting. Identity gives
 | --- | --- |
 | Parent has not answered | 401 from the login check |
 | Parent approved, joining age is 18 | 403 from the age check |
-| Parent approved, joining age is 13 | 204, the teen is a member |
+| Parent approved, joining age is 13 | 202, the parent must also approve this circle ([lesson 04](04-parent-approves-a-join.md)) |
 | Parent withdrew later | 401 again, even in circles already joined |
 
 The membership row stays after withdrawal. The teen has no access while waiting, and gets the same circles back if a parent approves again.
