@@ -1,9 +1,20 @@
-import { SignJWT } from 'jose';
+import { createHash } from 'node:crypto';
+import { jwtVerify, SignJWT } from 'jose';
 
 export interface RoomGrant {
   signalingUrl: string;
   token: string;
   expiresAt: string;
+}
+
+/** One message from LiveKit about a room, after its signature was checked. */
+export interface RoomEvent {
+  type: string;
+  room: string;
+  userId?: string;
+  /** Why a person disconnected, in LiveKit's own words. */
+  reason?: string;
+  at: Date;
 }
 
 /** The only LiveKit operations Calls needs, so tests can supply a fake. */
@@ -13,6 +24,8 @@ export interface LiveKit {
   listParticipants(room: string): Promise<string[]>;
   removeParticipant(room: string, identity: string): Promise<void>;
   grant(userId: string, room: string): Promise<RoomGrant>;
+  /** Return the message, or undefined when it is not really from our LiveKit server. */
+  readWebhook(body: Buffer, authorization?: string): Promise<RoomEvent | undefined>;
 }
 
 export interface LiveKitConfig {
@@ -55,6 +68,45 @@ export function liveKitConfig(env: NodeJS.ProcessEnv = process.env): LiveKitConf
   };
 }
 
+/** Check LiveKit's signature, which also covers a hash of the exact body, and read the message. */
+export function webhookReader({ apiKey, apiSecret }: Pick<LiveKitConfig, 'apiKey' | 'apiSecret'>) {
+  const secret = new TextEncoder().encode(apiSecret);
+
+  return async (body: Buffer, authorization?: string): Promise<RoomEvent | undefined> => {
+    try {
+      const { payload } = await jwtVerify(authorization ?? '', secret, {
+        algorithms: ['HS256'],
+        issuer: apiKey,
+        requiredClaims: ['exp'],
+        clockTolerance: 5,
+      });
+
+      // Join tokens use the same secret but carry no body hash, so they fail here.
+      if (payload.sha256 !== createHash('sha256').update(body).digest('base64')) return undefined;
+
+      const event = JSON.parse(body.toString('utf8')) as {
+        event?: string;
+        createdAt?: string | number;
+        room?: { name?: string };
+        participant?: { identity?: string; disconnectReason?: string };
+      };
+      const at = new Date(Number(event.createdAt) * 1000);
+
+      if (typeof event.event !== 'string' || Number.isNaN(at.getTime())) return undefined;
+
+      return {
+        type: event.event,
+        room: String(event.room?.name ?? ''),
+        userId: event.participant?.identity,
+        reason: event.participant?.disconnectReason,
+        at,
+      };
+    } catch {
+      return undefined;
+    }
+  };
+}
+
 /** Create the real adapter: signed tokens plus Twirp (JSON over HTTP) room calls. */
 export function liveKit(config: LiveKitConfig, timeoutMs = 3000): LiveKit {
   const secret = new TextEncoder().encode(config.apiSecret);
@@ -94,6 +146,8 @@ export function liveKit(config: LiveKitConfig, timeoutMs = 3000): LiveKit {
   }
 
   return {
+    readWebhook: webhookReader(config),
+
     /** Create the room up front, because the server never creates rooms on join. */
     async createRoom(room, maxParticipants) {
       await twirp('CreateRoom', { roomCreate: true }, {

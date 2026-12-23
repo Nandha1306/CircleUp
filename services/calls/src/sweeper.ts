@@ -1,33 +1,21 @@
 import { randomUUID } from 'node:crypto';
-import type { Pool, PoolClient } from 'pg';
+import type { Pool } from 'pg';
 import {
+  ABSENT_SECONDS,
   deleteRoom,
   endIfEmpty,
   endInTransaction,
+  onLiveCall,
   RING_SECONDS,
-  transaction,
   type CallRow,
   type EndReason,
 } from './calls.js';
 import type { LiveKit } from './livekit.js';
 import type { Membership } from './membership.js';
 
-const ABSENT_SECONDS = 30;
 const PARALLEL_CALLS = 4;
 
 type LiveCall = CallRow & { expired: boolean; unanswered: boolean };
-
-/** Lock a call that is still live and run one change on it. */
-function onLiveCall<T>(pool: Pool, callId: string, work: (db: PoolClient, call: CallRow) => Promise<T>) {
-  return transaction(pool, async db => {
-    const call = (await db.query<CallRow>(
-      `SELECT * FROM calls WHERE id=$1 AND status<>'ended' FOR UPDATE`,
-      [callId],
-    )).rows[0];
-
-    return call ? work(db, call) : undefined;
-  });
-}
 
 /** Apply every time, membership and presence rule to one live call. */
 async function sweepCall(pool: Pool, liveKit: LiveKit, membership: Membership, call: LiveCall) {
