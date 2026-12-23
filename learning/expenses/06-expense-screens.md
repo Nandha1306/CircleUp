@@ -115,7 +115,8 @@ Deployment and live gateway/phone acceptance remain pending.
 Verified locally on 23 December 2026 on `feat/cu-119-expense-screens`:
 
 - `pnpm check`: lint, root/mobile types, contracts and server/web/admin builds
-  passed; 415 tests passed and 140 skipped. The skipped suites require additional
+  passed; after integrating release `e76b07f`, 415 tests passed and 141 skipped.
+  The skipped suites require additional
   integration infrastructure; they are not acceptance evidence.
 - The check included 16 expense UI tests, 9 settlement database tests and 4 real
   Groups RPC integration tests. The new history route was verified in both
