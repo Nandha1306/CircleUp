@@ -13,7 +13,7 @@ Tasks: CU-042 (a teen waits for a parent) and CU-072 (parent links, consent reco
 | Parent | Did not exist | Signs in with the invited email, then accepts or declines |
 | Proof of the decision | None | One consent row per decision, which cannot be edited |
 
-The registration age policy still starts at **18**. So teens cannot register until an administrator sets `registrationAgeMin` to a lower number, for example 13, in the Identity policy screen. This is on purpose: letting children in is a decision for the product owner, not a side effect of new code.
+The registration age policy still starts at **18**. So teens cannot register until an administrator sets `registrationAgeMin` to a lower number, for example 13, in the Identity policy screen. Joining a circle has its own minimum age, also 18 by default: see [teen joining age](../../groups/03-teen-joining-age.md). This is on purpose: letting children in is a decision for the product owner, not a side effect of new code.
 
 ## The story with real values
 
@@ -153,7 +153,6 @@ No other service calls it yet. The parent dashboard and group-join approval stor
 
 ## What is not done yet
 
-- **Joining groups.** Groups refuses any joining age below 18 in [policies.ts](../../../services/groups/src/policies.ts). So an approved teen can sign in but cannot join a group yet. The Groups owner must agree to change that rule.
 - **Screens.** The web and mobile screens are CU-113. Until then the API works but the app has no parent screen.
 - **Email to the parent.** No message is sent; the teen must tell the parent to sign in. This should change when a real email provider is connected.
 - **Proof of parenthood.** We prove the adult owns the email and gave an adult birth date. We do not prove they are the real parent. A real launch needs a legal review and stronger checks.

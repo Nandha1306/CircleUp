@@ -98,6 +98,12 @@ it.skipIf(!process.env.GROUPS_TEST_URL)(
       expect(writes.map(response => response.statusCode).sort()).toEqual([200, 409]);
       const regionalHistory = await api(1, 'GET', 'admin/policies/groups/history?scopeType=region&scopeId=US');
       expect(regionalHistory.json().items).toHaveLength(3);
+      const teenEdit = (joinAgeMin: number) => api(1, 'PUT', 'admin/policies/groups', {
+        scope: { type: 'region', id: 'SG' }, expectedVersion: inherited.version,
+        reason: 'Admit teens approved by a parent', values: { ...inherited.values, joinAgeMin },
+      });
+      expect((await teenEdit(12)).statusCode).toBe(400);
+      expect((await teenEdit(13)).json()).toMatchObject({ values: { joinAgeMin: 13 } });
       const events = await db.query(
         `SELECT count(*)::int AS count FROM group_event_outbox
          WHERE payload->>'type'='policy.changed' AND payload->'data'->'scope'->>'id'='US'`,

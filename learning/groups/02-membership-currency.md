@@ -1,7 +1,7 @@
 # 02 · Stored currency in the membership RPC
 
 Previous: [Create a roster group](01-roster-groups.md) · [Index](README.md)
-Next: [Groups service learning index](../services/groups/README.md)
+Next: [Teen joining age](03-teen-joining-age.md)
 
 ## Before and after
 
