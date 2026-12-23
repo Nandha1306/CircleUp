@@ -5,6 +5,7 @@ import { MemberProfile } from './features/MemberProfile';
 import { Inbox } from './features/notifications/Inbox';
 import { Park } from './Park';
 import { GroupCalls } from './features/GroupCalls';
+import { CallRingingProvider, RingingBar, useCallRinging } from './features/CallRinging';
 import React, { useEffect, useState } from 'react';
 import { Groups } from '../../packages/groups-ui/Groups';
 import { Family } from '../../packages/groups-ui/Family';
@@ -18,6 +19,17 @@ const controls: SignInControls = {
   Field: ({ label, value, change }) => <label>{label}<input value={value} onChange={event => change(event.target.value)} /></label>,
   Button: ({ label, press, disabled }) => <button disabled={disabled} onClick={press}>{label}</button>,
 };
+const GroupCard = ({ name, memberCount, status, disabled, open }: {
+  name: string;
+  memberCount: number;
+  status: string;
+  disabled: boolean;
+  open(): void;
+}) => <article className="member-circle-card">
+  <h2>{name}</h2><p>{memberCount} members · {status}</p>
+  <button disabled={disabled} onClick={open}>Open circle</button>
+</article>;
+
 function Home() {
   const [groups, setGroups] = useState<{ id: string; name: string; memberCount: number }[]>();
   const [error, setError] = useState('');
@@ -43,6 +55,25 @@ function Home() {
   </>;
 }
 
+/** Read the live-update addresses; the defaults exist only in a browser. */
+const liveFeed = () => ({
+  platform: 'web' as const,
+  origin: import.meta.env.VITE_REALTIME_ORIGIN ?? window.location.origin,
+  socketUrl: import.meta.env.VITE_REALTIME_SOCKET
+    ?? new URL('/v1/realtime/socket', location.href).href.replace(/^http/, 'ws'),
+});
+
+/** The circles screen, which also opens the circle of a call that was just answered. */
+function MemberGroups({ session, token }: { session: MemberSession; token: string }) {
+  const openGroup = useCallRinging()?.answering?.groupId;
+
+  return <Groups {...controls} MapView={Park}
+    GroupCard={GroupCard} initial={token} session={session} Calls={GroupCalls} openGroup={openGroup}
+    origin={import.meta.env.VITE_GROUPS_ORIGIN ?? ''}
+    locationOrigin={import.meta.env.VITE_LOCATION_ORIGIN ?? ''}
+    feed={liveFeed()} />;
+}
+
 function MemberWorkspace({ session, token }: { session: MemberSession; token: string }) {
   const [ready, setReady] = useState(false);
 
@@ -54,17 +85,10 @@ function MemberWorkspace({ session, token }: { session: MemberSession; token: st
 
   if (!ready) return <p role="status">Opening workspace…</p>;
 
-  const groups = <Groups {...controls} MapView={Park}
-      GroupCard={({ name, memberCount, status, disabled, open }) => <article className="member-circle-card">
-        <h2>{name}</h2><p>{memberCount} members · {status}</p>
-        <button disabled={disabled} onClick={open}>Open circle</button>
-      </article>} initial={token} session={session} Calls={GroupCalls}
-      origin={import.meta.env.VITE_GROUPS_ORIGIN ?? ''}
-      locationOrigin={import.meta.env.VITE_LOCATION_ORIGIN ?? ''}
-      feed={{ platform: 'web', origin: import.meta.env.VITE_REALTIME_ORIGIN ?? window.location.origin,
-        socketUrl: import.meta.env.VITE_REALTIME_SOCKET ?? new URL('/v1/realtime/socket', location.href).href.replace(/^http/, 'ws') }} />;
+  const groups = <MemberGroups session={session} token={token} />;
 
-  return <div className="member-workspace"><Workspace initial={token ? 'Groups' : 'Home'} labels={{
+  return <div className="member-workspace"><CallRingingProvider session={session} feed={liveFeed()}>
+    <Workspace actions={<RingingBar />} initial={token ? 'Groups' : 'Home'} labels={{
     Groups: 'My circles', Location: 'Live location', Albums: 'Memories', Inbox: 'Notifications',
   }} pages={{
     Home: <Home />,
@@ -75,7 +99,7 @@ function MemberWorkspace({ session, token }: { session: MemberSession; token: st
     Albums: <MemberAlbums />,
     Inbox: <Inbox />,
     Profile: <MemberProfile session={session} />,
-  }} /></div>;
+  }} /></CallRingingProvider></div>;
 }
 
 export function RealtimeMemberApp() {
