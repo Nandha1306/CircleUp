@@ -43,6 +43,7 @@ it.skipIf(!process.env.GROUPS_TEST_URL)(
         '003_policy_version',
         '004_event_outbox',
         '005_scoped_policy',
+        '006_join_approvals',
       ])
         await db.query(
           readFileSync('services/groups/migrations/' + file + '.sql', 'utf8'),
@@ -104,6 +105,68 @@ it.skipIf(!process.env.GROUPS_TEST_URL)(
       });
       expect((await teenEdit(12)).statusCode).toBe(400);
       expect((await teenEdit(13)).json()).toMatchObject({ values: { joinAgeMin: 13 } });
+
+      // Demo user 3 is the parent of demo user 4, who is 17.
+      const teenGroup = async () => {
+        const id = (await api(1, 'POST', 'groups', { name: 'Teen trip' })).json().id;
+        await db.query("UPDATE groups SET region='SG' WHERE id=$1", [id]);
+        return id as string;
+      };
+      const invited = async (id: string) =>
+        (await api(1, 'POST', 'groups/' + id + '/invites', { channel: 'link' })).json().link.split('#')[1];
+      const accept = (n: number, token: string) =>
+        api(n, 'POST', 'groups/invites/response', { decision: 'accept' }, token);
+      const waitingFor = async (n: number) => (await api(n, 'GET', 'groups/join-approvals')).json();
+      const answer = (n: number, id: string, decision: string) =>
+        api(n, 'POST', 'groups/join-approvals/' + id, { decision });
+      const memberCount = async (id: string) =>
+        (await api(1, 'GET', 'groups/' + id + '/members')).json().items.length;
+
+      const first = await teenGroup();
+      const firstToken = await invited(first);
+      expect((await accept(4, firstToken)).json()).toEqual({ status: 'waiting_for_parent' });
+      expect((await accept(4, firstToken)).statusCode).toBe(202);
+      expect((await accept(4, await invited(first))).statusCode).toBe(409);
+      expect(await memberCount(first)).toBe(1);
+
+      expect(await waitingFor(2)).toEqual({ items: [], mine: [] });
+      expect((await waitingFor(4)).mine).toMatchObject([{ groupName: 'Teen trip', status: 'pending' }]);
+      const { items: [asked] } = await waitingFor(3);
+      expect(asked).toMatchObject({ memberCount: 1, child: { displayName: 'User 4' } });
+      for (const outsider of [1, 2, 4]) {
+        expect((await answer(outsider, asked.id, 'accept')).statusCode).toBe(404);
+      }
+
+      const taps = await Promise.all([1, 2, 3].map(() => answer(3, asked.id, 'accept')));
+      expect(taps.map(tap => tap.statusCode)).toEqual([204, 204, 204]);
+      expect(await memberCount(first)).toBe(2);
+      expect((await answer(3, asked.id, 'decline')).statusCode).toBe(409);
+      // A new group starts at 1 and each join adds one, so three taps joined only once.
+      expect((await db.query('SELECT membership_revision::int AS revision FROM groups WHERE id=$1', [first])).rows[0].revision)
+        .toBe(2);
+
+      const second = await teenGroup();
+      await accept(4, await invited(second));
+      const refused = (await waitingFor(3)).items[0].id;
+      expect((await answer(3, refused, 'decline')).statusCode).toBe(204);
+      expect(await memberCount(second)).toBe(1);
+      expect((await waitingFor(4)).mine).toMatchObject([{ status: 'declined' }]);
+
+      // A request nobody answered closes, and the teen can use a new invitation.
+      await accept(4, await invited(second));
+      const late = (await waitingFor(3)).items[0].id;
+      await db.query("UPDATE group_join_approvals SET expires_at=now()-interval '1 minute' WHERE id=$1", [late]);
+      expect((await waitingFor(3)).items).toEqual([]);
+      expect((await answer(3, late, 'accept')).statusCode).toBe(409);
+      expect((await accept(4, await invited(second))).statusCode).toBe(202);
+
+      // The last seat can be taken while the parent is deciding.
+      const full = (await waitingFor(3)).items[0].id;
+      await db.query(
+        `UPDATE group_scoped_policy SET settings=settings||'{"groupMin":1,"groupMax":1}' WHERE scope='region:SG'`);
+      expect((await answer(3, full, 'accept')).statusCode).toBe(409);
+      expect((await waitingFor(3)).items).toHaveLength(1);
+
       const events = await db.query(
         `SELECT count(*)::int AS count FROM group_event_outbox
          WHERE payload->>'type'='policy.changed' AND payload->'data'->'scope'->>'id'='US'`,

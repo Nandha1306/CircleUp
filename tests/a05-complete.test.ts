@@ -85,7 +85,7 @@ describe.skipIf(process.env.A05_FULL_TEST !== '1')('A05 actual producer, actor a
     } finally { client.close(); }
   });
 
-  it('lets a teen join a circle only after a parent approves, and stops access on withdrawal', async () => {
+  it('lets a teen join a circle only after a parent approves the account and the circle, and stops access on withdrawal', async () => {
     const region = 'QT';
     await env.identityPool.query(`INSERT INTO identity.policies(scope_type,scope_id,version,age_min,age_max)
       VALUES('region',$1,1,13,90) ON CONFLICT DO NOTHING`, [region]);
@@ -123,11 +123,22 @@ describe.skipIf(process.env.A05_FULL_TEST !== '1')('A05 actual producer, actor a
 
     // Make the session refresh now, as the app does after approval.
     teen.identity!.expiresAt = 0;
-    expect((await join()).status).toBe(204);
-    expect((await env.api(teen, env.urls.groups, `/v1/groups/${groupId}/members`)).status).toBe(200);
+    const members = () => env.api(teen, env.urls.groups, `/v1/groups/${groupId}/members`);
+    expect(await join()).toMatchObject({ status: 202, body: { status: 'waiting_for_parent' } });
+    expect((await members()).status).toBe(404);
+
+    expect((await env.api(owner, env.urls.groups, '/v1/groups/join-approvals')).body.items).toEqual([]);
+    const [request] = (await env.api(parent, env.urls.groups, '/v1/groups/join-approvals')).body.items;
+    expect(request).toMatchObject({ groupName: 'Family trip', child: { id: teen.identity!.userId } });
+    const approve = (person: typeof teen) => env.api(person, env.urls.groups,
+      `/v1/groups/join-approvals/${request.id}`, 'POST', { decision: 'accept' });
+    expect((await approve(owner)).status).toBe(404);
+    expect((await approve(teen)).status).toBe(404);
+    expect((await approve(parent)).status).toBe(204);
+    expect((await members()).status).toBe(200);
 
     expect((await identity(parent, `guardian-links/${link.body.id}`, 'DELETE')).status).toBe(204);
-    expect((await env.api(teen, env.urls.groups, `/v1/groups/${groupId}/members`)).status).toBe(401);
+    expect((await members()).status).toBe(401);
   });
 
   it('rejects fixture identities and member attempts to use admin policy routes', async () => {
