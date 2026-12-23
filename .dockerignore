@@ -28,6 +28,8 @@ docs v2/**
 !services/identity/migrations/*.sql
 !services/location/migrations/
 !services/location/migrations/*.sql
+!services/calls/migrations/
+!services/calls/migrations/*.sql
 !docs v2/openapi.json
 # Temporary checkouts may contain Windows package links that are not image inputs.
 .tmp/
