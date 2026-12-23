@@ -24,16 +24,23 @@ export async function createRosterGroup(
   const client = await getPool().connect();
   try {
     await client.query('BEGIN');
+    // Keep the capacity decision consistent with concurrent scoped policy edits.
+    await client.query("SELECT pg_advisory_xact_lock_shared(hashtext('groups:scoped-policy'))");
+
+    const { rows: [group] } = await client.query(
+      `INSERT INTO groups(name,currency,region) VALUES($1,'INR','IN')
+       RETURNING id,name,currency,region,organization_id`,
+      [name.trim()],
+    );
     const { rows: [policy] } = await client.query(
-      'SELECT min_size,max_size FROM group_policy WHERE singleton FOR SHARE',
+      `SELECT (settings->>'groupMin')::int AS min_size,
+              (settings->>'groupMax')::int AS max_size
+       FROM group_effective_policy($1,$2)`,
+      [group.region, group.organization_id],
     );
     if (!policy) throw Object.assign(new Error('Group policy unavailable'), { statusCode: 503 });
     if (emails.length + 1 > policy.max_size) invalid('The roster and owner exceed the current maximum group size.');
 
-    const { rows: [group] } = await client.query(
-      "INSERT INTO groups(name,currency,region) VALUES($1,'INR','IN') RETURNING id,name,currency",
-      [name.trim()],
-    );
     await client.query(
       "INSERT INTO memberships(group_id,user_id,role) VALUES($1,$2,'owner')",
       [group.id, owner.id],
@@ -52,7 +59,14 @@ export async function createRosterGroup(
     await queueGroupChange(client, 'groups', group.id, { userId: owner.id, action: 'joined', revision: 1 });
     await client.query('COMMIT');
     return {
-      group: { ...group, ownerId: owner.id, memberCount: 1, status: policy.min_size <= 1 ? 'active' : 'forming' },
+      group: {
+        id: group.id,
+        name: group.name,
+        currency: group.currency,
+        ownerId: owner.id,
+        memberCount: 1,
+        status: policy.min_size <= 1 ? 'active' : 'forming',
+      },
       invitations,
       delivery: 'manual' as const,
     };

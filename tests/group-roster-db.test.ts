@@ -31,13 +31,44 @@ it.skipIf(!process.env.GROUPS_TEST_URL)('creates roster invitations atomically a
     expect((await db.query('SELECT id FROM group_event_outbox')).rowCount).toBe(1);
     await expect(createRosterGroup('Duplicate', 'ANA@example.org,ana@example.org', owner)).rejects.toMatchObject({ statusCode: 400 });
     await expect(createRosterGroup('Self', owner.email, owner)).rejects.toMatchObject({ statusCode: 400 });
-    await db.query('UPDATE group_policy SET max_size=3');
-    await expect(createRosterGroup('Oversized', 'a@example.org,b@example.org,c@example.org', owner)).rejects.toMatchObject({ statusCode: 400 });
+    // Admin edits now live here; leave the legacy table unchanged to reproduce the bug.
+    await db.query(
+      `UPDATE group_scoped_policy SET settings=jsonb_set(settings,'{groupMax}','2') WHERE scope='global'`,
+    );
+    const exactLimit = await createRosterGroup('At limit', 'one@example.org', owner);
+    expect(exactLimit.group.status).toBe('forming');
+    await expect(createRosterGroup('Oversized', 'a@example.org,b@example.org', owner)).rejects.toMatchObject({ statusCode: 400 });
+    // A regional policy must override a more permissive global policy.
+    await db.query(
+      `UPDATE group_scoped_policy SET settings=jsonb_set(settings,'{groupMax}','4') WHERE scope='global'`,
+    );
+    await db.query(
+      `INSERT INTO group_scoped_policy(scope,revision,settings)
+       VALUES('region:IN',100,'{"groupMin":1,"groupMax":2,"joinAgeMin":0,"joinAgeMax":120}')`,
+    );
+    const regional = await createRosterGroup('Regional at limit', 'regional@example.org', owner);
+    expect(regional.group.status).toBe('active');
+    await expect(createRosterGroup('Regional too large', 'a@example.org,b@example.org', owner)).rejects.toMatchObject({ statusCode: 400 });
+    const organization = randomUUID();
+    await db.query(
+      `INSERT INTO group_scoped_policy(scope,revision,settings)
+       VALUES($1,101,'{"groupMin":2,"groupMax":3,"joinAgeMin":0,"joinAgeMax":120}')`,
+      ['organization:' + organization],
+    );
+    // Fixture only: production roster requests cannot choose an organization.
+    await db.query(`ALTER TABLE groups ALTER COLUMN organization_id SET DEFAULT '${organization}'::uuid`);
+    const organizational = await createRosterGroup('Organization at limit', 'org-a@example.org,org-b@example.org', owner);
+    expect(organizational.group.status).toBe('forming');
+    await expect(createRosterGroup('Organization too large', 'a@example.org,b@example.org,c@example.org', owner))
+      .rejects.toMatchObject({ statusCode: 400 });
+    await db.query('ALTER TABLE groups ALTER COLUMN organization_id DROP DEFAULT');
     // Force the last transaction write to fail, proving both groups and invites roll back.
     await db.query('ALTER TABLE group_event_outbox ADD CONSTRAINT refuse_event CHECK(false) NOT VALID');
     await expect(createRosterGroup('Must roll back', 'c@example.org', owner)).rejects.toThrow();
-    expect((await db.query('SELECT id FROM groups')).rowCount).toBe(1);
-    expect((await db.query('SELECT id FROM group_invites')).rowCount).toBe(2);
+    expect((await db.query('SELECT id FROM groups')).rowCount).toBe(4);
+    expect((await db.query('SELECT user_id FROM memberships')).rowCount).toBe(4);
+    expect((await db.query('SELECT id FROM group_invites')).rowCount).toBe(6);
+    expect((await db.query('SELECT id FROM group_event_outbox')).rowCount).toBe(4);
     await db.query('ALTER TABLE group_event_outbox DROP CONSTRAINT refuse_event');
     const { createService } = await import('../packages/server/index.js');
     const { register } = await import('../services/groups/src/routes.js');
@@ -48,11 +79,16 @@ it.skipIf(!process.env.GROUPS_TEST_URL)('creates roster invitations atomically a
       const headers = { authorization: 'Bearer local-1' };
       expect((await app.inject({ method: 'POST', url: '/v1/groups/roster', headers,
         payload: { name: ' ', roster: payload.roster } })).statusCode).toBe(400);
+      expect((await app.inject({ method: 'POST', url: '/v1/groups/roster', headers,
+        payload: { ...payload, roster: 'a@example.org,b@example.org' } })).statusCode).toBe(400);
       const response = await app.inject({ method: 'POST', url: '/v1/groups/roster', headers, payload });
       expect(response.statusCode).toBe(201);
       expect(response.headers['cache-control']).toBe('no-store');
       expect(response.json()).toMatchObject({ delivery: 'manual', group: { memberCount: 1 },
         invitations: [{ email: 'http@example.org' }] });
+      expect(Object.keys(response.json().group).sort()).toEqual(
+        ['id', 'name', 'currency', 'ownerId', 'memberCount', 'status'].sort(),
+      );
     } finally {
       await app.close();
     }
