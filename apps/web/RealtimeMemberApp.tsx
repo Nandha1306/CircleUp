@@ -5,6 +5,7 @@ import { MemberProfile } from './features/MemberProfile';
 import { Inbox } from './features/notifications/Inbox';
 import { Park } from './Park';
 import { GroupCalls } from './features/GroupCalls';
+import { GroupExpenses } from './features/GroupExpenses';
 import React, { useEffect, useState } from 'react';
 import { Groups } from '../../packages/groups-ui/Groups';
 import './groups.css';
@@ -57,7 +58,7 @@ function MemberWorkspace({ session, token }: { session: MemberSession; token: st
       GroupCard={({ name, memberCount, status, disabled, open }) => <article className="member-circle-card">
         <h2>{name}</h2><p>{memberCount} members · {status}</p>
         <button disabled={disabled} onClick={open}>Open circle</button>
-      </article>} initial={token} session={session} Calls={GroupCalls}
+      </article>} initial={token} session={session} Calls={GroupCalls} Expenses={GroupExpenses}
       origin={import.meta.env.VITE_GROUPS_ORIGIN ?? ''}
       locationOrigin={import.meta.env.VITE_LOCATION_ORIGIN ?? ''}
       feed={{ platform: 'web', origin: import.meta.env.VITE_REALTIME_ORIGIN ?? window.location.origin,

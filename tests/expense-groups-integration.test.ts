@@ -159,9 +159,14 @@ describe.skipIf(!database)('Expenses with the real Groups membership RPC', () =>
     expect(payment.statusCode, payment.body).toBe(201);
     expect(payment.json()).toMatchObject({ fromUserId: sender.accountId, status: 'pending' });
     const confirmPath = 'settlements/' + payment.json().id + '/confirm';
+    const pendingHistory = await call('GET', 'settlements', payer);
+    expect(pendingHistory.statusCode, pendingHistory.body).toBe(200);
+    expect(pendingHistory.json()).toEqual({ items: [payment.json()] });
+    expect((await call('GET', 'settlements', payer, undefined, otherGroup)).json()).toEqual({ items: [] });
     expect((await call('POST', confirmPath, sender)).statusCode).toBe(403);
     const confirmed = await call('POST', confirmPath, payer);
     expect(confirmed.statusCode, confirmed.body).toBe(200);
+    expect((await call('GET', 'settlements', payer)).json()).toEqual({ items: [confirmed.json()] });
     const settled = await call('GET', 'balances');
     expect(settled.statusCode, settled.body).toBe(200);
     expect(settled.json().balances).toEqual([
@@ -172,10 +177,12 @@ describe.skipIf(!database)('Expenses with the real Groups membership RPC', () =>
 
   it('enforces current membership and group state on subsequent requests', async () => {
     expect((await call('GET', 'balances', outsider)).statusCode).toBe(403);
+    expect((await call('GET', 'settlements', outsider)).statusCode).toBe(403);
     await groups.query(`UPDATE group_scoped_policy SET settings=jsonb_set(settings,'{groupMin}','2') WHERE scope='global'`);
     expect((await call('GET', 'balances', payer, undefined, randomUUID())).statusCode).toBe(404);
     await groups.query("UPDATE memberships SET status='removed' WHERE group_id=$1 AND user_id=$2", [groupId, sender.accountId]);
     expect((await call('GET', 'expenses', sender)).statusCode).toBe(403);
+    expect((await call('GET', 'settlements', sender)).statusCode).toBe(403);
     expect((await call('POST', 'expenses', payer, input)).statusCode).toBe(403);
     await groups.query('UPDATE groups SET is_disabled=true WHERE id=$1', [groupId]);
     expect((await call('GET', 'balances')).statusCode).toBe(403);

@@ -4,6 +4,12 @@ import { ScrollView, Text, TextInput, Button } from 'react-native';
 import { Groups } from '../../packages/groups-ui/Groups';
 import { memberControls as controls } from './MemberControls';
 import { MemberSignIn } from '../../packages/member-ui/SignIn';
+import { GroupExpenses } from './features/shell/GroupExpenses';
+
+function RealtimeExpenses(props: React.ComponentProps<typeof GroupExpenses>) {
+  return <GroupExpenses {...props}
+    origin={process.env.EXPO_PUBLIC_EXPENSES_ORIGIN ?? 'http://127.0.0.1:8108'} />;
+}
 
 export default function RealtimeMemberApp() {
   const origins = [
@@ -11,6 +17,7 @@ export default function RealtimeMemberApp() {
     process.env.EXPO_PUBLIC_GROUPS_ORIGIN,
     process.env.EXPO_PUBLIC_LOCATION_ORIGIN,
     process.env.EXPO_PUBLIC_REALTIME_ORIGIN,
+    process.env.EXPO_PUBLIC_EXPENSES_ORIGIN,
   ];
   if (!__DEV__ && (
     origins.some(origin => !origin?.startsWith('https://')) ||
@@ -63,7 +70,7 @@ export default function RealtimeMemberApp() {
         />
       ) : (
         <MemberSignIn {...controls} platform="mobile" origin={process.env.EXPO_PUBLIC_IDENTITY_ORIGIN ?? 'http://127.0.0.1:8101'}>
-          {session => <Groups {...controls} MapView={Park} session={session}
+          {session => <Groups {...controls} MapView={Park} session={session} Expenses={RealtimeExpenses}
             origin={process.env.EXPO_PUBLIC_GROUPS_ORIGIN ?? 'http://127.0.0.1:8102'}
             locationOrigin={process.env.EXPO_PUBLIC_LOCATION_ORIGIN ?? 'http://127.0.0.1:8105'}
             feed={{ platform: 'mobile', origin: process.env.EXPO_PUBLIC_REALTIME_ORIGIN ?? 'http://127.0.0.1:8104',
