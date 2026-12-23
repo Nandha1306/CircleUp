@@ -13,6 +13,7 @@ function setup() {
     ready: vi.fn().mockResolvedValue(undefined),
     create: vi.fn().mockResolvedValue(result),
     refresh: vi.fn().mockResolvedValue(result),
+    authenticateWaiting: vi.fn(),
     authenticate: vi.fn(),
     logout: vi.fn().mockResolvedValue(undefined),
   };
