@@ -46,6 +46,7 @@ message Membership {
   bool group_features_available = 4;
   string region = 5;
   optional string organization_id = 6;
+  string currency = 7;
 }
 
 message CheckJoinEligibilityRequest {
