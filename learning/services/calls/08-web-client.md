@@ -1,6 +1,6 @@
 # 08. The web call screen
 
-Previous: [Tests and interview](07-tests-limits-interview.md) · [Index](README.md)
+Previous: [Tests and interview](07-tests-limits-interview.md) · [Index](README.md) · Next: [Ringing and decline](09-ringing-and-decline.md)
 
 ## The pieces
 
@@ -74,7 +74,7 @@ export function Calls({ api, createRoom, members, selfId, version }: {
 ```
 
 `version` increases whenever the live connection delivers a group update
-(including `call.ringing` and `call.ended`), so the screen asks again.
+(including `call.ringing`, `call.changed` and `call.ended`), so the screen asks again.
 
 ## Joining
 
@@ -245,4 +245,4 @@ one and join in the other. The automated version is `tests/calls-web.test.ts`
 
 Add a "Mute on join" checkbox. Which file decides it, and which only shows it?
 
-Previous: [Tests and interview](07-tests-limits-interview.md) · [Index](README.md)
+Previous: [Tests and interview](07-tests-limits-interview.md) · [Index](README.md) · Next: [Ringing and decline](09-ringing-and-decline.md)
