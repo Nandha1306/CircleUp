@@ -3,6 +3,7 @@ import type { Pool, PoolClient } from 'pg';
 import { SessionQueries } from '../sessions/repository.js';
 import type { RefreshRecord, SessionRecord } from '../sessions/types.js';
 import type { OtpChallenge } from '../otp-rules.js';
+import { resolvePolicy } from '../policies.js';
 import type { AccountIdentity, RegistrationPolicy, RegistrationProfile, RegistrationRepository, RegistrationTransaction } from './types.js';
 
 interface ChallengeRow {
@@ -63,12 +64,10 @@ class PostgresRegistrationTransaction implements RegistrationTransaction {
     return (await this.client.query<AccountIdentity>('SELECT id,email FROM identity.accounts WHERE email=$1', [email])).rows[0];
   }
 
-  /** Hold the global policy row against concurrent edits until the transaction completes. */
-  async readPolicy(): Promise<RegistrationPolicy> {
-    const row = (await this.client.query<RegistrationPolicy>(
-      `SELECT age_min AS "ageMin",age_max AS "ageMax",version FROM identity.registration_policy WHERE scope='global' FOR SHARE`)).rows[0];
-    if (!row) throw new Error('Registration policy missing');
-    return row;
+  /** Keep scoped policy resolution stable against edits until registration commits. */
+  async readPolicy(region?: string): Promise<RegistrationPolicy> {
+    await this.client.query("SELECT pg_advisory_xact_lock_shared(hashtextextended('identity:policies',0))");
+    return resolvePolicy(this.client, region);
   }
 
   /** Save a validated account/profile using parameters rather than interpolating user input into SQL. */
@@ -87,7 +86,7 @@ export class PostgresRegistrationRepository implements RegistrationRepository {
   async ready(): Promise<void> {
     await this.pool.query('SELECT email FROM identity.email_challenges LIMIT 0');
     await this.pool.query('SELECT id FROM identity.accounts LIMIT 0');
-    if ((await this.pool.query("SELECT version FROM identity.registration_policy WHERE scope='global'")).rowCount !== 1) {
+    if ((await this.pool.query("SELECT version FROM identity.policies WHERE scope_type='global'")).rowCount !== 1) {
       throw new Error('Identity registration policy missing');
     }
   }

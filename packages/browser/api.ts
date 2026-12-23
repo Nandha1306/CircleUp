@@ -56,7 +56,10 @@ export function accessToken(): string {
 }
 
 // Identity sets HttpOnly cookies. Never persist OTPs or tokens in browser storage.
-export async function api<T>(path: string, method = 'GET', body?: unknown, key?: string): Promise<T> {
+export async function api<T>(
+  path: string, method = 'GET', body?: unknown, key?: string,
+  conditional?: { etag?: string; cached?: T; received?: (etag: string, value: T) => void },
+): Promise<T> {
   const member = memberSession;
   const current = session;
   const protectedRoute = !cookieRoutes.has(path);
@@ -75,6 +78,9 @@ export async function api<T>(path: string, method = 'GET', body?: unknown, key?:
       'X-CircleUp-Client': 'web',
       ...(body !== undefined && { 'Content-Type': 'application/json' }),
       ...(key && { 'Idempotency-Key': key }),
+      ...(conditional?.etag && method === 'GET' && { 'If-None-Match': conditional.etag }),
+      ...(method === 'PUT' && typeof body === 'object' && body !== null && 'expectedVersion' in body &&
+        typeof body.expectedVersion === 'string' && { 'If-Match': '"' + body.expectedVersion + '"' }),
     },
     body: JSON.stringify(body),
   });
@@ -83,10 +89,13 @@ export async function api<T>(path: string, method = 'GET', body?: unknown, key?:
     else if (!member && current && current === session) clearSession();
   }
   if (member && (member !== memberSession || !member.identity)) throw new HttpError(401);
+  if (response.status === 304 && conditional?.cached !== undefined) return conditional.cached;
   if (!response.ok) throw new HttpError(response.status);
   // Only callers expecting no content use the 204 endpoints.
   if (response.status === 204) return undefined as T;
   const payload = await response.json();
+  const etag = response.headers.get('etag');
+  if (etag) conditional?.received?.(etag, payload);
   // Never restore a session from a refresh that finished after expiry or logout.
   if (path === '/auth/session/refresh' && current !== session) throw new HttpError(401);
   return payload;

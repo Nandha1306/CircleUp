@@ -21,6 +21,7 @@ Start with [01 — the complete flow and changes](01-flow-and-changes.md) for th
 | 10 | [Implementation checklist](10-implementation-checklist.md) | Review completed stages and remaining team decisions. |
 | 11 | [NA-A03 design and implementation status](11-outbox-and-deduplication-plan.md) | Explain stable IDs, transactions, receipts and recovery boundaries. |
 | 12 | [NA-A03 producer code and logic](12-outbox-code-and-logic.md) | Trace actual revocation SQL, leases, publication and retries; continue to the linked shared/Realtime guides. |
+| 13 | [Scoped policy and history](13-scoped-policy.md) | Follow policy resolution, version checks and restoration. |
 
 ## What the course covers
 Continue after lesson 12 to [A06: MFA elevation, live-session RPC and scoped policy integration](../realtime/11-live-revocation-and-tls.md). Its Previous link returns to the preceding shared integration lesson.

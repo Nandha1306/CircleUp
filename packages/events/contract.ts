@@ -13,9 +13,28 @@ export interface RevocationEvent {
   data: { userId: string; sessionId: string };
 }
 
+export interface IdentityPolicyEvent {
+  id: string;
+  type: 'policy.changed';
+  version: 1;
+  source: 'identity';
+  occurredAt: string;
+  subject: string;
+  requestId: string;
+  data: { policyId: string; revision: number };
+}
+
 const ajv = new Ajv({ strict: false });
 addFormats(ajv);
 const validate = ajv.compile(JSON.parse(readFileSync('docs v2/valkey-events.schema.json', 'utf8')));
+
+export function identityPolicyEvent(value: unknown): IdentityPolicyEvent {
+  if (!validate(value)) throw new Error('INVALID_EVENT');
+  const event = value as IdentityPolicyEvent;
+  if (event.type !== 'policy.changed' || event.source !== 'identity' ||
+    event.subject !== event.data.policyId || event.requestId.length > 200) throw new Error('INVALID_EVENT');
+  return event;
+}
 
 /** Validate the existing envelope and session-scoped meaning without returning private payloads in errors. */
 export function revocationEvent(value: unknown): RevocationEvent {

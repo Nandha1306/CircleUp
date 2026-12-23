@@ -15,6 +15,7 @@ import { startEligibility } from './eligibility/server.js';
 import { AdminService } from './admin.js';
 import { ProfileService } from './profile.js';
 import { PostgresProfileRepository } from './profile-repository.js';
+import { IdentityPolicies } from './policies.js';
 
 /** Compose the guarded local providers; production email delivery remains a separate integration. */
 export async function localIdentity(pool: Pool) {
@@ -70,6 +71,7 @@ export async function localIdentity(pool: Pool) {
   });
 
   const dependencies: IdentityDependencies = {
+    policies: new IdentityPolicies(pool),
     profile: new ProfileService(new PostgresProfileRepository(pool)),
     registration,
     sessions,

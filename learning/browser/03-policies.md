@@ -26,4 +26,15 @@ Reload to obtain the current version and reapply the change. A new request
 gets its own idempotency key. Audit entries come from the shared feed.
 A successful PUT alone cannot prove an audit entry exists.
 
+Identity also supports conditional reads. The editor stores the ETag with the
+response path and sends it through [the API helper](../../packages/browser/api.ts).
+A 304 means the response did not change, so the helper returns the cached view.
+The editor clears the cache after a successful save. The helper sends the
+quoted expected version in If-Match for PUT requests.
+
+Identity history shows the actor, reason and before/after values. Restoring
+an entry requires a reason and creates a new version. See the
+[Identity policy lesson](../services/identity/13-scoped-policy.md) for storage
+and authorization details.
+
 Next [Acceptance](04-acceptance.md)

@@ -4327,7 +4327,18 @@
                   }
                 }
               }
+            },
+            "headers": {
+              "ETag": {
+                "description": "Strong representation tag",
+                "schema": {
+                  "type": "string"
+                }
+              }
             }
+          },
+          "304": {
+            "description": "Scoped representation unchanged"
           },
           "400": {
             "$ref": "#/components/responses/Error400"
@@ -4369,6 +4380,15 @@
             "schema": {
               "type": "string"
             }
+          },
+          {
+            "name": "If-None-Match",
+            "in": "header",
+            "required": false,
+            "schema": {
+              "type": "string"
+            },
+            "description": "Return 304 when the scoped representation is unchanged."
           }
         ]
       },
@@ -4426,6 +4446,9 @@
           },
           "503": {
             "$ref": "#/components/responses/Error503"
+          },
+          "412": {
+            "$ref": "#/components/responses/Error412"
           }
         },
         "requestBody": {
@@ -4452,6 +4475,15 @@
         "parameters": [
           {
             "$ref": "#/components/parameters/IdempotencyKey"
+          },
+          {
+            "name": "If-Match",
+            "in": "header",
+            "required": false,
+            "schema": {
+              "type": "string"
+            },
+            "description": "If supplied, must match the quoted expectedVersion."
           }
         ]
       }
@@ -5521,6 +5553,299 @@
           "required": true
         },
         "operationId": "elevateAdminSession"
+      }
+    },
+    "/admin/policies/identity/history": {
+      "get": {
+        "operationId": "identityPolicyHistory",
+        "summary": "Read the latest 100 scoped policy history entries",
+        "tags": [
+          "Identity"
+        ],
+        "x-upstream-port": 8101,
+        "x-use-cases": [
+          "UC-08"
+        ],
+        "security": [
+          {
+            "adminBearer": []
+          }
+        ],
+        "description": "The owning service checks admin role and scope. Resolve keys by organization, region, then global. Reject invalid ranges and stale versions. Commit policy, audit and outbox together.",
+        "responses": {
+          "200": {
+            "description": "Scoped policy history",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "items": {
+                      "type": "array",
+                      "items": {
+                        "type": "object",
+                        "properties": {
+                          "id": {
+                            "type": "string",
+                            "format": "uuid"
+                          },
+                          "version": {
+                            "type": "integer"
+                          },
+                          "actorId": {
+                            "type": "string",
+                            "format": "uuid"
+                          },
+                          "reason": {
+                            "type": "string"
+                          },
+                          "before": {
+                            "$ref": "#/components/schemas/IdentityPolicyView"
+                          },
+                          "after": {
+                            "$ref": "#/components/schemas/IdentityPolicyView"
+                          },
+                          "createdAt": {
+                            "type": "string",
+                            "format": "date-time"
+                          }
+                        }
+                      }
+                    },
+                    "nextCursor": {
+                      "type": "string"
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/Error400"
+          },
+          "401": {
+            "$ref": "#/components/responses/Error401"
+          },
+          "403": {
+            "$ref": "#/components/responses/Error403"
+          },
+          "409": {
+            "$ref": "#/components/responses/Error409"
+          },
+          "429": {
+            "$ref": "#/components/responses/Error429"
+          },
+          "503": {
+            "$ref": "#/components/responses/Error503"
+          }
+        },
+        "parameters": [
+          {
+            "name": "scopeType",
+            "in": "query",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "enum": [
+                "global",
+                "region",
+                "organization"
+              ]
+            }
+          },
+          {
+            "name": "scopeId",
+            "in": "query",
+            "description": "Required for region and organization.",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "before",
+            "in": "query",
+            "schema": {
+              "type": "string",
+              "pattern": "^[1-9][0-9]*$"
+            }
+          }
+        ]
+      }
+    },
+    "/admin/policies/identity/rollback": {
+      "post": {
+        "operationId": "rollbackIdentityPolicy",
+        "summary": "Restore a previous scoped policy as a new version",
+        "tags": [
+          "Identity"
+        ],
+        "x-upstream-port": 8101,
+        "x-use-cases": [
+          "UC-08"
+        ],
+        "security": [
+          {
+            "adminBearer": []
+          }
+        ],
+        "description": "The owning service checks admin role and scope. Resolve keys by organization, region, then global. Reject invalid ranges and stale versions. Commit policy, audit and outbox together.",
+        "responses": {
+          "200": {
+            "description": "Policy at requested scope",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/IdentityPolicyView"
+                },
+                "example": {
+                  "scope": {
+                    "type": "global"
+                  },
+                  "version": "v2",
+                  "values": {
+                    "registrationAgeMin": 18,
+                    "registrationAgeMax": 90
+                  }
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/Error400"
+          },
+          "401": {
+            "$ref": "#/components/responses/Error401"
+          },
+          "403": {
+            "$ref": "#/components/responses/Error403"
+          },
+          "409": {
+            "$ref": "#/components/responses/Error409"
+          },
+          "429": {
+            "$ref": "#/components/responses/Error429"
+          },
+          "503": {
+            "$ref": "#/components/responses/Error503"
+          },
+          "404": {
+            "$ref": "#/components/responses/Error404"
+          }
+        },
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "required": [
+                  "scope",
+                  "version",
+                  "expectedVersion",
+                  "reason"
+                ],
+                "properties": {
+                  "scope": {
+                    "$ref": "#/components/schemas/Scope"
+                  },
+                  "version": {
+                    "type": "string"
+                  },
+                  "expectedVersion": {
+                    "type": "string"
+                  },
+                  "reason": {
+                    "type": "string",
+                    "maxLength": 400
+                  }
+                }
+              }
+            }
+          }
+        },
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/IdempotencyKey"
+          }
+        ]
+      }
+    },
+    "/admin/policies/identity/resolve": {
+      "get": {
+        "operationId": "resolveIdentityPolicy",
+        "summary": "Resolve policy for an authorized region and organization",
+        "tags": [
+          "Identity"
+        ],
+        "x-upstream-port": 8101,
+        "x-use-cases": [
+          "UC-08"
+        ],
+        "security": [
+          {
+            "adminBearer": []
+          }
+        ],
+        "description": "The owning service checks admin role and scope. Resolve keys by organization, region, then global. Reject invalid ranges and stale versions. Commit policy, audit and outbox together.",
+        "responses": {
+          "200": {
+            "description": "Resolved policy with version",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "ageMin": {
+                      "type": "integer"
+                    },
+                    "ageMax": {
+                      "type": "integer"
+                    },
+                    "version": {
+                      "type": "integer"
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/Error400"
+          },
+          "401": {
+            "$ref": "#/components/responses/Error401"
+          },
+          "403": {
+            "$ref": "#/components/responses/Error403"
+          },
+          "409": {
+            "$ref": "#/components/responses/Error409"
+          },
+          "429": {
+            "$ref": "#/components/responses/Error429"
+          },
+          "503": {
+            "$ref": "#/components/responses/Error503"
+          }
+        },
+        "parameters": [
+          {
+            "name": "region",
+            "in": "query",
+            "schema": {
+              "type": "string",
+              "pattern": "^[A-Z]{2}$"
+            }
+          },
+          {
+            "name": "organization",
+            "in": "query",
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ]
       }
     }
   },
@@ -7957,6 +8282,16 @@
               "status": 503,
               "code": "HTTP_503",
               "requestId": "demo-123"
+            }
+          }
+        }
+      },
+      "Error412": {
+        "description": "The supplied conditional version is stale or disagrees with expectedVersion.",
+        "content": {
+          "application/problem+json": {
+            "schema": {
+              "$ref": "#/components/schemas/Problem"
             }
           }
         }

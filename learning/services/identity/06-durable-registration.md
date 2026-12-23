@@ -92,7 +92,7 @@ The $1 placeholder receives the separate argument array; user text is not insert
 
 PostgreSQL columns use snake_case and pg returns Date objects for timestamps. The repository maps them to the shared camelCase record and epoch milliseconds. It does not check expiry or compare digits. This is data mapping, not a second OTP implementation.
 
-Other methods follow the same boundary: saveChallenge upserts a prepared record; saveAttempts writes the chosen count; consumeChallenge marks successful use; findAccount reads only ID/email; readPolicy locks/maps the global policy row; insertAccount saves an already validated profile. The schema stays in [migration 001](../../../services/identity/migrations/001_identity_registration.sql), and [migrate.ts](../../../services/identity/src/registration/migrate.ts) still applies it once.
+Other methods follow the same boundary: saveChallenge upserts a prepared record; saveAttempts writes the chosen count; consumeChallenge marks successful use; findAccount reads only ID/email; readPolicy locks and resolves the scoped policy; insertAccount saves an already validated profile. The original schema is in [migration 001](../../../services/identity/migrations/001_identity_registration.sql). [Migration 005](../../../services/identity/migrations/005_scoped_policy.sql) adds scoped storage. See [scoped policy](13-scoped-policy.md).
 
 ## 5. Issuance orchestration
 
@@ -127,7 +127,7 @@ if (!decision.verified) {
 let account = await transaction.findAccount(key);
 if (!account) {
   const validProfile = this.requireProfile(profile);
-  const policy = await transaction.readPolicy();
+  const policy = await transaction.readPolicy(validProfile.region);
   const age = checkRegistrationAge(validProfile.dateOfBirth, now.toISOString().slice(0, 10), {
     registrationAgeMin: policy.ageMin, registrationAgeMax: policy.ageMax,
   });
@@ -219,13 +219,13 @@ Use the operational [service README](../../../services/identity/README.md) for s
 
 | Repository method | Purpose | Important boundary |
 | --- | --- | --- |
-| ready | Check tables and the global policy | Does not create schema or verify real delivery/session providers. |
+| ready | Check tables and the global policy in scoped storage | Does not create schema or verify real delivery/session providers. |
 | findChallenge | Read and map a protected OTP record | Returns undefined if no row exists. |
 | saveChallenge | Insert or replace the email's prepared challenge | ON CONFLICT updates the existing row; issuance resets state. |
 | saveAttempts | Save the count chosen by OTP rules | Caller holds the email lock. |
 | consumeChallenge | Mark the stored challenge consumed | Called only after account/session checks succeed. |
 | findAccount | Read ID/email | Does not return DOB to the session factory. |
-| readPolicy | Read bounds/version with FOR SHARE | Holds the policy row against edits for this transaction. |
+| readPolicy | Take a shared advisory lock and resolve bounds/version | Holds policy edits until this transaction ends. |
 | insertAccount | Save validated profile and policy version | Parameter array keeps values separate from SQL text. |
 
 An upsert means insert when missing, otherwise update the matching record. BEGIN/COMMIT/ROLLBACK create the atomic boundary: changes succeed together or are undone together. The per-email advisory lock is an additional concurrency rule; it serializes the whole decision even when the email has no challenge row yet. Neither a TypeScript interface nor await by itself provides this protection.

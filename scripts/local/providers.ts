@@ -14,6 +14,7 @@ import { register as groupRoutes } from '../../services/groups/src/routes.js';
 import { register as locationRoutes } from '../../services/location/src/routes.js';
 import { createIdentityPool } from '../../services/identity/src/registration/database.js';
 import { migrateIdentity } from '../../services/identity/src/registration/migrate.js';
+import { IdentityPolicies } from '../../services/identity/src/policies.js';
 import { RegistrationService } from '../../services/identity/src/registration/service.js';
 import { PostgresRegistrationRepository } from '../../services/identity/src/registration/repository.js';
 import { FakeOtpMailbox } from '../../services/identity/src/otp-delivery.js';
@@ -97,6 +98,7 @@ export async function startLocalProviders(options: {
   const identity = createService('identity', app => identityRoutes(app, { registration, delivery: mailbox,
     profile: new ProfileService(new PostgresProfileRepository(identityPool)),
     sessions, webOrigin, adminWebOrigin: options.adminWebOrigin, admin: new AdminService(identityPool, sessions, tokens, adminGrantsFile),
+    policies: new IdentityPolicies(identityPool),
     session: (account, writer) => sessions.create(account, writer) }));
   const groupApp = createService('groups', groupRoutes);
   setEnvironment('GROUPS_MEMBERSHIP_TLS_DIR', tls);
@@ -154,7 +156,7 @@ export async function startLocalProviders(options: {
         for (const item of values) headers.append(name, item);
       }
       const chunks: Buffer[] = []; response.on('data', chunk => chunks.push(Buffer.from(chunk)));
-      response.on('end', () => resolve(new Response(response.statusCode === 204 ? null : new Uint8Array(Buffer.concat(chunks)), {
+      response.on('end', () => resolve(new Response([204, 205, 304].includes(response.statusCode ?? 0) ? null : new Uint8Array(Buffer.concat(chunks)), {
         status: response.statusCode,
         headers,
       })));
