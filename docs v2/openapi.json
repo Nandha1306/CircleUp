@@ -9070,7 +9070,7 @@
           },
           "joinAgeMin": {
             "type": "integer",
-            "minimum": 1
+            "minimum": 13
           },
           "joinAgeMax": {
             "type": "integer",
