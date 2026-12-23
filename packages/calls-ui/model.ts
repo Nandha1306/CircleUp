@@ -5,6 +5,19 @@ export interface Call {
   mode: CallMode;
   status: 'ringing' | 'active' | 'ended';
   expiresAt: string;
+  startedBy: string;
+  ringsUntil: string;
+  /** This member's own answer. */
+  response: 'none' | 'joined' | 'left' | 'declined';
+  declinedCount: number;
+}
+
+/** True while this member should be rung: not their call, not answered, and still in time. */
+export function isRinging(call: Call, selfId: string, now = Date.now()): boolean {
+  return call.status !== 'ended'
+    && call.startedBy !== selfId
+    && call.response === 'none'
+    && now < Date.parse(call.ringsUntil);
 }
 
 export interface Grant {
@@ -25,6 +38,7 @@ export interface CallApi {
   active(signal?: AbortSignal): Promise<Call | undefined>;
   start(mode: CallMode): Promise<Call>;
   join(callId: string): Promise<Grant>;
+  decline(callId: string): Promise<void>;
   leave(callId: string, closing?: boolean): Promise<void>;
   end(callId: string): Promise<void>;
 }
