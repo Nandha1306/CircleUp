@@ -21,18 +21,41 @@ export interface IdentityPolicyEvent {
   occurredAt: string;
   subject: string;
   requestId: string;
-  data: { policyId: string; revision: number };
+  data: { policyId: string; revision: number; scope?: PolicyEventScope };
 }
+
+export type PolicyEventScope = { type: 'global' } |
+  { type: 'region' | 'organization'; id: string };
+export type DomainPolicyEvent = Omit<IdentityPolicyEvent, 'source'> & {
+  source: 'identity' | 'groups' | 'location' | 'media';
+};
 
 const ajv = new Ajv({ strict: false });
 addFormats(ajv);
 const validate = ajv.compile(JSON.parse(readFileSync('docs v2/valkey-events.schema.json', 'utf8')));
+
+export function validateEventEnvelope(value: unknown): void {
+  if (!validate(value) || Buffer.byteLength(JSON.stringify(value)) > 16_384) {
+    throw new Error('INVALID_EVENT');
+  }
+}
 
 export function identityPolicyEvent(value: unknown): IdentityPolicyEvent {
   if (!validate(value)) throw new Error('INVALID_EVENT');
   const event = value as IdentityPolicyEvent;
   if (event.type !== 'policy.changed' || event.source !== 'identity' ||
     event.subject !== event.data.policyId || event.requestId.length > 200) throw new Error('INVALID_EVENT');
+  return event;
+}
+
+/** Scope metadata invalidates authorized views; policy values remain with their owner. */
+export function domainPolicyEvent(value: unknown): DomainPolicyEvent {
+  if (!validate(value)) throw new Error('INVALID_EVENT');
+  const event = value as DomainPolicyEvent;
+  if (event.type !== 'policy.changed' ||
+    !['identity', 'groups', 'location', 'media'].includes(event.source) ||
+    event.subject !== event.data.policyId || event.requestId.length > 200 ||
+    Buffer.byteLength(JSON.stringify(value)) > 16_384) throw new Error('INVALID_EVENT');
   return event;
 }
 

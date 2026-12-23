@@ -11,6 +11,7 @@
 7. [06 · Persistent local workspace](06-local-runtime.md)
 8. [07 · Identity profile and release closeout](07-identity-closeout.md)
 9. [08 · Delivery contracts and pending decisions](08-delivery-decisions.md)
+10. [09 · Cross-domain policy and gateway closeout](09-policy-closeout.md)
 
 Read in this order to understand dependencies, then revisit each owner in task-number order. For each task, read the actual source beside the excerpt, trace concrete input to output, run its documented check and do the exercise. Excerpts are bounded reading aids; linked files contain the full functions and surrounding checks. A07/A08 are evidence and handoff tasks, not additional feature handlers.
 

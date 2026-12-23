@@ -1,5 +1,8 @@
 # 07 · Identity profile and release closeout
 
+Later policy completion and its acceptance boundaries are recorded in
+[09 · Cross-domain policy and gateway closeout](09-policy-closeout.md).
+
 [Task index](README.md) | [Previous · Local runtime](06-local-runtime.md) | [Next · Delivery decisions](08-delivery-decisions.md)
 
 This increment addresses the profile portion of CU-041 and records evidence for INT-A-NANDHA, CU-061, CU-038 and CU-062. A local test result is not team acceptance or a production rollout.

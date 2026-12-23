@@ -54,3 +54,5 @@ The future integration must demonstrate: an unauthorized same-CA caller is denie
 Continue Notifications queue/frontend work behind its existing resolver and mailer seams. Replace the fake mailbox only after owners agree the protected-content lifecycle and provider configuration. No SES, Floci, Expo or FCM compatibility was tested in this increment.
 
 Exercise: explain why `D1` must require workload authorization even if it is hard to guess. Interview question: why is consuming a delivery record on the first RPC read unsafe when the consumer can crash before sending?
+
+[Next: Cross-domain policy and gateway closeout](09-policy-closeout.md)

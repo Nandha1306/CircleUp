@@ -1,7 +1,8 @@
+import { policyRead, policyMatch, installSnapshotValidators } from '../../../packages/server/policy-http.js';
 import type { FastifyInstance, FastifyRequest } from 'fastify';
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
-import { createHash } from 'node:crypto';
+import { createHash, randomUUID } from 'node:crypto';
 import pg from 'pg';
 import cors from '@fastify/cors';
 import * as grpc from '@grpc/grpc-js';
@@ -66,6 +67,7 @@ async function cleanup(db: pg.Pool | pg.PoolClient) {
 }
 
 export function register(app: FastifyInstance) {
+  installSnapshotValidators(app);
   const realMembers = memberMode();
   if (realMembers) installMembers(app);
   const url = process.env.LOCATION_DATABASE_URL;
@@ -99,6 +101,7 @@ export function register(app: FastifyInstance) {
     origin: ['http://localhost:5173', 'http://127.0.0.1:5173',
       ...(process.env.MEMBER_WEB_ORIGIN ? [process.env.MEMBER_WEB_ORIGIN] : [])],
     methods: ['GET', 'POST', 'PUT', 'DELETE'],
+    exposedHeaders: ['ETag'],
   });
   const schemas = JSON.parse(readFileSync('docs v2/openapi.json', 'utf8'))
     .components.schemas;
@@ -151,6 +154,50 @@ export function register(app: FastifyInstance) {
   }
   const base = '/v1/groups/:groupId/location';
   const admin = '/v1/admin/policies/location';
+  async function policyHistory(request: FastifyRequest, reply: import('fastify').FastifyReply, restore: boolean) {
+    let db: pg.PoolClient | undefined;
+    try {
+      if (!pool) throw Error();
+      if (!realMembers && request.headers.authorization !== 'Bearer local-admin') throw new Failure(403, 'Access denied');
+      const body = request.body as Edit & { version?: string };
+      const query = request.query as { scopeType: string; scopeId?: string; before?: string };
+      if ((!restore && Object.keys(query).some(key => !['scopeType', 'scopeId', 'before'].includes(key))) ||
+          (restore && (!body?.scope || Object.keys(body.scope).some(key => !['type', 'id'].includes(key))))) throw new Failure(400, 'Invalid scope');
+      const scope = restore ? body?.scope : { type: query.scopeType, id: query.scopeId };
+      if (!scope || !((scope.type === 'global' && scope.id === undefined) ||
+        (scope.type === 'region' && /^[A-Z]{2}$/.test(scope.id ?? '')) ||
+        (scope.type === 'organization' && uuid.test(scope.id ?? '')))) throw new Failure(400, 'Invalid scope');
+      if (scope.type === 'organization') scope.id = scope.id?.toLowerCase();
+      if (realMembers) requirePolicyAdmin(request, 'location', scope as PolicyScope);
+      db = await pool.connect();
+      await db.query('BEGIN');
+      await db.query('LOCK TABLE location_policy IN ' + (restore ? 'EXCLUSIVE' : 'SHARE') + ' MODE');
+      if (restore) {
+        if (!/^v[1-9][0-9]{0,8}$/.test(body.version ?? '') || typeof body.reason !== 'string' ||
+          !body.reason.trim() || body.reason.length > 400 || !/^v[1-9][0-9]{0,8}$/.test(body.expectedVersion)) throw new Failure(400, 'Invalid rollback');
+        const old = (await db.query('SELECT after_values FROM location_policy_history WHERE scope=$1 AND version=$2',
+          [scopeKey(scope), Number(body.version!.slice(1))])).rows[0];
+        if (!old) throw new Failure(404, 'Unknown version');
+        const result = await policy(db, request, { ...body, scope, values: old.after_values.values });
+        await db.query('COMMIT');
+        return result;
+      }
+      if (query.before && !/^[1-9][0-9]{0,8}$/.test(query.before)) throw new Failure(400, 'Invalid cursor');
+      const rows = (await db.query(`SELECT id,version,actor AS "actorId",reason,before_values AS before,
+        after_values AS after,created_at AS "createdAt" FROM location_policy_history
+        WHERE scope=$1 AND ($2::integer IS NULL OR version<$2) ORDER BY version DESC LIMIT 101`,
+        [scopeKey(scope), query.before ? Number(query.before) : null])).rows;
+      await db.query('COMMIT');
+      return { items: rows.slice(0, 100), ...(rows.length > 100 ? { nextCursor: String(rows[99].version) } : {}) };
+    } catch (error) {
+      if (db) await db.query('ROLLBACK');
+      const status = error instanceof Failure ? error.code : error instanceof MemberError ? error.status
+        : (error as { statusCode?: number }).statusCode === 412 ? 412 : 503;
+      return reply.code(status).send({ status, title: 'Policy request failed' });
+    } finally { db?.release(); }
+  }
+  app.get(admin + '/history', (request, reply) => policyHistory(request, reply, false));
+  app.post(admin + '/rollback', (request, reply) => policyHistory(request, reply, true));
   const routes = [
     ['POST', base + '/shares', 'ShareInput'],
     ['PUT', base + '/shares/:shareId/point', 'Point'],
@@ -223,6 +270,11 @@ export function register(app: FastifyInstance) {
           let result: unknown;
           if (policyRoute) {
             result = await policy(db, req);
+            if (method === 'GET') {
+              const view = result as { version: string };
+              const response = policyRead(req, reply, view);
+              if (reply.sent) { await db.query('COMMIT'); return response; }
+            }
           } else if (method === 'DELETE') {
             const stopped = await db.query(
               'UPDATE location_shares SET stopped=true WHERE gid=$1 AND id=$2 AND uid=$3',
@@ -364,7 +416,8 @@ export function register(app: FastifyInstance) {
             e instanceof Failure
               ? e.code
               : e instanceof MemberError ? e.status
-              : (e as { code?: string }).code === '23505'
+              : (e as { statusCode?: number }).statusCode === 412 ? 412
+                : (e as { code?: string }).code === '23505'
                 ? 409
                 : 503;
           return reply
@@ -436,11 +489,13 @@ async function repeat(
   return result;
 }
 
-// Scope authorization precedes reads and writes; new overrides start at v0.
-async function policy(db: pg.PoolClient, req: FastifyRequest) {
-  const edit = req.body as Edit;
+// Scope authorization precedes reads and writes; absent overrides inherit the global version.
+async function policy(db: pg.PoolClient, req: FastifyRequest, override?: Edit) {
+  const edit = override ?? req.body as Edit;
   const q = req.query as { scopeType: string; scopeId?: string };
   const scope = edit?.scope ?? { type: q.scopeType, id: q.scopeId };
+  if ((edit && Object.keys(scope).some(key => !['type', 'id'].includes(key))) ||
+      (!edit && Object.keys(q).some(key => !['scopeType', 'scopeId'].includes(key)))) throw new Failure(400, 'Invalid scope');
   if (!(
     (scope.type === 'global' && scope.id === undefined) ||
     (scope.type === 'region' && /^[A-Z]{2}$/.test(scope.id ?? '')) ||
@@ -460,10 +515,10 @@ async function policy(db: pg.PoolClient, req: FastifyRequest) {
       [key],
     )
   ).rows[0];
-  const version = row?.version ?? 0;
+  const inherited = row ?? (await db.query("SELECT version,settings FROM location_policy WHERE scope='global'")).rows[0];
+  const version = inherited.version;
   if (req.method === 'GET') {
-    if (!row) throw new Failure(404, 'No override');
-    return { scope, version: 'v' + version, values: row.settings };
+    return { scope, version: 'v' + version, values: inherited.settings };
   }
   return repeat(db, req, actor, 'policy', async () => {
     const affected = producerEnabled() ? (await db.query(
@@ -474,8 +529,9 @@ async function policy(db: pg.PoolClient, req: FastifyRequest) {
       [scope.type, scope.id ?? null],
     )).rows : [];
     const { values, reason } = edit;
+    const conditional = policyMatch(req, edit.expectedVersion);
     if (edit.expectedVersion !== 'v' + version)
-      throw new Failure(409, 'Stale policy');
+      throw new Failure(conditional ? 412 : 409, 'Stale policy');
     if (
       !reason.trim() ||
       values.maxShareSeconds < 60 ||
@@ -484,7 +540,8 @@ async function policy(db: pg.PoolClient, req: FastifyRequest) {
       values.pinLifetimeSeconds > 2147483647
     )
       throw new Failure(400, 'Invalid policy');
-    const args = [key, version + 1, values];
+    const revision = Number((await db.query("SELECT nextval('location_policy_revision_seq') AS revision")).rows[0].revision);
+    const args = [key, revision, values];
     await db.query(
       'INSERT INTO location_policy VALUES($1,$2,$3) ON CONFLICT(scope) DO UPDATE SET settings=excluded.settings,version=excluded.version',
       args,
@@ -493,7 +550,17 @@ async function policy(db: pg.PoolClient, req: FastifyRequest) {
       'INSERT INTO location_audit(scope,version,settings,reason,actor) VALUES($1,$2,$3,$4,$5)',
       [...args, reason, actor],
     );
-    const view = { scope, version: 'v' + (version + 1), values };
+    const view = { scope, version: 'v' + revision, values };
+    const previous = { scope, version: 'v' + version, values: inherited.settings };
+    await db.query('INSERT INTO location_policy_history(scope,version,actor,reason,before_values,after_values) VALUES($1,$2,$3,$4,$5,$6)',
+      [key, revision, actor === 'local-admin' ? '11111111-1111-4111-8111-111111111111' : actor, reason, previous, view]);
+    const policyId = (await db.query('INSERT INTO location_policy_ids(scope) VALUES($1) ON CONFLICT(scope) DO UPDATE SET scope=EXCLUDED.scope RETURNING id', [key])).rows[0].id;
+    if (producerEnabled()) {
+      const id = randomUUID();
+      await db.query('INSERT INTO location_event_outbox(id,payload) VALUES($1,$2)',
+        [id, { id, type: 'policy.changed', version: 1, source: 'location', occurredAt: new Date().toISOString(),
+          subject: policyId, requestId: req.id, data: { policyId, revision, scope } }]);
+    }
     await db.query('INSERT INTO location_outbox(payload) VALUES($1)', [view]);
     // Re-evaluate effective settings so narrower overrides survive broader changes.
     for (const table of ['location_shares', 'location_pins']) {

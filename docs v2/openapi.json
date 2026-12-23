@@ -603,6 +603,14 @@
                   ]
                 }
               }
+            },
+            "headers": {
+              "ETag": {
+                "schema": {
+                  "type": "string"
+                },
+                "description": "Opaque validator for this resource and query."
+              }
             }
           },
           "400": {
@@ -622,6 +630,9 @@
           },
           "503": {
             "$ref": "#/components/responses/Error503"
+          },
+          "304": {
+            "description": "Authorized representation unchanged; no response body."
           }
         },
         "parameters": [
@@ -630,6 +641,15 @@
           },
           {
             "$ref": "#/components/parameters/Limit"
+          },
+          {
+            "name": "If-None-Match",
+            "in": "header",
+            "required": false,
+            "schema": {
+              "type": "string"
+            },
+            "description": "Revalidate the authorized JSON representation; authorization runs before a 304 response."
           }
         ]
       }
@@ -662,6 +682,14 @@
                   "memberCount": 1
                 }
               }
+            },
+            "headers": {
+              "ETag": {
+                "schema": {
+                  "type": "string"
+                },
+                "description": "Opaque validator for this resource and query."
+              }
             }
           },
           "400": {
@@ -681,6 +709,9 @@
           },
           "503": {
             "$ref": "#/components/responses/Error503"
+          },
+          "304": {
+            "description": "Authorized representation unchanged; no response body."
           }
         },
         "parameters": [
@@ -693,6 +724,15 @@
             },
             "required": true,
             "example": "00000000-0000-4000-8000-000000000003"
+          },
+          {
+            "name": "If-None-Match",
+            "in": "header",
+            "required": false,
+            "schema": {
+              "type": "string"
+            },
+            "description": "Revalidate the authorized JSON representation; authorization runs before a 304 response."
           }
         ]
       }
@@ -726,6 +766,14 @@
                   ]
                 }
               }
+            },
+            "headers": {
+              "ETag": {
+                "schema": {
+                  "type": "string"
+                },
+                "description": "Opaque validator for this resource and query."
+              }
             }
           },
           "400": {
@@ -745,6 +793,9 @@
           },
           "503": {
             "$ref": "#/components/responses/Error503"
+          },
+          "304": {
+            "description": "Authorized representation unchanged; no response body."
           }
         },
         "parameters": [
@@ -763,6 +814,15 @@
           },
           {
             "$ref": "#/components/parameters/Limit"
+          },
+          {
+            "name": "If-None-Match",
+            "in": "header",
+            "required": false,
+            "schema": {
+              "type": "string"
+            },
+            "description": "Revalidate the authorized JSON representation; authorization runs before a 304 response."
           }
         ]
       }
@@ -872,6 +932,14 @@
                   "expiresAt": "2027-01-16T12:00:00Z"
                 }
               }
+            },
+            "headers": {
+              "ETag": {
+                "schema": {
+                  "type": "string"
+                },
+                "description": "Opaque validator for this resource and query."
+              }
             }
           },
           "400": {
@@ -891,6 +959,9 @@
           },
           "503": {
             "$ref": "#/components/responses/Error503"
+          },
+          "304": {
+            "description": "Authorized representation unchanged; no response body."
           }
         },
         "parameters": [
@@ -905,6 +976,15 @@
             "required": true,
             "description": "Sensitive invite credential. Redact from logs.",
             "example": "demo-value-0000000000"
+          },
+          {
+            "name": "If-None-Match",
+            "in": "header",
+            "required": false,
+            "schema": {
+              "type": "string"
+            },
+            "description": "Revalidate the authorized JSON representation; authorization runs before a 304 response."
           }
         ]
       }
@@ -1533,6 +1613,14 @@
                   ]
                 }
               }
+            },
+            "headers": {
+              "ETag": {
+                "schema": {
+                  "type": "string"
+                },
+                "description": "Opaque validator for this resource and query."
+              }
             }
           },
           "400": {
@@ -1552,6 +1640,9 @@
           },
           "503": {
             "$ref": "#/components/responses/Error503"
+          },
+          "304": {
+            "description": "Authorized representation unchanged; no response body."
           }
         },
         "parameters": [
@@ -1564,6 +1655,15 @@
             },
             "required": true,
             "example": "00000000-0000-4000-8000-000000000003"
+          },
+          {
+            "name": "If-None-Match",
+            "in": "header",
+            "required": false,
+            "schema": {
+              "type": "string"
+            },
+            "description": "Revalidate the authorized JSON representation; authorization runs before a 304 response."
           }
         ]
       }
@@ -1765,6 +1865,14 @@
                   ]
                 }
               }
+            },
+            "headers": {
+              "ETag": {
+                "schema": {
+                  "type": "string"
+                },
+                "description": "Opaque validator for this resource and query."
+              }
             }
           },
           "400": {
@@ -1784,6 +1892,9 @@
           },
           "503": {
             "$ref": "#/components/responses/Error503"
+          },
+          "304": {
+            "description": "Authorized representation unchanged; no response body."
           }
         },
         "parameters": [
@@ -1802,6 +1913,15 @@
           },
           {
             "$ref": "#/components/parameters/Limit"
+          },
+          {
+            "name": "If-None-Match",
+            "in": "header",
+            "required": false,
+            "schema": {
+              "type": "string"
+            },
+            "description": "Revalidate the authorized JSON representation; authorization runs before a 304 response."
           }
         ]
       }
@@ -2006,6 +2126,14 @@
                   "status": "ready"
                 }
               }
+            },
+            "headers": {
+              "ETag": {
+                "schema": {
+                  "type": "string"
+                },
+                "description": "Opaque validator for this resource and query."
+              }
             }
           },
           "400": {
@@ -2025,6 +2153,9 @@
           },
           "503": {
             "$ref": "#/components/responses/Error503"
+          },
+          "304": {
+            "description": "Authorized representation unchanged; no response body."
           }
         },
         "parameters": [
@@ -2047,6 +2178,15 @@
             },
             "required": true,
             "example": "00000000-0000-4000-8000-000000000004"
+          },
+          {
+            "name": "If-None-Match",
+            "in": "header",
+            "required": false,
+            "schema": {
+              "type": "string"
+            },
+            "description": "Revalidate the authorized JSON representation; authorization runs before a 304 response."
           }
         ]
       }
@@ -4483,7 +4623,7 @@
             "schema": {
               "type": "string"
             },
-            "description": "If supplied, must match the quoted expectedVersion."
+            "description": "Strong validator list or wildcard; expectedVersion still guards the atomic write."
           }
         ]
       }
@@ -4526,6 +4666,14 @@
                   }
                 }
               }
+            },
+            "headers": {
+              "ETag": {
+                "description": "Strong representation tag",
+                "schema": {
+                  "type": "string"
+                }
+              }
             }
           },
           "400": {
@@ -4545,6 +4693,9 @@
           },
           "503": {
             "$ref": "#/components/responses/Error503"
+          },
+          "304": {
+            "description": "Scoped representation unchanged"
           }
         },
         "parameters": [
@@ -4568,6 +4719,15 @@
             "schema": {
               "type": "string"
             }
+          },
+          {
+            "name": "If-None-Match",
+            "in": "header",
+            "required": false,
+            "schema": {
+              "type": "string"
+            },
+            "description": "Return 304 when the scoped representation is unchanged."
           }
         ]
       },
@@ -4627,6 +4787,9 @@
           },
           "503": {
             "$ref": "#/components/responses/Error503"
+          },
+          "412": {
+            "$ref": "#/components/responses/Error412"
           }
         },
         "requestBody": {
@@ -4655,6 +4818,15 @@
         "parameters": [
           {
             "$ref": "#/components/parameters/IdempotencyKey"
+          },
+          {
+            "name": "If-Match",
+            "in": "header",
+            "required": false,
+            "schema": {
+              "type": "string"
+            },
+            "description": "Strong validator list or wildcard; expectedVersion still guards the atomic write."
           }
         ]
       }
@@ -4696,6 +4868,14 @@
                   }
                 }
               }
+            },
+            "headers": {
+              "ETag": {
+                "description": "Strong representation tag",
+                "schema": {
+                  "type": "string"
+                }
+              }
             }
           },
           "400": {
@@ -4715,6 +4895,9 @@
           },
           "503": {
             "$ref": "#/components/responses/Error503"
+          },
+          "304": {
+            "description": "Scoped representation unchanged"
           }
         },
         "parameters": [
@@ -4738,6 +4921,15 @@
             "schema": {
               "type": "string"
             }
+          },
+          {
+            "name": "If-None-Match",
+            "in": "header",
+            "required": false,
+            "schema": {
+              "type": "string"
+            },
+            "description": "Return 304 when the scoped representation is unchanged."
           }
         ]
       },
@@ -4796,6 +4988,9 @@
           },
           "503": {
             "$ref": "#/components/responses/Error503"
+          },
+          "412": {
+            "$ref": "#/components/responses/Error412"
           }
         },
         "requestBody": {
@@ -4823,6 +5018,15 @@
         "parameters": [
           {
             "$ref": "#/components/parameters/IdempotencyKey"
+          },
+          {
+            "name": "If-Match",
+            "in": "header",
+            "required": false,
+            "schema": {
+              "type": "string"
+            },
+            "description": "Strong validator list or wildcard; expectedVersion still guards the atomic write."
           }
         ]
       }
@@ -4864,6 +5068,14 @@
                   }
                 }
               }
+            },
+            "headers": {
+              "ETag": {
+                "description": "Strong representation tag",
+                "schema": {
+                  "type": "string"
+                }
+              }
             }
           },
           "400": {
@@ -4883,6 +5095,9 @@
           },
           "503": {
             "$ref": "#/components/responses/Error503"
+          },
+          "304": {
+            "description": "Scoped representation unchanged"
           }
         },
         "parameters": [
@@ -4906,6 +5121,15 @@
             "schema": {
               "type": "string"
             }
+          },
+          {
+            "name": "If-None-Match",
+            "in": "header",
+            "required": false,
+            "schema": {
+              "type": "string"
+            },
+            "description": "Return 304 when the scoped representation is unchanged."
           }
         ]
       },
@@ -4964,6 +5188,9 @@
           },
           "503": {
             "$ref": "#/components/responses/Error503"
+          },
+          "412": {
+            "$ref": "#/components/responses/Error412"
           }
         },
         "requestBody": {
@@ -4991,6 +5218,15 @@
         "parameters": [
           {
             "$ref": "#/components/parameters/IdempotencyKey"
+          },
+          {
+            "name": "If-Match",
+            "in": "header",
+            "required": false,
+            "schema": {
+              "type": "string"
+            },
+            "description": "Strong validator list or wildcard; expectedVersion still guards the atomic write."
           }
         ]
       }
@@ -5730,6 +5966,9 @@
           },
           "404": {
             "$ref": "#/components/responses/Error404"
+          },
+          "412": {
+            "$ref": "#/components/responses/Error412"
           }
         },
         "requestBody": {
@@ -5766,6 +6005,15 @@
         "parameters": [
           {
             "$ref": "#/components/parameters/IdempotencyKey"
+          },
+          {
+            "name": "If-Match",
+            "in": "header",
+            "required": false,
+            "schema": {
+              "type": "string"
+            },
+            "description": "Strong validator list or wildcard; expectedVersion still guards the atomic write."
           }
         ]
       }
@@ -5844,6 +6092,687 @@
               "type": "string",
               "format": "uuid"
             }
+          }
+        ]
+      }
+    },
+    "/admin/policies/groups/history": {
+      "get": {
+        "operationId": "groupsPolicyHistory",
+        "summary": "Read the latest 100 scoped policy history entries",
+        "tags": [
+          "Identity"
+        ],
+        "x-upstream-port": 8102,
+        "x-use-cases": [
+          "UC-08"
+        ],
+        "security": [
+          {
+            "adminBearer": []
+          }
+        ],
+        "description": "The owning service checks admin role and scope. Resolve keys by organization, region, then global. Reject invalid ranges and stale versions. Commit policy, audit and outbox together.",
+        "responses": {
+          "200": {
+            "description": "Scoped policy history",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "items": {
+                      "type": "array",
+                      "items": {
+                        "type": "object",
+                        "properties": {
+                          "id": {
+                            "type": "string",
+                            "format": "uuid"
+                          },
+                          "version": {
+                            "type": "integer"
+                          },
+                          "actorId": {
+                            "type": "string",
+                            "format": "uuid"
+                          },
+                          "reason": {
+                            "type": "string"
+                          },
+                          "before": {
+                            "$ref": "#/components/schemas/GroupsPolicyView"
+                          },
+                          "after": {
+                            "$ref": "#/components/schemas/GroupsPolicyView"
+                          },
+                          "createdAt": {
+                            "type": "string",
+                            "format": "date-time"
+                          }
+                        }
+                      }
+                    },
+                    "nextCursor": {
+                      "type": "string"
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/Error400"
+          },
+          "401": {
+            "$ref": "#/components/responses/Error401"
+          },
+          "403": {
+            "$ref": "#/components/responses/Error403"
+          },
+          "409": {
+            "$ref": "#/components/responses/Error409"
+          },
+          "429": {
+            "$ref": "#/components/responses/Error429"
+          },
+          "503": {
+            "$ref": "#/components/responses/Error503"
+          }
+        },
+        "parameters": [
+          {
+            "name": "scopeType",
+            "in": "query",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "enum": [
+                "global",
+                "region",
+                "organization"
+              ]
+            }
+          },
+          {
+            "name": "scopeId",
+            "in": "query",
+            "description": "Required for region and organization.",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "before",
+            "in": "query",
+            "schema": {
+              "type": "string",
+              "pattern": "^[1-9][0-9]*$"
+            }
+          }
+        ]
+      }
+    },
+    "/admin/policies/groups/rollback": {
+      "post": {
+        "operationId": "groupsPolicyRollback",
+        "summary": "Restore a previous scoped policy as a new version",
+        "tags": [
+          "Identity"
+        ],
+        "x-upstream-port": 8102,
+        "x-use-cases": [
+          "UC-08"
+        ],
+        "security": [
+          {
+            "adminBearer": []
+          }
+        ],
+        "description": "The owning service checks admin role and scope. Resolve keys by organization, region, then global. Reject invalid ranges and stale versions. Commit policy, audit and outbox together.",
+        "responses": {
+          "200": {
+            "description": "Policy at requested scope",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/GroupsPolicyView"
+                },
+                "example": {
+                  "scope": {
+                    "type": "global"
+                  },
+                  "version": "v2",
+                  "values": {
+                    "registrationAgeMin": 18,
+                    "registrationAgeMax": 90
+                  }
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/Error400"
+          },
+          "401": {
+            "$ref": "#/components/responses/Error401"
+          },
+          "403": {
+            "$ref": "#/components/responses/Error403"
+          },
+          "409": {
+            "$ref": "#/components/responses/Error409"
+          },
+          "429": {
+            "$ref": "#/components/responses/Error429"
+          },
+          "503": {
+            "$ref": "#/components/responses/Error503"
+          },
+          "404": {
+            "$ref": "#/components/responses/Error404"
+          },
+          "412": {
+            "$ref": "#/components/responses/Error412"
+          }
+        },
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "required": [
+                  "scope",
+                  "version",
+                  "expectedVersion",
+                  "reason"
+                ],
+                "properties": {
+                  "scope": {
+                    "$ref": "#/components/schemas/Scope"
+                  },
+                  "version": {
+                    "type": "string"
+                  },
+                  "expectedVersion": {
+                    "type": "string"
+                  },
+                  "reason": {
+                    "type": "string",
+                    "maxLength": 400
+                  }
+                }
+              }
+            }
+          }
+        },
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/IdempotencyKey"
+          },
+          {
+            "name": "If-Match",
+            "in": "header",
+            "required": false,
+            "schema": {
+              "type": "string"
+            },
+            "description": "Strong validator list or wildcard; expectedVersion still guards the atomic write."
+          }
+        ]
+      }
+    },
+    "/admin/policies/location/history": {
+      "get": {
+        "operationId": "locationPolicyHistory",
+        "summary": "Read the latest 100 scoped policy history entries",
+        "tags": [
+          "Identity"
+        ],
+        "x-upstream-port": 8105,
+        "x-use-cases": [
+          "UC-08"
+        ],
+        "security": [
+          {
+            "adminBearer": []
+          }
+        ],
+        "description": "The owning service checks admin role and scope. Resolve keys by organization, region, then global. Reject invalid ranges and stale versions. Commit policy, audit and outbox together.",
+        "responses": {
+          "200": {
+            "description": "Scoped policy history",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "items": {
+                      "type": "array",
+                      "items": {
+                        "type": "object",
+                        "properties": {
+                          "id": {
+                            "type": "string",
+                            "format": "uuid"
+                          },
+                          "version": {
+                            "type": "integer"
+                          },
+                          "actorId": {
+                            "type": "string",
+                            "format": "uuid"
+                          },
+                          "reason": {
+                            "type": "string"
+                          },
+                          "before": {
+                            "$ref": "#/components/schemas/LocationPolicyView"
+                          },
+                          "after": {
+                            "$ref": "#/components/schemas/LocationPolicyView"
+                          },
+                          "createdAt": {
+                            "type": "string",
+                            "format": "date-time"
+                          }
+                        }
+                      }
+                    },
+                    "nextCursor": {
+                      "type": "string"
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/Error400"
+          },
+          "401": {
+            "$ref": "#/components/responses/Error401"
+          },
+          "403": {
+            "$ref": "#/components/responses/Error403"
+          },
+          "409": {
+            "$ref": "#/components/responses/Error409"
+          },
+          "429": {
+            "$ref": "#/components/responses/Error429"
+          },
+          "503": {
+            "$ref": "#/components/responses/Error503"
+          }
+        },
+        "parameters": [
+          {
+            "name": "scopeType",
+            "in": "query",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "enum": [
+                "global",
+                "region",
+                "organization"
+              ]
+            }
+          },
+          {
+            "name": "scopeId",
+            "in": "query",
+            "description": "Required for region and organization.",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "before",
+            "in": "query",
+            "schema": {
+              "type": "string",
+              "pattern": "^[1-9][0-9]*$"
+            }
+          }
+        ]
+      }
+    },
+    "/admin/policies/location/rollback": {
+      "post": {
+        "operationId": "locationPolicyRollback",
+        "summary": "Restore a previous scoped policy as a new version",
+        "tags": [
+          "Identity"
+        ],
+        "x-upstream-port": 8105,
+        "x-use-cases": [
+          "UC-08"
+        ],
+        "security": [
+          {
+            "adminBearer": []
+          }
+        ],
+        "description": "The owning service checks admin role and scope. Resolve keys by organization, region, then global. Reject invalid ranges and stale versions. Commit policy, audit and outbox together.",
+        "responses": {
+          "200": {
+            "description": "Policy at requested scope",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/LocationPolicyView"
+                },
+                "example": {
+                  "scope": {
+                    "type": "global"
+                  },
+                  "version": "v2",
+                  "values": {
+                    "registrationAgeMin": 18,
+                    "registrationAgeMax": 90
+                  }
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/Error400"
+          },
+          "401": {
+            "$ref": "#/components/responses/Error401"
+          },
+          "403": {
+            "$ref": "#/components/responses/Error403"
+          },
+          "409": {
+            "$ref": "#/components/responses/Error409"
+          },
+          "429": {
+            "$ref": "#/components/responses/Error429"
+          },
+          "503": {
+            "$ref": "#/components/responses/Error503"
+          },
+          "404": {
+            "$ref": "#/components/responses/Error404"
+          },
+          "412": {
+            "$ref": "#/components/responses/Error412"
+          }
+        },
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "required": [
+                  "scope",
+                  "version",
+                  "expectedVersion",
+                  "reason"
+                ],
+                "properties": {
+                  "scope": {
+                    "$ref": "#/components/schemas/Scope"
+                  },
+                  "version": {
+                    "type": "string"
+                  },
+                  "expectedVersion": {
+                    "type": "string"
+                  },
+                  "reason": {
+                    "type": "string",
+                    "maxLength": 400
+                  }
+                }
+              }
+            }
+          }
+        },
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/IdempotencyKey"
+          },
+          {
+            "name": "If-Match",
+            "in": "header",
+            "required": false,
+            "schema": {
+              "type": "string"
+            },
+            "description": "Strong validator list or wildcard; expectedVersion still guards the atomic write."
+          }
+        ]
+      }
+    },
+    "/admin/policies/media/history": {
+      "get": {
+        "operationId": "mediaPolicyHistory",
+        "summary": "Read the latest 100 scoped policy history entries",
+        "tags": [
+          "Identity"
+        ],
+        "x-upstream-port": 8106,
+        "x-use-cases": [
+          "UC-08"
+        ],
+        "security": [
+          {
+            "adminBearer": []
+          }
+        ],
+        "description": "The owning service checks admin role and scope. Resolve keys by organization, region, then global. Reject invalid ranges and stale versions. Commit policy, audit and outbox together.",
+        "responses": {
+          "200": {
+            "description": "Scoped policy history",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "items": {
+                      "type": "array",
+                      "items": {
+                        "type": "object",
+                        "properties": {
+                          "id": {
+                            "type": "string",
+                            "format": "uuid"
+                          },
+                          "version": {
+                            "type": "integer"
+                          },
+                          "actorId": {
+                            "type": "string",
+                            "format": "uuid"
+                          },
+                          "reason": {
+                            "type": "string"
+                          },
+                          "before": {
+                            "$ref": "#/components/schemas/MediaPolicyView"
+                          },
+                          "after": {
+                            "$ref": "#/components/schemas/MediaPolicyView"
+                          },
+                          "createdAt": {
+                            "type": "string",
+                            "format": "date-time"
+                          }
+                        }
+                      }
+                    },
+                    "nextCursor": {
+                      "type": "string"
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/Error400"
+          },
+          "401": {
+            "$ref": "#/components/responses/Error401"
+          },
+          "403": {
+            "$ref": "#/components/responses/Error403"
+          },
+          "409": {
+            "$ref": "#/components/responses/Error409"
+          },
+          "429": {
+            "$ref": "#/components/responses/Error429"
+          },
+          "503": {
+            "$ref": "#/components/responses/Error503"
+          }
+        },
+        "parameters": [
+          {
+            "name": "scopeType",
+            "in": "query",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "enum": [
+                "global",
+                "region",
+                "organization"
+              ]
+            }
+          },
+          {
+            "name": "scopeId",
+            "in": "query",
+            "description": "Required for region and organization.",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "before",
+            "in": "query",
+            "schema": {
+              "type": "string",
+              "pattern": "^[1-9][0-9]*$"
+            }
+          }
+        ]
+      }
+    },
+    "/admin/policies/media/rollback": {
+      "post": {
+        "operationId": "mediaPolicyRollback",
+        "summary": "Restore a previous scoped policy as a new version",
+        "tags": [
+          "Identity"
+        ],
+        "x-upstream-port": 8106,
+        "x-use-cases": [
+          "UC-08"
+        ],
+        "security": [
+          {
+            "adminBearer": []
+          }
+        ],
+        "description": "The owning service checks admin role and scope. Resolve keys by organization, region, then global. Reject invalid ranges and stale versions. Commit policy, audit and outbox together.",
+        "responses": {
+          "200": {
+            "description": "Policy at requested scope",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/MediaPolicyView"
+                },
+                "example": {
+                  "scope": {
+                    "type": "global"
+                  },
+                  "version": "v2",
+                  "values": {
+                    "registrationAgeMin": 18,
+                    "registrationAgeMax": 90
+                  }
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/Error400"
+          },
+          "401": {
+            "$ref": "#/components/responses/Error401"
+          },
+          "403": {
+            "$ref": "#/components/responses/Error403"
+          },
+          "409": {
+            "$ref": "#/components/responses/Error409"
+          },
+          "429": {
+            "$ref": "#/components/responses/Error429"
+          },
+          "503": {
+            "$ref": "#/components/responses/Error503"
+          },
+          "404": {
+            "$ref": "#/components/responses/Error404"
+          },
+          "412": {
+            "$ref": "#/components/responses/Error412"
+          }
+        },
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "required": [
+                  "scope",
+                  "version",
+                  "expectedVersion",
+                  "reason"
+                ],
+                "properties": {
+                  "scope": {
+                    "$ref": "#/components/schemas/Scope"
+                  },
+                  "version": {
+                    "type": "string"
+                  },
+                  "expectedVersion": {
+                    "type": "string"
+                  },
+                  "reason": {
+                    "type": "string",
+                    "maxLength": 400
+                  }
+                }
+              }
+            }
+          }
+        },
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/IdempotencyKey"
+          },
+          {
+            "name": "If-Match",
+            "in": "header",
+            "required": false,
+            "schema": {
+              "type": "string"
+            },
+            "description": "Strong validator list or wildcard; expectedVersion still guards the atomic write."
           }
         ]
       }

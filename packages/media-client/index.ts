@@ -1,4 +1,8 @@
 import { photoTimings, type PhotoTimings } from './timing';
+import { createWebClient } from '../realtime-client/web';
+import { createNativeClient } from '../realtime-client/native';
+import type { PlatformOptions } from '../realtime-client/transport';
+import { ConditionalSnapshots } from '../realtime-client/snapshots';
 // Shared web/native transport. Session credentials stay in memory and are sent
 // only to constructed paths on the configured gateway, never server-returned URLs.
 export interface Photo {id:string;status:'reserved'|'submitted'|'ready'|'rejected';caption?:string}
@@ -22,18 +26,26 @@ export function createMediaClient(
   authorize:()=>Promise<string>,
   transport:typeof fetch=fetch,
   timings:PhotoTimings=photoTimings,
+  live?: { platform: 'web' | 'mobile'; origin: string; socketUrl: string },
 ){
   const root=baseUrl.replace(/\/$/,'');
+  const snapshots = new ConditionalSnapshots();
   const groupPath=(group:string)=>{if(!uuid.test(group))throw error(400);return `/groups/${group}/photos`;};
   const photoPath=(group:string,id:string)=>{if(!uuid.test(id))throw error(400);return `${groupPath(group)}/${id}`;};
   async function call(path:string,method='GET',body?:unknown,key?:string,signal?:AbortSignal){
     const token=await authorize();const abort=new AbortController();const timer=setTimeout(()=>abort.abort(),15000);
     const cancel=()=>abort.abort();signal?.addEventListener('abort',cancel,{once:true});if(signal?.aborted)abort.abort();
     try{
+      if (method === 'GET') {
+        return await snapshots.json(root + path, {
+          method, signal: abort.signal, credentials: 'omit', redirect: 'error',
+          headers: { Authorization: `Bearer ${token}`, Accept: 'application/json' },
+        }, transport);
+      }
       const response=await transport(root+path,{method,signal:abort.signal,credentials:'omit',cache:'no-store',redirect:'error',headers:{Authorization:`Bearer ${token}`,Accept:'application/json',...(body!==undefined?{'Content-Type':'application/json'}:{}),...(key?{'Idempotency-Key':key}:{})},...(body!==undefined?{body:JSON.stringify(body)}:{})});
       if(!response.ok)throw error(response.status);
       return await response.json();
-    }catch(e){if(e instanceof MediaClientError)throw e;throw error(0);}
+    }catch(e){if(e instanceof MediaClientError)throw e;throw error((e as {status?:number}|null)?.status ?? 0);}
     finally{clearTimeout(timer);signal?.removeEventListener('abort',cancel);}
   }
   function observe(group:string,item:Photo){
@@ -48,6 +60,21 @@ export function createMediaClient(
     return item;
   }
   const api = {
+    watch(group: string, callbacks: Pick<PlatformOptions, 'snapshot' | 'apply' | 'clear'>) {
+      if (!live) return;
+      const make = live.platform === 'web' ? createWebClient : createNativeClient;
+      const feed = make({
+        ...callbacks,
+        actorKey: newAttempt().reservationKey,
+        apiOrigin: live.origin,
+        socketUrl: live.socketUrl,
+        token: authorize,
+        fetch: transport,
+      });
+      feed.subscribe(group);
+      feed.connect();
+      return () => feed.close();
+    },
     async list(group:string,cursor?:string,signal?:AbortSignal):Promise<PhotoPage>{
       const value=await call(groupPath(group)+'?limit=25'+(cursor?'&cursor='+encodeURIComponent(cursor):''),'GET',undefined,undefined,signal);
       if(!value||!Array.isArray(value.items)||value.items.length>100||(value.nextCursor!==undefined&&typeof value.nextCursor!=='string'))throw error(503);

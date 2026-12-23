@@ -1,7 +1,8 @@
 import type { WebSocket, RawData } from 'ws';
+import { randomUUID } from 'node:crypto';
 import { RealtimeError, uuid, type Actor } from './auth.js';
 import type { TicketService } from './tickets.js';
-import type { MembershipProvider } from './membership.js';
+import type { Membership, MembershipProvider } from './membership.js';
 import { parseCursor, type ReplayStore } from './replay.js';
 
 type Frame = { type: 'authenticate'; ticket: string } |
@@ -39,7 +40,9 @@ export class SocketConnection {
   private expiryTimer?: NodeJS.Timeout;
   private pollTimer?: NodeJS.Timeout;
   private readonly heartbeat: NodeJS.Timeout;
-  private readonly bookmarks = new Map<string, { cursor?: string; catchup: number; ready: boolean }>();
+  private readonly bookmarks = new Map<string, {
+    cursor?: string; catchup: number; ready: boolean; policies?: string[];
+  }>();
 
   /** Register listeners immediately and start the deadline before awaiting external providers. */
   constructor(
@@ -145,21 +148,33 @@ export class SocketConnection {
   }
 
   /** Ask the owner rather than trusting a cached membership or invalidation notification. */
-  private async authorize(groupId: string): Promise<void> {
+  private async authorize(groupId: string): Promise<Membership | undefined> {
     if (!this.actor || this.closed) return;
     await this.tickets.active(this.actor);
     const decision = await this.membership.check(groupId, this.actor.userId);
     if (!decision.active || ![1, 2].includes(decision.role) || !decision.groupFeaturesAvailable) {
       throw new RealtimeError(403, 'SUBSCRIPTION_DENIED');
     }
+    return decision;
   }
 
   /** Reauthorize every batch, then advance only through contiguous retained pages. */
   private async deliver(groupId: string): Promise<void> {
     const bookmark = this.bookmarks.get(groupId);
     if (!bookmark || !this.actor || !this.replay || this.closed) return;
-    await this.authorize(groupId);
+    const decision = await this.authorize(groupId);
     if (this.closed) return;
+    if (decision && this.replay.policyEvents && this.replay.append) {
+      const events = await this.replay.policyEvents(decision.region, decision.organizationId);
+      if (JSON.stringify(events) !== JSON.stringify(bookmark.policies)) {
+        // Appending to the existing group log preserves cursor and snapshot recovery semantics.
+        for (const id of events) await this.replay.append(groupId, id, 'snapshot.changed');
+        if (bookmark.policies && events.length < bookmark.policies.length) {
+          await this.replay.append(groupId, randomUUID(), 'snapshot.changed');
+        }
+        bookmark.policies = events;
+      }
+    }
     let page = await this.replay.read(groupId, bookmark.cursor);
     if (this.closed) return;
     if (!bookmark.ready && bookmark.catchup + page.events.length > 500) {

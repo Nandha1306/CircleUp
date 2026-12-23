@@ -245,3 +245,5 @@ Register SIGINT/SIGTERM handlers that abort the next wait. Each pass runs initia
 ## Operational boundaries
 
 No automatic trimming or receipt expiry is implemented. Retain receipts at least as long as the supported stream/redrive horizon. Broker durability/AOF, no-eviction storage, production TLS/ACLs and backup/restore are deployment responsibilities; a Valkey server losing acknowledged data is not solved solely by worker restart recovery. Published outbox rows are retained for operator investigation/replay. There is no general redrive endpoint in this implementation: operators must preserve original event identity and use an approved controlled procedure.
+
+[Next: Scoped owner policies and conditional snapshots](02-scoped-policy-and-client-flow.md)

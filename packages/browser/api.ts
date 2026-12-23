@@ -79,7 +79,8 @@ export async function api<T>(
       ...(body !== undefined && { 'Content-Type': 'application/json' }),
       ...(key && { 'Idempotency-Key': key }),
       ...(conditional?.etag && method === 'GET' && { 'If-None-Match': conditional.etag }),
-      ...(method === 'PUT' && typeof body === 'object' && body !== null && 'expectedVersion' in body &&
+      ...((method === 'PUT' || method === 'POST' && path.endsWith('/rollback')) &&
+        typeof body === 'object' && body !== null && 'expectedVersion' in body &&
         typeof body.expectedVersion === 'string' && { 'If-Match': '"' + body.expectedVersion + '"' }),
     },
     body: JSON.stringify(body),
@@ -108,6 +109,7 @@ export class HttpError extends Error {
       401: 'Check your code or sign in again.',
       403: 'Access denied for this account or scope.',
       409: 'Version or request conflict. Reload and review before saving.',
+      412: 'This version is stale. Reload and review before saving.',
       429: 'Too many attempts. Wait before trying again.',
     } as Record<number,string>)[status] ?? 'Request failed (' + status + ').');
   }

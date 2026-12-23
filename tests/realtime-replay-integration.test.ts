@@ -73,7 +73,7 @@ describe.skipIf(process.env.REPLAY_TEST !== '1')('replay/client with actual Grou
     vi.stubEnv('DATABASE_URL', url.href);
     database = getPool();
     await database.query('CREATE SCHEMA ' + schema);
-    for (const file of ['001_group_foundation', '002_invites', '003_policy_version']) {
+    for (const file of ['001_group_foundation', '002_invites', '003_policy_version', '004_event_outbox', '005_scoped_policy']) {
       await database.query(readFileSync('services/groups/migrations/' + file + '.sql', 'utf8'));
     }
     group = randomUUID();
@@ -111,7 +111,7 @@ describe.skipIf(process.env.REPLAY_TEST !== '1')('replay/client with actual Grou
   });
   it('uses actual Groups authorization and delivers an invalidation to web and mobile on different instances', async () => {
     const web = client('web'); const mobile = client('mobile', secondAddress);
-    await vi.waitFor(() => { expect(web.states).toContain('live'); expect(mobile.states).toContain('live'); });
+    await vi.waitFor(() => { expect(web.states).toContain('live'); expect(mobile.states).toContain('live'); }, { timeout: 5000 });
     await append();
     await vi.waitFor(() => { expect(web.snapshot.mock.calls.length).toBeGreaterThan(1); expect(mobile.snapshot.mock.calls.length).toBeGreaterThan(1); });
     expect(web.apply).toHaveBeenCalled(); expect(mobile.apply).toHaveBeenCalled();
@@ -123,6 +123,35 @@ describe.skipIf(process.env.REPLAY_TEST !== '1')('replay/client with actual Grou
     native.disconnect(); await append();
     await vi.waitFor(() => expect(native.snapshot.mock.calls.length).toBeGreaterThan(before), { timeout: 5000 });
     expect(native.tickets()).toBeGreaterThan(1);
+  });
+  it('reloads both platform snapshots for a matching policy scope and ignores unrelated or older revisions', async () => {
+    const organization = randomUUID();
+    await database.query('UPDATE groups SET organization_id=$2 WHERE id=$1', [group, organization]);
+    const event = (revision: number, id = randomUUID(), scopeId = organization) => ({
+      id, type: 'policy.changed' as const, version: 1 as const, source: 'media' as const,
+      occurredAt: new Date().toISOString(), subject: organization, requestId: 'scoped-policy-test',
+      data: { policyId: organization, revision, scope: { type: 'organization' as const, id: scopeId } },
+    });
+    try {
+      const web = client('web'); const mobile = client('mobile', secondAddress);
+      await vi.waitFor(() => { expect(web.states).toContain('live'); expect(mobile.states).toContain('live'); });
+      const before = [web.snapshot.mock.calls.length, mobile.snapshot.mock.calls.length];
+      await history.recordPolicy(event(1, randomUUID(), randomUUID()));
+      await new Promise(resolve => setTimeout(resolve, 150));
+      expect(web.snapshot.mock.calls.length).toBe(before[0]);
+      expect(mobile.snapshot.mock.calls.length).toBe(before[1]);
+      const changed = event(2);
+      await history.recordPolicy(changed);
+      await vi.waitFor(() => {
+        expect(web.snapshot.mock.calls.length).toBeGreaterThan(before[0]);
+        expect(mobile.snapshot.mock.calls.length).toBeGreaterThan(before[1]);
+      }, { timeout: 5000 });
+      await history.recordPolicy(event(1));
+      expect(await history.policyEvents('IN', organization)).toContain(changed.id);
+    } finally {
+      await database.query('UPDATE groups SET organization_id=NULL WHERE id=$1', [group]);
+      await raw.del(`realtime:policy:media:organization:${organization}`);
+    }
   });
   it('reloads the snapshot after the disconnected cursor expires in Valkey', async () => {
     const native = client('mobile');

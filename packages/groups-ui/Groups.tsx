@@ -1,6 +1,7 @@
 import { Location } from '../location-ui/Location';
 import type { MapProps } from '../location-ui/model';
-import React, { useState, useEffect, type ComponentType } from 'react';
+import React, { useState, useEffect, useRef, type ComponentType } from 'react';
+import { ConditionalSnapshots } from '../realtime-client/snapshots';
 import type { MemberSessionAccess } from '../member-ui/session';
 import { createWebClient } from '../realtime-client/web';
 import { createNativeClient } from '../realtime-client/native';
@@ -84,6 +85,7 @@ function Panel({
   initial,
   session, locationOrigin, feed,
 }: Controls & { account: number }) {
+  const snapshots = useRef(new ConditionalSnapshots());
   const [groups, setGroups] = useState<Group[]>([]),
     [members, setMembers] = useState<Member[]>([]);
   const [id, select] = useState(''),
@@ -103,6 +105,13 @@ function Panel({
     invite?: string,
     signal?: AbortSignal,
   ) {
+    if (method === 'GET') {
+      return snapshots.current.json(origin + '/v1/groups' + path, {
+        signal, credentials: 'omit',
+        headers: { Authorization: 'Bearer ' + (session ? await session.access(signal) : 'local-' + account) },
+      });
+    }
+    snapshots.current.clear();
     const res = await fetch(origin + '/v1/groups' + path, {
       method,
       signal,
@@ -167,11 +176,11 @@ function Panel({
         const [current, members, locations] = await Promise.all([
           api('/' + groupId, 'GET', undefined, undefined, signal),
           api('/' + groupId + '/members', 'GET', undefined, undefined, signal),
-          fetch((locationOrigin ?? 'http://127.0.0.1:8105') + '/v1/groups/' + groupId + '/location', {
+          snapshots.current.json<Snapshot>((locationOrigin ?? 'http://127.0.0.1:8105') + '/v1/groups/' + groupId + '/location', {
             signal, credentials: 'omit', headers: { Authorization: 'Bearer ' + await session.access(signal) },
-          }).then(async response => {
-            if (!response.ok) throw Object.assign(new Error('Snapshot unavailable'), { status: response.status });
-            return response.json();
+          }).catch(error => {
+            if (error.status === 403) return { shares: [], pins: [] };
+            throw error;
           }),
         ]);
         return { current, members, locations };

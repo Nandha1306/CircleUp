@@ -8,6 +8,8 @@ export interface Membership {
   role: number;
   revision: string;
   groupFeaturesAvailable: boolean;
+  region?: string;
+  organizationId?: string;
 }
 
 export interface MembershipProvider {

@@ -6,6 +6,9 @@ Explain how a shared change affects every consuming service and how to verify th
 
 ## Durable event delivery
 
+Read in order: [01 · Durable events](01-durable-events.md), then
+[02 · Scoped owner policies and conditional snapshots](02-scoped-policy-and-client-flow.md).
+
 Read [01 · Shared durable events](01-durable-events.md) for the actual event validator, Valkey transport and bounded worker loop. It explains syntax alongside the database/stream ordering rules. Then follow the linked Identity producer and Realtime consumer guides; business SQL stays inside each owning service. This implements one session-revocation flow, not a general exactly-once network protocol.
 
 ## Combining Groups and Identity readiness checks

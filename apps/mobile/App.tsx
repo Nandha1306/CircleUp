@@ -20,7 +20,13 @@ export default function App() {
       const config = mobileConfig(__DEV__, process.env.EXPO_PUBLIC_API_BASE_URL,
         process.env.EXPO_PUBLIC_API_MODE, process.env.EXPO_PUBLIC_CONSENT_VERSION);
       const controller=new LoginController(createMobileApi(config.baseUrl));
-      return {config,controller,sharing:createNativeSharing(controller),media:createMediaClient(config.baseUrl,()=>controller.accessToken())};
+      const origin = new URL(config.baseUrl).origin;
+      const media = createMediaClient(config.baseUrl, () => controller.accessToken(), fetch, undefined,
+        config.mode === 'gateway' ? {
+          platform: 'mobile', origin,
+          socketUrl: origin.replace(/^http/, 'ws') + '/v1/realtime/socket',
+        } : undefined);
+      return {config,controller,sharing:createNativeSharing(controller),media};
     } catch {
       return undefined;
     }

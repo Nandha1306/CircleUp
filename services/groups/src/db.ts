@@ -30,11 +30,13 @@ export async function checkDatabaseConnection() {
   );
   await policy();
 }
-export async function policy() {
+export async function policy(region?: string, organization?: string) {
   const {
     rows: [row],
   } = await getPool().query(
-    'SELECT min_size,max_size,min_age,max_age,revision FROM group_policy WHERE singleton',
+    `SELECT (settings->>'groupMin')::int AS min_size,(settings->>'groupMax')::int AS max_size,
+    (settings->>'joinAgeMin')::int AS min_age,(settings->>'joinAgeMax')::int AS max_age,revision
+    FROM group_effective_policy($1,$2)`, [region ?? null, organization ?? null],
   );
   if (!row) throw new Error('Group policy unavailable');
   return row;

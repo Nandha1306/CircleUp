@@ -1,3 +1,4 @@
+import { policyRead, policyMatch, installSnapshotValidators } from '../../../packages/server/policy-http.js';
 import { installMembers, memberMode } from '../../../packages/member-auth/requests.js';
 import type { FastifyInstance, FastifyReply, FastifyRequest } from 'fastify';
 import { MediaError, type PhotoInput, type ReservationStore } from './reservations.js';
@@ -22,7 +23,9 @@ export interface MediaDependencies {
 // Share problem responses across policy and reservation handlers. Provider and
 // SQL errors are intentionally replaced with a stable, non-sensitive failure.
 function fail(error: unknown, request: FastifyRequest, reply: FastifyReply) {
-  const failure = error instanceof MediaError ? error : new MediaError(503, 'DEPENDENCY_UNAVAILABLE', 'Media database or authorization is unavailable');
+  const failure = error instanceof MediaError ? error : (error as { statusCode?: number })?.statusCode === 412
+    ? new MediaError(412, 'VERSION_CONFLICT', 'Version precondition failed')
+    : new MediaError(503, 'DEPENDENCY_UNAVAILABLE', 'Media database or authorization is unavailable');
   return reply.code(failure.status).type('application/problem+json').send({
     type: `urn:circleup:error:${failure.status}`, title: failure.message,
     status: failure.status, code: failure.code, requestId: request.id,
@@ -38,6 +41,7 @@ function idempotencyKey(request: FastifyRequest) {
 }
 
 export function register(app: FastifyInstance, dependencies?: MediaDependencies) {
+  installSnapshotValidators(app);
   // Upload authorization must exist before the upload route buffers image bytes.
   if (memberMode()) installMembers(app, 'onRequest');
   app.addHook('onRequest', async (request, reply) => {
@@ -162,7 +166,7 @@ export function register(app: FastifyInstance, dependencies?: MediaDependencies)
       }
       const scope = parseScope({ type: scopeType, ...(scopeId !== undefined ? { id: scopeId } : {}) });
       await peerCall(() => dependencies.access.authorizeAdmin(user, scope, request));
-      return await dependencies.policies.read(scope);
+      return policyRead(request, reply, await dependencies.policies.read(scope));
     } catch (error) { return fail(error, request, reply); }
   });
 
@@ -173,7 +177,33 @@ export function register(app: FastifyInstance, dependencies?: MediaDependencies)
       const input = parseUpdate(request.body);
       const key = idempotencyKey(request);
       await peerCall(() => dependencies.access.authorizeAdmin(user, input.scope, request));
-      return await dependencies.policies.update(user, key, input, request.id);
+      return await dependencies.policies.update(user, key, input, request.id, policyMatch(request, input.expectedVersion));
+    } catch (error) { return fail(error, request, reply); }
+  });
+
+  app.get('/v1/admin/policies/media/history', async (request, reply) => {
+    try {
+      if (!dependencies) throw new MediaError(503, 'DEPENDENCY_UNAVAILABLE', 'Media adapters are not configured');
+      const user = await peerCall(() => dependencies.access.authenticate(request.headers.authorization, request));
+      const query = request.query as Record<string, string>;
+      if (Object.keys(query).some(key => !['scopeType', 'scopeId', 'before'].includes(key))) throw new MediaError(400, 'INVALID_POLICY_INPUT', 'Unexpected query parameter');
+      const scope = parseScope({ type: query.scopeType, ...(query.scopeId !== undefined ? { id: query.scopeId } : {}) });
+      await peerCall(() => dependencies.access.authorizeAdmin(user, scope, request));
+      if (query.before && !/^[1-9][0-9]{0,8}$/.test(query.before)) throw new MediaError(400, 'INVALID_POLICY_INPUT', 'Invalid cursor');
+      return await dependencies.policies.history(scope, query.before ? Number(query.before) : undefined);
+    } catch (error) { return fail(error, request, reply); }
+  });
+
+  app.post('/v1/admin/policies/media/rollback', async (request, reply) => {
+    try {
+      if (!dependencies) throw new MediaError(503, 'DEPENDENCY_UNAVAILABLE', 'Media adapters are not configured');
+      const user = await peerCall(() => dependencies.access.authenticate(request.headers.authorization, request));
+      const body = request.body as { scope: unknown; version: string; expectedVersion: string; reason: string };
+      if (!body || Object.keys(body).length !== 4 || !/^v[1-9][0-9]{0,8}$/.test(body.version)) throw new MediaError(400, 'INVALID_POLICY_INPUT', 'Invalid version');
+      const scope = parseScope(body.scope);
+      await peerCall(() => dependencies.access.authorizeAdmin(user, scope, request));
+      return await dependencies.policies.rollback(user, idempotencyKey(request), scope, Number(body.version.slice(1)),
+        body.expectedVersion, body.reason, request.id, policyMatch(request, body.expectedVersion));
     } catch (error) { return fail(error, request, reply); }
   });
 

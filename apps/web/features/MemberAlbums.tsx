@@ -8,7 +8,13 @@ type Group = { id: string; name: string };
 type GroupPage = { items: Group[]; nextCursor?: string };
 
 export function MemberAlbums() {
-  const client = useMemo(() => createMediaClient('/v1', memberAccessToken), []);
+  const client = useMemo(() => {
+    const origin = window.location.origin;
+    return createMediaClient('/v1', memberAccessToken, fetch, undefined, {
+      platform: 'web', origin,
+      socketUrl: origin.replace(/^http/, 'ws') + '/v1/realtime/socket',
+    });
+  }, []);
   const [groups, setGroups] = useState<Group[]>([]);
   const [selected, select] = useState('');
   const [next, setNext] = useState<string>();

@@ -3,6 +3,7 @@ import { Redis } from 'ioredis';
 import { readFileSync } from 'node:fs';
 import { uuid } from './auth.js';
 import { parseCursor } from '../../../packages/realtime-client/protocol.js';
+import { domainPolicyEvent, type DomainPolicyEvent } from '../../../packages/events/contract.js';
 export { parseCursor } from '../../../packages/realtime-client/protocol.js';
 
 export type InvalidationKind = 'membership.changed' | 'share.stopped' | 'snapshot.changed';
@@ -20,6 +21,8 @@ export interface ReplayPage {
 }
 export interface ReplayStore {
   read(groupId: string, cursor?: string): Promise<ReplayPage>;
+  append?(groupId: string, id: string, kind: InvalidationKind): Promise<void>;
+  policyEvents?(region?: string, organization?: string): Promise<string[]>;
 }
 interface StoredEvent { id: string; kind: InvalidationKind; seq: number; at: number }
 interface History { generation: string; last: number; floor: number; events: StoredEvent[] }
@@ -97,6 +100,38 @@ export class ValkeyReplay implements ReplayStore {
       throw new Error('Invalid invalidation');
     }
     await this.history(groupId, { id: id.toLowerCase(), kind });
+  }
+
+  /** Index only event metadata. Compare revisions atomically so reclaimed older events cannot win. */
+  async recordPolicy(value: DomainPolicyEvent): Promise<void> {
+    const event = domainPolicyEvent(value);
+    const scope = event.data.scope ?? { type: 'global' };
+    const scopeKey = scope.type === 'global' ? 'global' : `${scope.type}:${scope.id.toLowerCase()}`;
+    await this.ready();
+    await this.client.eval(`
+      local previous=redis.call('GET',KEYS[1])
+      if not previous or tonumber(cjson.decode(previous).revision)<tonumber(ARGV[1]) then
+        redis.call('SET',KEYS[1],ARGV[2],'PX',ARGV[3])
+      end`, 1, `realtime:policy:${event.source}:${scopeKey}`, event.data.revision,
+    JSON.stringify({ id: event.id, revision: event.data.revision }), this.ttlMs);
+  }
+
+  /** The caller supplies fresh Groups RPC context, never scope headers from the socket. */
+  async policyEvents(region?: string, organization?: string): Promise<string[]> {
+    if (region && !/^[A-Z]{2}$/.test(region) || organization && !uuid.test(organization)) {
+      throw new Error('Invalid policy context');
+    }
+    const scopes = ['global', ...(region ? [`region:${region.toLowerCase()}`] : []),
+      ...(organization ? [`organization:${organization.toLowerCase()}`] : [])];
+    const keys = ['identity', 'groups', 'location', 'media']
+      .flatMap(domain => scopes.map(scope => `realtime:policy:${domain}:${scope}`));
+    await this.ready();
+    const values = await this.client.mget(...keys);
+    return values.filter((value): value is string => value !== null).map(value => {
+      const event = JSON.parse(value) as { id: string };
+      if (!uuid.test(event.id)) throw new Error('Invalid policy event index');
+      return event.id;
+    });
   }
 
   /** Return contiguous retained entries or a new recovery boundary; never fabricate missing history. */

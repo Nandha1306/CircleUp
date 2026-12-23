@@ -144,7 +144,7 @@ try {
   for (const account of accounts) members.push(await providers.nativeLogin(account.email));
   const owner = members[0];
   writeFileSync(providers.adminGrantsFile, JSON.stringify([{ accountId: owner.identity!.userId, secret: secret.base32,
-    grants: ['groups', 'location', 'media'].map(domain => ({ domain, type: 'global' })) }]));
+    grants: ['identity', 'groups', 'location', 'media'].map(domain => ({ domain, type: 'global' })) }]));
   const listed = await providers.api(owner, urls.groups, '/v1/groups');
   let circle = listed.body.items.find((item: { name: string }) => item.name === 'CircleUp demo');
   if (!circle) circle = (await providers.api(owner, urls.groups, '/v1/groups', 'POST', { name: 'CircleUp demo' })).body;

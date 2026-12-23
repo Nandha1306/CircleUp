@@ -65,7 +65,7 @@ export class PolicyStore {
     return values as MediaPolicy;
   }
 
-  // A missing override is v0. Its values inherit global; organization-to-region
+  // Missing overrides inherit the current global version. Organization-to-region
   // mapping is unavailable to this admin endpoint, so no region is guessed.
   async read(scope: Scope): Promise<PolicyView> {
     return transaction(this.pool, async client => {
@@ -75,15 +75,35 @@ export class PolicyStore {
   }
 
   private async view(client: PoolClient, scope: Scope): Promise<PolicyView> {
-    const row = await client.query('SELECT revision FROM media.policies WHERE scope_type = $1 AND scope_id = $2', [scope.type, scopeId(scope)]);
     const context = scope.type === 'region' ? { region: scope.id } : scope.type === 'organization' ? { organizationId: scope.id } : {};
-    return { scope, version: `v${row.rows[0]?.revision ?? 0}`, values: await this.effective(client, context) };
+    const row = await client.query(`SELECT max(revision) AS revision FROM media.policies WHERE scope_type='global'
+      OR (scope_type='region' AND scope_id=$1) OR (scope_type='organization' AND scope_id=$2)`,
+    [context.region ?? null, context.organizationId ?? null]);
+    return { scope, version: 'v' + row.rows[0].revision, values: await this.effective(client, context) };
   }
 
-  async update(actorId: string, key: string, input: PolicyUpdate, requestId: string): Promise<PolicyView> {
+  async history(scope: Scope, before?: number) {
+    const result = await this.pool.query(`SELECT a.id,a.revision AS version,a.actor_id AS "actorId",a.reason,
+      a.before_values AS before,a.after_values AS after,a.created_at AS "createdAt"
+      FROM media.policy_audit a JOIN media.policies p ON p.id=a.policy_id
+      WHERE p.scope_type=$1 AND p.scope_id=$2 AND ($3::integer IS NULL OR a.revision<$3)
+      ORDER BY a.revision DESC LIMIT 101`, [scope.type, scopeId(scope), before ?? null]);
+    const rows = result.rows;
+    return { items: rows.slice(0, 100), ...(rows.length > 100 ? { nextCursor: String(rows[99].version) } : {}) };
+  }
+
+  async rollback(actor: string, key: string, scope: Scope, version: number, expectedVersion: string, reason: string, requestId: string, conditional = false) {
+    const result = await this.pool.query(`SELECT a.after_values FROM media.policy_audit a
+      JOIN media.policies p ON p.id=a.policy_id WHERE p.scope_type=$1 AND p.scope_id=$2 AND a.revision=$3`,
+    [scope.type, scopeId(scope), version]);
+    if (!result.rowCount) throw new MediaError(404, 'POLICY_VERSION_NOT_FOUND', 'Policy version not found');
+    return this.update(actor, key, parseUpdate({ scope, expectedVersion, reason, values: result.rows[0].after_values.values }), requestId, conditional, version);
+  }
+
+  async update(actorId: string, key: string, input: PolicyUpdate, requestId: string, conditional = false, rollbackVersion?: number): Promise<PolicyView> {
     // Normalize before hashing so reordered JSON keys remain the same request.
     const hash = createHash('sha256').update(JSON.stringify([input.scope.type, scopeId(input.scope), input.expectedVersion,
-      input.values.enabled, input.values.imageMaxBytes, input.values.groupStorageMaxBytes, input.reason])).digest('hex');
+      input.values.enabled, input.values.imageMaxBytes, input.values.groupStorageMaxBytes, input.reason, rollbackVersion ?? null])).digest('hex');
     return transaction(this.pool, async client => {
       await lockPolicies(client, true);
       const receipt = await client.query('SELECT request_hash, response FROM media.policy_receipts WHERE actor_id = $1 AND idempotency_key = $2', [actorId, key]);
@@ -92,11 +112,11 @@ export class PolicyStore {
         return receipt.rows[0].response as PolicyView;
       }
       const before = await this.view(client, input.scope);
-      if (before.version !== input.expectedVersion) throw new MediaError(409, 'VERSION_CONFLICT', 'Reload the policy before editing');
+      if (before.version !== input.expectedVersion) throw new MediaError(conditional ? 412 : 409, 'VERSION_CONFLICT', 'Reload the policy before editing');
       const changed = await client.query(`INSERT INTO media.policies
         (id, scope_type, scope_id, revision, enabled, image_max_bytes, group_storage_max_bytes)
-        VALUES ($1,$2,$3,1,$4,$5,$6)
-        ON CONFLICT (scope_type, scope_id) DO UPDATE SET revision = media.policies.revision + 1,
+        VALUES ($1,$2,$3,nextval('media.policy_revision_seq'),$4,$5,$6)
+        ON CONFLICT (scope_type, scope_id) DO UPDATE SET revision = EXCLUDED.revision,
           enabled = EXCLUDED.enabled, image_max_bytes = EXCLUDED.image_max_bytes,
           group_storage_max_bytes = EXCLUDED.group_storage_max_bytes RETURNING id, revision`,
       [randomUUID(), input.scope.type, scopeId(input.scope), input.values.enabled, input.values.imageMaxBytes, input.values.groupStorageMaxBytes]);
@@ -106,7 +126,7 @@ export class PolicyStore {
         VALUES ($1,$2,$3,$4,$5,$6,$7,$8)`, [randomUUID(), id, actorId, requestId, input.reason, before, view, revision]);
       const eventId = randomUUID();
       const event = { id: eventId, type: 'policy.changed', version: 1, source: 'media', occurredAt: new Date().toISOString(),
-        subject: id, requestId, data: { policyId: id, revision } };
+        subject: id, requestId, data: { policyId: id, revision, scope: input.scope } };
       await client.query('INSERT INTO media.outbox (id, event) VALUES ($1,$2)', [eventId, event]);
       await client.query('INSERT INTO media.policy_receipts VALUES ($1,$2,$3,$4)', [actorId, key, hash, view]);
       return view;
