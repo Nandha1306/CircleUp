@@ -53,7 +53,7 @@ export function Roster({ Button, Field, Line, create, selected }: Props) {
         </>
       ) : (
         <>
-          <Field label="Roster group name" value={name} change={setName} />
+          <Field label="Roster title" value={name} change={setName} />
           <Field label="Roster emails (comma separated)" value={text} change={value => {
             setText(value);
             setPreview([]);

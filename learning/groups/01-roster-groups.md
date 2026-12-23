@@ -74,3 +74,5 @@ Parser tests cover normalization, invalid addresses and processing limits.
 
 Change labels in RosterForm.tsx. Change limits in roster.ts and HTTP/OpenAPI schemas
 together. Exercise: explain why a roster does not grant membership or GPS access.
+
+The roster-name input is labelled Roster title so existing Group name browser selectors remain unambiguous.
