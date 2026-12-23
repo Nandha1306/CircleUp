@@ -119,7 +119,7 @@ it.skipIf(!process.env.GROUPS_TEST_URL)(
       });
       expect(orgEdit.statusCode).toBe(200);
       expect((await api(1, 'GET', regionalPath)).json().status).toBe('active');
-      const group = (await api(1, 'POST', 'groups', { name: 'Trip' })).json();
+      const group = (await api(1, 'POST', 'groups', { name: 'Trip', currency: 'EUR' })).json();
       expect(group.id).toBeTruthy();
       const path = 'groups/' + group.id;
       expect((await api(2, 'GET', path + '/members')).statusCode).toBe(404);
@@ -181,18 +181,42 @@ it.skipIf(!process.env.GROUPS_TEST_URL)(
         grpc.credentials.createInsecure(),
       );
       try {
-        const result = await new Promise((resolve, reject) =>
-          client.CheckMembership(
-            { groupId: group.id, userId: newOwnerId },
-            (err: Error | null, value: unknown) =>
-              err ? reject(err) : resolve(value),
-          ),
-        );
-        expect(result).toMatchObject({
+        const check = (userId: string, groupId = group.id) =>
+          new Promise<Record<string, unknown>>((resolve, reject) =>
+            client.CheckMembership(
+              { groupId, userId },
+              { deadline: Date.now() + 1200 },
+              (err: Error | null, value: Record<string, unknown>) =>
+                err ? reject(err) : resolve(value),
+            ),
+          );
+        expect(await check(newOwnerId)).toMatchObject({
           active: true,
           role: 1,
           groupFeaturesAvailable: true,
+          currency: 'EUR',
         });
+        expect(await check(group.ownerId)).toMatchObject({
+          active: true,
+          role: 2,
+          currency: 'EUR',
+        });
+        // Read the stored value on each call; neither the region nor a fallback sets currency.
+        await db.query('UPDATE groups SET currency=$1 WHERE id=$2', ['USD', group.id]);
+        expect(await check(newOwnerId)).toMatchObject({ currency: 'USD' });
+        expect(await check(randomUUID())).toMatchObject({
+          active: false,
+          role: 0,
+          groupFeaturesAvailable: false,
+        });
+        await db.query('UPDATE groups SET is_disabled=true WHERE id=$1', [group.id]);
+        expect(await check(newOwnerId)).toMatchObject({
+          active: false,
+          role: 0,
+          groupFeaturesAvailable: false,
+        });
+        await db.query('UPDATE groups SET is_disabled=false WHERE id=$1', [group.id]);
+        await expect(check(newOwnerId, randomUUID())).rejects.toMatchObject({ code: grpc.status.NOT_FOUND });
       } finally {
         client.close();
         server.forceShutdown();

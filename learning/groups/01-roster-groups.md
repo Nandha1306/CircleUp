@@ -1,7 +1,7 @@
 # 01 · Create a group from an email roster
 
 Previous: [Groups runtime](../../services/groups/README.md)
-Next: [Groups learning index](README.md)
+Next: [Stored currency in the membership RPC](02-membership-currency.md)
 
 ## Before and after
 
