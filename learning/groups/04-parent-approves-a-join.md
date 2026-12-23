@@ -1,6 +1,6 @@
 # 04 · A parent approves a circle
 
-Previous: [Teen joining age](03-teen-joining-age.md) · [Index](README.md)
+Previous: [Teen joining age](03-teen-joining-age.md) · [Index](README.md) · Next: [The parent dashboard](05-parent-dashboard.md)
 
 Task: APP-US-010, approve a group join.
 
@@ -95,7 +95,7 @@ The same answer again is fine (204). A different answer is refused (409).
 
 - **No notification.** The parent sees the request when they open or refresh the circles screen. A push or email should replace this when notifications are ready.
 - Requests close after **7 days**. The teen then needs a new invitation.
-- The approval is for **joining** only. A teen can still create a circle, and a parent cannot yet remove a teen from a circle.
+- The approval is for **joining** only. A teen can still create a circle. To take a teen out later, see [lesson 05](05-parent-dashboard.md).
 - If the teen turns 18 while waiting, the parent can no longer answer, and the teen needs a new invitation.
 - Teens who were already members stay members.
 
