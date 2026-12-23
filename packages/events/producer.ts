@@ -3,8 +3,14 @@ import type { Pool, PoolClient } from 'pg';
 import { memberMode } from '../member-auth/requests.js';
 import { groupInvalidation } from './group.js';
 
-export type Producer = 'groups' | 'location' | 'calls';
-const tables = { groups: 'group_event_outbox', location: 'location_event_outbox', calls: 'call_event_outbox' };
+export type Producer = 'groups' | 'location' | 'calls' | 'expenses';
+export type DomainProducer = Exclude<Producer, 'expenses'>;
+const tables = {
+  groups: 'group_event_outbox',
+  location: 'location_event_outbox',
+  calls: 'call_event_outbox',
+  expenses: 'expense_event_outbox',
+};
 
 /** Real member mode requires delivery; old isolated fixtures may explicitly keep their original schema. */
 export function producerEnabled(): boolean {

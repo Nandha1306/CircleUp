@@ -166,6 +166,13 @@ jobs:
         env:
           CALLS_TEST_URL: postgres://event_test:local-events-only@127.0.0.1:5432/circleup_calls
         run: pnpm exec vitest run tests/calls-db.test.ts --maxWorkers=1
+      - name: Prove expense outbox delivery and restart recovery
+        env:
+          EXPENSES_TEST_URL: postgres://event_test:local-events-only@127.0.0.1:5432/circleup_expenses
+          EXPENSE_EVENTS_VALKEY_URL: redis://127.0.0.1:6379/5
+        run: |
+          node -e "const {Pool}=require('pg');const p=new Pool({connectionString:process.env.IDENTITY_DATABASE_URL});p.query('CREATE DATABASE circleup_expenses').catch(()=>{process.exitCode=1}).finally(()=>p.end())"
+          pnpm exec vitest run tests/expense-events.test.ts --maxWorkers=1
       - name: Prove one-use tickets and membership-gated sockets
         run: pnpm exec vitest run tests/realtime-tickets.test.ts tests/realtime-integration.test.ts --maxWorkers=2
       - name: Prove retained replay and expired-cursor recovery for web and mobile adapters

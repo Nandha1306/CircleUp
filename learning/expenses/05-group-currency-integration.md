@@ -1,6 +1,6 @@
 # 05 — Stored group currency
 
-[Previous](04-balances-and-settlements.md) · [Index](README.md)
+[Previous](04-balances-and-settlements.md) · [Index](README.md) · [Next](07-event-publisher.md)
 
 ## Before and after
 
