@@ -50,7 +50,10 @@ export function approvalRoutes(
        FROM group_join_approvals a JOIN groups g ON g.id=a.group_id
        WHERE NOT g.is_disabled AND a.expires_at>now()
          AND ((a.user_id=ANY($1::uuid[]) AND a.status='pending')
-           OR (a.user_id=$2 AND a.status IN ('pending','declined')))
+           OR (a.user_id=$2 AND a.status IN ('pending','declined')
+             -- An old "declined" would confuse a teen who has asked again since.
+             AND NOT EXISTS (SELECT 1 FROM group_join_approvals newer
+               WHERE newer.group_id=a.group_id AND newer.user_id=a.user_id AND newer.created_at>a.created_at)))
        ORDER BY a.created_at DESC,a.id LIMIT 100`,
       [children.map(child => child.id), userId],
     );

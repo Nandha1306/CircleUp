@@ -13,8 +13,8 @@ type Props = {
   labels?: Record<string, string>;
 };
 
-// Retain form drafts across tabs, but unmount member Groups and Albums when
-// leaving so map polling and protected photo requests stop with their screens.
+// Retain form drafts across tabs, but unmount member Groups, Albums and Family
+// when leaving, so polling and protected requests stop and each visit loads fresh data.
 export function Workspace({ pages, actions, retainGroups, initial, labels }: Props) {
   const names = Object.keys(pages);
   const [active, select] = useState(initial && names.includes(initial) ? initial : names[0]);
@@ -26,7 +26,7 @@ export function Workspace({ pages, actions, retainGroups, initial, labels }: Pro
       {actions}
     </nav>
     {names.map(name => {
-      if (!retainGroups && ['Groups', 'Location', 'Albums'].includes(name) && active !== name) return null;
+      if (!retainGroups && ['Groups', 'Location', 'Albums', 'Family'].includes(name) && active !== name) return null;
       return <section key={name} hidden={active !== name} aria-label={name}>
         <h1>{labels?.[name] ?? name}</h1>
         {pages[name]}

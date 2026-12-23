@@ -1,6 +1,7 @@
 import { groupPolicyRoutes } from './policies.js';
 import { identityClients } from './eligibility.js';
 import { approvalRoutes, askParent, isWaiting } from './approvals.js';
+import { childRoutes } from './children.js';
 import { addMember, bump, fail, joinPolicy, lock, requireSeat, transaction } from './joining.js';
 import type { FastifyInstance, FastifyRequest } from 'fastify';
 import { randomBytes, createHash } from 'node:crypto';
@@ -47,7 +48,9 @@ function uuid(value: unknown) {
 export function registerActions(app: FastifyInstance) {
   const { eligible, children } = identityClients(app);
   groupPolicyRoutes(app);
-  approvalRoutes(app, { userId: request => actor(request as FastifyRequest)!.id, children, eligible });
+  const userId = (request: unknown) => actor(request as FastifyRequest)!.id;
+  approvalRoutes(app, { userId, children, eligible });
+  childRoutes(app, { userId, children });
   app.get(base + '/members', async (r) => {
     const id = uuid((r.params as Record<string, string>).groupId);
     const { rows } = await getPool().query(

@@ -1587,6 +1587,111 @@
         }
       }
     },
+    "/groups/children": {
+      "get": {
+        "operationId": "listChildGroups",
+        "summary": "Read the circles of the teens I supervise",
+        "tags": [
+          "Groups"
+        ],
+        "x-upstream-port": 8102,
+        "x-use-cases": [
+          "UC-02"
+        ],
+        "description": "One entry per teen with an approved link to the caller; empty for anyone else. Shows circle names and sizes only, never other members, messages or locations.",
+        "responses": {
+          "200": {
+            "description": "Success",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ChildGroups"
+                },
+                "example": {
+                  "items": [
+                    {
+                      "id": "00000000-0000-4000-8000-000000000002",
+                      "displayName": "Mia",
+                      "groups": [
+                        {
+                          "id": "00000000-0000-4000-8000-000000000003",
+                          "name": "Weekend crew",
+                          "status": "active",
+                          "memberCount": 4,
+                          "role": "member"
+                        }
+                      ]
+                    }
+                  ]
+                }
+              }
+            }
+          },
+          "401": {
+            "$ref": "#/components/responses/Error401"
+          },
+          "503": {
+            "$ref": "#/components/responses/Error503"
+          }
+        }
+      }
+    },
+    "/groups/children/{childId}/groups/{groupId}": {
+      "delete": {
+        "operationId": "removeChildFromGroup",
+        "summary": "Take my teen out of a circle",
+        "tags": [
+          "Groups"
+        ],
+        "x-upstream-port": 8102,
+        "x-use-cases": [
+          "UC-02"
+        ],
+        "description": "Only for a parent with an approved link to the teen; anyone else gets 404. A teen who owns the circle must transfer it first (409). Repeating the request changes nothing.",
+        "parameters": [
+          {
+            "name": "childId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            },
+            "example": "00000000-0000-4000-8000-000000000002"
+          },
+          {
+            "name": "groupId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            },
+            "example": "00000000-0000-4000-8000-000000000003"
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "The teen is not a member"
+          },
+          "400": {
+            "$ref": "#/components/responses/Error400"
+          },
+          "401": {
+            "$ref": "#/components/responses/Error401"
+          },
+          "404": {
+            "$ref": "#/components/responses/Error404"
+          },
+          "409": {
+            "$ref": "#/components/responses/Error409"
+          },
+          "503": {
+            "$ref": "#/components/responses/Error503"
+          }
+        }
+      }
+    },
     "/groups/{groupId}/members/{userId}": {
       "delete": {
         "operationId": "removeMember",
@@ -9909,6 +10014,78 @@
                     "pending",
                     "declined"
                   ]
+                }
+              }
+            }
+          }
+        }
+      },
+      "ChildGroups": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "items"
+        ],
+        "properties": {
+          "items": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "additionalProperties": false,
+              "required": [
+                "id",
+                "displayName",
+                "groups"
+              ],
+              "properties": {
+                "id": {
+                  "type": "string",
+                  "format": "uuid"
+                },
+                "displayName": {
+                  "type": "string"
+                },
+                "groups": {
+                  "type": "array",
+                  "items": {
+                    "type": "object",
+                    "additionalProperties": false,
+                    "required": [
+                      "id",
+                      "name",
+                      "status",
+                      "memberCount",
+                      "role"
+                    ],
+                    "properties": {
+                      "id": {
+                        "type": "string",
+                        "format": "uuid"
+                      },
+                      "name": {
+                        "type": "string"
+                      },
+                      "status": {
+                        "type": "string",
+                        "enum": [
+                          "forming",
+                          "active",
+                          "disabled"
+                        ]
+                      },
+                      "memberCount": {
+                        "type": "integer",
+                        "minimum": 1
+                      },
+                      "role": {
+                        "type": "string",
+                        "enum": [
+                          "owner",
+                          "member"
+                        ]
+                      }
+                    }
+                  }
                 }
               }
             }
