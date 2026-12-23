@@ -2,6 +2,7 @@
 import type { Pool, PoolClient } from 'pg';
 import { randomUUID } from 'node:crypto';
 import { enqueueRevocation } from '../events/repository.js';
+import type { GuardianFacts } from '../guardians/rules.js';
 import type { RefreshRecord, SessionRecord, SessionWriter } from './types.js';
 
 interface LockedRefresh {
@@ -23,6 +24,25 @@ export class SessionQueries implements SessionWriter {
     );
     // Await the second insert: a failure must propagate to the surrounding rollback.
     await this.addRefresh(refresh);
+  }
+
+  /** Hold the account so a parent cannot withdraw between this read and the new login's commit. */
+  async lockGuardianFacts(accountId: string): Promise<GuardianFacts> {
+    await this.client.query('SELECT id FROM identity.accounts WHERE id=$1 FOR SHARE', [accountId]);
+    // A separate statement sees changes committed while the lock was waiting.
+    return this.guardianFacts(accountId);
+  }
+
+  /** Read the birth date and whether any parent link is approved right now. */
+  async guardianFacts(accountId: string): Promise<GuardianFacts> {
+    const facts = (await this.client.query<GuardianFacts>(
+      `SELECT a.date_of_birth::text AS "dateOfBirth",EXISTS(
+         SELECT 1 FROM identity.guardian_links l WHERE l.child_id=a.id AND l.status='ACTIVE'
+       ) AS "hasGuardian" FROM identity.accounts a WHERE a.id=$1`,
+      [accountId],
+    )).rows[0];
+    if (!facts) throw new Error('Session account is missing');
+    return facts;
   }
 
   /** Store only the digest, retaining used generations until their family expires. */
@@ -100,6 +120,7 @@ export class SessionRepository {
     await this.pool.query('SELECT id FROM identity.sessions LIMIT 0');
     await this.pool.query('SELECT digest FROM identity.refresh_credentials LIMIT 0');
     await this.pool.query('SELECT id FROM identity.event_outbox LIMIT 0');
+    await this.pool.query('SELECT id FROM identity.guardian_links LIMIT 0');
   }
 
   /** Read current family state so a valid JWT signature cannot bypass logout/replay revocation. */

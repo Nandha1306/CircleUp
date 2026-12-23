@@ -50,6 +50,7 @@ export function sendSession(
     accessToken: result.accessToken,
     expiresIn: result.expiresIn,
     tokenType: result.tokenType,
+    ...(result.accountState ? { accountState: result.accountState } : {}),
   };
   if (client === 'mobile') {
     return { ...publicResult, refreshToken: result.refreshToken };
