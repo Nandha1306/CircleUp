@@ -16,6 +16,8 @@ import { AdminService } from './admin.js';
 import { ProfileService } from './profile.js';
 import { PostgresProfileRepository } from './profile-repository.js';
 import { IdentityPolicies } from './policies.js';
+import { GuardianRepository } from './guardians/repository.js';
+import { GuardianService } from './guardians/service.js';
 
 /** Compose the guarded local providers; production email delivery remains a separate integration. */
 export async function localIdentity(pool: Pool) {
@@ -51,6 +53,7 @@ export async function localIdentity(pool: Pool) {
   );
   const tokens = await configuredTokens();
   const sessions = new SessionService(new SessionRepository(pool), tokens);
+  const guardians = new GuardianService(new GuardianRepository(pool));
   await registration.ready();
   await sessions.ready();
   // Construct guarded delivery before binding RPC so a fixture guard cannot leak a listener.
@@ -67,6 +70,7 @@ export async function localIdentity(pool: Pool) {
     }], true),
     allowedClientFingerprint: fingerprint,
     sessions,
+    guardians,
     sessionClientFingerprints: process.env.IDENTITY_SESSION_CLIENT_FINGERPRINTS?.split(',').map(value => value.trim()),
   });
 
@@ -75,6 +79,7 @@ export async function localIdentity(pool: Pool) {
     profile: new ProfileService(new PostgresProfileRepository(pool)),
     registration,
     sessions,
+    guardians,
     webOrigin,
     adminWebOrigin,
     delivery,

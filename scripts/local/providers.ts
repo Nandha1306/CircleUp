@@ -7,6 +7,8 @@ import { createServer } from 'node:net';
 import { request } from 'node:https';
 import { generateKeyPair, exportSPKI } from 'jose';
 import { ProfileService } from '../../services/identity/src/profile.js';
+import { GuardianRepository } from '../../services/identity/src/guardians/repository.js';
+import { GuardianService } from '../../services/identity/src/guardians/service.js';
 import { PostgresProfileRepository } from '../../services/identity/src/profile-repository.js';
 import pg from 'pg';
 import { createService } from '../../packages/server/index.js';
@@ -90,12 +92,14 @@ export async function startLocalProviders(options: {
   const tokens = new AccessTokens(config);
   const registration = new RegistrationService(new PostgresRegistrationRepository(identityPool), randomBytes(32));
   const sessions = new SessionService(new SessionRepository(identityPool), tokens);
+  const guardians = new GuardianService(new GuardianRepository(identityPool));
   const mailbox = new FakeOtpMailbox();
   const adminGrantsFile = join(tls, 'admin-grants.json');
   writeFileSync(adminGrantsFile, '[]');
   const eligibility = await startEligibility(new EligibilityService(new PostgresEligibilityAccounts(identityPool)), {
     host: '127.0.0.1', port: 0, allowedClientFingerprint: certificate.groupsFingerprint,
     sessions,
+    guardians,
     credentials: grpc.ServerCredentials.createSsl(certificate.read('ca.pem'), [{ private_key: certificate.read('server-key.pem'), cert_chain: certificate.read('server.pem') }], true),
   });
   setEnvironment('GROUPS_IDENTITY_TARGET', '127.0.0.1:' + eligibility.port);
@@ -104,7 +108,7 @@ export async function startLocalProviders(options: {
   setEnvironment('MEMBER_IDENTITY_TLS_DIR', groupTls);
   const identity = createService('identity', app => identityRoutes(app, { registration, delivery: mailbox,
     profile: new ProfileService(new PostgresProfileRepository(identityPool)),
-    sessions, webOrigin, adminWebOrigin: options.adminWebOrigin, admin: new AdminService(identityPool, sessions, tokens, adminGrantsFile),
+    sessions, guardians, webOrigin, adminWebOrigin: options.adminWebOrigin, admin: new AdminService(identityPool, sessions, tokens, adminGrantsFile),
     policies: new IdentityPolicies(identityPool),
     session: (account, writer) => sessions.create(account, writer) }));
   const groupApp = createService('groups', groupRoutes);

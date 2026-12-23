@@ -16,6 +16,20 @@ service SessionStatusService {
   rpc CheckSession(CheckSessionRequest) returns (SessionStatus);
 }
 
+// True only while an adult has an approved link to a person under 18.
+service GuardianshipService {
+  rpc CheckGuardian(CheckGuardianRequest) returns (Guardianship);
+}
+
+message CheckGuardianRequest {
+  string guardian_id = 1;
+  string child_id = 2;
+}
+
+message Guardianship {
+  bool active = 1;
+}
+
 message CheckSessionRequest {
   string user_id = 1;
   string session_id = 2;

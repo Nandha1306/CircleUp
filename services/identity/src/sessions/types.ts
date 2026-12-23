@@ -1,4 +1,5 @@
 // Type-only imports describe data; they do not run registration code or query PostgreSQL.
+import type { GuardianFacts } from '../guardians/rules.js';
 import type { SessionResponse, VerifiedAccount } from '../registration/types.js';
 
 /** One login family; email is joined from accounts when reading, rather than copied into sessions. */
@@ -27,6 +28,8 @@ export interface RefreshRecord {
 export interface SessionWriter {
   /** Persist the family and first generation atomically on the caller's connection. */
   createSession(session: SessionRecord, refresh: RefreshRecord): Promise<void>;
+  /** Lock the account for this login and read what decides whether a parent is still needed. */
+  lockGuardianFacts(accountId: string): Promise<GuardianFacts>;
 }
 
 /** Internal issuance result: mobile may receive refreshToken; browser transport removes it from JSON. */
@@ -51,6 +54,8 @@ export interface SessionOperations {
   refresh(token: string, requestId?: string): Promise<SessionCredentials>;
   /** Verify the access token and confirm its stored login remains active. */
   authenticate(token: string): Promise<AccessIdentity>;
+  /** Same check, but also accept a teen who is waiting for a parent. */
+  authenticateWaiting(token: string): Promise<AccessIdentity>;
   /** Revoke the login identified by the supplied access token. */
   logout(token: string, requestId?: string): Promise<void>;
 }

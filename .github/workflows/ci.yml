@@ -118,7 +118,7 @@ jobs:
       - run: npm install -g pnpm@10.28.2
       - run: pnpm install --frozen-lockfile
       - name: Verify registration, sessions, HTTPS cookies and private eligibility
-        run: pnpm exec vitest run tests/identity-registration-db.test.ts tests/identity-sessions-db.test.ts tests/identity-policies-db.test.ts
+        run: pnpm exec vitest run tests/identity-registration-db.test.ts tests/identity-sessions-db.test.ts tests/identity-policies-db.test.ts tests/identity-guardians-db.test.ts
   event-delivery:
     runs-on: ubuntu-latest
     timeout-minutes: 15

@@ -17,6 +17,7 @@ export interface EligibilityListenerOptions {
   localTest?: boolean;
   sessions?: { active(userId: string, sessionId: string): Promise<boolean> };
   sessionClientFingerprints?: string[];
+  guardians?: { isGuardian(guardianId: string, childId: string): Promise<boolean> };
 }
 
 /** Require authenticated Groups transport; plaintext is limited to explicit loopback tests. */
@@ -34,6 +35,41 @@ export async function startEligibility(service: EligibilityService, options: Eli
   if (options.sessionClientFingerprints?.some(value => !/^([0-9A-F]{2}:){31}[0-9A-F]{2}$/i.test(value))) {
     throw new Error('Invalid session workload fingerprint');
   }
+  /** Allow only the owner services that were given permission to ask about accounts. */
+  function knownService(call: Pick<grpc.ServerUnaryCall<unknown, unknown>, 'getAuthContext'>): boolean {
+    const auth = call.getAuthContext();
+    const allowed = options.sessionClientFingerprints ?? [options.allowedClientFingerprint ?? ''];
+    return Boolean(options.localTest) || (auth.transportSecurityType === 'ssl' &&
+      allowed.some(value => value.toUpperCase() === auth.sslPeerCertificate?.fingerprint256));
+  }
+
+  if (options.guardians) {
+    const definition = loadSync('docs v2/internal.proto')[
+      'circleup.internal.v1.GuardianshipService'
+    ] as grpc.ServiceDefinition;
+    server.addService(definition, {
+      CheckGuardian: async (
+        call: grpc.ServerUnaryCall<{ guardianId: string; childId: string }, unknown>,
+        done: grpc.sendUnaryData<unknown>,
+      ) => {
+        if (!knownService(call)) {
+          done({ code: grpc.status.PERMISSION_DENIED, message: 'Service is not authorized' });
+          return;
+        }
+        const { guardianId, childId } = call.request;
+        if (![guardianId, childId].every(id => /^[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}$/i.test(id))) {
+          done({ code: grpc.status.INVALID_ARGUMENT, message: 'Invalid account identity' });
+          return;
+        }
+        try {
+          const active = await options.guardians!.isGuardian(guardianId, childId);
+          if (!call.cancelled) done(null, { active });
+        } catch {
+          if (!call.cancelled) done({ code: grpc.status.UNAVAILABLE, message: 'Guardianship unavailable' });
+        }
+      },
+    });
+  }
   if (options.sessions) {
     const definition = loadSync('docs v2/internal.proto')[
       'circleup.internal.v1.SessionStatusService'
@@ -43,10 +79,7 @@ export async function startEligibility(service: EligibilityService, options: Eli
         call: grpc.ServerUnaryCall<{ userId: string; sessionId: string }, unknown>,
         done: grpc.sendUnaryData<unknown>,
       ) => {
-        const auth = call.getAuthContext();
-        const allowed = options.sessionClientFingerprints ?? [options.allowedClientFingerprint ?? ''];
-        if (!options.localTest && (auth.transportSecurityType !== 'ssl' ||
-            !allowed.some(value => value.toUpperCase() === auth.sslPeerCertificate?.fingerprint256))) {
+        if (!knownService(call)) {
           done({ code: grpc.status.PERMISSION_DENIED, message: 'Service is not authorized' });
           return;
         }

@@ -19,6 +19,8 @@ export interface VerifiedAccount extends AccountIdentity {
 }
 export interface SessionResponse {
   accessToken: string;
+  // Present only while a teen still needs a parent's approval.
+  accountState?: 'WAITING_FOR_PARENT';
   expiresIn: number;
   tokenType: 'Bearer';
   refreshToken?: string;
