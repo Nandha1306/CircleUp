@@ -10,6 +10,9 @@ Start from the [service source](../../../services/groups) and the [HTTP contract
 
 ## Lesson index
 
+For the additive Membership currency field and caller compatibility, read
+[02: stored currency in the membership RPC](../../groups/02-membership-currency.md).
+
 For the A05 changes, read [09: transactional producer and verified member access](../realtime/09-producers-and-member-access.md), then [10: signed-in screens, code and logic](../realtime/10-member-screens-and-verification.md). These explain the actual changed source, migrations, commands, failure paths and exercises without duplicating the shared flow.
 
 For A06 membership TLS configuration and verification, read [11: live revocation and TLS](../realtime/11-live-revocation-and-tls.md).
