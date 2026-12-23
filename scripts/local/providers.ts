@@ -186,10 +186,10 @@ export async function startLocalProviders(options: {
     });
     req.once('error', reject); if (init?.body) req.write(init.body instanceof Uint8Array ? init.body : String(init.body)); req.end();
   });
-  const nativeLogin = async (email = randomUUID() + '@example.test') => {
+  const nativeLogin = async (email = randomUUID() + '@example.test', profile = {}) => {
     const session = new MemberSession({ origin: urls.identity, platform: 'mobile', changed: () => {} });
     await session.request(email);
-    await session.verify(email, mailbox.read(email).at(-1)!.code, { displayName: 'Member', dateOfBirth: '2000-01-01', region: 'IN', consentVersion: 'v1' });
+    await session.verify(email, mailbox.read(email).at(-1)!.code, { displayName: 'Member', dateOfBirth: '2000-01-01', region: 'IN', consentVersion: 'v1', ...profile });
     return session;
   };
   const api = async (session: MemberSession, origin: string, path: string, method = 'GET', body?: object, invite?: string, key = randomUUID()) => {
