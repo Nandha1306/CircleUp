@@ -1,12 +1,13 @@
-import { randomUUID } from 'node:crypto';
+import { createHash, randomUUID } from 'node:crypto';
 import { readdirSync } from 'node:fs';
 import type { FastifyInstance } from 'fastify';
+import { SignJWT } from 'jose';
 import pg from 'pg';
 import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 import { validateEventEnvelope } from '../packages/events/contract.js';
 import { migrateDomain } from '../packages/events/domain-migrate.js';
 import { createService } from '../packages/server/index.js';
-import type { LiveKit } from '../services/calls/src/livekit.js';
+import { webhookReader, type LiveKit } from '../services/calls/src/livekit.js';
 import type { Member, Membership } from '../services/calls/src/membership.js';
 import { register } from '../services/calls/src/routes.js';
 import { sweep } from '../services/calls/src/sweeper.js';
@@ -22,7 +23,9 @@ describe.skipIf(!process.env.CALLS_TEST_URL)('Calls on PostgreSQL', () => {
   // Fake LiveKit: room name to connected identities.
   const rooms = new Map<string, Set<string>>();
   const broken = { create: false, remove: false, delete: false, list: new Set<string>() };
+  const keys = { apiKey: 'APItest', apiSecret: randomUUID() + randomUUID() };
   const fakeLiveKit: LiveKit = {
+    readWebhook: webhookReader(keys),
     /** Remember the new room, or fail on demand. */
     async createRoom(room) {
       if (broken.create) throw new Error('down');
@@ -98,6 +101,23 @@ describe.skipIf(!process.env.CALLS_TEST_URL)('Calls on PostgreSQL', () => {
     const id = response.body.id as string;
 
     return { groupId, id, path: `groups/${groupId}/calls/${id}` };
+  }
+
+  /** Send a signed LiveKit message; the options break the signature on purpose. */
+  async function webhook(event: object, options: { secret?: string; issuer?: string; hash?: string; ttl?: number } = {}) {
+    const body = JSON.stringify({ createdAt: String(Math.floor(Date.now() / 1000) + 1), ...event });
+    const token = await new SignJWT({ sha256: options.hash ?? createHash('sha256').update(body).digest('base64') })
+      .setProtectedHeader({ alg: 'HS256' })
+      .setIssuer(options.issuer ?? keys.apiKey)
+      .setExpirationTime(Math.floor(Date.now() / 1000) + (options.ttl ?? 300))
+      .sign(new TextEncoder().encode(options.secret ?? keys.apiSecret));
+
+    return (await app.inject({
+      method: 'POST',
+      url: '/v1/calls/livekit/webhook',
+      headers: { authorization: token, 'content-type': 'application/webhook+json' },
+      payload: body,
+    })).statusCode;
   }
 
   /** Read the stored status and end reason of a call. */
@@ -446,6 +466,93 @@ describe.skipIf(!process.env.CALLS_TEST_URL)('Calls on PostgreSQL', () => {
     await sweep(db, fakeLiveKit, fakeMembership);
     expect((await state(id)).room_deleted).toBe(true);
     expect(rooms.has(id)).toBe(false);
+  });
+
+  it('accepts only messages signed by our LiveKit server', async () => {
+    const { id } = await started();
+    const event = { event: 'room_finished', room: { name: id } };
+
+    expect(await webhook(event, { secret: 'x'.repeat(40) })).toBe(401);
+    expect(await webhook(event, { issuer: 'APIother' })).toBe(401);
+    expect(await webhook(event, { hash: 'changed' })).toBe(401);
+    expect(await webhook(event, { ttl: -60 })).toBe(401);
+
+    // A person's join token is signed with the same secret but proves nothing here.
+    const joinToken = await new SignJWT({ video: { roomJoin: true, room: id } })
+      .setProtectedHeader({ alg: 'HS256' }).setIssuer(keys.apiKey).setExpirationTime('1m')
+      .sign(new TextEncoder().encode(keys.apiSecret));
+    for (const [type, authorization] of [
+      ['application/webhook+json', joinToken],
+      ['application/webhook+json', 'Bearer local-1'],
+      ['application/json', joinToken],
+    ]) {
+      const refused = await app.inject({
+        method: 'POST', url: '/v1/calls/livekit/webhook',
+        headers: { authorization, 'content-type': type }, payload: JSON.stringify(event),
+      });
+      expect([401, 415]).toContain(refused.statusCode);
+    }
+    expect((await state(id)).status).toBe('ringing');
+  });
+
+  it('applies LiveKit messages safely when they repeat or arrive late', async () => {
+    const { id, path } = await started();
+    await call(1, 'POST', path + '/join');
+    await call(2, 'POST', path + '/join');
+    rooms.set(id, new Set([user(1), user(2), user(3)]));
+    const room = { name: id };
+    /** Report who Calls still counts as present. */
+    const present = async () => (await db.query(
+      'SELECT user_id FROM call_participants WHERE call_id=$1 AND left_at IS NULL ORDER BY user_id', [id],
+    )).rows.map(row => row.user_id);
+    /** Move the clock back for one person. */
+    const age = (n: number, seconds: number) => db.query(
+      `UPDATE call_participants SET last_seen_at=last_seen_at-make_interval(secs=>$3),joined_at=joined_at-interval '1 minute'
+       WHERE call_id=$1 AND user_id=$2`, [id, user(n), seconds]);
+
+    // User 3 never joined through Calls; user 2 did.
+    expect(await webhook({ event: 'participant_joined', room, participant: { identity: user(3) } })).toBe(204);
+    expect(await webhook({ event: 'participant_joined', room, participant: { identity: user(2) } })).toBe(204);
+    expect([...rooms.get(id)!]).toEqual([user(1), user(2)]);
+
+    // Reconnecting: the same "left" message, but the person is back before the sweep.
+    const leave = { event: 'participant_left', room, participant: { identity: user(2), disconnectReason: 'CLIENT_INITIATED' } };
+    await age(2, 0);
+    expect(await webhook(leave)).toBe(204);
+    await sweep(db, fakeLiveKit, fakeMembership);
+    expect(await present()).toEqual([user(1), user(2)]);
+
+    // Really gone: marked left about 10 seconds later, not 30.
+    rooms.get(id)!.delete(user(2));
+    expect(await webhook(leave)).toBe(204);
+    await sweep(db, fakeLiveKit, fakeMembership);
+    expect(await present()).toEqual([user(1), user(2)]);
+    await age(2, 11);
+    await sweep(db, fakeLiveKit, fakeMembership);
+    expect(await present()).toEqual([user(1)]);
+
+    // An old message must not shorten the time of someone who has just joined again.
+    await call(2, 'POST', path + '/join');
+    expect(await webhook({ ...leave, createdAt: String(Math.floor(Date.now() / 1000) - 30) })).toBe(204);
+    // A lost connection also keeps the full time.
+    await db.query("UPDATE call_participants SET joined_at=now()-interval '1 minute' WHERE call_id=$1 AND user_id=$2", [id, user(1)]);
+    rooms.get(id)!.delete(user(1));
+    expect(await webhook({ ...leave, participant: { identity: user(1), disconnectReason: 'SIGNAL_CLOSE' } })).toBe(204);
+    await db.query("UPDATE call_participants SET last_seen_at=last_seen_at-interval '11 seconds' WHERE call_id=$1", [id]);
+    await sweep(db, fakeLiveKit, fakeMembership);
+    expect(await present()).toEqual([user(1), user(2)]);
+
+    // The room is gone, so the call is over, exactly once.
+    const finish = { event: 'room_finished', room };
+    expect(await Promise.all([webhook(finish), webhook(finish)])).toEqual([204, 204]);
+    expect(await state(id)).toMatchObject({ status: 'ended', end_reason: 'empty', room_deleted: true });
+    expect(await events(id, 'call.ended')).toBe(1);
+
+    // Unknown rooms and other messages are ignored; a failed removal asks LiveKit to repeat it.
+    expect(await webhook({ event: 'room_finished', room: { name: 'someone-elses-room' } })).toBe(204);
+    expect(await webhook({ event: 'track_published', room, participant: { identity: user(1) } })).toBe(204);
+    broken.remove = true;
+    expect(await webhook({ event: 'participant_joined', room, participant: { identity: user(3) } })).toBe(503);
   });
 
   it('applies scoped policy with versions, retries and competing writes', async () => {

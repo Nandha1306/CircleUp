@@ -2,6 +2,9 @@ import { randomUUID } from 'node:crypto';
 import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
 import { createServer, type ViteDevServer } from 'vite';
 import { chromium, type Browser, type BrowserContext, type Page } from 'playwright-core';
+import { readFileSync } from 'node:fs';
+import { webhookRelay } from '../scripts/local/webhook-relay.js';
+import { liveKit, liveKitConfig } from '../services/calls/src/livekit.js';
 import { completeEnvironment } from './helpers/a05-complete.js';
 
 describe.skipIf(process.env.CALLS_WEB_TEST !== '1')('Calls web screen with real services', { timeout: 120_000 }, () => {
@@ -188,5 +191,35 @@ describe.skipIf(process.env.CALLS_WEB_TEST !== '1')('Calls web screen with real 
     await vi.waitFor(async () => expect(await otherBar.getByRole('button').count()).toBe(0), { timeout: 15_000 });
     await first.getByRole('button', { name: 'End for everyone' }).click();
     await second.getByRole('alert').filter({ hasText: 'The call ended.' }).waitFor();
+
+    // The rest needs a LiveKit server that sends its messages to this port.
+    const port = Number(process.env.CALLS_WEBHOOK_PORT);
+    if (!port) return;
+
+    const relay = webhookRelay(port, () => env.callsUrl!, readFileSync(process.env.CIRCLEUP_LOCAL_TLS_DIR + '/ca.pem'));
+
+    try {
+      await first.getByRole('button', { name: 'Start audio call' }).click();
+      await ringingBar.getByRole('button', { name: 'Answer' }).click();
+      await vi.waitFor(async () => expect(await people(first).count()).toBe(2), { timeout: 30_000 });
+
+      // The tab closes but its own leave request is lost: LiveKit's message replaces it.
+      await second.route('**/participation', route => route.abort());
+      await second.close({ runBeforeUnload: false });
+      const closed = Date.now();
+      await vi.waitFor(async () =>
+        expect((await env.api(guest, env.callsUrl!, path + '/active')).body.response).toBe('left'),
+      { timeout: 40_000, interval: 500 });
+      expect(Date.now() - closed).toBeLessThan(22_000);
+
+      // Without its room the call is over at once, long before the 30 second limit.
+      const { body: live } = await env.api(owner, env.callsUrl!, path + '/active');
+      await liveKit(liveKitConfig()).deleteRoom(live.id);
+      await vi.waitFor(async () =>
+        expect((await env.api(owner, env.callsUrl!, path + '/active')).status).toBe(404),
+      { timeout: 5_000 });
+    } finally {
+      relay.close();
+    }
   });
 });
