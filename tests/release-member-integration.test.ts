@@ -4,6 +4,7 @@ import { controllerMemberSession } from '../apps/mobile/features/shell/member-se
 import { createServer, type ViteDevServer } from 'vite';
 import { chromium, type Browser } from 'playwright-core';
 import { Agent } from 'node:https';
+import type { Socket } from 'node:net';
 import { releaseGateway } from './helpers/release-gateway';
 import { TOTP, Secret } from 'otpauth';
 import { randomUUID } from 'node:crypto';
@@ -14,6 +15,7 @@ import pg from 'pg';
 import sharp from 'sharp';
 import { beforeAll, afterAll, describe, expect, it, vi } from 'vitest';
 import type { FastifyInstance } from 'fastify';
+import { WebSocket } from 'ws';
 import { completeEnvironment } from './helpers/a05-complete';
 import { createService } from '../packages/server';
 import { register as mediaRoutes } from '../services/media/src/routes';
@@ -26,6 +28,11 @@ import { UploadStore } from '../services/media/src/uploads';
 import { AlbumStore } from '../services/media/src/albums';
 import { FilePrivateObjects } from '../services/media/src/objects';
 import { ImageWorker } from '../services/media/src/image-worker';
+import { OutboxDispatcher } from '../services/media/src/outbox';
+import { EventStream } from '../packages/events/stream';
+import { createWebClient } from '../packages/realtime-client/web';
+import { createNativeClient } from '../packages/realtime-client/native';
+import type { RealtimeClient, SocketTransport } from '../packages/realtime-client/client';
 
 // Real Identity credentials and Groups RPC; email delivery and object storage are local fixtures.
 describe.skipIf(process.env.RELEASE_MEMBER_TEST !== '1')('release member integration', () => {
@@ -39,6 +46,7 @@ describe.skipIf(process.env.RELEASE_MEMBER_TEST !== '1')('release member integra
   let gateway: ReturnType<typeof releaseGateway> | undefined;
   let vite: ViteDevServer | undefined;
   let browser: Browser | undefined;
+  const frontendSockets = new Set<Socket>();
 
   async function request(app: FastifyInstance, options: {
     url: string; method?: 'POST' | 'PUT'; headers?: Record<string, string>; payload?: object | Buffer;
@@ -52,6 +60,7 @@ describe.skipIf(process.env.RELEASE_MEMBER_TEST !== '1')('release member integra
     });
     const bytes = Buffer.from(await response.arrayBuffer());
     return { statusCode: response.status, body: bytes.toString(), rawPayload: bytes,
+      headers: Object.fromEntries(response.headers),
       json: () => JSON.parse(bytes.toString()) };
   }
 
@@ -107,13 +116,19 @@ describe.skipIf(process.env.RELEASE_MEMBER_TEST !== '1')('release member integra
   }, 60_000);
 
   afterAll(async () => {
-    await browser?.close();
-    // Stop upstream proxy connections before waiting for Vite's HTTP server.
-    gateway?.close();
-    await vite?.close();
-    await Promise.all([notifications?.close(), media?.close()]);
-    peer?.close();
-    await notificationPool?.end(); await pool?.end(); await env?.close();
+    const trace = (step: string) => { if (process.env.A05_DEBUG_CLOSE === '1') console.info('Release cleanup: ' + step); };
+    // Close the owned proxy network before waiting for Chrome's network process to exit.
+    trace('gateway'); gateway?.close();
+    // Upgraded proxy connections are not closed by Node's ordinary HTTP shutdown.
+    for (const socket of frontendSockets) socket.destroy();
+    trace('browser'); await browser?.close();
+    trace('vite'); await vite?.close();
+    trace('feature HTTP'); await Promise.all([notifications?.close(), media?.close()]);
+    trace('membership peer'); peer?.close();
+    trace('notification pool'); await notificationPool?.end();
+    trace('media pool'); await pool?.end();
+    trace('providers'); await env?.close();
+    trace('complete');
     vi.unstubAllGlobals();
   }, 30_000);
 
@@ -140,6 +155,29 @@ describe.skipIf(process.env.RELEASE_MEMBER_TEST !== '1')('release member integra
       payload: { scope: { type: 'global' }, expectedVersion: policy.json().version,
         values: { ...policy.json().values, enabled: true }, reason: 'Disposable integration acceptance' } });
     expect(enabled.statusCode, enabled.body).toBe(200);
+    const reloaded = await request(media, { url: policyPath + '?scopeType=global', headers: adminHeaders });
+    expect((await request(media, { url: policyPath + '?scopeType=global', headers: {
+      ...adminHeaders, 'if-none-match': String(reloaded.headers.etag),
+    } })).statusCode).toBe(304);
+    const revised = await request(media, { method: 'PUT', url: policyPath,
+      headers: { ...adminHeaders, 'idempotency-key': randomUUID() },
+      payload: { scope: { type: 'global' }, expectedVersion: enabled.json().version,
+        values: enabled.json().values, reason: 'Media history acceptance' } });
+    expect(revised.statusCode, revised.body).toBe(200);
+    expect((await request(media, { method: 'PUT', url: policyPath,
+      headers: { ...adminHeaders, 'idempotency-key': randomUUID(), 'if-match': '"' + enabled.json().version + '"' },
+      payload: { scope: { type: 'global' }, expectedVersion: enabled.json().version,
+        values: enabled.json().values, reason: 'Stale policy acceptance' },
+    })).statusCode).toBe(412);
+    const audit = await request(media, { url: policyPath + '/history?scopeType=global', headers: adminHeaders });
+    expect(audit.statusCode, audit.body).toBe(200);
+    expect(audit.json().items.some((entry: { version: number }) => 'v' + entry.version === enabled.json().version)).toBe(true);
+    const restore = await request(media, { method: 'POST', url: policyPath + '/rollback',
+      headers: { ...adminHeaders, 'idempotency-key': randomUUID() },
+      payload: { scope: { type: 'global' }, version: enabled.json().version,
+        expectedVersion: revised.json().version, reason: 'Media restore acceptance' } });
+    expect(restore.statusCode, restore.body).toBe(200);
+    expect(restore.json().values).toEqual(enabled.json().values);
 
     const created = await env.api(owner, env.urls.groups, '/v1/groups', 'POST', { name: 'Integrated circle' });
     expect(created.status).toBe(201);
@@ -167,6 +205,60 @@ describe.skipIf(process.env.RELEASE_MEMBER_TEST !== '1')('release member integra
     expect((await sharp(download.rawPayload).metadata()).format).toBe('webp');
     expect((await request(media, { url: base, headers: { authorization: 'Bearer ' + await outsider.access() } })).statusCode).toBe(404);
     expect((await request(media, { url: base })).statusCode).toBe(401);
+    const metadata = await request(media, { url: base, headers });
+    expect((await request(media, { url: base, headers: {
+      ...headers, 'if-none-match': String(metadata.headers.etag),
+    } })).statusCode).toBe(304);
+    const bus = new EventStream(process.env.EVENTS_VALKEY_URL!, 'media.events');
+    const feeds: RealtimeClient[] = [];
+    const applies = [vi.fn(), vi.fn()];
+    try {
+      await bus.ready();
+      const dispatcher = new OutboxDispatcher(pool, {
+        ready: () => bus.ready(),
+        publish: async event => { await bus.publish(JSON.stringify(event)); },
+      });
+      const rtOrigin = gateway?.origin ?? env.urls.realtime;
+      for (const [index, platform] of (['web', 'mobile'] as const).entries()) {
+        const make = platform === 'web' ? createWebClient : createNativeClient;
+        const feed = make({
+          actorKey: owner.identity!.userId, apiOrigin: rtOrigin,
+          socketUrl: rtOrigin.replace('https:', 'wss:') + '/v1/realtime/socket',
+          token: () => owner.access(),
+          fetch: (url, init) => env.trustedFetch(String(url), { ...init,
+            headers: { ...init?.headers, ...(platform === 'web' ? { Origin: env.webOrigin } : {}) } }),
+          socket: url => new WebSocket(url, { ca: env.ca }) as unknown as SocketTransport,
+          snapshot: async () => {
+            const page = await request(media, { url: base, headers });
+            if (page.statusCode === 403) return { enabled: false, items: [] };
+            if (page.statusCode !== 200) throw Object.assign(new Error('Album denied'), { status: page.statusCode });
+            return { enabled: true, items: page.json().items };
+          },
+          apply: (_group, value) => applies[index](value), clear: () => applies[index]({ enabled: false, items: [] }),
+        });
+        feeds.push(feed); feed.subscribe(group); feed.connect();
+      }
+      await vi.waitFor(() => applies.forEach(apply => expect(apply).toHaveBeenLastCalledWith(
+        expect.objectContaining({ enabled: true }))), { timeout: 10_000 });
+      let version = restore.json().version;
+      for (const enabled of [false, true]) {
+        const edited = await request(media, { method: 'PUT', url: policyPath,
+          headers: { ...adminHeaders, 'idempotency-key': randomUUID() },
+          payload: { scope: { type: 'global' }, expectedVersion: version,
+            values: { ...restore.json().values, enabled }, reason: 'Live Media toggle acceptance' } });
+        expect(edited.statusCode, edited.body).toBe(200);
+        version = edited.json().version;
+        const events = await pool.query("SELECT id FROM media.outbox WHERE event->>'type'='policy.changed' AND event->'data'->>'revision'=$1", [version.slice(1)]);
+        expect(events.rowCount).toBe(1);
+        await dispatcher.flush(50, events.rows.map(row => row.id));
+        await vi.waitFor(() => applies.forEach(apply => expect(apply).toHaveBeenLastCalledWith(
+          expect.objectContaining({ enabled }))), { timeout: 10_000 });
+        if (!enabled) applies.forEach(apply => expect(apply).toHaveBeenLastCalledWith({ enabled: false, items: [] }));
+      }
+    } finally {
+      for (const feed of feeds) feed.close();
+      bus.close();
+    }
     const inbox = await request(notifications, { url: '/v1/notifications', headers });
     expect(inbox.statusCode, inbox.body).toBe(200);
     expect(inbox.json().items).toEqual([]);
@@ -182,6 +274,10 @@ describe.skipIf(process.env.RELEASE_MEMBER_TEST !== '1')('release member integra
       host: '127.0.0.1', port: env.frontendPort, strictPort: true,
       proxy: { '/v1': { target: gateway.origin, changeOrigin: true, ws: true, agent: new Agent({ ca: env.ca }) } },
     } });
+    vite.httpServer?.on('connection', socket => {
+      frontendSockets.add(socket);
+      socket.once('close', () => frontendSockets.delete(socket));
+    });
     await vite.listen();
     browser = await chromium.launch({ channel: process.platform === 'win32' ? 'chrome' : undefined });
     const context = await browser.newContext({ ignoreHTTPSErrors: true }); // Disposable test CA, never production configuration.
@@ -196,9 +292,18 @@ describe.skipIf(process.env.RELEASE_MEMBER_TEST !== '1')('release member integra
     try {
       await page.getByLabel('Email', { exact: true }).waitFor({ timeout: 10_000 });
     } catch {
+      if (startupErrors.some(error => error.includes('net::ERR_NETWORK_CHANGED')) &&
+        !(await page.locator('body').innerText()).trim()) {
+        // A fresh Docker network can invalidate Chromium's initial asset requests on Linux.
+        // Retry only this blank pre-login startup, before any account data or mutation.
+        startupErrors.length = 0;
+        await page.reload();
+        await page.getByLabel('Email', { exact: true }).waitFor({ timeout: 10_000 });
+      } else {
       // Startup happens before entering account data; surface asset/runtime failures instead of a generic locator timeout.
       throw new Error('Member UI startup failed: ' + startupErrors.join('; ') + '; page: ' +
         (await page.locator('body').innerText()).slice(0, 500));
+      }
     }
     const email = randomUUID() + '@example.test';
     await page.getByLabel('Email', { exact: true }).fill(email);

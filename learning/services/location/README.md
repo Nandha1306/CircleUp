@@ -14,3 +14,8 @@ For A06's real admin scopes, audit identity and selective policy invalidation, r
 
 This initial index does not certify feature completion or test results. Each lesson must name what was implemented, what was verified and any remaining fixtures or limitations.
 
+
+The [scoped policy lesson](../../shared/02-scoped-policy-and-client-flow.md)
+explains migration 004, inherited views, history/rollback and conditional JSON
+snapshots. [Live policy recovery](../realtime/12-policy-invalidation.md) traces
+disable/enable invalidation through the existing owner stream.

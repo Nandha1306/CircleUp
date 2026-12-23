@@ -18,6 +18,7 @@ import type { RegistrationOperations, RegistrationProfile, SessionFactory } from
 import type { AdminService } from './admin.js';
 import type { ProfileService } from './profile.js';
 import { parseScope, parseUpdate, type IdentityPolicies } from './policies.js';
+import { policyMatch } from '../../../packages/server/policy-http.js';
 
 export interface IdentityDependencies {
   registration: RegistrationOperations;
@@ -52,8 +53,10 @@ export function register(app: FastifyInstance, dependencies?: IdentityDependenci
     app.register(cors, {
       origin: [dependencies.webOrigin, ...(dependencies.adminWebOrigin ? [dependencies.adminWebOrigin] : [])],
       credentials: true,
-      methods: ['GET', 'PATCH', 'POST', 'DELETE', 'OPTIONS'],
-      allowedHeaders: ['Content-Type', 'Authorization', 'X-CircleUp-Client'],
+      methods: ['GET', 'PUT', 'PATCH', 'POST', 'DELETE', 'OPTIONS'],
+      allowedHeaders: ['Content-Type', 'Authorization', 'X-CircleUp-Client',
+        'Idempotency-Key', 'If-Match', 'If-None-Match'],
+      exposedHeaders: ['ETag'],
     });
   }
   const requestOtp = dependencies ? new RequestEmailOtp(dependencies.registration, dependencies.delivery) : undefined;
@@ -97,11 +100,8 @@ export function register(app: FastifyInstance, dependencies?: IdentityDependenci
   app.put('/v1/admin/policies/identity', async request => {
     const input = parseUpdate(request.body);
     const actor = await policyAdmin(request, input.scope);
-    const match = request.headers['if-match'];
-    if (match && match !== `"${input.expectedVersion}"`) {
-      throw new IdentityError(412, 'VERSION_CONFLICT', 'Version headers disagree');
-    }
-    return dependencies!.policies!.update(actor, policyKey(request), input, request.id, undefined, Boolean(match));
+    const conditional = policyMatch(request, input.expectedVersion);
+    return dependencies!.policies!.update(actor, policyKey(request), input, request.id, undefined, conditional);
   });
 
   app.get('/v1/admin/policies/identity/history', async request => {
@@ -145,7 +145,7 @@ export function register(app: FastifyInstance, dependencies?: IdentityDependenci
     const scope = parseScope(body.scope);
     const actor = await policyAdmin(request, scope);
     return dependencies!.policies!.rollback(actor, policyKey(request), scope, body.version.slice(1),
-      body.expectedVersion, body.reason, request.id);
+      body.expectedVersion, body.reason, request.id, policyMatch(request, body.expectedVersion));
   });
 
   async function profileAccount(request: FastifyRequest) {

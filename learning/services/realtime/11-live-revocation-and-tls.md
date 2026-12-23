@@ -127,3 +127,5 @@ Configured polls start one second after the previous pass. Queue/RPC time and Id
 Grant-file changes apply on the next elevation; previously issued grants can remain usable for their remaining five-minute token lifetime unless the underlying session is revoked. Production email delivery, enrollment approval, managed MFA enrollment/recovery, physical-device acceptance and deployment of production certificates remain their owning tasks. Local acceptance proves actual software with disposable resources, not a production rollout. `CIRCLEUP_LOCAL_MTLS=1` is only for explicit local HTTPS fixtures; production still requires mTLS unconditionally.
 
 Troubleshooting: missing certificates fail configuration; owner outages close sockets with DEPENDENCY_UNAVAILABLE. Keep verification enabled. Exercise: trace U1's removal during cache I/O without the second check. Interview question: why does checking only replay subscriptions miss idle authenticated sockets?
+
+[Next: Scoped policy invalidation](12-policy-invalidation.md)

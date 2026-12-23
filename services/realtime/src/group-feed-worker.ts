@@ -4,13 +4,13 @@ import { realtimePool } from './events/database.js';
 import { ValkeyReplay } from './replay.js';
 import { GroupFeed, groupFeedName } from './group-feed.js';
 
-/** Start the real Groups/Location stream adapters separately from HTTP and account revocation. */
+/** Project owner policy and group events separately from HTTP and account revocation. */
 async function main(): Promise<void> {
   if (!process.env.EVENTS_VALKEY_URL) throw new Error('Event transport missing');
   const pool = realtimePool();
   pool.on('error', () => console.error('Group feed database unavailable'));
   const replay = new ValkeyReplay(process.env.REALTIME_REPLAY_URL ?? process.env.REALTIME_TICKETS_URL ?? '');
-  const streams = (['groups', 'location'] as const).map(source => {
+  const streams = (['groups', 'location', 'identity', 'media'] as const).map(source => {
     const stream = new EventStream(process.env.EVENTS_VALKEY_URL!, `${source}.events`, groupFeedName);
     return { stream, feed: new GroupFeed(source, stream, replay, pool) };
   });

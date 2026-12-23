@@ -73,7 +73,8 @@ describe.skipIf(process.env.A06_GATEWAY_TEST !== '1')('A06 APISIX to actual mTLS
     const secret = new Secret({ size: 20 });
     writeFileSync(env.adminGrantsFile, JSON.stringify([{
       accountId: owner.identity!.userId, secret: secret.base32,
-      grants: [{ domain: 'location', type: 'region', id: 'IN' }, { domain: 'identity', type: 'global' }],
+      grants: [{ domain: 'location', type: 'region', id: 'IN' },
+        { domain: 'identity', type: 'global' }, { domain: 'groups', type: 'global' }],
     }]));
     const elevation = await env.trustedFetch(origin + '/v1/auth/admin/session', {
       method: 'POST', headers: { Authorization: 'Bearer ' + await owner.access(),
@@ -122,6 +123,40 @@ describe.skipIf(process.env.A06_GATEWAY_TEST !== '1')('A06 APISIX to actual mTLS
     const resolved = await env.trustedFetch(policyPath + '/resolve?region=IN&organization=' + organization, { headers: auth });
     expect(resolved.status).toBe(200);
     expect((await resolved.json()).ageMin).toBe(20);
+    for (const domain of ['groups', 'location'] as const) {
+      const scoped = domain === 'groups' ? scope : { type: 'region', id: 'IN' };
+      const policyQuery = '?scopeType=' + scoped.type + '&scopeId=' + scoped.id;
+      const path = origin + '/v1/admin/policies/' + domain;
+      const response = await env.trustedFetch(path + policyQuery, { headers: auth });
+      expect(response.status).toBe(200);
+      const initial = await response.json();
+      expect((await env.trustedFetch(path + policyQuery, {
+        headers: { ...auth, 'If-None-Match': response.headers.get('etag')! },
+      })).status).toBe(304);
+      const save = (version: string) => env.trustedFetch(path, {
+        method: 'PUT', headers: { ...auth, 'Content-Type': 'application/json',
+          'Idempotency-Key': randomUUID(), 'If-Match': '"' + version + '"' },
+        body: JSON.stringify({ scope: scoped, expectedVersion: version,
+          values: initial.values, reason: 'Gateway owner coverage' }),
+      });
+      const first = await save(initial.version);
+      expect(first.status).toBe(200);
+      const previous = await first.json();
+      expect((await save(initial.version)).status).toBe(412);
+      const second = await save(previous.version);
+      expect(second.status).toBe(200);
+      const current = await second.json();
+      const audit = await env.trustedFetch(path + '/history' + policyQuery, { headers: auth });
+      expect(audit.status).toBe(200);
+      expect((await audit.json()).items.length).toBeGreaterThanOrEqual(2);
+      const rollback = await env.trustedFetch(path + '/rollback', {
+        method: 'POST', headers: { ...auth, 'Content-Type': 'application/json', 'Idempotency-Key': randomUUID() },
+        body: JSON.stringify({ scope: scoped, version: previous.version,
+          expectedVersion: current.version, reason: 'Gateway restore' }),
+      });
+      expect(rollback.status).toBe(200);
+      expect((await rollback.json()).values).toEqual(initial.values);
+    }
     expect((await env.trustedFetch(origin + '/v1/admin/policies/location?scopeType=global', {
       headers: { Authorization: 'Bearer ' + adminToken },
     })).status).toBe(403);
@@ -144,13 +179,29 @@ describe.skipIf(process.env.A06_GATEWAY_TEST !== '1')('A06 APISIX to actual mTLS
     expect(issued.status).toBe(201);
     const socket = new WebSocket(origin.replace('https:', 'wss:') + '/v1/realtime/socket', { ca: env.ca });
     sockets.push(socket);
-    const frames: { type: string; code?: string }[] = [];
+    const frames: { type: string; code?: string; kind?: string }[] = [];
     socket.on('message', data => frames.push(JSON.parse(data.toString())));
     await new Promise<void>((resolve, reject) => { socket.once('open', resolve); socket.once('error', reject); });
     socket.send(JSON.stringify({ type: 'authenticate', ticket: (await issued.json()).ticket }));
     await vi.waitFor(() => expect(frames).toContainEqual({ type: 'authenticated' }));
     socket.send(JSON.stringify({ type: 'subscribe', groupId }));
-    await vi.waitFor(() => expect(frames.some(frame => frame.type === 'ready')).toBe(true));
+    await vi.waitFor(() => expect(frames.some(frame => frame.type === 'ready'), JSON.stringify(frames)).toBe(true),
+      { timeout: 10_000 });
+    const read = origin + `/v1/groups/${groupId}`;
+    const snapshot = await env.trustedFetch(read, { headers });
+    expect(snapshot.status).toBe(200);
+    expect((await env.trustedFetch(read, { headers: { ...headers,
+      'If-None-Match': snapshot.headers.get('etag')! } })).status).toBe(304);
+    const locationPath = origin + '/v1/admin/policies/location';
+    const location = await (await env.trustedFetch(locationPath + '?scopeType=region&scopeId=IN', { headers: auth })).json();
+    const beforeEvents = frames.filter(frame => frame.kind === 'snapshot.changed').length;
+    expect((await env.trustedFetch(locationPath, {
+      method: 'PUT', headers: { ...auth, 'Content-Type': 'application/json', 'Idempotency-Key': randomUUID() },
+      body: JSON.stringify({ scope: location.scope, expectedVersion: location.version,
+        values: location.values, reason: 'Live policy invalidation' }),
+    })).status).toBe(200);
+    await vi.waitFor(() => expect(frames.filter(frame => frame.kind === 'snapshot.changed').length)
+      .toBeGreaterThan(beforeEvents), { timeout: 5000 });
     expect((await env.api(viewer, origin, `/v1/groups/${groupId}/location`)).status).toBe(200);
     expect((await env.api(owner, origin, `/v1/groups/${groupId}/members/${viewer.identity!.userId}`, 'DELETE')).status).toBe(204);
     await vi.waitFor(() => expect(socket.readyState).toBe(WebSocket.CLOSED));

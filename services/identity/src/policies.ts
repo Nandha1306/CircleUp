@@ -118,7 +118,7 @@ export class IdentityPolicies {
       const id = randomUUID();
       await client.query('INSERT INTO identity.policy_outbox(id,payload) VALUES ($1,$2)',
         [id, { id, type: 'policy.changed', version: 1, source: 'identity', occurredAt: new Date().toISOString(),
-          subject: row.id, requestId, data: { policyId: row.id, revision: row.version } }]);
+          subject: row.id, requestId, data: { policyId: row.id, revision: row.version, scope: input.scope } }]);
       await client.query('INSERT INTO identity.policy_receipts VALUES ($1,$2,$3,$4)', [actor, key, hash, after]);
       return after;
     });
@@ -140,11 +140,12 @@ export class IdentityPolicies {
     expectedVersion: string,
     reason: string,
     requestId: string,
+    conditional = false,
   ) {
     const result = await this.pool.query(
       'SELECT after_values FROM identity.policy_history WHERE scope_type=$1 AND scope_id=$2 AND version=$3',
       [scope.type, scopeId(scope), version]);
     if (!result.rowCount) throw new IdentityError(404, 'POLICY_VERSION_NOT_FOUND', 'Policy version not found');
-    return this.update(actor, key, parseUpdate({ scope, expectedVersion, reason, values: result.rows[0].after_values.values }), requestId, version);
+    return this.update(actor, key, parseUpdate({ scope, expectedVersion, reason, values: result.rows[0].after_values.values }), requestId, version, conditional);
   }
 }

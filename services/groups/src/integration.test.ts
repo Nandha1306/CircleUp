@@ -30,6 +30,7 @@ it.skipIf(!process.env.GROUPS_TEST_URL)(
         headers: {
           authorization: 'Bearer local-' + user,
           'invite-token': token,
+          'idempotency-key': randomUUID(),
         },
         payload,
       });
@@ -40,6 +41,8 @@ it.skipIf(!process.env.GROUPS_TEST_URL)(
         '001_group_foundation',
         '002_invites',
         '003_policy_version',
+        '004_event_outbox',
+        '005_scoped_policy',
       ])
         await db.query(
           readFileSync('services/groups/migrations/' + file + '.sql', 'utf8'),
@@ -68,6 +71,54 @@ it.skipIf(!process.env.GROUPS_TEST_URL)(
         (await api(2, 'GET', 'admin/policies/groups?scopeType=global'))
           .statusCode,
       ).toBe(403);
+      const regional = await api(1, 'GET', 'admin/policies/groups?scopeType=region&scopeId=US');
+      const inherited = regional.json();
+      const regionEdit = { scope: { type: 'region', id: 'US' }, expectedVersion: inherited.version,
+        reason: 'Regional test', values: { ...inherited.values, groupMax: 4 } };
+      const changed = await api(1, 'PUT', 'admin/policies/groups', regionEdit);
+      expect(changed.statusCode).toBe(200);
+      expect((await api(1, 'PUT', 'admin/policies/groups', regionEdit)).statusCode).toBe(409);
+      const history = await api(1, 'GET', 'admin/policies/groups/history?scopeType=region&scopeId=US');
+      expect(history.json().items).toHaveLength(1);
+      const restored = await api(1, 'POST', 'admin/policies/groups/rollback', {
+        scope: regionEdit.scope, version: 'v' + history.json().items[0].version,
+        expectedVersion: changed.json().version, reason: 'Restore regional policy',
+      });
+      expect(restored.statusCode).toBe(200);
+      expect(restored.json().version).not.toBe(changed.json().version);
+      const competing = {
+        ...regionEdit,
+        expectedVersion: restored.json().version,
+        values: { ...regionEdit.values, groupMin: 3 },
+      };
+      const writes = await Promise.all([
+        api(1, 'PUT', 'admin/policies/groups', competing),
+        api(1, 'PUT', 'admin/policies/groups', competing),
+      ]);
+      expect(writes.map(response => response.statusCode).sort()).toEqual([200, 409]);
+      const regionalHistory = await api(1, 'GET', 'admin/policies/groups/history?scopeType=region&scopeId=US');
+      expect(regionalHistory.json().items).toHaveLength(3);
+      const events = await db.query(
+        `SELECT count(*)::int AS count FROM group_event_outbox
+         WHERE payload->>'type'='policy.changed' AND payload->'data'->'scope'->>'id'='US'`,
+      );
+      expect(events.rows[0].count).toBe(3);
+      const regionalGroup = (await api(1, 'POST', 'groups', { name: 'Regional trip' })).json();
+      await db.query("UPDATE groups SET region='US' WHERE id=$1", [regionalGroup.id]);
+      const regionalPath = 'groups/' + regionalGroup.id;
+      const regionalInvite = (await api(1, 'POST', regionalPath + '/invites', { channel: 'link' }))
+        .json().link.split('#')[1];
+      expect((await api(2, 'POST', 'groups/invites/response', { decision: 'accept' }, regionalInvite)).statusCode).toBe(204);
+      expect((await api(1, 'GET', regionalPath)).json().status).toBe('forming');
+      const org = randomUUID();
+      await db.query('UPDATE groups SET organization_id=$1 WHERE id=$2', [org, regionalGroup.id]);
+      const orgPolicy = (await api(1, 'GET', 'admin/policies/groups?scopeType=organization&scopeId=' + org)).json();
+      const orgEdit = await api(1, 'PUT', 'admin/policies/groups', {
+        scope: { type: 'organization', id: org }, expectedVersion: orgPolicy.version,
+        reason: 'Organization override', values: { ...orgPolicy.values, groupMin: 2 },
+      });
+      expect(orgEdit.statusCode).toBe(200);
+      expect((await api(1, 'GET', regionalPath)).json().status).toBe('active');
       const group = (await api(1, 'POST', 'groups', { name: 'Trip' })).json();
       expect(group.id).toBeTruthy();
       const path = 'groups/' + group.id;

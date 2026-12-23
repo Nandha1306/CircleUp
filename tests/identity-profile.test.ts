@@ -110,6 +110,12 @@ describe('self profile and immutable registration fields', () => {
         origin: headers.origin, 'access-control-request-method': 'PATCH',
       } });
       expect(preflight.headers['access-control-allow-methods']).toContain('PATCH');
+      const policyPreflight = await app.inject({ method: 'OPTIONS', url: '/v1/admin/policies/identity', headers: {
+        origin: headers.origin, 'access-control-request-method': 'PUT',
+        'access-control-request-headers': 'authorization,if-match,idempotency-key',
+      } });
+      expect(policyPreflight.headers['access-control-allow-methods']).toContain('PUT');
+      expect(String(policyPreflight.headers['access-control-allow-headers']).toLowerCase()).toContain('if-match');
     } finally { await app.close(); }
   });
 

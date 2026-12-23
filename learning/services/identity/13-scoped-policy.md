@@ -82,9 +82,11 @@ publication can redeliver the same event ID.
 The current worker handles a small policy-edit volume. If broker latency or
 pending-event volume causes sustained delays, extend this separate policy
 outbox with the existing revocation worker's leased claims and retry backoff.
-That extension is planned; it is not implemented by this change. Realtime
-validates and acknowledges these policy events; its revocation consumer does
-not broadcast policy changes. The editor revalidates when the user reloads.
+That extension is planned; it is not implemented by this change. The separate
+scoped policy feed now indexes Identity event metadata and refreshes relevant
+authorized group snapshots. The revocation consumer still owns session
+revocations. Continue to [cross-domain policy flow](../../shared/02-scoped-policy-and-client-flow.md)
+and [live policy recovery](../realtime/12-policy-invalidation.md) for that extension.
 
 Rollback reads a saved version and passes its values through the same update
 checks. For example, restoring v2 while v4 is current creates v5. The

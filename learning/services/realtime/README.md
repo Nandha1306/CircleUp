@@ -18,6 +18,7 @@ Start from the [service source](../../../services/realtime) and the [HTTP contra
 10. [Signed-in screens and verification](10-member-screens-and-verification.md): TypeScript/React explanations, actual login/snapshot callbacks, refresh, setup and acceptance.
 
 11. [Live revocation and private TLS](11-live-revocation-and-tls.md): idle checks, replay races, mTLS acceptance and remaining scope.
+12. [Scoped policy invalidation](12-policy-invalidation.md): four owner streams, trusted scope metadata, snapshot revalidation and web/native feature toggles.
 
 Read [shared event code](../../shared/01-durable-events.md) before changing transport behavior and [Identity's producer](../identity/12-outbox-code-and-logic.md) to trace the event from its originating transaction.
 

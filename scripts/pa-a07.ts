@@ -43,20 +43,32 @@ async function main() {
       payload: body,
     });
   }
+  async function setPolicy(groupMin: number, groupMax: number) {
+    const headers = { authorization: 'Bearer local-1', 'idempotency-key': randomUUID() };
+    const current = (await group.inject({ url: '/v1/admin/policies/groups?scopeType=global', headers })).json();
+    const result = await group.inject({ method: 'PUT', url: '/v1/admin/policies/groups', headers,
+      payload: { scope: { type: 'global' }, expectedVersion: current.version,
+        values: { ...current.values, groupMin, groupMax }, reason: 'Isolated concurrency fixture' } });
+    if (result.statusCode !== 200) throw new Error('Cannot configure regression policy');
+  }
   try {
     await db.query('CREATE SCHEMA ' + schema);
     for (const file of [
       'groups/migrations/001_group_foundation',
       'groups/migrations/002_invites',
       'groups/migrations/003_policy_version',
+      'groups/migrations/004_event_outbox',
+      'groups/migrations/005_scoped_policy',
       'location/migrations/001_location',
       'location/migrations/002_organization_scope',
+      'location/migrations/003_event_outbox',
+      'location/migrations/004_policy_history',
     ]) {
       await db.query(readFileSync('services/' + file + '.sql', 'utf8'));
     }
     // Two eligible accounts compete for one seat using eight distinct invitations.
     // A separate replay of the winner must be harmless.
-    await db.query('UPDATE group_policy SET min_size=2,max_size=2');
+    await setPolicy(2, 2);
     for (let i = 0; i < 20; i++) {
       const id = (await request('', { name: 'Race ' + i })).json().id;
       const tokens = await Promise.all(
@@ -89,7 +101,7 @@ async function main() {
     console.log(
       '20 bursts passed. 20 accepts, 140 conflicts, 20 safe retries.',
     );
-    await db.query('UPDATE group_policy SET min_size=3,max_size=20');
+    await setPolicy(3, 20);
     // The demo clients use fixed loopback ports. Refuse occupied ports.
     await group.listen({ port: 8102, host: '127.0.0.1' });
     await loc.listen({ port: 8105, host: '127.0.0.1' });

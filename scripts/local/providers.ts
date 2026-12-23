@@ -1,3 +1,4 @@
+import { publishPolicy } from '../../services/identity/src/events/publisher.js';
 import { randomBytes, randomUUID } from 'node:crypto';
 import { mkdtempSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
@@ -125,10 +126,11 @@ export async function startLocalProviders(options: {
   const urls = { identity: await address(identity), groups: await address(groupApp),
     location: await address(location), realtime: (await rt.listen({ host: fixtureHost, port: 0 }))
       .replace('http:', 'https:').replace('0.0.0.0', '127.0.0.1') };
-  const streams = (['groups', 'location'] as const).map(source => new EventStream(process.env.EVENTS_VALKEY_URL!, `${source}.events`, groupFeedName));
+  const sources = ['groups', 'location', 'identity', 'media'] as const;
+  const streams = sources.map(source => new EventStream(process.env.EVENTS_VALKEY_URL!, `${source}.events`, groupFeedName));
   for (const stream of streams) { await stream.ready(); await stream.group(); }
   const publishers = [new ProducerOutbox(groups, 'groups'), new ProducerOutbox(locations, 'location')];
-  const feeds = streams.map((stream, index) => new GroupFeed(index ? 'location' : 'groups', stream, replay, realtime, 0));
+  const feeds = streams.map((stream, index) => new GroupFeed(sources[index], stream, replay, realtime, 0));
   let stopped = false; let paused = false;
   let failure: unknown;
   const loop = (async () => {
@@ -136,6 +138,7 @@ export async function startLocalProviders(options: {
       try {
         if (!paused) {
           for (let index = 0; index < publishers.length; index++) await publishers[index].tick(body => streams[index].publish(body));
+          await publishPolicy(identityPool, streams[2]);
           for (const feed of feeds) await feed.tick();
         }
       } catch (error) { failure = error; }

@@ -2,6 +2,10 @@
 
 This area covers group creation, memberships, invitations and local group policy.
 
+Read [scoped owner policies](../../shared/02-scoped-policy-and-client-flow.md)
+for migration 005, group status/join enforcement, audit, rollback and conditional
+snapshot reads. Continue to [live policy recovery](../realtime/12-policy-invalidation.md).
+
 Start from the [service source](../../../services/groups) and the [HTTP contract](../../../docs%20v2/openapi.json). Read the actual implementation before writing a lesson; contract entries may describe future behavior.
 
 ## Lesson index

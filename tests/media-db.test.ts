@@ -23,7 +23,7 @@ describe.skipIf(process.env.MEDIA_DB_TEST !== '1')('Media PostgreSQL invariants'
   const limits = { enabled: true, imageMaxBytes: 10_000_000, groupStorageMaxBytes: 20_000_000 };
   const policies = new PolicyStore(pool);
   const newScope = (): Scope => { const id = randomUUID(); organizations.push(id); return { type: 'organization', id }; };
-  const edit = (scope: Scope, values: MediaPolicy, expectedVersion = 'v0', receipt = randomUUID()) =>
+  const edit = (scope: Scope, values: MediaPolicy, expectedVersion = 'v1', receipt = randomUUID()) =>
     policies.update(user, receipt, { scope, expectedVersion, values, reason: 'Isolated database test' }, 'media-db-test');
   const photo = { bytes: 10_000_000, contentType: 'image/jpeg' as const };
   const group = () => { const id = randomUUID(); groups.push(id); return id; };
@@ -183,8 +183,8 @@ describe.skipIf(process.env.MEDIA_DB_TEST !== '1')('Media PostgreSQL invariants'
   it('commits one policy edit, audit and schema-valid event across concurrent retries', async () => {
     const scope = newScope();
     const receipt = key();
-    const results = await Promise.all(Array.from({ length: 6 }, () => edit(scope, limits, 'v0', receipt)));
-    expect(results.every(view => view.version === 'v1')).toBe(true);
+    const results = await Promise.all(Array.from({ length: 6 }, () => edit(scope, limits, 'v1', receipt)));
+    expect(new Set(results.map(view => view.version)).size).toBe(1);
     expect(await policies.read(scope)).toEqual(results[0]);
     const rows = await pool.query(`SELECT p.id, a.actor_id, a.reason, a.after_values, o.event
       FROM media.policies p JOIN media.policy_audit a ON a.policy_id = p.id
@@ -196,7 +196,24 @@ describe.skipIf(process.env.MEDIA_DB_TEST !== '1')('Media PostgreSQL invariants'
     addFormats(ajv);
     const validate = ajv.compile(JSON.parse(readFileSync('docs v2/valkey-events.schema.json', 'utf8')));
     expect(validate(rows.rows[0].event), JSON.stringify(validate.errors)).toBe(true);
-    await expect(edit(scope, { ...limits, enabled: false }, 'v1', receipt)).rejects.toMatchObject({ code: 'IDEMPOTENCY_MISMATCH' });
+    await expect(edit(scope, { ...limits, enabled: false }, results[0].version, receipt)).rejects.toMatchObject({ code: 'IDEMPOTENCY_MISMATCH' });
+  });
+
+  it('restores an earlier scoped revision as a new revision without crossing scopes', async () => {
+    const scope = newScope();
+    const first = await edit(scope, limits);
+    const second = await edit(scope, { ...limits, enabled: false }, first.version);
+    const key = randomUUID();
+    const restored = await policies.rollback(user, key, scope, Number(first.version.slice(1)), second.version, 'Restore', 'media-db-test');
+    expect(restored.values).toEqual(limits);
+    expect(restored.version).not.toBe(first.version);
+    expect(await policies.rollback(user, key, scope, Number(first.version.slice(1)), second.version, 'Restore', 'media-db-test')).toEqual(restored);
+    const history = await policies.history(scope);
+    expect(history.items.map(row => row.after.version)).toEqual([restored.version, second.version, first.version]);
+    await expect(policies.rollback(user, randomUUID(), newScope(), Number(first.version.slice(1)), restored.version, 'Denied', 'media-db-test'))
+      .rejects.toMatchObject({ status: 404 });
+    await expect(policies.update(user, randomUUID(), { scope, expectedVersion: first.version, values: limits, reason: 'Stale' }, 'media-db-test', true))
+      .rejects.toMatchObject({ status: 412 });
   });
 
   it('allows only one concurrent edit of the same version', async () => {
@@ -211,14 +228,14 @@ describe.skipIf(process.env.MEDIA_DB_TEST !== '1')('Media PostgreSQL invariants'
     if (scope.type !== 'organization') throw new Error('Expected organization');
     const context = { region: 'IN', organizationId: scope.id };
     const id = group();
-    await edit(scope, limits);
+    const initial = await edit(scope, limits);
     const idem = key();
     await store.reserve(user, id, idem, photo, context);
-    await edit(scope, { ...limits, enabled: false }, 'v1');
+    const disabled = await edit(scope, { ...limits, enabled: false }, initial.version);
     await expect(store.reserve(user, id, idem, photo, context)).rejects.toMatchObject({ code: 'MEDIA_DISABLED' });
-    await edit(scope, { ...limits, imageMaxBytes: 1 }, 'v2');
+    const small = await edit(scope, { ...limits, imageMaxBytes: 1 }, disabled.version);
     await expect(store.reserve(user, id, key(), photo, context)).rejects.toMatchObject({ status: 413 });
-    await edit(scope, { ...limits, groupStorageMaxBytes: 1 }, 'v3');
+    await edit(scope, { ...limits, groupStorageMaxBytes: 1 }, small.version);
     await expect(store.reserve(user, id, key(), { ...photo, bytes: 1 }, context)).rejects.toMatchObject({ code: 'QUOTA_EXCEEDED' });
     expect((await pool.query('SELECT reserved_bytes FROM media.albums WHERE group_id = $1', [id])).rows[0].reserved_bytes).toBe('10000000');
   });
@@ -252,8 +269,8 @@ describe.skipIf(process.env.MEDIA_DB_TEST !== '1')('Media PostgreSQL invariants'
     } } as unknown as Pool;
     const receipt = key();
     await expect(new PolicyStore(failingPool).update(user, receipt,
-      { scope, expectedVersion: 'v0', values: limits, reason: 'Rollback test' }, 'media-db-test')).rejects.toThrow('Injected outbox failure');
-    expect((await policies.read(scope)).version).toBe('v0');
+      { scope, expectedVersion: 'v1', values: limits, reason: 'Rollback test' }, 'media-db-test')).rejects.toThrow('Injected outbox failure');
+    expect((await policies.read(scope)).version).toBe('v1');
     expect((await pool.query('SELECT 1 FROM media.policy_receipts WHERE actor_id = $1 AND idempotency_key = $2', [user, receipt])).rowCount).toBe(0);
   });
 
@@ -276,8 +293,8 @@ describe.skipIf(process.env.MEDIA_DB_TEST !== '1')('Media PostgreSQL invariants'
     const app = createService('media', app => register(app, { store, policies, access }));
     try {
       const headers = { authorization: `Bearer ${demoAdminToken}`, 'idempotency-key': key() };
-      const payload = { scope, expectedVersion: 'v0', values: limits, reason: 'HTTP integration test' };
-      expect((await app.inject({ method: 'PUT', url: '/v1/admin/policies/media', headers, payload })).json().version).toBe('v1');
+      const payload = { scope, expectedVersion: 'v1', values: limits, reason: 'HTTP integration test' };
+      const saved = (await app.inject({ method: 'PUT', url: '/v1/admin/policies/media', headers, payload })).json();
       const current = await app.inject({ url: `/v1/admin/policies/media?scopeType=organization&scopeId=${scope.id}`, headers });
       expect(current.statusCode).toBe(200);
       expect(current.json().values).toEqual(limits);
@@ -287,7 +304,7 @@ describe.skipIf(process.env.MEDIA_DB_TEST !== '1')('Media PostgreSQL invariants'
       expect((await app.inject(reservation)).statusCode).toBe(201);
       const disabled = await app.inject({ method: 'PUT', url: '/v1/admin/policies/media',
         headers: { ...headers, 'idempotency-key': key() },
-        payload: { ...payload, expectedVersion: 'v1', values: { ...limits, enabled: false } } });
+        payload: { ...payload, expectedVersion: saved.version, values: { ...limits, enabled: false } } });
       expect(disabled.statusCode).toBe(200);
       expect((await app.inject(reservation)).json().code).toBe('MEDIA_DISABLED');
       // Policy/reservation adapters alone no longer establish upload readiness.

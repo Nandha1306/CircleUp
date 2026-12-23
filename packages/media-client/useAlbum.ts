@@ -26,6 +26,37 @@ export function useAlbum(client:MediaClient,group:string,active=true){
     return()=>{++revision.current;lifetime.current.abort();};
   },[refresh,active]);
   useEffect(()=>{if(!active||!items.some(p=>p.status==='submitted'))return;const timer=setInterval(()=>{void refresh();},5000);return()=>clearInterval(timer);},[active,items,refresh]);
+  useEffect(() => {
+    if (!active) return;
+    let alive = true;
+    const stop = client.watch(group, {
+      snapshot: async (_group, signal) => {
+        try { return { page: await client.list(group, undefined, signal) }; }
+        catch (error) {
+          // An unavailable feature clears its view while the authorized group feed stays connected.
+          // A later enable event can therefore reload the album without requiring a new login.
+          if ([403, 404].includes((error as { status?: number }).status ?? 0)) return { error };
+          throw error;
+        }
+      },
+      apply: (_group, value) => {
+        if (!alive) return;
+        const result = value as { page?: Awaited<ReturnType<MediaClient['list']>>; error?: unknown };
+        ++revision.current;
+        if (result.page) {
+          setItems(result.page.items); setNext(result.page.nextCursor); setError('');
+        } else fail(result.error);
+        setLoading(false);
+      },
+      clear: () => {
+        if (alive) { ++revision.current; fail({ status: 403 }); }
+      },
+    });
+    return () => {
+      alive = false;
+      stop?.();
+    };
+  }, [client, group, active, fail]);
   function select(blob?:Blob){if(sending.current)return;setSource(blob);attempt.current=newAttempt();setProgress(0);setError('');}
   function setCaption(value:string){if(sending.current)return;setCaptionValue(value);attempt.current=newAttempt();}
   async function upload(){
