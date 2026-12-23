@@ -122,3 +122,9 @@ Hosted CI, peer review, production worker
 deployment, production broker connectivity and Realtime consumption are not
 claimed. The local launcher's wiring was type/lint checked; the complete local
 app was not launched during this task.
+
+Before publication, release `1c9ad6f` was integrated, including the expense
+screens and call ringing. The full check passed again: 427 tests passed and
+142 skipped, with lint, root/mobile types, contracts and all application builds
+green. All six publisher checks were enabled against real PostgreSQL and
+Valkey. The ten PR metadata validation cases also passed.
