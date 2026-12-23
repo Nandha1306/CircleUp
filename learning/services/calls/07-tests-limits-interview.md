@@ -51,7 +51,7 @@ On Windows Git Bash, prefix `docker run` with `MSYS_NO_PATHCONV=1` and use
 
 | Today | Why | Change it when |
 | --- | --- | --- |
-| Sweeper polls every 5 s | simple, self-repairing | many calls: add LiveKit **webhooks** (LiveKit calls us on join/leave), keep the sweeper as backup |
+| Sweeper polls every 5 s, helped by [webhooks](10-livekit-webhooks.md) | simple, self-repairing | many calls: poll less often |
 | Sweeper handles 4 calls at once in one process | simple and bounded | passes take longer than 5 s |
 | Local signaling goes straight to LiveKit, not through APISIX | local development | deployment design |
 | No TURN server | everything runs on one computer | real networks (TURN relays media through firewalls) |

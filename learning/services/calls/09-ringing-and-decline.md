@@ -1,6 +1,6 @@
 # 09. Ringing and decline
 
-Previous: [Web screen](08-web-client.md) · [Index](README.md)
+Previous: [Web screen](08-web-client.md) · [Index](README.md) · Next: [LiveKit webhooks](10-livekit-webhooks.md)
 
 Task: CU-034.
 
@@ -128,7 +128,6 @@ while the person is in another call.
 | The mobile app does not ring | mobile calls are built |
 | If everyone declines, the call still waits until 60 s or until the caller leaves | Groups sends the member count with a membership check |
 | A person or browser that lost access may wait up to 30 s to reconnect | shorter checks are worth the extra load |
-| LiveKit does not call us (webhooks); we ask it every 5 s | many calls run at once |
 
 ## Upgrade order
 
