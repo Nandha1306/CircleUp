@@ -159,9 +159,13 @@ jobs:
       - run: npm install -g pnpm@10.28.2
       - run: pnpm install --frozen-lockfile
       - name: Create isolated consumer database in the disposable instance
-        run: node -e "const {Pool}=require('pg');const p=new Pool({connectionString:process.env.IDENTITY_DATABASE_URL});(async()=>{await p.query('CREATE DATABASE circleup_realtime');await p.query('CREATE DATABASE circleup_groups');await p.query('CREATE DATABASE circleup_location')})().catch(()=>{process.exitCode=1}).finally(()=>p.end())"
+        run: node -e "const {Pool}=require('pg');const p=new Pool({connectionString:process.env.IDENTITY_DATABASE_URL});(async()=>{await p.query('CREATE DATABASE circleup_realtime');await p.query('CREATE DATABASE circleup_groups');await p.query('CREATE DATABASE circleup_location');await p.query('CREATE DATABASE circleup_calls')})().catch(()=>{process.exitCode=1}).finally(()=>p.end())"
       - name: Prove transactional events and actual process restart recovery
         run: pnpm exec vitest run tests/event-contract.test.ts tests/event-delivery-integration.test.ts --maxWorkers=2
+      - name: Prove call lifecycle, caps and sweeper rules on PostgreSQL
+        env:
+          CALLS_TEST_URL: postgres://event_test:local-events-only@127.0.0.1:5432/circleup_calls
+        run: pnpm exec vitest run tests/calls-db.test.ts --maxWorkers=1
       - name: Prove one-use tickets and membership-gated sockets
         run: pnpm exec vitest run tests/realtime-tickets.test.ts tests/realtime-integration.test.ts --maxWorkers=2
       - name: Prove retained replay and expired-cursor recovery for web and mobile adapters
@@ -205,7 +209,7 @@ jobs:
       # Continue the remaining service builds if one service fails.
       fail-fast: false
       matrix:
-        service: [identity, groups, realtime, location, media, notifications]
+        service: [identity, groups, realtime, location, media, notifications, calls]
     steps:
       - uses: actions/checkout@v4
         with:
