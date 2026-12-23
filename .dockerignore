@@ -29,6 +29,8 @@ docs v2/**
 !services/identity/migrations/*.sql
 !services/location/migrations/
 !services/location/migrations/*.sql
+!services/expenses/migrations/
+!services/expenses/migrations/*.sql
 !services/calls/migrations/
 !services/calls/migrations/*.sql
 !docs v2/openapi.json

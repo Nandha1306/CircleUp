@@ -9,6 +9,7 @@ describe.each(names)('%s service', (name) => {
     vi.stubEnv('CIRCLEUP_LOCAL', '1');
     vi.stubEnv('DATABASE_URL', '');
     vi.stubEnv('LOCATION_DATABASE_URL', '');
+    vi.stubEnv('EXPENSES_DATABASE_URL', '');
     vi.stubEnv('CALLS_DATABASE_URL', '');
     const { register } = await import('../services/' + name + '/src/routes.ts');
     const app = createService(name, register);
@@ -19,6 +20,12 @@ describe.each(names)('%s service', (name) => {
         if (['groups', 'location', 'calls'].includes(name) && url === '/readyz') {
           expect(response.statusCode).toBe(503);
           expect(response.json().status).toBe('unavailable');
+          continue;
+        }
+        if (name === 'expenses' && url === '/readyz') {
+          expect(response.statusCode).toBe(503);
+          expect(response.headers['content-type']).toContain('application/problem+json');
+          expect(response.json()).toMatchObject({ status: 503, code: 'EXPENSES_UNAVAILABLE' });
           continue;
         }
         // Identity and Media require configured providers before reporting readiness.

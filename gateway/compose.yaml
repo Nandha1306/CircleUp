@@ -21,6 +21,7 @@ services:
       - location
       - media
       - notifications
+      - expenses
       - calls
   identity:
     # All APIs follow this pattern: own image, own certificate and private DNS.
@@ -46,6 +47,10 @@ services:
   notifications:
     build: {context: .., dockerfile: services/notifications/Dockerfile}
     volumes: ["../.tmp/gateway/notifications:/run/tls:ro"]
+    networks: [backend]
+  expenses:
+    build: {context: .., dockerfile: services/expenses/Dockerfile}
+    volumes: ["../.tmp/gateway/expenses:/run/tls:ro"]
     networks: [backend]
   calls:
     build: {context: .., dockerfile: services/calls/Dockerfile}

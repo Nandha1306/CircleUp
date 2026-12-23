@@ -40,6 +40,25 @@ test('rejects invalid and overlong titles', () => {
     assert.ok(validateMetadata({ ...valid, title }).some((error) => error.startsWith('Title')));
   }
 });
+
+test('accepts current CU tracker IDs and related story references', () => {
+  for (const id of ['CU-050', 'CU-051', 'CU-054', 'CU-119']) {
+    assert.deepEqual(validateMetadata({
+      ...valid, body: valid.body.replace('Story: MK-03', 'Story: ' + id),
+    }), []);
+  }
+  assert.deepEqual(validateMetadata({
+    ...valid, body: valid.body.replace('Story: MK-03', 'Story: CU-050, CU-051 and CU-054'),
+  }), []);
+});
+
+test('rejects malformed CU tracker IDs', () => {
+  for (const id of ['CU-50', 'CU-0500', 'CU-ABC', 'CU-050suffix']) {
+    assert.ok(validateMetadata({
+      ...valid, body: valid.body.replace('Story: MK-03', 'Story: ' + id),
+    }).some(error => error.startsWith('Story and acceptance evidence')));
+  }
+});
 test('rejects blank template and placeholder-only descriptions', () => {
   const body = readFileSync(new URL('../../.github/PULL_REQUEST_TEMPLATE.md', import.meta.url), 'utf8');
   assert.ok(validateMetadata({ ...valid, body }).length > 0);
