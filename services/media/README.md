@@ -132,8 +132,7 @@ MEDIA_GROUPS_CERT_FILE=path/to/media-client-cert.pem
 MEDIA_GROUPS_KEY_FILE=path/to/media-client-key.pem
 ```
 
-These are illustrative names, not provisioned addresses. Keep credentials in
-the workload/environment credential provider and ignored local environment;
+These are illustrative names. Staging uses the [workload role and AWS settings](../../learning/media/03-s3-staging-iam.md). Keep credentials in the workload credential provider;
 never in public client settings or Git. Omit a CA override only when the normal
 system trust store already trusts the provider. Certificate checks stay enabled.
 Plaintext providers are permitted only on loopback in explicit local mode.
@@ -278,8 +277,7 @@ also passed the local S3 HTTPS wire fixture. See the testing guide for the
 fixture boundaries and the unverified optional real-S3 profile. Hosted CI does
 not run these opt-in provider/database tests automatically.
 
-MO-A03's deployed acceptance and independent review remain pending. Mohan
-recorded the earlier missing DevOps handoff. The connected adapter now uses the established Identity/session contract; deployed provider acceptance still needs that handoff. MO-A04 is image processing; MO-A05 is album/download
+MO-A03's deployed acceptance and independent review remain pending. The connected adapter uses the established Identity/session contract. The 23 December S3 handoff is documented in the [staging guide](../../learning/media/03-s3-staging-iam.md). MO-A04 is image processing; MO-A05 is album/download
 screens. Native mobile testing remains deferred in an isolated Mobile branch checkout;
 its device evidence is separate. No claim of full Stage A completion is made.
 

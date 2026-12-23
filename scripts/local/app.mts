@@ -1,5 +1,5 @@
 import { execFileSync } from 'node:child_process';
-import { randomUUID } from 'node:crypto';
+import { randomBytes, randomUUID } from 'node:crypto';
 import { mkdirSync, readFileSync, readdirSync, writeFileSync } from 'node:fs';
 import { join, resolve } from 'node:path';
 import { Agent } from 'node:https';
@@ -50,13 +50,21 @@ const temporary = join(directory, 'temp');
 mkdirSync(temporary, { recursive: true });
 process.env.TEMP = temporary;
 process.env.TMP = temporary;
+// A fresh LiveKit key pair per run, shared only through this process and the container environment.
+const liveKitKey = 'API' + randomBytes(8).toString('hex');
+const liveKitSecret = randomBytes(32).toString('base64url');
+Object.assign(process.env, {
+  CIRCLEUP_LIVEKIT_KEYS: `${liveKitKey}: ${liveKitSecret}`, LIVEKIT_API_KEY: liveKitKey,
+  LIVEKIT_API_SECRET: liveKitSecret, LIVEKIT_API_URL: 'http://127.0.0.1:7880',
+  CALLS_SIGNALING_URL: 'ws://127.0.0.1:7880',
+});
 execFileSync('docker', ['compose', '-f', 'scripts/local/compose.yaml', 'up', '-d', '--wait'], {
   stdio: 'inherit', timeout: 120_000,
 });
 const base = 'postgres://local_app:local-development-only@127.0.0.1:35434/';
 const bootstrap = new pg.Pool({ connectionString: base + 'circleup_local_identity' });
 try {
-  for (const name of ['identity', 'groups', 'location', 'realtime', 'media', 'notifications', 'events']) {
+  for (const name of ['identity', 'groups', 'location', 'realtime', 'media', 'notifications', 'calls', 'events']) {
     const database = 'circleup_' + name;
     if (!(await bootstrap.query('SELECT 1 FROM pg_database WHERE datname=$1', [database])).rowCount) {
       await bootstrap.query('CREATE DATABASE "' + database + '"');
@@ -65,7 +73,8 @@ try {
 } finally { await bootstrap.end(); }
 Object.assign(process.env, {
   IDENTITY_DATABASE_URL: base + 'circleup_identity', GROUPS_TEST_URL: base + 'circleup_groups',
-  LOCATION_TEST_URL: base + 'circleup_location', REALTIME_DATABASE_URL: base + 'circleup_realtime',
+  LOCATION_TEST_URL: base + 'circleup_location', CALLS_TEST_URL: base + 'circleup_calls',
+  REALTIME_DATABASE_URL: base + 'circleup_realtime',
   EVENTS_VALKEY_URL: 'redis://127.0.0.1:36380', REALTIME_TICKETS_URL: 'redis://127.0.0.1:36380/1',
   REALTIME_REPLAY_URL: 'redis://127.0.0.1:36380/2',
 });
@@ -118,7 +127,13 @@ const eventUrl = (await eventApp.listen({ host: providers.fixtureHost, port: 811
   .replace('http:', 'https:').replace('0.0.0.0', '127.0.0.1');
 const notifications = createService('notifications', notificationRoutes);
 const address = async (app: typeof media) => (await app.listen({ host: '127.0.0.1', port: 0 })).replace('http:', 'https:');
-const urls = { ...providers.urls, events: eventUrl, media: await address(media), notifications: await address(notifications) };
+const urls = {
+  ...providers.urls,
+  calls: providers.callsUrl!,
+  events: eventUrl,
+  media: await address(media),
+  notifications: await address(notifications),
+};
 const gateway = localGateway(urls, providers.tls, providers.clientTls, 18444);
 process.once('uncaughtException', error => {
   console.error(error.message);
@@ -157,7 +172,7 @@ try {
   for (const account of accounts) members.push(await providers.nativeLogin(account.email));
   const owner = members[0];
   writeFileSync(providers.adminGrantsFile, JSON.stringify([{ accountId: owner.identity!.userId, secret: secret.base32,
-    grants: ['identity', 'groups', 'location', 'media'].map(domain => ({ domain, type: 'global' })) }]));
+    grants: ['identity', 'groups', 'location', 'media', 'calls'].map(domain => ({ domain, type: 'global' })) }]));
   const listed = await providers.api(owner, urls.groups, '/v1/groups');
   let circle = listed.body.items.find((item: { name: string }) => item.name === 'CircleUp demo');
   if (!circle) circle = (await providers.api(owner, urls.groups, '/v1/groups', 'POST', { name: 'CircleUp demo' })).body;

@@ -13,6 +13,7 @@ import { createService } from '../../packages/server/index.js';
 import { register as identityRoutes } from '../../services/identity/src/routes.js';
 import { register as groupRoutes } from '../../services/groups/src/routes.js';
 import { register as locationRoutes } from '../../services/location/src/routes.js';
+import { register as callRoutes } from '../../services/calls/src/routes.js';
 import { createIdentityPool } from '../../services/identity/src/registration/database.js';
 import { migrateIdentity } from '../../services/identity/src/registration/migrate.js';
 import { IdentityPolicies } from '../../services/identity/src/policies.js';
@@ -81,6 +82,11 @@ export async function startLocalProviders(options: {
   const realtime = realtimePool();
   await migrateIdentity(identityPool); await migrateDomain(groups, 'groups'); await migrateDomain(locations, 'location');
   await migrateRealtime(realtime);
+  // Calls needs a LiveKit server, so suites without one run these providers unchanged.
+  const callsEnabled = Boolean(process.env.CALLS_TEST_URL && process.env.LIVEKIT_API_URL &&
+    process.env.LIVEKIT_API_KEY && process.env.LIVEKIT_API_SECRET);
+  const callsPool = callsEnabled ? new pg.Pool({ connectionString: process.env.CALLS_TEST_URL }) : undefined;
+  if (callsPool) await migrateDomain(callsPool, 'calls');
   const tokens = new AccessTokens(config);
   const registration = new RegistrationService(new PostgresRegistrationRepository(identityPool), randomBytes(32));
   const sessions = new SessionService(new SessionRepository(identityPool), tokens);
@@ -107,6 +113,13 @@ export async function startLocalProviders(options: {
   setEnvironment('LOCATION_GROUPS_PORT', String(membership.port));
   setEnvironment('LOCATION_GROUPS_TLS_DIR', groupTls);
   const location = createService('location', locationRoutes);
+  let calls: ReturnType<typeof createService> | undefined;
+  if (callsEnabled) {
+    setEnvironment('CALLS_DATABASE_URL', process.env.CALLS_TEST_URL!);
+    setEnvironment('CALLS_GROUPS_TARGET', '127.0.0.1:' + membership.port);
+    setEnvironment('CALLS_GROUPS_TLS_DIR', groupTls);
+    calls = createService('calls', app => callRoutes(app));
+  }
   const member = new MembershipClient('localhost:' + membership.port, grpc.credentials.createSsl(
     certificate.read('ca.pem'), certificate.read('groups-key.pem'), certificate.read('groups.pem'),
   ));
@@ -126,10 +139,12 @@ export async function startLocalProviders(options: {
   const urls = { identity: await address(identity), groups: await address(groupApp),
     location: await address(location), realtime: (await rt.listen({ host: fixtureHost, port: 0 }))
       .replace('http:', 'https:').replace('0.0.0.0', '127.0.0.1') };
-  const sources = ['groups', 'location', 'identity', 'media'] as const;
+  const callsUrl = calls ? await address(calls) : undefined;
+  const sources = ['groups', 'location', 'identity', 'media', 'calls'] as const;
   const streams = sources.map(source => new EventStream(process.env.EVENTS_VALKEY_URL!, `${source}.events`, groupFeedName));
   for (const stream of streams) { await stream.ready(); await stream.group(); }
   const publishers = [new ProducerOutbox(groups, 'groups'), new ProducerOutbox(locations, 'location')];
+  const callPublisher = callsPool ? new ProducerOutbox(callsPool, 'calls') : undefined;
   const feeds = streams.map((stream, index) => new GroupFeed(sources[index], stream, replay, realtime, 0));
   let stopped = false; let paused = false;
   let failure: unknown;
@@ -139,6 +154,7 @@ export async function startLocalProviders(options: {
         if (!paused) {
           for (let index = 0; index < publishers.length; index++) await publishers[index].tick(body => streams[index].publish(body));
           await publishPolicy(identityPool, streams[2]);
+          await callPublisher?.tick(body => streams[4].publish(body));
           for (const feed of feeds) await feed.tick();
         }
       } catch (error) { failure = error; }
@@ -179,7 +195,7 @@ export async function startLocalProviders(options: {
       body: body ? JSON.stringify(body) : undefined });
     return { status: response.status, body: response.status === 204 ? undefined : await response.json() };
   };
-  return { urls, webOrigin, frontendPort, fixtureHost, membershipPort: membership.port, memberTls: groupTls, tls, adminGrantsFile, identityPool, realtimePool: realtime,
+  return { urls, callsUrl, webOrigin, frontendPort, fixtureHost, membershipPort: membership.port, memberTls: groupTls, tls, adminGrantsFile, identityPool, realtimePool: realtime,
     clientTls: { ca: certificate.read('ca.pem'), key: certificate.read('groups-key.pem'), cert: certificate.read('groups.pem') },
     ca: certificate.read('ca.pem'), mailbox, nativeLogin, api, groups, locations, replay, trustedFetch,
     pause(value: boolean) { paused = value; },
@@ -194,6 +210,7 @@ export async function startLocalProviders(options: {
         await close('worker loop', () => loop);
         await close('realtime', () => rt.close());
         await close('location', () => location.close());
+        await close('calls', () => calls?.close());
         await close('groups', () => groupApp.close());
         await close('identity', () => identity.close());
         await close('member', () => member.close());
@@ -203,6 +220,7 @@ export async function startLocalProviders(options: {
         await close('membership RPC', () => membership.server.forceShutdown());
         await close('eligibility RPC', () => eligibility.server.forceShutdown());
         await close('locations pool', () => locations.end());
+        await close('calls pool', () => callsPool?.end());
         await close('realtime pool', () => realtime.end());
         await close('identity pool', () => identityPool.end());
         await close('groups pool', () => groups.end());

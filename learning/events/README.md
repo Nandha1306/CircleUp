@@ -6,3 +6,12 @@ Before CU-058, port 8110 and the four operations existed only in the contract.
 Now the local launcher migrates a dedicated PostgreSQL database, starts Events
 and passes its address to APISIX. Existing Groups and Identity data stay in their services.
 [Run and test the API](../../services/events/README.md).
+
+## Running alongside Calls
+
+The release integration keeps Calls on port 8109 and Events on 8110 in
+[the inventory](../../packages/service-inventory.json). The gateway maps each
+OpenAPI operation to its service by port. The [local launcher](../../scripts/local/app.mts)
+creates separate circleup_calls and circleup_events databases. It passes the
+actual Calls listener URL from the providers and the Events listener URL to
+APISIX. Local Calls also starts LiveKit, so keep ports 7880 through 7882 free.
