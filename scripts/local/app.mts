@@ -14,6 +14,9 @@ import { localDashboard } from './dashboard';
 import { createService } from '../../packages/server';
 import { register as mediaRoutes } from '../../services/media/src/routes';
 import { register as notificationRoutes } from '../../services/notifications/src/routes';
+import { register as expenseRoutes } from '../../services/expenses/src/routes';
+import { createExpensePool } from '../../services/expenses/src/db';
+import { migrateExpenses } from '../../services/expenses/src/migrate';
 import { memberAccess } from '../../services/media/src/member-access';
 import { GrpcMembership } from '../../services/media/src/membership-grpc';
 import { ReservationStore } from '../../services/media/src/reservations';
@@ -53,7 +56,7 @@ execFileSync('docker', ['compose', '-f', 'scripts/local/compose.yaml', 'up', '-d
 const base = 'postgres://local_app:local-development-only@127.0.0.1:35434/';
 const bootstrap = new pg.Pool({ connectionString: base + 'circleup_local_identity' });
 try {
-  for (const name of ['identity', 'groups', 'location', 'realtime', 'media', 'notifications']) {
+  for (const name of ['identity', 'groups', 'location', 'realtime', 'media', 'notifications', 'expenses']) {
     const database = 'circleup_' + name;
     if (!(await bootstrap.query('SELECT 1 FROM pg_database WHERE datname=$1', [database])).rowCount) {
       await bootstrap.query('CREATE DATABASE "' + database + '"');
@@ -63,10 +66,16 @@ try {
 Object.assign(process.env, {
   IDENTITY_DATABASE_URL: base + 'circleup_identity', GROUPS_TEST_URL: base + 'circleup_groups',
   LOCATION_TEST_URL: base + 'circleup_location', REALTIME_DATABASE_URL: base + 'circleup_realtime',
+  EXPENSES_DATABASE_URL: base + 'circleup_expenses',
   EVENTS_VALKEY_URL: 'redis://127.0.0.1:36380', REALTIME_TICKETS_URL: 'redis://127.0.0.1:36380/1',
   REALTIME_REPLAY_URL: 'redis://127.0.0.1:36380/2',
 });
 const providers = await startLocalProviders({ webOrigin: 'http://localhost:5173', adminWebOrigin: 'http://localhost:5174' });
+process.env.EXPENSES_GROUPS_TARGET = 'localhost:' + providers.membershipPort;
+process.env.EXPENSES_GROUPS_TLS_DIR = providers.memberTls;
+const expensePool = createExpensePool();
+try { await migrateExpenses(expensePool); } finally { await expensePool.end(); }
+const expenses = createService('expenses', expenseRoutes);
 const mediaPool = new pg.Pool({ connectionString: base + 'circleup_media' });
 const notificationPool = new pg.Pool({ connectionString: base + 'circleup_notifications' });
 async function migrate(pool: pg.Pool, folder: string) {
@@ -105,7 +114,8 @@ const media = createService('media', app => mediaRoutes(app, {
 process.env.DATABASE_URL = base + 'circleup_notifications';
 const notifications = createService('notifications', notificationRoutes);
 const address = async (app: typeof media) => (await app.listen({ host: '127.0.0.1', port: 0 })).replace('http:', 'https:');
-const urls = { ...providers.urls, media: await address(media), notifications: await address(notifications) };
+const urls = { ...providers.urls, media: await address(media), notifications: await address(notifications),
+  expenses: await address(expenses) };
 const gateway = localGateway(urls, providers.tls, providers.clientTls, 18444);
 process.once('uncaughtException', error => {
   console.error(error.message);
@@ -221,7 +231,7 @@ async function close() {
   await Promise.all([web.close(), admin.close()]);
   await new Promise<void>(resolve => dashboard.close(() => resolve()));
   gateway.close();
-  await Promise.all([notifications.close(), media.close()]);
+  await Promise.all([notifications.close(), media.close(), expenses.close()]);
   peer.close(); revocations.close(); await events.close();
   await notificationPool.end(); await mediaPool.end(); await providers.close();
 }

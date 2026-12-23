@@ -21,6 +21,7 @@ services:
       - location
       - media
       - notifications
+      - expenses
   identity:
     # All APIs follow this pattern: own image, own certificate and private DNS.
     build: {context: .., dockerfile: services/identity/Dockerfile}
@@ -45,6 +46,10 @@ services:
   notifications:
     build: {context: .., dockerfile: services/notifications/Dockerfile}
     volumes: ["../.tmp/gateway/notifications:/run/tls:ro"]
+    networks: [backend]
+  expenses:
+    build: {context: .., dockerfile: services/expenses/Dockerfile}
+    volumes: ["../.tmp/gateway/expenses:/run/tls:ro"]
     networks: [backend]
 networks:
   # A Compose network provides DNS and container connectivity. It is not a
