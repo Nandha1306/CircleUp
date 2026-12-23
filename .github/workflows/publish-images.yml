@@ -1,0 +1,92 @@
+name: Publish images
+run-name: Publish images · ${{ github.ref_name }} · ${{ github.sha }}
+on:
+  # Only main is trusted by the AWS role (see its trust policy).
+  push:
+    branches: [main]
+  workflow_dispatch:
+permissions:
+  contents: read
+  id-token: write
+concurrency:
+  group: publish-${{ github.ref }}
+  cancel-in-progress: false
+env:
+  AWS_REGION: ap-south-1
+  AWS_ROLE_ARN: arn:aws:iam::601669030513:role/circleup-github-ecr-push
+  REGISTRY: 601669030513.dkr.ecr.ap-south-1.amazonaws.com
+
+  TRIVY_IMAGE: aquasec/trivy@sha256:6c905f47039ccead7e05e9c452b9a880e02d5a410d7eb6b70fa71fd9f7f54a36
+
+  TRIVY_EXIT_CODE: "0"
+jobs:
+
+  secrets-scan:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - uses: gitleaks/gitleaks-action@v2
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+  publish:
+    needs: secrets-scan
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    strategy:
+
+      fail-fast: false
+      matrix:
+        service: [identity, groups, realtime, location, media, notifications]
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - name: Set image tag
+        run: |
+          echo "TAG=${GITHUB_SHA::7}" >> "$GITHUB_ENV"
+          echo "IMAGE=${REGISTRY}/circleup/${{ matrix.service }}:${GITHUB_SHA::7}" >> "$GITHUB_ENV"
+      - name: Build image
+        run: docker build -f services/${{ matrix.service }}/Dockerfile -t "$IMAGE" .
+      - name: Scan image with Trivy
+        run: |
+          set -euo pipefail
+          docker run --rm -v /var/run/docker.sock:/var/run/docker.sock "$TRIVY_IMAGE" image \
+            --no-progress --severity HIGH,CRITICAL --ignore-unfixed \
+            --exit-code "$TRIVY_EXIT_CODE" "$IMAGE" | tee "trivy-${{ matrix.service }}.txt"
+      - name: Keep the scan report
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: trivy-${{ matrix.service }}
+          path: trivy-${{ matrix.service }}.txt
+          if-no-files-found: ignore
+      - name: Get short-lived AWS credentials
+        uses: aws-actions/configure-aws-credentials@v4
+        with:
+          role-to-assume: ${{ env.AWS_ROLE_ARN }}
+          aws-region: ${{ env.AWS_REGION }}
+      - name: Log in to ECR
+        uses: aws-actions/amazon-ecr-login@v2
+      - name: Push image and record digest
+        run: |
+          set -euo pipefail
+          repo="circleup/${{ matrix.service }}"
+          # Tags are immutable, so a re-run of the same commit must not push again.
+          if aws ecr describe-images --repository-name "$repo" --image-ids imageTag="$TAG" >/dev/null 2>&1; then
+            echo "Tag $TAG already exists in $repo. Skipping push."
+          else
+            docker push "$IMAGE"
+          fi
+          digest=$(aws ecr describe-images --repository-name "$repo" \
+            --image-ids imageTag="$TAG" --query 'imageDetails[0].imageDigest' --output text)
+          {
+            echo "### ${{ matrix.service }}"
+            echo "- Commit: \`${GITHUB_SHA}\`"
+            echo "- Image: \`${IMAGE}\`"
+            echo "- Digest: \`${digest}\`"
+            echo "- Run: ${GITHUB_SERVER_URL}/${GITHUB_REPOSITORY}/actions/runs/${GITHUB_RUN_ID}"
+          } >> "$GITHUB_STEP_SUMMARY"
