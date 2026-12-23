@@ -40,7 +40,8 @@ describe.skipIf(process.env.MEDIA_DB_TEST !== '1')('Media upload PostgreSQL inva
     root = await mkdtemp(join(tmpdir(), 'circleup-upload-db-'));
     objects = new FilePrivateObjects(root); uploads = new UploadStore(pool, objects);
     await uploads.ready();
-    await policies.update(user, randomUUID(), { scope, expectedVersion: 'v0', values: limits, reason: 'Isolated upload test' }, 'upload-test');
+    const current = await policies.read(scope);
+    await policies.update(user, randomUUID(), { scope, expectedVersion: current.version, values: limits, reason: 'Isolated upload test' }, 'upload-test');
   });
   afterAll(async () => {
     try {
@@ -121,12 +122,12 @@ describe.skipIf(process.env.MEDIA_DB_TEST !== '1')('Media upload PostgreSQL inva
   it('rechecks current policy and detects missing originals before enqueueing', async () => {
     const id = group(); const grant = await reserve(id);
     await uploads.upload(user, id, grant.photoId, grant.uploadToken, input.contentType, jpeg, context);
-    await policies.update(user, randomUUID(), { scope, expectedVersion: 'v1', values: { ...limits, enabled: false }, reason: 'Disable during upload test' }, 'disabled-test');
+    await policies.update(user, randomUUID(), { scope, expectedVersion: (await policies.read(scope)).version, values: { ...limits, enabled: false }, reason: 'Disable during upload test' }, 'disabled-test');
     await expect(uploads.complete(user, id, grant.photoId, randomUUID(), context, 'disabled')).rejects.toMatchObject({ code: 'MEDIA_DISABLED' });
-    await policies.update(user, randomUUID(), { scope, expectedVersion: 'v2', values: { ...limits, imageMaxBytes: 5 }, reason: 'Lower image limit for test' }, 'size-test');
+    await policies.update(user, randomUUID(), { scope, expectedVersion: (await policies.read(scope)).version, values: { ...limits, imageMaxBytes: 5 }, reason: 'Lower image limit for test' }, 'size-test');
     await expect(uploads.upload(user, id, grant.photoId, grant.uploadToken, input.contentType, jpeg, context)).rejects.toMatchObject({ status: 413 });
     await expect(uploads.complete(user, id, grant.photoId, randomUUID(), context, 'too-large')).rejects.toMatchObject({ code: 'IMAGE_POLICY_CHANGED' });
-    await policies.update(user, randomUUID(), { scope, expectedVersion: 'v3', values: limits, reason: 'Restore isolated test limits' }, 'restore-test');
+    await policies.update(user, randomUUID(), { scope, expectedVersion: (await policies.read(scope)).version, values: limits, reason: 'Restore isolated test limits' }, 'restore-test');
     await objects.remove(objectKey(id, grant.photoId));
     await expect(uploads.complete(user, id, grant.photoId, randomUUID(), context, 'missing')).rejects.toMatchObject({ code: 'UPLOAD_INCOMPLETE' });
     expect(await totals(id)).toEqual({ used_bytes: '0', reserved_bytes: '6' });

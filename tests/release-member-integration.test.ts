@@ -292,9 +292,18 @@ describe.skipIf(process.env.RELEASE_MEMBER_TEST !== '1')('release member integra
     try {
       await page.getByLabel('Email', { exact: true }).waitFor({ timeout: 10_000 });
     } catch {
+      if (startupErrors.some(error => error.includes('net::ERR_NETWORK_CHANGED')) &&
+        !(await page.locator('body').innerText()).trim()) {
+        // A fresh Docker network can invalidate Chromium's initial asset requests on Linux.
+        // Retry only this blank pre-login startup, before any account data or mutation.
+        startupErrors.length = 0;
+        await page.reload();
+        await page.getByLabel('Email', { exact: true }).waitFor({ timeout: 10_000 });
+      } else {
       // Startup happens before entering account data; surface asset/runtime failures instead of a generic locator timeout.
       throw new Error('Member UI startup failed: ' + startupErrors.join('; ') + '; page: ' +
         (await page.locator('body').innerText()).slice(0, 500));
+      }
     }
     const email = randomUUID() + '@example.test';
     await page.getByLabel('Email', { exact: true }).fill(email);

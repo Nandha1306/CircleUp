@@ -79,4 +79,11 @@ owned gateway/proxy network before Chrome, without increasing the hook timeout
 or weakening functional assertions. Hosted CI evidence belongs to the
 associated PR; these local results do not assert production/device acceptance.
 
+The first hosted run exposed two older Media fixtures with a hardcoded `v0`
+baseline. They now read their inherited scope version before editing, as real
+clients do. A blank pre-login Chromium page may retry once when startup asset
+requests specifically report `ERR_NETWORK_CHANGED` after Docker networking
+starts. Other startup failures still fail immediately; account flows and
+mutations are never retried by this startup guard.
+
 [Previous: Delivery decisions](08-delivery-decisions.md) · [End of current task reading path](README.md)
