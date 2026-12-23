@@ -1,6 +1,6 @@
 import type { FastifyInstance, FastifyRequest } from 'fastify';
 import type { Pool } from 'pg';
-import type { GrpcMembership } from '../../media/src/membership-grpc.js';
+import type { EventMembership } from './membership.js';
 import { installMembers, memberFor } from '../../../packages/member-auth/requests.js';
 import { EventRepository, type EventInput } from './repository.js';
 import { Ajv } from 'ajv';
@@ -17,13 +17,19 @@ const validAnswer = ajv.compile<{ choice: 'yes' | 'no' | 'maybe' }>(schemas.Rsvp
 const uuid = /^[0-9a-f]{8}-(?:[0-9a-f]{4}-){3}[0-9a-f]{12}$/i;
 const collection = '/v1/groups/:groupId/events';
 const item = collection + '/:eventId';
-type Peer = Pick<GrpcMembership, 'membership' | 'ready'>;
+type Peer = Pick<EventMembership, 'membership' | 'ready'>;
 type Params = { groupId: string; eventId: string };
 
 export function readiness(pool: Pool, peer: Peer) {
   return async () => {
     await Promise.all([peer.ready(), pool.query('SELECT 1 FROM events, event_rsvps, event_idempotency LIMIT 0')]);
   };
+}
+
+// Keep the UTC year representable by both PostgreSQL and the four-digit page cursor.
+function validStart(value: string) {
+  const year = new Date(value).getUTCFullYear();
+  return year >= 1 && year <= 9999;
 }
 
 function validZone(zone: string) {
@@ -56,6 +62,7 @@ export function register(app: FastifyInstance, pool?: Pool, peer?: Peer) {
       ['invalid_input', [400, 'INVALID_INPUT']],
       ['invalid_cursor', [400, 'INVALID_CURSOR']],
       ['denied', [403, 'ACCESS_DENIED']],
+      ['unknown_group', [404, 'GROUP_NOT_FOUND']],
       ['not_found', [404, 'EVENT_NOT_FOUND']],
       ['conflict', [409, 'IDEMPOTENCY_CONFLICT']],
     ]);
@@ -87,7 +94,8 @@ export function register(app: FastifyInstance, pool?: Pool, peer?: Peer) {
     const input = request.body;
     if (typeof key !== 'string' || key.length < 16 || key.length > 512 ||
         !validEvent(input) || !input.title.trim() || !input.place.trim() ||
-        !validZone(input.timeZone) || !Number.isFinite(Date.parse(input.startsAt))) {
+        input.title.includes('\0') || input.place.includes('\0') ||
+        !validZone(input.timeZone) || !validStart(input.startsAt)) {
       throw Error('invalid_input');
     }
     const result = await repository.create(groupId, userId, key, input);

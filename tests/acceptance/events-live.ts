@@ -33,6 +33,7 @@ export async function verifyEvents(p: Providers, edge: string, service: string) 
       assert.equal(joined.status, 204);
     }
     const path = base + '/events';
+    assert.equal((await p.api(owner, edge, '/v1/groups/' + randomUUID() + '/events')).status, 404);
     assert.equal((await p.trustedFetch(edge + path)).status, 401);
     assert.equal((await p.trustedFetch(edge + path, { headers: { authorization: 'Bearer invalid' } })).status, 401);
     const input = { title: 'Picnic', place: 'Park', startsAt: '2027-01-16T12:00:00+05:30',
@@ -51,6 +52,8 @@ export async function verifyEvents(p: Providers, edge: string, service: string) 
     assert.equal((await p.api(member, edge, path, 'POST', later, undefined, key)).status, 409);
     assert.equal((await p.api(owner, edge, path, 'POST', later)).status, 201);
     for (const changes of [{ title: '' }, { timeZone: 'Invalid/Zone' }, { organizerId: randomUUID() },
+      { title: 'Bad\0title' }, { place: 'Bad\0place' },
+      { startsAt: '0000-01-01T00:00:00Z' }, { startsAt: '9999-12-31T23:59:59-01:00' },
       { reminderMinutes: [-1] }, { startsAt: '2027-02-30T00:00:00Z' }]) {
       assert.equal((await p.api(owner, edge, path, 'POST', { ...input, ...changes })).status, 400);
     }

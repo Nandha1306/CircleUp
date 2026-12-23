@@ -117,7 +117,7 @@ export async function startLocalProviders(options: {
   // Fastify's custom serverFactory address label defaults to HTTP even for our HTTPS server.
   // Linux containers reach the host bridge, not its loopback listener. Only expose
   // these non-production fixture listeners when gateway acceptance requires mTLS.
-  const gatewayFixture = process.env.A06_GATEWAY_TEST === '1' || process.env.RELEASE_GATEWAY_TEST === '1';
+  const gatewayFixture = process.env.CU058_ACCEPTANCE === '1' || process.env.A06_GATEWAY_TEST === '1' || process.env.RELEASE_GATEWAY_TEST === '1';
   const fixtureHost = gatewayFixture && process.env.CIRCLEUP_LOCAL_MTLS === '1' && process.platform !== 'win32'
     ? '0.0.0.0'
     : '127.0.0.1';

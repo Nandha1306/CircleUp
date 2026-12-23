@@ -20,7 +20,7 @@ type EventRow = {
   id: string;
   organizer_id: string;
   title: string;
-  starts_at: Date | string;
+  starts_at: string;
   time_zone: string;
   place: string;
   reminder_minutes: number[];
@@ -29,15 +29,21 @@ type EventRow = {
   maybe_count: number | string;
 };
 
-const cursorPattern = /^(\d{4}-\d\d-\d\dT\d\d:\d\d:\d\d\.\d{3}Z)\|([0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12})$/i;
+const cursorPattern = /^(\d{4}-\d\d-\d\dT\d\d:\d\d:\d\d\.\d{3,6}Z)\|([0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12})$/i;
 
 function validCursorTime(value: string): boolean {
   const parsed = new Date(value);
-  return !Number.isNaN(parsed.valueOf()) && parsed.toISOString() === value;
+  return parsed.getUTCFullYear() >= 1 && parsed.toISOString() === value.slice(0, 23) + 'Z';
+}
+
+// Date handles offsets but only retains milliseconds. Preserve the fractional tail.
+function utcStart(value: string) {
+  const fraction = /\.(\d+)/.exec(value)?.[1] ?? '';
+  return new Date(value).toISOString().slice(0, 23) + fraction.slice(3).replace(/0+$/, '') + 'Z';
 }
 
 function encodeEvent(row: EventRow): Event {
-  const startsAt = row.starts_at instanceof Date ? row.starts_at.toISOString() : new Date(row.starts_at).toISOString();
+  const startsAt = utcStart(row.starts_at);
   return {
     id: row.id,
     organizerId: row.organizer_id,
@@ -56,7 +62,9 @@ function encodeEvent(row: EventRow): Event {
   };
 }
 
-const selection = `SELECT e.id, e.organizer_id, e.title, e.starts_at, e.time_zone, e.place,
+const selection = `SELECT e.id, e.organizer_id, e.title,
+  to_char(e.starts_at AT TIME ZONE 'UTC', 'YYYY-MM-DD"T"HH24:MI:SS.US"Z"') AS starts_at,
+  e.time_zone, e.place,
   e.reminder_minutes,
   count(r.user_id) FILTER (WHERE r.choice = 'yes')::int AS yes_count,
   count(r.user_id) FILTER (WHERE r.choice = 'no')::int AS no_count,
@@ -70,7 +78,7 @@ export class EventRepository {
     if (!key || key.length > 512) throw new Error('invalid_input');
     const details: EventInput = {
       title: input.title,
-      startsAt: new Date(input.startsAt).toISOString(),
+      startsAt: utcStart(input.startsAt),
       timeZone: input.timeZone,
       place: input.place,
       reminderMinutes: input.reminderMinutes ?? [],
@@ -95,7 +103,7 @@ export class EventRepository {
       const inserted = await client.query<{ id: string }>(
         `INSERT INTO events (group_id, organizer_id, title, starts_at, time_zone, place, reminder_minutes)
          VALUES ($1,$2,$3,$4,$5,$6,$7) RETURNING id`,
-        [groupId, userId, details.title, details.startsAt, details.timeZone, details.place, details.reminderMinutes],
+        [groupId, userId, details.title, details.startsAt.slice(0, -1).slice(0, 26) + 'Z', details.timeZone, details.place, details.reminderMinutes],
       );
       await client.query(
         `INSERT INTO event_idempotency (group_id, organizer_id, idempotency_key, request_hash, event_id)
@@ -129,7 +137,7 @@ export class EventRepository {
     const last = rows.at(-1);
     return {
       items: rows.map(encodeEvent),
-      ...(hasMore && last ? { nextCursor: `${last.starts_at instanceof Date ? last.starts_at.toISOString() : new Date(last.starts_at).toISOString()}|${last.id}` } : {}),
+      ...(hasMore && last ? { nextCursor: `${utcStart(last.starts_at)}|${last.id}` } : {}),
     };
   }
 

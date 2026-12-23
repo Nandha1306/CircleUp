@@ -1,6 +1,6 @@
 import pg from 'pg';
 import { start } from '../../../packages/server/index.js';
-import { GrpcMembership } from '../../media/src/membership-grpc.js';
+import { EventMembership } from './membership.js';
 import { register, readiness } from './routes.js';
 
 const connectionString = process.env.EVENTS_DATABASE_URL;
@@ -13,8 +13,8 @@ if (!connectionString) {
 
 async function startConfigured(connectionString: string) {
   const pool = new pg.Pool({ connectionString, max: 10, connectionTimeoutMillis: 2000 });
-  const peer = new GrpcMembership({
-    address: process.env.EVENTS_GROUPS_GRPC_ADDRESS ?? 'groups:9102',
+  const peer = new EventMembership(process.env.EVENTS_GROUPS_GRPC_ADDRESS ?? 'groups:9102', {
+
     caPath: process.env.EVENTS_GROUPS_CA_FILE ?? '/run/tls/ca.pem',
     certPath: process.env.EVENTS_GROUPS_CERT_FILE ?? '/run/tls/cert.pem',
     keyPath: process.env.EVENTS_GROUPS_KEY_FILE ?? '/run/tls/key.pem',

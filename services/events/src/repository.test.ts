@@ -44,6 +44,21 @@ describe.skipIf(process.env.EVENTS_DB_TEST !== '1')('Events PostgreSQL repositor
     await expect(repository.create(groupId, userId, key, { ...input, title: 'Different' })).rejects.toThrow('conflict');
   });
 
+  it('distinguishes fractional starts in retries and page cursors', async () => {
+    const id = group();
+    const organizer = user();
+    const key = randomUUID();
+    const early = { ...input, startsAt: '2027-01-16T12:00:00.0001+05:30' };
+    const late = { ...input, startsAt: '2027-01-16T12:00:00.0009+05:30' };
+    const first = await repository.create(id, organizer, key, early);
+    expect(first.details.startsAt).toBe('2027-01-16T06:30:00.0001Z');
+    await expect(repository.create(id, organizer, key, late)).rejects.toThrow('conflict');
+    const second = await repository.create(id, organizer, randomUUID(), late);
+    const page = await repository.list(id, 1);
+    expect(page.items).toEqual([first]);
+    expect((await repository.list(id, 1, page.nextCursor)).items).toEqual([second]);
+  });
+
   it('paginates by stable cursor and rejects malformed cursors', async () => {
     const groupId = group(); const userId = user();
     const first = await repository.create(groupId, userId, randomUUID(), input);

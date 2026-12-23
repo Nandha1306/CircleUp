@@ -17,6 +17,8 @@ if (!userId) throw Error('denied');
 The question mark stops the property lookup if there is no verified member.
 This has the same effect as first checking whether memberFor returned an object
 and then reading its userId. A field sent in JSON cannot supply that identity.
+The [Events client](../../services/events/src/membership.ts) maps an unknown
+group to HTTP 404 and an unavailable Groups server to 503.
 The handler waits for Groups on every request, including retries. Only active
 owners and members of a group with features available can continue. A failed
 dependency check stops processing before any data is returned.
@@ -41,8 +43,13 @@ lock and undoes both writes together. A retry reads current counts.
 
 [Migration 001](../../services/events/migrations/001_events.sql) stores the instant
 and zone separately. Noon on 16 January 2027 in Asia/Kolkata becomes 06:30 UTC.
-The list orders by instant and then event ID so simultaneous starts can be paged.
-The next cursor carries both values. Pass it back unchanged as a query parameter.
+The API rejects embedded null characters in title and place because PostgreSQL
+cannot store them. The UTC year must fit 0001 through 9999 so the next cursor
+can represent it. The list orders by instant and then event ID so simultaneous starts can be paged.
+The next cursor carries both values.
+JavaScript Date retains milliseconds. utcStart keeps extra fractional digits
+for retry comparisons and PostgreSQL stores up to six decimal places.
+The query reads UTC text so a page boundary retains all six digits. Pass it back unchanged as a query parameter.
 
 ```sql
 ON CONFLICT (event_id,user_id) DO UPDATE SET choice=EXCLUDED.choice,updated_at=now()

@@ -9,6 +9,7 @@ import pg from 'pg';
 import sharp from 'sharp';
 import { TOTP, Secret } from 'otpauth';
 import { startLocalProviders } from './providers';
+import { EventMembership } from '../../services/events/src/membership';
 import { register as eventRoutes, readiness } from '../../services/events/src/routes';
 import { registerDocs } from '../../services/events/src/swagger';
 import { localGateway } from './gateway';
@@ -107,11 +108,14 @@ const media = createService('media', app => mediaRoutes(app, {
   access: memberAccess(peer), outbox: dispatcher, membershipPeer: peer,
 }));
 process.env.DATABASE_URL = base + 'circleup_notifications';
+const eventPeer = new EventMembership('localhost:' + providers.membershipPort, providers.memberTls);
 const eventApp = createService('events', app => {
-  eventRoutes(app, eventPool, peer);
+  app.addHook('onClose', async () => eventPeer.close());
+  eventRoutes(app, eventPool, eventPeer);
   registerDocs(app);
-}, readiness(eventPool, peer));
-const eventUrl = (await eventApp.listen({ host: '127.0.0.1', port: 8110 })).replace('http:', 'https:');
+}, readiness(eventPool, eventPeer));
+const eventUrl = (await eventApp.listen({ host: providers.fixtureHost, port: 8110 }))
+  .replace('http:', 'https:').replace('0.0.0.0', '127.0.0.1');
 const notifications = createService('notifications', notificationRoutes);
 const address = async (app: typeof media) => (await app.listen({ host: '127.0.0.1', port: 0 })).replace('http:', 'https:');
 const urls = { ...providers.urls, events: eventUrl, media: await address(media), notifications: await address(notifications) };
