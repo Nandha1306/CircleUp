@@ -12,8 +12,12 @@ export interface CallRow {
   status: 'ringing' | 'active' | 'ended';
   started_by: string;
   max_participants: number;
+  created_at: Date;
   expires_at: Date;
 }
+
+/** How long people are rung; the sweeper ends an unanswered call at the same moment. */
+export const RING_SECONDS = 60;
 
 export type EndReason = 'ended_by_user' | 'empty' | 'expired' | 'unanswered';
 
@@ -35,20 +39,39 @@ export async function transaction<T>(pool: Pool, work: (db: PoolClient) => Promi
   }
 }
 
-/** Keep only the public fields that the API contract allows. */
-export function callView(call: CallRow) {
+/** Describe a call to one member, with only the public fields and their own answer. */
+async function callView(db: Pool | PoolClient, call: CallRow, userId: string) {
+  const { rows: [answers] } = await db.query<{
+    present: boolean | null;
+    declined: boolean;
+    declines: number;
+  }>(
+    `SELECT (SELECT left_at IS NULL FROM call_participants WHERE call_id=$1 AND user_id=$2) AS present,
+       count(*) FILTER (WHERE user_id=$2)>0 AS declined,count(*)::int AS declines
+     FROM call_declines WHERE call_id=$1`,
+    [call.id, userId],
+  );
+  // "present" is null when this person never joined.
+  const response = answers.present ? 'joined'
+    : answers.declined ? 'declined'
+      : answers.present === false ? 'left' : 'none';
+
   return {
     id: call.id,
     mode: call.mode,
     status: call.status,
     expiresAt: call.expires_at.toISOString(),
+    startedBy: call.started_by,
+    ringsUntil: new Date(call.created_at.getTime() + RING_SECONDS * 1000).toISOString(),
+    response,
+    declinedCount: answers.declines,
   };
 }
 
 /** Save a call event in the same transaction as the change that caused it. */
 async function queueEvent(
   db: PoolClient,
-  type: 'call.ringing' | 'call.ended',
+  type: 'call.ringing' | 'call.changed' | 'call.ended',
   call: CallRow,
   requestId: string,
 ): Promise<void> {
@@ -174,7 +197,7 @@ export function startCall(
     if (retry.callId) {
       const call = (await db.query<CallRow>('SELECT * FROM calls WHERE id=$1', [retry.callId])).rows[0];
 
-      return callView(call);
+      return callView(db, call, actor.userId);
     }
 
     const { rows: [policy] } = await db.query(
@@ -221,18 +244,18 @@ export function startCall(
       return fail(503, 'DEPENDENCY_UNAVAILABLE');
     }
 
-    return callView(call);
+    return callView(db, call, actor.userId);
   });
 }
 
 /** Return the group's live call, or 404 when there is none. */
-export async function activeCall(pool: Pool, groupId: string) {
+export async function activeCall(pool: Pool, groupId: string, userId: string) {
   const call = (await pool.query<CallRow>(
     `SELECT * FROM calls WHERE group_id=$1 AND status<>'ended' AND expires_at>now()`,
     [groupId],
   )).rows[0];
 
-  return call ? callView(call) : fail(404, 'NO_ACTIVE_CALL');
+  return call ? callView(pool, call, userId) : fail(404, 'NO_ACTIVE_CALL');
 }
 
 /** Record the user as a participant within the cap, then issue a fresh room grant. */
@@ -240,9 +263,9 @@ export async function joinCall(
   pool: Pool,
   liveKit: LiveKit,
   actor: Actor,
-  input: { groupId: string; callId: string; key: string },
+  input: { groupId: string; callId: string; key: string; requestId: string },
 ): Promise<RoomGrant> {
-  const { groupId, callId, key } = input;
+  const { groupId, callId, key, requestId } = input;
 
   await transaction(pool, async db => {
     const retry = await receipt(db, actor.userId, 'join', key, [groupId, callId]);
@@ -271,11 +294,45 @@ export async function joinCall(
        AND (SELECT count(*) FROM call_participants WHERE call_id=$1)>=2`,
       [callId],
     );
+    // Joining replaces an earlier "no".
+    await db.query('DELETE FROM call_declines WHERE call_id=$1 AND user_id=$2', [callId, actor.userId]);
+    // Tells this person's other devices to stop ringing.
+    if (!present.mine) await queueEvent(db, 'call.changed', call, requestId);
+
     await retry.save(callId);
   });
 
   // Signed after COMMIT, so anyone holding a token is already recorded as joined.
   return liveKit.grant(actor.userId, callId);
+}
+
+/** Say no to a call: stop ringing this person everywhere while the call goes on for others. */
+export function declineCall(
+  pool: Pool,
+  actor: Actor,
+  input: { groupId: string; callId: string; requestId: string },
+): Promise<void> {
+  return transaction(pool, async db => {
+    const call = await lockCall(db, input.groupId, input.callId);
+
+    // Nothing rings any more, so there is nothing to refuse.
+    if (call.status === 'ended') return;
+
+    const present = await db.query(
+      'SELECT 1 FROM call_participants WHERE call_id=$1 AND user_id=$2 AND left_at IS NULL',
+      [call.id, actor.userId],
+    );
+
+    if (present.rowCount) return fail(409, 'ALREADY_IN_CALL');
+
+    const declined = await db.query(
+      'INSERT INTO call_declines(call_id,user_id) VALUES($1,$2) ON CONFLICT DO NOTHING',
+      [call.id, actor.userId],
+    );
+
+    // A repeated press changes nothing, so nobody needs to hear about it.
+    if (declined.rowCount) await queueEvent(db, 'call.changed', call, input.requestId);
+  });
 }
 
 /** Leave a call; repeating it is harmless and the last person ends the call. */
