@@ -150,6 +150,288 @@
         }
       }
     },
+    "/auth/guardianship": {
+      "get": {
+        "operationId": "getGuardianship",
+        "summary": "Read parent links for the signed-in account",
+        "tags": [
+          "Identity"
+        ],
+        "x-upstream-port": 8101,
+        "x-use-cases": [
+          "UC-01"
+        ],
+        "description": "Shows who supervises me (guardians), who asked me to be their parent (requests) and whom I supervise (children). Also works for a teen who is waiting for a parent. Birth dates are never returned.",
+        "security": [
+          {
+            "bearerAuth": []
+          },
+          {
+            "webSession": []
+          }
+        ],
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/ProfileClient"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Current parent links",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Guardianship"
+                },
+                "example": {
+                  "accountState": "WAITING_FOR_PARENT",
+                  "guardians": [
+                    {
+                      "id": "00000000-0000-4000-8000-000000000009",
+                      "status": "PENDING",
+                      "createdAt": "2026-12-24T09:00:00.000Z",
+                      "expiresAt": "2026-12-31T09:00:00.000Z",
+                      "email": "parent@example.org"
+                    }
+                  ],
+                  "requests": [],
+                  "children": []
+                }
+              }
+            }
+          },
+          "401": {
+            "$ref": "#/components/responses/Error401"
+          },
+          "403": {
+            "$ref": "#/components/responses/Error403"
+          },
+          "503": {
+            "$ref": "#/components/responses/Error503"
+          }
+        }
+      }
+    },
+    "/auth/guardian-links": {
+      "post": {
+        "operationId": "requestGuardian",
+        "summary": "Ask a parent to approve this teen account",
+        "tags": [
+          "Identity"
+        ],
+        "x-upstream-port": 8101,
+        "x-use-cases": [
+          "UC-01"
+        ],
+        "description": "Only for an account under 18. At most two open links and five new requests in 24 hours. A request expires after seven days. Repeating an open request returns it with 200. The reply never says whether the parent already has an account.",
+        "security": [
+          {
+            "bearerAuth": []
+          },
+          {
+            "webSession": []
+          }
+        ],
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/ProfileClient"
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/GuardianRequest"
+              },
+              "example": {
+                "email": "parent@example.org"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "The request was already open",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/GuardianLink"
+                },
+                "example": {
+                  "id": "00000000-0000-4000-8000-000000000009",
+                  "status": "PENDING",
+                  "createdAt": "2026-12-24T09:00:00.000Z",
+                  "expiresAt": "2026-12-31T09:00:00.000Z"
+                }
+              }
+            }
+          },
+          "201": {
+            "description": "Request created",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/GuardianLink"
+                },
+                "example": {
+                  "id": "00000000-0000-4000-8000-000000000009",
+                  "status": "PENDING",
+                  "createdAt": "2026-12-24T09:00:00.000Z",
+                  "expiresAt": "2026-12-31T09:00:00.000Z"
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/Error400"
+          },
+          "401": {
+            "$ref": "#/components/responses/Error401"
+          },
+          "403": {
+            "$ref": "#/components/responses/Error403"
+          },
+          "409": {
+            "$ref": "#/components/responses/Error409"
+          },
+          "429": {
+            "$ref": "#/components/responses/Error429"
+          },
+          "503": {
+            "$ref": "#/components/responses/Error503"
+          }
+        }
+      }
+    },
+    "/auth/guardian-links/{linkId}/decision": {
+      "post": {
+        "operationId": "decideGuardianLink",
+        "summary": "Accept or decline a teen's request",
+        "tags": [
+          "Identity"
+        ],
+        "x-upstream-port": 8101,
+        "x-use-cases": [
+          "UC-01"
+        ],
+        "description": "Only the adult whose verified sign-in email was invited can answer. Accept needs the version of the consent text that was shown. The answer and its consent record are saved together. Repeating the same answer changes nothing.",
+        "security": [
+          {
+            "bearerAuth": []
+          },
+          {
+            "webSession": []
+          }
+        ],
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/ProfileClient"
+          },
+          {
+            "name": "linkId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            },
+            "example": "00000000-0000-4000-8000-000000000009"
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/GuardianDecision"
+              },
+              "example": {
+                "decision": "accept",
+                "consentVersion": "v1"
+              }
+            }
+          }
+        },
+        "responses": {
+          "204": {
+            "description": "Answer saved"
+          },
+          "400": {
+            "$ref": "#/components/responses/Error400"
+          },
+          "401": {
+            "$ref": "#/components/responses/Error401"
+          },
+          "403": {
+            "$ref": "#/components/responses/Error403"
+          },
+          "404": {
+            "$ref": "#/components/responses/Error404"
+          },
+          "409": {
+            "$ref": "#/components/responses/Error409"
+          },
+          "503": {
+            "$ref": "#/components/responses/Error503"
+          }
+        }
+      }
+    },
+    "/auth/guardian-links/{linkId}": {
+      "delete": {
+        "operationId": "endGuardianLink",
+        "summary": "Cancel a request or withdraw consent",
+        "tags": [
+          "Identity"
+        ],
+        "x-upstream-port": 8101,
+        "x-use-cases": [
+          "UC-01"
+        ],
+        "description": "A teen can cancel an unanswered request. A parent can withdraw an approved link; when no other parent remains, every login of the teen is revoked.",
+        "security": [
+          {
+            "bearerAuth": []
+          },
+          {
+            "webSession": []
+          }
+        ],
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/ProfileClient"
+          },
+          {
+            "name": "linkId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            },
+            "example": "00000000-0000-4000-8000-000000000009"
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "Link ended"
+          },
+          "401": {
+            "$ref": "#/components/responses/Error401"
+          },
+          "403": {
+            "$ref": "#/components/responses/Error403"
+          },
+          "404": {
+            "$ref": "#/components/responses/Error404"
+          },
+          "503": {
+            "$ref": "#/components/responses/Error503"
+          }
+        }
+      }
+    },
     "/auth/otp/request": {
       "post": {
         "operationId": "requestOtp",
@@ -7056,6 +7338,13 @@
             "enum": [
               "Bearer"
             ]
+          },
+          "accountState": {
+            "type": "string",
+            "enum": [
+              "WAITING_FOR_PARENT"
+            ],
+            "description": "Present only for a teen who still needs a parent's approval. The access token then works only for sign-out and parent links; refresh again after approval."
           }
         },
         "required": [
@@ -9152,6 +9441,241 @@
             "type": "string",
             "minLength": 1,
             "maxLength": 400
+          }
+        }
+      },
+      "GuardianLink": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "id",
+          "status",
+          "createdAt"
+        ],
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "status": {
+            "type": "string",
+            "enum": [
+              "PENDING",
+              "ACTIVE"
+            ]
+          },
+          "createdAt": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "expiresAt": {
+            "type": "string",
+            "format": "date-time"
+          }
+        }
+      },
+      "GuardianRequest": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "email"
+        ],
+        "properties": {
+          "email": {
+            "type": "string",
+            "format": "email",
+            "maxLength": 254
+          }
+        }
+      },
+      "GuardianDecision": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "decision"
+        ],
+        "properties": {
+          "decision": {
+            "type": "string",
+            "enum": [
+              "accept",
+              "decline"
+            ]
+          },
+          "consentVersion": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 40
+          }
+        }
+      },
+      "Guardianship": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "accountState",
+          "guardians",
+          "requests",
+          "children"
+        ],
+        "properties": {
+          "accountState": {
+            "type": "string",
+            "enum": [
+              "ACTIVE",
+              "WAITING_FOR_PARENT"
+            ]
+          },
+          "guardians": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "additionalProperties": false,
+              "required": [
+                "id",
+                "status",
+                "createdAt",
+                "email"
+              ],
+              "properties": {
+                "id": {
+                  "type": "string",
+                  "format": "uuid"
+                },
+                "status": {
+                  "type": "string",
+                  "enum": [
+                    "PENDING",
+                    "ACTIVE"
+                  ]
+                },
+                "createdAt": {
+                  "type": "string",
+                  "format": "date-time"
+                },
+                "expiresAt": {
+                  "type": "string",
+                  "format": "date-time"
+                },
+                "email": {
+                  "type": "string",
+                  "format": "email",
+                  "maxLength": 254
+                },
+                "displayName": {
+                  "type": "string"
+                }
+              }
+            }
+          },
+          "requests": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "additionalProperties": false,
+              "required": [
+                "id",
+                "status",
+                "createdAt",
+                "child"
+              ],
+              "properties": {
+                "id": {
+                  "type": "string",
+                  "format": "uuid"
+                },
+                "status": {
+                  "type": "string",
+                  "enum": [
+                    "PENDING",
+                    "ACTIVE"
+                  ]
+                },
+                "createdAt": {
+                  "type": "string",
+                  "format": "date-time"
+                },
+                "expiresAt": {
+                  "type": "string",
+                  "format": "date-time"
+                },
+                "child": {
+                  "type": "object",
+                  "additionalProperties": false,
+                  "required": [
+                    "displayName",
+                    "email"
+                  ],
+                  "properties": {
+                    "displayName": {
+                      "type": "string"
+                    },
+                    "email": {
+                      "type": "string",
+                      "format": "email",
+                      "maxLength": 254
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "children": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "additionalProperties": false,
+              "required": [
+                "id",
+                "status",
+                "createdAt",
+                "child"
+              ],
+              "properties": {
+                "id": {
+                  "type": "string",
+                  "format": "uuid"
+                },
+                "status": {
+                  "type": "string",
+                  "enum": [
+                    "PENDING",
+                    "ACTIVE"
+                  ]
+                },
+                "createdAt": {
+                  "type": "string",
+                  "format": "date-time"
+                },
+                "expiresAt": {
+                  "type": "string",
+                  "format": "date-time"
+                },
+                "child": {
+                  "type": "object",
+                  "additionalProperties": false,
+                  "required": [
+                    "id",
+                    "displayName",
+                    "email"
+                  ],
+                  "properties": {
+                    "id": {
+                      "type": "string",
+                      "format": "uuid"
+                    },
+                    "displayName": {
+                      "type": "string"
+                    },
+                    "email": {
+                      "type": "string",
+                      "format": "email",
+                      "maxLength": 254
+                    }
+                  }
+                }
+              }
+            }
           }
         }
       }
