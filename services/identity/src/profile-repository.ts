@@ -4,6 +4,20 @@ import type { MemberProfile, ProfileRepository } from './profile.js';
 // Never select DOB or consent metadata into a public profile response.
 const publicColumns = `id, email, display_name AS "displayName", region, true AS "dateOfBirthLocked"`;
 
+/** Read the only two account fields another service may show to circle members. */
+export class PostgresDisplayNames {
+  constructor(private readonly pool: Pool) {}
+
+  /** Return the id and display name of each known account; unknown ids are left out. */
+  async displayNames(accountIds: string[]): Promise<{ id: string; displayName: string }[]> {
+    const result = await this.pool.query<{ id: string; displayName: string }>(
+      'SELECT id, display_name AS "displayName" FROM identity.accounts WHERE id = ANY($1::uuid[])',
+      [accountIds],
+    );
+    return result.rows;
+  }
+}
+
 export class PostgresProfileRepository implements ProfileRepository {
   constructor(private readonly pool: Pool) {}
 

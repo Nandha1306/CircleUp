@@ -22,6 +22,24 @@ service GuardianshipService {
   rpc ListChildren(ListChildrenRequest) returns (Children);
 }
 
+// Public display names for member lists. Never returns email, birth date or region.
+service ProfileService {
+  rpc ListDisplayNames(ListDisplayNamesRequest) returns (DisplayNames);
+}
+
+// 1 to 200 ids per request.
+message ListDisplayNamesRequest {
+  repeated string user_ids = 1;
+}
+
+message DisplayNames {
+  message Account {
+    string id = 1;
+    string display_name = 2;
+  }
+  repeated Account accounts = 1;
+}
+
 message CheckGuardianRequest {
   string guardian_id = 1;
   string child_id = 2;

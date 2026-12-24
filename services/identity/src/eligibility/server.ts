@@ -21,6 +21,9 @@ export interface EligibilityListenerOptions {
     isGuardian(guardianId: string, childId: string): Promise<boolean>;
     children(guardianId: string): Promise<{ id: string; displayName: string }[]>;
   };
+  profiles?: {
+    displayNames(userIds: string[]): Promise<{ id: string; displayName: string }[]>;
+  };
 }
 
 /** Require authenticated Groups transport; plaintext is limited to explicit loopback tests. */
@@ -46,41 +49,65 @@ export async function startEligibility(service: EligibilityService, options: Eli
       allowed.some(value => value.toUpperCase() === auth.sslPeerCertificate?.fingerprint256));
   }
 
+  /** Check the caller and the ids, then answer or report that the lookup is unavailable. */
+  function guarded<T>(
+    valid: (request: T) => boolean,
+    answer: (request: T) => Promise<object>,
+    unavailable: string,
+  ) {
+    return async (call: grpc.ServerUnaryCall<T, unknown>, done: grpc.sendUnaryData<unknown>) => {
+      if (!knownService(call)) {
+        done({ code: grpc.status.PERMISSION_DENIED, message: 'Service is not authorized' });
+        return;
+      }
+      if (!valid(call.request)) {
+        done({ code: grpc.status.INVALID_ARGUMENT, message: 'Invalid account identity' });
+        return;
+      }
+      try {
+        const reply = await answer(call.request);
+        if (!call.cancelled) done(null, reply);
+      } catch {
+        if (!call.cancelled) done({ code: grpc.status.UNAVAILABLE, message: unavailable });
+      }
+    };
+  }
+
+  /** Accept only UUID text, so nothing else reaches a database query. */
+  const isId = (id: string) => /^[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}$/i.test(id);
+
   if (options.guardians) {
     const definition = loadSync('docs v2/internal.proto')[
       'circleup.internal.v1.GuardianshipService'
     ] as grpc.ServiceDefinition;
-    const isId = (id: string) => /^[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}$/i.test(id);
-
-    /** Check the caller and the ids, then answer or report that Identity is unavailable. */
-    function guarded<T>(ids: (request: T) => string[], answer: (request: T) => Promise<object>) {
-      return async (call: grpc.ServerUnaryCall<T, unknown>, done: grpc.sendUnaryData<unknown>) => {
-        if (!knownService(call)) {
-          done({ code: grpc.status.PERMISSION_DENIED, message: 'Service is not authorized' });
-          return;
-        }
-        if (!ids(call.request).every(isId)) {
-          done({ code: grpc.status.INVALID_ARGUMENT, message: 'Invalid account identity' });
-          return;
-        }
-        try {
-          const reply = await answer(call.request);
-          if (!call.cancelled) done(null, reply);
-        } catch {
-          if (!call.cancelled) done({ code: grpc.status.UNAVAILABLE, message: 'Guardianship unavailable' });
-        }
-      };
-    }
-
     const guardians = options.guardians;
     server.addService(definition, {
       CheckGuardian: guarded<{ guardianId: string; childId: string }>(
-        request => [request.guardianId, request.childId],
+        request => isId(request.guardianId) && isId(request.childId),
         async request => ({ active: await guardians.isGuardian(request.guardianId, request.childId) }),
+        'Guardianship unavailable',
       ),
       ListChildren: guarded<{ guardianId: string }>(
-        request => [request.guardianId],
+        request => isId(request.guardianId),
         async request => ({ children: await guardians.children(request.guardianId) }),
+        'Guardianship unavailable',
+      ),
+    });
+  }
+  if (options.profiles) {
+    const definition = loadSync('docs v2/internal.proto')[
+      'circleup.internal.v1.ProfileService'
+    ] as grpc.ServiceDefinition;
+    const profiles = options.profiles;
+    server.addService(definition, {
+      // An empty repeated field arrives as undefined.
+      ListDisplayNames: guarded<{ userIds?: string[] }>(
+        ({ userIds = [] }) => userIds.length > 0 && userIds.length <= 200 && userIds.every(isId),
+        async ({ userIds = [] }) => ({
+          // Copy the two public fields, so a wider query result can never be sent.
+          accounts: (await profiles.displayNames(userIds)).map(({ id, displayName }) => ({ id, displayName })),
+        }),
+        'Display names unavailable',
       ),
     });
   }
