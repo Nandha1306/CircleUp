@@ -19,6 +19,25 @@ export interface MemberProfile {
   dateOfBirthLocked: true;
 }
 
+export interface Guardianship {
+  accountState: 'ACTIVE' | 'WAITING_FOR_PARENT';
+  guardians: {
+    id: string;
+    email: string;
+    status: 'PENDING' | 'ACTIVE';
+    expiresAt?: string;
+  }[];
+  requests: {
+    id: string;
+    child: { displayName: string; email: string };
+    expiresAt?: string;
+  }[];
+  children: {
+    id: string;
+    child: { id: string; displayName: string; email: string };
+  }[];
+}
+
 /** Public labels are decoded for presentation only; every API independently verifies the credential. */
 export function readMemberIdentity(token: string): MemberIdentity {
   const value = JSON.parse(decodeURIComponent(Array.from(atob(token.split('.')[1].replaceAll('-', '+').replaceAll('_', '/')))
@@ -32,6 +51,7 @@ export function readMemberIdentity(token: string): MemberIdentity {
 /** Keep access/refresh state in memory and serialize refresh so concurrent API calls cannot replay it. */
 export class MemberSession {
   identity?: MemberIdentity;
+  waiting = false;
   private token?: string;
   private refreshToken?: string;
   private refreshing?: Promise<string>;
@@ -68,7 +88,8 @@ export class MemberSession {
         body: body ? JSON.stringify(body) : undefined,
       });
       if (!response.ok) {
-        const error = Object.assign(new Error(response.status === 429 ? 'Wait before requesting another code.' : 'Identity request denied or unavailable.'), { status: response.status });
+        const error = Object.assign(new Error(response.status === 429
+          ? 'Wait before requesting another code.' : 'Identity request denied or unavailable.'), { status: response.status });
         throw error;
       }
       return response.status === 204 ? undefined : await response.json();
@@ -99,6 +120,58 @@ export class MemberSession {
     return result;
   }
 
+  /** Reject guardian replies that belong to a login which has since ended. */
+  private async authorized<T>(
+    path: string,
+    body?: object,
+    method = 'GET',
+  ): Promise<T> {
+    const epoch = this.generation;
+    const token = await this.access();
+    if (epoch !== this.generation) throw new Error('Session changed');
+
+    const result = await this.call(
+      path,
+      body,
+      method,
+      this.options.platform === 'mobile' ? token : undefined,
+    ) as T;
+
+    if (epoch !== this.generation) throw new Error('Session changed');
+    return result;
+  }
+
+  guardianship(): Promise<Guardianship> {
+    return this.authorized('guardianship');
+  }
+
+  askParent(email: string): Promise<unknown> {
+    return this.authorized('guardian-links', { email }, 'POST');
+  }
+
+  answerChild(id: string, decision: 'accept' | 'decline'): Promise<void> {
+    return this.authorized('guardian-links/' + encodeURIComponent(id) + '/decision', {
+      decision,
+      ...(decision === 'accept' ? { consentVersion: 'v1' } : {}),
+    }, 'POST');
+  }
+
+  endLink(id: string): Promise<void> {
+    return this.authorized('guardian-links/' + encodeURIComponent(id), undefined, 'DELETE');
+  }
+
+  /** Open the app once a parent has accepted. */
+  async checkApproval(): Promise<boolean> {
+    const epoch = this.generation;
+    const { accountState } = await this.guardianship();
+    if (epoch !== this.generation) throw new Error('Session changed');
+    if (accountState !== 'ACTIVE') return false;
+
+    // Status comes first: a failed refresh ends the login. Replace the waiting token only after approval.
+    await this.renew();
+    return true;
+  }
+
   /** Commit returned credentials only if this login attempt was not disposed in the meantime. */
   async verify(email: string, code: string, profile?: { displayName: string; dateOfBirth: string; region: string; consentVersion: string }): Promise<void> {
     const epoch = this.generation;
@@ -121,7 +194,7 @@ export class MemberSession {
   }
 
   /** Exchange the refresh credential for a new pair. */
-  private async rotate(): Promise<{ accessToken: string; refreshToken?: string }> {
+  private async rotate(): Promise<{ accessToken: string; refreshToken?: string; accountState?: string }> {
     if (this.options.platform === 'mobile') {
       return this.call('session/refresh', { refreshToken: this.refreshToken });
     }
@@ -135,10 +208,11 @@ export class MemberSession {
   }
 
   /** Keep UI identity derived from the same credential; it grants no admin authority. */
-  private accept(result: { accessToken: string; refreshToken?: string }): string {
+  private accept(result: { accessToken: string; refreshToken?: string; accountState?: string }): string {
     this.identity = readMemberIdentity(result.accessToken);
     this.token = result.accessToken;
     this.refreshToken = result.refreshToken ?? this.refreshToken;
+    this.waiting = result.accountState === 'WAITING_FOR_PARENT';
     this.options.changed();
     return result.accessToken;
   }
@@ -148,13 +222,19 @@ export class MemberSession {
     if (signal?.aborted) throw new Error('Request cancelled');
     if (!this.identity || !this.token) throw Object.assign(new Error('Sign in first'), { status: 401 });
     if (this.identity.expiresAt > Date.now() + 30_000) return this.token;
+    return this.renew();
+  }
+
+  /** Exchange an expired or waiting credential, sharing rotation with every caller. */
+  private async renew(): Promise<string> {
+    if (!this.identity || !this.token) throw Object.assign(new Error('Sign in first'), { status: 401 });
+    const epoch = this.generation;
+    const userId = this.identity.userId;
+
     if (!this.refreshing) {
-      const epoch = this.generation;
-      const userId = this.identity.userId;
       this.refreshing = this.rotate()
         .then(result => {
           if (epoch !== this.generation) throw new Error('Session changed');
-          // Another tab may have signed in as someone else and replaced the shared cookie.
           if (readMemberIdentity(result.accessToken).userId !== userId) throw new Error('Session changed');
           return this.accept(result);
         })
@@ -185,6 +265,7 @@ export class MemberSession {
     this.token = this.refreshToken = undefined;
     this.refreshing = undefined;
     this.identity = undefined;
+    this.waiting = false;
     if (notify) this.options.changed();
   }
 }
