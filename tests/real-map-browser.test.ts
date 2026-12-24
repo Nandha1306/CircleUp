@@ -288,7 +288,7 @@ describe.skipIf(process.env.REAL_MAP_BROWSER_TEST !== '1')('real map through API
     const guestId = members.find((member: { userId: string }) => member.userId !== group.ownerId && member.userId !== third.identity!.userId).userId;
     const remove = owner.waitForResponse(response => response.request().method() === 'DELETE' && response.url().endsWith('/members/' + guestId));
     await owner.getByRole('button', {
-      name: 'Remove Map guest fixture (' + guestId + ')',
+      name: 'Remove Map guest fixture',
       exact: true,
     }).click();
     expect((await remove).status()).toBe(204);
