@@ -1,15 +1,15 @@
 import React, { useEffect } from 'react';
 import { AppState, View, Text } from 'react-native';
 import { park, type MapProps } from '../../packages/location-ui/model';
+
 // AppState is the native equivalent of the web visibility event.
 export function Park({ foreground, markers }: MapProps) {
   useEffect(() => {
     foreground(AppState.currentState === 'active');
-    const sub = AppState.addEventListener('change', (s) =>
-      foreground(s === 'active'),
-    );
+    const sub = AppState.addEventListener('change', s => foreground(s === 'active'));
     return () => sub.remove();
   }, [foreground]);
+
   return (
     <View
       style={{
@@ -49,7 +49,7 @@ export function Park({ foreground, markers }: MapProps) {
           {name}
         </Text>
       ))}
-      {markers.map((m) => (
+      {markers.map(m => (
         <Text
           key={m.key}
           accessibilityLabel={m.label}
