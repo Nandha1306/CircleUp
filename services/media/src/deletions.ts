@@ -29,6 +29,7 @@ export class DeletionStore {
       }
       if (receipt.rowCount) return;
       if (row.status !== 'deleted') {
+        await client.query('UPDATE media.folders SET cover_photo_id=NULL WHERE group_id=$1 AND cover_photo_id=$2', [group, photo]);
         if (row.status === 'reserved') {
           await client.query('UPDATE media.albums SET reserved_bytes=reserved_bytes-$2 WHERE group_id=$1', [group, row.bytes]);
         } else if (row.status === 'submitted' || row.status === 'ready') {

@@ -895,6 +895,9 @@
               }
             }
           },
+          "304": {
+            "description": "Authorized representation unchanged; no response body."
+          },
           "400": {
             "$ref": "#/components/responses/Error400"
           },
@@ -912,9 +915,6 @@
           },
           "503": {
             "$ref": "#/components/responses/Error503"
-          },
-          "304": {
-            "description": "Authorized representation unchanged; no response body."
           }
         },
         "parameters": [
@@ -1086,6 +1086,9 @@
               }
             }
           },
+          "304": {
+            "description": "Authorized representation unchanged; no response body."
+          },
           "400": {
             "$ref": "#/components/responses/Error400"
           },
@@ -1103,9 +1106,6 @@
           },
           "503": {
             "$ref": "#/components/responses/Error503"
-          },
-          "304": {
-            "description": "Authorized representation unchanged; no response body."
           }
         },
         "parameters": [
@@ -1170,6 +1170,9 @@
               }
             }
           },
+          "304": {
+            "description": "Authorized representation unchanged; no response body."
+          },
           "400": {
             "$ref": "#/components/responses/Error400"
           },
@@ -1187,9 +1190,6 @@
           },
           "503": {
             "$ref": "#/components/responses/Error503"
-          },
-          "304": {
-            "description": "Authorized representation unchanged; no response body."
           }
         },
         "parameters": [
@@ -1336,6 +1336,9 @@
               }
             }
           },
+          "304": {
+            "description": "Authorized representation unchanged; no response body."
+          },
           "400": {
             "$ref": "#/components/responses/Error400"
           },
@@ -1353,9 +1356,6 @@
           },
           "503": {
             "$ref": "#/components/responses/Error503"
-          },
-          "304": {
-            "description": "Authorized representation unchanged; no response body."
           }
         },
         "parameters": [
@@ -2257,6 +2257,9 @@
               }
             }
           },
+          "304": {
+            "description": "Authorized representation unchanged; no response body."
+          },
           "400": {
             "$ref": "#/components/responses/Error400"
           },
@@ -2274,9 +2277,6 @@
           },
           "503": {
             "$ref": "#/components/responses/Error503"
-          },
-          "304": {
-            "description": "Authorized representation unchanged; no response body."
           }
         },
         "parameters": [
@@ -2509,6 +2509,9 @@
               }
             }
           },
+          "304": {
+            "description": "Authorized representation unchanged; no response body."
+          },
           "400": {
             "$ref": "#/components/responses/Error400"
           },
@@ -2526,9 +2529,6 @@
           },
           "503": {
             "$ref": "#/components/responses/Error503"
-          },
-          "304": {
-            "description": "Authorized representation unchanged; no response body."
           }
         },
         "parameters": [
@@ -2543,7 +2543,13 @@
             "example": "00000000-0000-4000-8000-000000000003"
           },
           {
-            "$ref": "#/components/parameters/Cursor"
+            "name": "cursor",
+            "in": "query",
+            "schema": {
+              "type": "string",
+              "maxLength": 512
+            },
+            "description": "Opaque cursor bound to the group and listing filter; use the returned value unchanged."
           },
           {
             "$ref": "#/components/parameters/Limit"
@@ -2556,6 +2562,24 @@
               "type": "string"
             },
             "description": "Revalidate the authorized JSON representation; authorization runs before a 304 response."
+          },
+          {
+            "name": "folderId",
+            "in": "query",
+            "required": false,
+            "description": "Omit for all photos; use unfiled for photos without a folder, or a folder UUID for one active folder.",
+            "schema": {
+              "oneOf": [
+                {
+                  "type": "string",
+                  "format": "uuid"
+                },
+                {
+                  "type": "string",
+                  "const": "unfiled"
+                }
+              ]
+            }
           }
         ]
       }
@@ -2770,6 +2794,9 @@
               }
             }
           },
+          "304": {
+            "description": "Authorized representation unchanged; no response body."
+          },
           "400": {
             "$ref": "#/components/responses/Error400"
           },
@@ -2787,9 +2814,6 @@
           },
           "503": {
             "$ref": "#/components/responses/Error503"
-          },
-          "304": {
-            "description": "Authorized representation unchanged; no response body."
           }
         },
         "parameters": [
@@ -5418,14 +5442,14 @@
           "409": {
             "$ref": "#/components/responses/Error409"
           },
+          "412": {
+            "$ref": "#/components/responses/Error412"
+          },
           "429": {
             "$ref": "#/components/responses/Error429"
           },
           "503": {
             "$ref": "#/components/responses/Error503"
-          },
-          "412": {
-            "$ref": "#/components/responses/Error412"
           }
         },
         "requestBody": {
@@ -5513,6 +5537,9 @@
               }
             }
           },
+          "304": {
+            "description": "Scoped representation unchanged"
+          },
           "400": {
             "$ref": "#/components/responses/Error400"
           },
@@ -5530,9 +5557,6 @@
           },
           "503": {
             "$ref": "#/components/responses/Error503"
-          },
-          "304": {
-            "description": "Scoped representation unchanged"
           }
         },
         "parameters": [
@@ -5619,14 +5643,14 @@
           "409": {
             "$ref": "#/components/responses/Error409"
           },
+          "412": {
+            "$ref": "#/components/responses/Error412"
+          },
           "429": {
             "$ref": "#/components/responses/Error429"
           },
           "503": {
             "$ref": "#/components/responses/Error503"
-          },
-          "412": {
-            "$ref": "#/components/responses/Error412"
           }
         },
         "requestBody": {
@@ -5715,6 +5739,9 @@
               }
             }
           },
+          "304": {
+            "description": "Scoped representation unchanged"
+          },
           "400": {
             "$ref": "#/components/responses/Error400"
           },
@@ -5732,9 +5759,6 @@
           },
           "503": {
             "$ref": "#/components/responses/Error503"
-          },
-          "304": {
-            "description": "Scoped representation unchanged"
           }
         },
         "parameters": [
@@ -5820,14 +5844,14 @@
           "409": {
             "$ref": "#/components/responses/Error409"
           },
+          "412": {
+            "$ref": "#/components/responses/Error412"
+          },
           "429": {
             "$ref": "#/components/responses/Error429"
           },
           "503": {
             "$ref": "#/components/responses/Error503"
-          },
-          "412": {
-            "$ref": "#/components/responses/Error412"
           }
         },
         "requestBody": {
@@ -5915,6 +5939,9 @@
               }
             }
           },
+          "304": {
+            "description": "Scoped representation unchanged"
+          },
           "400": {
             "$ref": "#/components/responses/Error400"
           },
@@ -5932,9 +5959,6 @@
           },
           "503": {
             "$ref": "#/components/responses/Error503"
-          },
-          "304": {
-            "description": "Scoped representation unchanged"
           }
         },
         "parameters": [
@@ -6020,14 +6044,14 @@
           "409": {
             "$ref": "#/components/responses/Error409"
           },
+          "412": {
+            "$ref": "#/components/responses/Error412"
+          },
           "429": {
             "$ref": "#/components/responses/Error429"
           },
           "503": {
             "$ref": "#/components/responses/Error503"
-          },
-          "412": {
-            "$ref": "#/components/responses/Error412"
           }
         },
         "requestBody": {
@@ -6864,20 +6888,20 @@
           "403": {
             "$ref": "#/components/responses/Error403"
           },
+          "404": {
+            "$ref": "#/components/responses/Error404"
+          },
           "409": {
             "$ref": "#/components/responses/Error409"
+          },
+          "412": {
+            "$ref": "#/components/responses/Error412"
           },
           "429": {
             "$ref": "#/components/responses/Error429"
           },
           "503": {
             "$ref": "#/components/responses/Error503"
-          },
-          "404": {
-            "$ref": "#/components/responses/Error404"
-          },
-          "412": {
-            "$ref": "#/components/responses/Error412"
           }
         },
         "requestBody": {
@@ -7169,20 +7193,20 @@
           "403": {
             "$ref": "#/components/responses/Error403"
           },
+          "404": {
+            "$ref": "#/components/responses/Error404"
+          },
           "409": {
             "$ref": "#/components/responses/Error409"
+          },
+          "412": {
+            "$ref": "#/components/responses/Error412"
           },
           "429": {
             "$ref": "#/components/responses/Error429"
           },
           "503": {
             "$ref": "#/components/responses/Error503"
-          },
-          "404": {
-            "$ref": "#/components/responses/Error404"
-          },
-          "412": {
-            "$ref": "#/components/responses/Error412"
           }
         },
         "requestBody": {
@@ -7396,20 +7420,20 @@
           "403": {
             "$ref": "#/components/responses/Error403"
           },
+          "404": {
+            "$ref": "#/components/responses/Error404"
+          },
           "409": {
             "$ref": "#/components/responses/Error409"
+          },
+          "412": {
+            "$ref": "#/components/responses/Error412"
           },
           "429": {
             "$ref": "#/components/responses/Error429"
           },
           "503": {
             "$ref": "#/components/responses/Error503"
-          },
-          "404": {
-            "$ref": "#/components/responses/Error404"
-          },
-          "412": {
-            "$ref": "#/components/responses/Error412"
           }
         },
         "requestBody": {
@@ -7623,20 +7647,20 @@
           "403": {
             "$ref": "#/components/responses/Error403"
           },
+          "404": {
+            "$ref": "#/components/responses/Error404"
+          },
           "409": {
             "$ref": "#/components/responses/Error409"
+          },
+          "412": {
+            "$ref": "#/components/responses/Error412"
           },
           "429": {
             "$ref": "#/components/responses/Error429"
           },
           "503": {
             "$ref": "#/components/responses/Error503"
-          },
-          "404": {
-            "$ref": "#/components/responses/Error404"
-          },
-          "412": {
-            "$ref": "#/components/responses/Error412"
           }
         },
         "requestBody": {
@@ -7757,6 +7781,485 @@
             }
           }
         }
+      }
+    },
+    "/groups/{groupId}/folders": {
+      "get": {
+        "tags": [
+          "Media"
+        ],
+        "x-upstream-port": 8106,
+        "operationId": "listMediaFolders",
+        "summary": "List active group folders",
+        "parameters": [
+          {
+            "name": "groupId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          {
+            "name": "cursor",
+            "in": "query",
+            "schema": {
+              "type": "string",
+              "maxLength": 300
+            },
+            "description": "Opaque cursor bound to the group and listing filter; use the returned value unchanged."
+          },
+          {
+            "$ref": "#/components/parameters/Limit"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Active folders ordered by creation time with a group-bound cursor",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/MediaFolderPage"
+                },
+                "example": {
+                  "items": [
+                    {
+                      "id": "00000000-0000-4000-8000-000000000004",
+                      "groupId": "00000000-0000-4000-8000-000000000003",
+                      "name": "Trip photos",
+                      "coverPhotoId": null,
+                      "createdAt": "2026-12-24T10:00:00.000Z"
+                    }
+                  ]
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/Error400"
+          },
+          "401": {
+            "$ref": "#/components/responses/Error401"
+          },
+          "403": {
+            "$ref": "#/components/responses/Error403"
+          },
+          "404": {
+            "$ref": "#/components/responses/Error404"
+          },
+          "503": {
+            "$ref": "#/components/responses/Error503"
+          }
+        },
+        "description": " Current active group membership is required on every attempt, including retries. Only the current group owner may mutate folders, photo placement or covers. Members may list. Folder deletion unfiles photos without deleting bytes or releasing quota. Covers must be ready photos in the same group and folder; construct /v1/groups/{groupId}/photos/{coverPhotoId}/content?variant=thumbnail and authenticate normally. No raw object key or public storage URL is returned."
+      },
+      "post": {
+        "tags": [
+          "Media"
+        ],
+        "x-upstream-port": 8106,
+        "operationId": "createMediaFolder",
+        "summary": "Create a group folder (owner only)",
+        "parameters": [
+          {
+            "name": "groupId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          {
+            "$ref": "#/components/parameters/IdempotencyKey"
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "additionalProperties": false,
+                "required": [
+                  "name"
+                ],
+                "properties": {
+                  "name": {
+                    "type": "string",
+                    "minLength": 1,
+                    "maxLength": 80
+                  }
+                }
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": "Folder created",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/MediaFolder"
+                },
+                "example": {
+                  "id": "00000000-0000-4000-8000-000000000004",
+                  "groupId": "00000000-0000-4000-8000-000000000003",
+                  "name": "Trip photos",
+                  "coverPhotoId": null,
+                  "createdAt": "2026-12-24T10:00:00.000Z"
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/Error400"
+          },
+          "401": {
+            "$ref": "#/components/responses/Error401"
+          },
+          "403": {
+            "$ref": "#/components/responses/Error403"
+          },
+          "409": {
+            "$ref": "#/components/responses/Error409"
+          },
+          "503": {
+            "$ref": "#/components/responses/Error503"
+          }
+        },
+        "description": " Current active group membership is required on every attempt, including retries. Only the current group owner may mutate folders, photo placement or covers. Members may list. Folder deletion unfiles photos without deleting bytes or releasing quota. Covers must be ready photos in the same group and folder; construct /v1/groups/{groupId}/photos/{coverPhotoId}/content?variant=thumbnail and authenticate normally. No raw object key or public storage URL is returned."
+      }
+    },
+    "/groups/{groupId}/folders/{folderId}": {
+      "patch": {
+        "tags": [
+          "Media"
+        ],
+        "x-upstream-port": 8106,
+        "operationId": "renameMediaFolder",
+        "summary": "Rename a group folder (owner only)",
+        "parameters": [
+          {
+            "name": "groupId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          {
+            "name": "folderId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          {
+            "$ref": "#/components/parameters/IdempotencyKey"
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "additionalProperties": false,
+                "required": [
+                  "name"
+                ],
+                "properties": {
+                  "name": {
+                    "type": "string",
+                    "minLength": 1,
+                    "maxLength": 80
+                  }
+                }
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Folder renamed",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/MediaFolder"
+                },
+                "example": {
+                  "id": "00000000-0000-4000-8000-000000000004",
+                  "groupId": "00000000-0000-4000-8000-000000000003",
+                  "name": "Trip photos",
+                  "coverPhotoId": null,
+                  "createdAt": "2026-12-24T10:00:00.000Z"
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/Error400"
+          },
+          "401": {
+            "$ref": "#/components/responses/Error401"
+          },
+          "403": {
+            "$ref": "#/components/responses/Error403"
+          },
+          "404": {
+            "$ref": "#/components/responses/Error404"
+          },
+          "409": {
+            "$ref": "#/components/responses/Error409"
+          },
+          "503": {
+            "$ref": "#/components/responses/Error503"
+          }
+        },
+        "description": " Current active group membership is required on every attempt, including retries. Only the current group owner may mutate folders, photo placement or covers. Members may list. Folder deletion unfiles photos without deleting bytes or releasing quota. Covers must be ready photos in the same group and folder; construct /v1/groups/{groupId}/photos/{coverPhotoId}/content?variant=thumbnail and authenticate normally. No raw object key or public storage URL is returned."
+      },
+      "delete": {
+        "tags": [
+          "Media"
+        ],
+        "x-upstream-port": 8106,
+        "operationId": "deleteMediaFolder",
+        "summary": "Delete a folder and unfile its photos (owner only)",
+        "parameters": [
+          {
+            "name": "groupId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          {
+            "name": "folderId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          {
+            "$ref": "#/components/parameters/IdempotencyKey"
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "Folder tombstoned; photo files and quota are unchanged"
+          },
+          "400": {
+            "$ref": "#/components/responses/Error400"
+          },
+          "401": {
+            "$ref": "#/components/responses/Error401"
+          },
+          "403": {
+            "$ref": "#/components/responses/Error403"
+          },
+          "404": {
+            "$ref": "#/components/responses/Error404"
+          },
+          "409": {
+            "$ref": "#/components/responses/Error409"
+          },
+          "503": {
+            "$ref": "#/components/responses/Error503"
+          }
+        },
+        "description": " Current active group membership is required on every attempt, including retries. Only the current group owner may mutate folders, photo placement or covers. Members may list. Folder deletion unfiles photos without deleting bytes or releasing quota. Covers must be ready photos in the same group and folder; construct /v1/groups/{groupId}/photos/{coverPhotoId}/content?variant=thumbnail and authenticate normally. No raw object key or public storage URL is returned."
+      }
+    },
+    "/groups/{groupId}/folders/{folderId}/cover": {
+      "put": {
+        "tags": [
+          "Media"
+        ],
+        "x-upstream-port": 8106,
+        "operationId": "setMediaFolderCover",
+        "summary": "Set or clear a folder cover (owner only)",
+        "parameters": [
+          {
+            "name": "groupId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          {
+            "name": "folderId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          {
+            "$ref": "#/components/parameters/IdempotencyKey"
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "additionalProperties": false,
+                "required": [
+                  "photoId"
+                ],
+                "properties": {
+                  "photoId": {
+                    "oneOf": [
+                      {
+                        "type": "string",
+                        "format": "uuid"
+                      },
+                      {
+                        "type": "null"
+                      }
+                    ]
+                  }
+                }
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Folder cover updated",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/MediaFolder"
+                },
+                "example": {
+                  "id": "00000000-0000-4000-8000-000000000004",
+                  "groupId": "00000000-0000-4000-8000-000000000003",
+                  "name": "Trip photos",
+                  "coverPhotoId": null,
+                  "createdAt": "2026-12-24T10:00:00.000Z"
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/Error400"
+          },
+          "401": {
+            "$ref": "#/components/responses/Error401"
+          },
+          "403": {
+            "$ref": "#/components/responses/Error403"
+          },
+          "404": {
+            "$ref": "#/components/responses/Error404"
+          },
+          "409": {
+            "$ref": "#/components/responses/Error409"
+          },
+          "503": {
+            "$ref": "#/components/responses/Error503"
+          }
+        },
+        "description": " Current active group membership is required on every attempt, including retries. Only the current group owner may mutate folders, photo placement or covers. Members may list. Folder deletion unfiles photos without deleting bytes or releasing quota. Covers must be ready photos in the same group and folder; construct /v1/groups/{groupId}/photos/{coverPhotoId}/content?variant=thumbnail and authenticate normally. No raw object key or public storage URL is returned."
+      }
+    },
+    "/groups/{groupId}/photos/{photoId}/folder": {
+      "put": {
+        "tags": [
+          "Media"
+        ],
+        "x-upstream-port": 8106,
+        "operationId": "moveMediaPhoto",
+        "summary": "File or unfile a group photo (owner only)",
+        "parameters": [
+          {
+            "name": "groupId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          {
+            "name": "photoId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          {
+            "$ref": "#/components/parameters/IdempotencyKey"
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "additionalProperties": false,
+                "required": [
+                  "folderId"
+                ],
+                "properties": {
+                  "folderId": {
+                    "oneOf": [
+                      {
+                        "type": "string",
+                        "format": "uuid"
+                      },
+                      {
+                        "type": "null"
+                      }
+                    ]
+                  }
+                }
+              }
+            }
+          }
+        },
+        "responses": {
+          "204": {
+            "description": "Photo folder changed"
+          },
+          "400": {
+            "$ref": "#/components/responses/Error400"
+          },
+          "401": {
+            "$ref": "#/components/responses/Error401"
+          },
+          "403": {
+            "$ref": "#/components/responses/Error403"
+          },
+          "404": {
+            "$ref": "#/components/responses/Error404"
+          },
+          "409": {
+            "$ref": "#/components/responses/Error409"
+          },
+          "503": {
+            "$ref": "#/components/responses/Error503"
+          }
+        },
+        "description": " Current active group membership is required on every attempt, including retries. Only the current group owner may mutate folders, photo placement or covers. Members may list. Folder deletion unfiles photos without deleting bytes or releasing quota. Covers must be ready photos in the same group and folder; construct /v1/groups/{groupId}/photos/{coverPhotoId}/content?variant=thumbnail and authenticate normally. No raw object key or public storage URL is returned."
       }
     }
   },
@@ -8482,6 +8985,13 @@
           "downloadUrl": {
             "type": "string",
             "format": "uri-reference"
+          },
+          "folderId": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "uuid"
           }
         },
         "required": [
@@ -10502,6 +11012,61 @@
           "expiresAt"
         ],
         "additionalProperties": false
+      },
+      "MediaFolder": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "id",
+          "groupId",
+          "name",
+          "coverPhotoId",
+          "createdAt"
+        ],
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "groupId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "name": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 80
+          },
+          "coverPhotoId": {
+            "type": "string",
+            "format": "uuid",
+            "nullable": true
+          },
+          "createdAt": {
+            "type": "string",
+            "format": "date-time"
+          }
+        }
+      },
+      "MediaFolderPage": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "items"
+        ],
+        "properties": {
+          "items": {
+            "type": "array",
+            "maxItems": 100,
+            "items": {
+              "$ref": "#/components/schemas/MediaFolder"
+            }
+          },
+          "nextCursor": {
+            "type": "string",
+            "maxLength": 300
+          }
+        }
       }
     },
     "responses": {
