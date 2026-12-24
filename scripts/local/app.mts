@@ -10,6 +10,9 @@ import sharp from 'sharp';
 import { TOTP, Secret } from 'otpauth';
 import { startLocalProviders } from './providers';
 import { webhookRelay } from './webhook-relay';
+import { EventMembership } from '../../services/events/src/membership';
+import { register as eventRoutes, readiness } from '../../services/events/src/routes';
+import { registerDocs } from '../../services/events/src/swagger';
 import { localGateway } from './gateway';
 import { localDashboard } from './dashboard';
 import { createService } from '../../packages/server';
@@ -37,7 +40,7 @@ import { ProducerOutbox } from '../../packages/events/producer';
 
 if (process.env.NODE_ENV === 'production') throw new Error('Local app cannot start in production');
 // Fail before provisioning if another application already owns the requested links.
-for (const port of [5173, 5174, 5175, 18444, 18445]) {
+for (const port of [5173, 5174, 5175, 8110, 18444, 18445]) {
   await new Promise<void>((resolve, reject) => {
     const probe = probeServer();
     probe.once('error', () => reject(new Error('Local app port is already in use: ' + port)));
@@ -66,7 +69,7 @@ execFileSync('docker', ['compose', '-f', 'scripts/local/compose.yaml', 'up', '-d
 const base = 'postgres://local_app:local-development-only@127.0.0.1:35434/';
 const bootstrap = new pg.Pool({ connectionString: base + 'circleup_local_identity' });
 try {
-  for (const name of ['identity', 'groups', 'location', 'realtime', 'media', 'notifications', 'expenses', 'calls']) {
+  for (const name of ['identity', 'groups', 'location', 'realtime', 'media', 'notifications', 'expenses', 'calls', 'events']) {
     const database = 'circleup_' + name;
     if (!(await bootstrap.query('SELECT 1 FROM pg_database WHERE datname=$1', [database])).rowCount) {
       await bootstrap.query('CREATE DATABASE "' + database + '"');
@@ -88,6 +91,7 @@ const expensePool = createExpensePool();
 try { await migrateExpenses(expensePool); } finally { await expensePool.end(); }
 const expenses = createService('expenses', expenseRoutes);
 const mediaPool = new pg.Pool({ connectionString: base + 'circleup_media' });
+const eventPool = new pg.Pool({ connectionString: base + 'circleup_events' });
 const notificationPool = new pg.Pool({ connectionString: base + 'circleup_notifications' });
 async function migrate(pool: pg.Pool, folder: string) {
   await pool.query('CREATE TABLE IF NOT EXISTS local_migrations(name text PRIMARY KEY)');
@@ -106,6 +110,7 @@ async function migrate(pool: pg.Pool, folder: string) {
     finally { client.release(); }
   }
 }
+await migrate(eventPool, 'services/events/migrations');
 await migrate(mediaPool, 'services/media/migrations');
 await migrate(notificationPool, 'services/notifications/migrations');
 const peer = new GrpcMembership({ address: 'localhost:' + providers.membershipPort,
@@ -123,10 +128,24 @@ const media = createService('media', app => mediaRoutes(app, {
   access: memberAccess(peer), outbox: dispatcher, membershipPeer: peer,
 }));
 process.env.DATABASE_URL = base + 'circleup_notifications';
+const eventPeer = new EventMembership('localhost:' + providers.membershipPort, providers.memberTls);
+const eventApp = createService('events', app => {
+  app.addHook('onClose', async () => eventPeer.close());
+  eventRoutes(app, eventPool, eventPeer);
+  registerDocs(app);
+}, readiness(eventPool, eventPeer));
+const eventUrl = (await eventApp.listen({ host: providers.fixtureHost, port: 8110 }))
+  .replace('http:', 'https:').replace('0.0.0.0', '127.0.0.1');
 const notifications = createService('notifications', notificationRoutes);
 const address = async (app: typeof media) => (await app.listen({ host: '127.0.0.1', port: 0 })).replace('http:', 'https:');
-const urls = { ...providers.urls, calls: providers.callsUrl!, media: await address(media), notifications: await address(notifications),
-  expenses: await address(expenses) };
+const urls = {
+  ...providers.urls,
+  calls: providers.callsUrl!,
+  events: eventUrl,
+  expenses: await address(expenses),
+  media: await address(media),
+  notifications: await address(notifications),
+};
 const gateway = localGateway(urls, providers.tls, providers.clientTls, 18444);
 const relay = webhookRelay(18445, () => gateway.origin, readFileSync(join(providers.tls, 'ca.pem')));
 process.once('uncaughtException', error => {
@@ -229,7 +248,10 @@ try {
 } finally { globalThis.fetch = originalFetch; }
 await providers.identityPool.query('DELETE FROM identity.email_challenges WHERE email=ANY($1::text[])', [accounts.map(account => account.email)]);
 providers.mailbox.clear();
-const proxy = { '/v1': { target: gateway.origin, changeOrigin: true, ws: true, agent: new Agent({ ca: providers.ca }) } };
+const proxy = {
+  '^/docs(?:/|$)': { target: eventUrl, changeOrigin: true, agent: new Agent(providers.clientTls) },
+  '/v1': { target: gateway.origin, changeOrigin: true, ws: true, agent: new Agent({ ca: providers.ca }) },
+};
 // Vite servers that share one cache overwrite it, and the page then stays blank.
 const web = await createViteServer({ configFile: false, root: 'apps/web', mode: 'member', cacheDir: resolve('node_modules/.vite/local-web'), server: {
   host: '127.0.0.1', port: 5173, strictPort: true, proxy, fs: { allow: [resolve('.')] },
@@ -253,8 +275,15 @@ async function close() {
   await new Promise<void>(resolve => dashboard.close(() => resolve()));
   relay.close();
   gateway.close();
-  await Promise.all([notifications.close(), media.close(), expenses.close()]);
+  await Promise.all([eventApp.close(), notifications.close(), media.close(), expenses.close()]);
   peer.close(); revocations.close(); await events.close();
-  await notificationPool.end(); await mediaPool.end(); await providers.close();
+  await eventPool.end(); await notificationPool.end(); await mediaPool.end(); await providers.close();
 }
 for (const signal of ['SIGINT', 'SIGTERM'] as const) process.once(signal, () => { void close().then(() => process.exit(0)); });
+
+if (process.env.CU058_ACCEPTANCE === '1') {
+  try {
+    const { verifyEvents } = await import('../../tests/acceptance/events-live');
+    await verifyEvents(providers, gateway.origin, eventUrl);
+  } finally { await close(); }
+}

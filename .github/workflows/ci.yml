@@ -76,6 +76,12 @@ jobs:
       - run: pnpm install --frozen-lockfile
       # Run lint, type checking, contract validation, tests, and application builds.
       - run: pnpm check
+      - name: Events PostgreSQL acceptance
+        env:
+          EVENTS_DB_TEST: '1'
+        run: |
+          export EVENTS_TEST_URL="$GROUPS_TEST_URL"
+          pnpm exec vitest run services/events/src/repository.test.ts
       - name: Media PostgreSQL acceptance
         env:
           PGHOST: 127.0.0.1
@@ -256,7 +262,7 @@ jobs:
       # Continue the remaining service builds if one service fails.
       fail-fast: false
       matrix:
-        service: [identity, groups, realtime, location, media, notifications, expenses, calls]
+        service: [identity, groups, realtime, location, media, notifications, expenses, calls, events]
     steps:
       - uses: actions/checkout@v4
         with:

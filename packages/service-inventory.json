@@ -6,5 +6,6 @@
   "media": 8106,
   "notifications": 8107,
   "expenses": 8108,
-  "calls": 8109
+  "calls": 8109,
+  "events": 8110
 }
