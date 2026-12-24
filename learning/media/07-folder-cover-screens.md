@@ -81,6 +81,27 @@ The native screen requires
 a device and deployed Media service for end-to-end acceptance. Backend
 availability requires migration 008 and the updated Media service to be deployed.
 
+After integrating release commit `98ca352` (PR #76), the Media PostgreSQL suite
+passed 42 tests with one infrastructure fixture skipped. The integrated
+`pnpm check` passed 532 tests with 215 skipped, including lint, TypeScript,
+contracts and production builds. The additional
+`tests/media-folder-client-db.test.ts` passed its opt-in integration test:
+the real shared client calls Media's real Fastify routes and PostgreSQL stores
+through an injected HTTP adapter. Authorization and object storage are local
+test adapters, and a ready photo is seeded to isolate folder behavior. This
+checks owner operations, member denial, authenticated thumbnails, unfiling,
+and unchanged quota/object bytes. It does not establish gateway, AWS or device
+acceptance. Enable it only with a disposable configured Media test database:
+
+```powershell
+$env:MEDIA_DB_TEST = '1'
+pnpm exec vitest run tests/media-folder-client-db.test.ts
+```
+
+Synthetic browser screenshots: [desktop](images/cu079-folders-desktop.png) and
+[phone width](images/cu079-folders-phone-width.png). These are the real web
+component and styles with fixture data, not Android device screenshots.
+
 Run the browser regressions from the repository root:
 
 ```powershell

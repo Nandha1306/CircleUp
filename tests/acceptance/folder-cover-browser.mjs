@@ -89,6 +89,10 @@ try {
   assert.ok(reads.slice(afterNavigation).every(read => !read.path.endsWith('/photos') || read.filter === folderId), 'late cover completion cannot reload the old photo filter');
   mkdirSync('.tmp', { recursive: true });
   await page.screenshot({ path: '.tmp/cu079-folders-desktop.png', fullPage: true });
+  await page.setViewportSize({ width: 390, height: 844 });
+  assert.equal(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth), true, 'owner folder controls fit phone width');
+  await page.screenshot({ path: '.tmp/cu079-folders-phone-width.png', fullPage: true });
+  await page.setViewportSize({ width: 1200, height: 1000 });
   await page.getByRole('button', { name: 'Trips', exact: true }).click();
   await page.getByText('Synthetic trip photo', { exact: true }).waitFor();
   await page.getByRole('button', { name: 'Rename folder', exact: true }).click();
@@ -125,7 +129,6 @@ try {
   assert.equal(writes.length, beforeMember);
   await page.setViewportSize({ width: 390, height: 844 });
   assert.equal(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth), true, 'phone-width layout fits viewport');
-  await page.screenshot({ path: '.tmp/cu079-folders-phone-width.png', fullPage: true });
   assert.ok(reads.some(read => read.path.endsWith('/content')), 'covers/photos use authenticated content route');
   console.log('PASS: actual styled web Album create retry/key reuse, move/cover/filter/rename/clear/cancel/delete-unfile, member read-only controls and phone-width layout. Synthetic HTTP; deployed and native-device acceptance remain pending.');
 } finally { await browser?.close(); await new Promise(resolve => server.close(resolve)); }
