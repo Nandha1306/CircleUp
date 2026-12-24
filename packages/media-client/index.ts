@@ -15,7 +15,7 @@ export const newAttempt=():UploadAttempt=>{
   const key=()=>globalThis.crypto?.randomUUID?.()??`photo-${Date.now().toString(36)}-${Math.random().toString(36).slice(2)}-${Math.random().toString(36).slice(2)}`;
   return {reservationKey:key(),completionKey:key()};
 };
-function error(status:number){return new MediaClientError(status,'MEDIA_REQUEST_FAILED',status===401?'Your session expired. Sign in again.':status===403||status===404?'This album or photo is no longer available.':status===413?'This photo exceeds the upload limit.':status===415?'Choose a JPEG, PNG or WebP image.':status===409?'The upload changed or expired. Choose the photo again.':'Cannot finish this request. Check your connection and retry.');}
+function error(status:number){return new MediaClientError(status,'MEDIA_REQUEST_FAILED',status===401?'Your session expired. Sign in again.':status===403||status===404?'This album or photo is unavailable, or you do not have permission to change it.':status===413?'This photo exceeds the upload limit.':status===415?'Choose a JPEG, PNG or WebP image.':status===409?'The upload changed or expired. Choose the photo again.':'Cannot finish this request. Check your connection and retry.');}
 function photo(value:unknown):Photo{
   const v=value as Photo;
   if(!v||!uuid.test(v.id)||!['reserved','submitted','ready','rejected'].includes(v.status)||(v.caption!==undefined&&typeof v.caption!=='string'))throw error(503);
@@ -33,7 +33,7 @@ export function createMediaClient(
   const groupPath=(group:string)=>{if(!uuid.test(group))throw error(400);return `/groups/${group}/photos`;};
   const photoPath=(group:string,id:string)=>{if(!uuid.test(id))throw error(400);return `${groupPath(group)}/${id}`;};
   async function call(path:string,method='GET',body?:unknown,key?:string,signal?:AbortSignal){
-    const token=await authorize();const abort=new AbortController();const timer=setTimeout(()=>abort.abort(),15000);
+    const token=await authorize();if(signal?.aborted)throw error(0);const abort=new AbortController();const timer=setTimeout(()=>abort.abort(),15000);
     const cancel=()=>abort.abort();signal?.addEventListener('abort',cancel,{once:true});if(signal?.aborted)abort.abort();
     try{
       if (method === 'GET') {
@@ -44,6 +44,7 @@ export function createMediaClient(
       }
       const response=await transport(root+path,{method,signal:abort.signal,credentials:'omit',cache:'no-store',redirect:'error',headers:{Authorization:`Bearer ${token}`,Accept:'application/json',...(body!==undefined?{'Content-Type':'application/json'}:{}),...(key?{'Idempotency-Key':key}:{})},...(body!==undefined?{body:JSON.stringify(body)}:{})});
       if(!response.ok)throw error(response.status);
+      if(method==='DELETE')return undefined;
       return await response.json();
     }catch(e){if(e instanceof MediaClientError)throw e;throw error((e as {status?:number}|null)?.status ?? 0);}
     finally{clearTimeout(timer);signal?.removeEventListener('abort',cancel);}
@@ -81,6 +82,13 @@ export function createMediaClient(
       return {items:value.items.map((item:unknown)=>observe(group,photo(item))),...(value.nextCursor?{nextCursor:value.nextCursor}:{})};
     },
     async get(group:string,id:string,signal?:AbortSignal){return observe(group,photo(await call(photoPath(group,id),'GET',undefined,undefined,signal)));},
+    async remove(group:string,id:string,key:string,signal?:AbortSignal){
+      if(!uuid.test(group)||!uuid.test(id))throw error(400);
+      if(typeof key!=='string'||key.length<16||key.length>512)throw error(400);
+      snapshots.clear();
+      try{await call(photoPath(group,id),'DELETE',undefined,key,signal);}
+      finally{snapshots.clear();}
+    },
     async content(group:string,id:string,variant:'thumbnail'|'download',signal?:AbortSignal){
       const token=await authorize();const abort=new AbortController();const cancel=()=>abort.abort();signal?.addEventListener('abort',cancel,{once:true});if(signal?.aborted)abort.abort();const timer=setTimeout(cancel,15000);
       try{
