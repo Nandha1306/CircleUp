@@ -1,6 +1,6 @@
 # 03 · S3 staging readiness
 
-[Previous: Albums](02-album-integration.md) · [Media learning path](README.md)
+[Previous: Albums](02-album-integration.md) · [Next: photo deletion](04-photo-deletion.md) · [Media learning path](README.md)
 
 ## What changed
 

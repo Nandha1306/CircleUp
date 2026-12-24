@@ -2823,6 +2823,69 @@
             "description": "Revalidate the authorized JSON representation; authorization runs before a 304 response."
           }
         ]
+      },
+      "delete": {
+        "operationId": "deletePhoto",
+        "summary": "Delete a photo",
+        "description": "The current uploader or group owner can delete a photo. A successful retry requires current membership and the same Idempotency-Key. Logical deletion immediately prevents access; private object cleanup is asynchronous.",
+        "tags": [
+          "Media"
+        ],
+        "x-upstream-port": 8106,
+        "x-use-cases": [
+          "UC-04"
+        ],
+        "parameters": [
+          {
+            "name": "groupId",
+            "in": "path",
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            },
+            "required": true,
+            "example": "00000000-0000-4000-8000-000000000003"
+          },
+          {
+            "name": "photoId",
+            "in": "path",
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            },
+            "required": true,
+            "example": "00000000-0000-4000-8000-000000000004"
+          },
+          {
+            "$ref": "#/components/parameters/IdempotencyKey"
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "Deleted or already deleted"
+          },
+          "400": {
+            "$ref": "#/components/responses/Error400"
+          },
+          "401": {
+            "$ref": "#/components/responses/Error401"
+          },
+          "403": {
+            "$ref": "#/components/responses/Error403"
+          },
+          "404": {
+            "$ref": "#/components/responses/Error404"
+          },
+          "409": {
+            "$ref": "#/components/responses/Error409"
+          },
+          "429": {
+            "$ref": "#/components/responses/Error429"
+          },
+          "503": {
+            "$ref": "#/components/responses/Error503"
+          }
+        }
       }
     },
     "/groups/{groupId}/photos/{photoId}/content": {

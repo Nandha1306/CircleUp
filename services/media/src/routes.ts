@@ -8,6 +8,7 @@ import { uploadBodyLimit } from './objects.js';
 import type { UploadStore } from './uploads.js';
 import type { PolicyContext } from './policies.js';
 import type { AlbumStore } from './albums.js';
+import type { DeletionStore } from './deletions.js';
 import type { OutboxDispatcher } from './outbox.js';
 
 export interface MediaDependencies {
@@ -16,6 +17,7 @@ export interface MediaDependencies {
   access: MediaAccess;
   uploads?: UploadStore;
   albums?: AlbumStore;
+  deletions?: DeletionStore;
   outbox?: OutboxDispatcher;
   membershipPeer?: { ready(): Promise<void> };
 }
@@ -115,6 +117,25 @@ export function register(app: FastifyInstance, dependencies?: MediaDependencies)
           request.params.photoId, key, caller.context, request.id));
       } catch (error) { return fail(error, request, reply); }
     });
+
+  app.delete<{ Params: { groupId: string; photoId: string } }>('/v1/groups/:groupId/photos/:photoId', async (request, reply) => {
+    reply.header('Cache-Control', 'private, no-store');
+    try {
+      if (!dependencies?.deletions) throw new MediaError(503, 'DEPENDENCY_UNAVAILABLE', 'Deletion adapters are unavailable');
+      const user = await peerCall(() => dependencies.access.authenticate(request.headers.authorization, request));
+      const group = request.params.groupId.toLowerCase();
+      const photo = request.params.photoId.toLowerCase();
+      if (!uuidPattern.test(group) || !uuidPattern.test(photo) || Object.keys(request.query as object).length ||
+          (request.body !== undefined && request.body !== null)) {
+        throw new MediaError(400, 'INVALID_PHOTO_PATH', 'Use group and photo UUIDs without a body or query');
+      }
+      const key = idempotencyKey(request);
+      const membership = await peerCall(() => dependencies.access.membership(user, group));
+      membershipContext(membership, true);
+      await dependencies.deletions.delete(user, group, photo, key, membership.role, request.id);
+      return reply.code(204).send();
+    } catch (error) { return fail(error, request, reply); }
+  });
 
   // Fresh authorization on every metadata/content request; no public storage URL
   // or bearer query parameter can bypass current group membership.

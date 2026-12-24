@@ -455,6 +455,66 @@
           "format": "uuid"
         },
         "type": {
+          "const": "photo.deleted"
+        },
+        "version": {
+          "const": 1
+        },
+        "source": {
+          "const": "media"
+        },
+        "occurredAt": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "subject": {
+          "type": "string",
+          "format": "uuid"
+        },
+        "requestId": {
+          "type": "string",
+          "minLength": 1
+        },
+        "data": {
+          "type": "object",
+          "properties": {
+            "groupId": {
+              "type": "string",
+              "format": "uuid"
+            },
+            "photoId": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          "required": [
+            "groupId",
+            "photoId"
+          ],
+          "additionalProperties": false
+        }
+      },
+      "required": [
+        "id",
+        "type",
+        "version",
+        "source",
+        "occurredAt",
+        "subject",
+        "requestId",
+        "data"
+      ],
+      "additionalProperties": false,
+      "description": "media.events -> Realtime; reload the authorized album snapshot after logical deletion"
+    },
+    {
+      "type": "object",
+      "properties": {
+        "id": {
+          "type": "string",
+          "format": "uuid"
+        },
+        "type": {
           "const": "photo.rejected"
         },
         "version": {
@@ -2107,6 +2167,19 @@
       "data": {
         "policyId": "00000000-0000-4000-8000-000000000001",
         "revision": 1
+      }
+    },
+    {
+      "id": "00000000-0000-4000-8000-000000000110",
+      "type": "photo.deleted",
+      "version": 1,
+      "source": "media",
+      "occurredAt": "2027-01-15T12:00:00Z",
+      "subject": "00000000-0000-4000-8000-000000000001",
+      "requestId": "demo-123",
+      "data": {
+        "groupId": "00000000-0000-4000-8000-000000000001",
+        "photoId": "00000000-0000-4000-8000-000000000002"
       }
     }
   ]
