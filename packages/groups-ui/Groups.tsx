@@ -1,6 +1,7 @@
 import { Roster } from './RosterForm';
 import { Location } from '../location-ui/Location';
 import type { MapProps } from '../location-ui/model';
+import type { LocationBridgeFactory } from '../location-ui/LiveLocation';
 import React, { useState, useEffect, useRef, type ComponentType } from 'react';
 import { ConditionalSnapshots } from '../realtime-client/snapshots';
 import type { MemberSessionAccess } from '../member-ui/session';
@@ -14,7 +15,12 @@ type Group = {
   memberCount: number;
   ownerId: string;
 };
-type Member = { userId: string; role: string };
+type Member = { userId: string; role: string; displayName?: string };
+
+function memberLabel(member: Member) {
+  return member.displayName && member.displayName !== member.userId
+    ? member.displayName + ' (' + member.userId + ')' : 'Member ' + member.userId;
+}
 type Controls = {
   MapView: ComponentType<MapProps>;
   GroupCard?: ComponentType<{
@@ -39,6 +45,7 @@ type Controls = {
   initial?: string;
   session?: MemberSessionAccess;
   locationOrigin?: string;
+  locationBridge?: LocationBridgeFactory;
   feed?: { origin: string; socketUrl: string; platform: 'web' | 'mobile' };
 };
 export function Groups({
@@ -49,11 +56,11 @@ export function Groups({
   Field,
   Line,
   initial = '',
-  session, locationOrigin, feed,
+  session, locationOrigin, locationBridge, feed,
 }: Controls) {
   const [account, switchTo] = useState(1);
   if (session?.identity) return <Panel key={session.identity.userId + '/' + session.identity.sessionId}
-    {...{ account: 0, MapView, GroupCard, origin, Button, Field, Line, initial, session, locationOrigin, feed }} />;
+    {...{ account: 0, MapView, GroupCard, origin, Button, Field, Line, initial, session, locationOrigin, locationBridge, feed }} />;
   return (
     <>
       <Line text={'Local demo · User ' + account} />
@@ -84,7 +91,7 @@ function Panel({
   Field,
   Line,
   initial,
-  session, locationOrigin, feed,
+  session, locationOrigin, locationBridge, feed,
 }: Controls & { account: number }) {
   const snapshots = useRef(new ConditionalSnapshots());
   const [groups, setGroups] = useState<Group[]>([]),
@@ -259,17 +266,20 @@ function Panel({
       {active && (
         <>
           {active.status === 'active' && (
-            <Location key={id} {...{ id, account, MapView, Line, Button, session, locationOrigin }}
+            <Location key={id} {...{ id, account, MapView, Line, Button, session, locationOrigin, locationBridge }}
+              labels={Object.fromEntries(members.map(member => [member.userId,
+                member.displayName && member.displayName !== member.userId
+                  ? member.displayName : 'Member ' + member.userId]))}
               liveMode={Boolean(session && feed)} liveSnapshot={liveSnapshot} />
           )}
           <Line text={active.name + ' · Members'} />
           {members.map((m) => (
             <React.Fragment key={m.userId}>
-              <Line text={'User ' + m.userId[0] + ' · ' + m.role} />
+              <Line text={(session ? memberLabel(m) : 'User ' + m.userId[0]) + ' · ' + m.role} />
               {owner && m.role === 'member' && (
                 <>
                   {action(
-                    'Transfer ownership to user ' + m.userId[0],
+                    session ? 'Transfer ownership to ' + memberLabel(m) : 'Transfer ownership to user ' + m.userId[0],
                     async () => {
                       await api('/' + id + '/owner', 'PUT', {
                         newOwnerId: m.userId,
@@ -277,7 +287,7 @@ function Panel({
                       await refresh();
                     },
                   )}
-                  {action('Remove user ' + m.userId[0], async () => {
+                  {action(session ? 'Remove ' + memberLabel(m) : 'Remove user ' + m.userId[0], async () => {
                     await api('/' + id + '/members/' + m.userId, 'DELETE');
                     await refresh();
                   })}

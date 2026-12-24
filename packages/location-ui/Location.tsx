@@ -6,6 +6,7 @@ import React, {
   type ComponentType,
 } from 'react';
 import type { MemberSessionAccess } from '../member-ui/session';
+import { LiveLocation, type LocationBridgeFactory } from './LiveLocation';
 import {
   inside,
   markersFor,
@@ -28,10 +29,19 @@ type Props = {
   locationOrigin?: string;
   liveMode?: boolean;
   liveSnapshot?: Snapshot;
+  locationBridge?: LocationBridgeFactory;
+  labels?: Record<string, string>;
 };
 const empty: Snapshot = { shares: [], pins: [] };
 // The parent keys this component by group and account so consent cannot cross sessions.
-export function Location({ account, id, MapView, Line, Button, session, locationOrigin, liveMode, liveSnapshot }: Props) {
+export function Location(props: Props) {
+  if (props.session && props.locationBridge) {
+    return <LiveLocation {...props} session={props.session} />;
+  }
+  return <DemoLocation {...props} />;
+}
+
+function DemoLocation({ account, id, MapView, Line, Button, session, locationOrigin, liveMode, liveSnapshot }: Props) {
   const [data, setData] = useState(empty),
     [visible, foreground] = useState(true),
     [status, setStatus] = useState('Connecting…'),

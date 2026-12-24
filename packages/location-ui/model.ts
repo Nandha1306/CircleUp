@@ -1,4 +1,4 @@
-// The map still uses explicit simulated positions; real member authentication does not enable GPS.
+// Legacy park coordinates remain isolated from the signed-in geographic map.
 export type Position = { latitude: number; longitude: number; label?: string };
 export type Share = {
   id: string;
@@ -17,10 +17,13 @@ export type Marker = {
   x: number;
   y: number;
   pin: boolean;
+  latitude?: number;
+  longitude?: number;
 };
 export type MapProps = {
   markers: Marker[];
   foreground: (visible: boolean) => void;
+  mode?: 'demo' | 'real';
 };
 export const places = [
   { label: 'West gate', latitude: 0.002, longitude: 0.0015 },

@@ -4,6 +4,7 @@ import { MemberAlbums } from './features/MemberAlbums';
 import { MemberProfile } from './features/MemberProfile';
 import { Inbox } from './features/notifications/Inbox';
 import { Park } from './Park';
+import { browserLocationBridge } from './location-bridge';
 import React, { useEffect, useState } from 'react';
 import { Groups } from '../../packages/groups-ui/Groups';
 import './groups.css';
@@ -53,6 +54,7 @@ function MemberWorkspace({ session, token }: { session: MemberSession; token: st
   if (!ready) return <p role="status">Opening workspace…</p>;
 
   const groups = <Groups {...controls} MapView={Park}
+      locationBridge={browserLocationBridge}
       GroupCard={({ name, memberCount, status, disabled, open }) => <article className="member-circle-card">
         <h2>{name}</h2><p>{memberCount} members · {status}</p>
         <button disabled={disabled} onClick={open}>Open circle</button>

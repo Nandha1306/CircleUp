@@ -1,0 +1,196 @@
+import React, { useCallback, useEffect, useMemo, useRef, useState, type ComponentType } from 'react';
+import type { MemberSessionAccess } from '../member-ui/session';
+import { SharingController, type LocationBridge } from './sharing';
+import { LocationClient } from './client';
+import { geographicMarkersFor } from './geographic';
+import type { MapProps, Snapshot } from './model';
+
+export type LocationBridgeFactory = (failure: (message: string) => void) => LocationBridge;
+export type LiveLocationProps = {
+  id: string;
+  session: MemberSessionAccess;
+  locationOrigin?: string;
+  MapView: ComponentType<MapProps>;
+  Line: ComponentType<{ text: string }>;
+  Button: ComponentType<{ label: string; press(): void; disabled: boolean }>;
+  locationBridge?: LocationBridgeFactory;
+  liveSnapshot?: Snapshot;
+  labels?: Record<string, string>;
+};
+const empty: Snapshot = { shares: [], pins: [] };
+
+/** A signed-in view never acquires a position until its explicit confirmation action. */
+export function LiveLocation({
+  id, session, locationOrigin = '', MapView, Line, Button, locationBridge, liveSnapshot, labels,
+}: LiveLocationProps) {
+  const [data, setData] = useState<Snapshot>(empty);
+  const [status, setStatus] = useState('Loading group locations…');
+  const [message, say] = useState('');
+  const [consent, confirm] = useState(false);
+  const [visible, setVisible] = useState(true);
+  const [clock, tick] = useState(Date.now());
+  const [state, setState] = useState<SharingController['state']>('stopped');
+  const [busy, setBusy] = useState(false);
+  const alive = useRef(false);
+  const epoch = useRef(0);
+
+  const runtime = useMemo(() => {
+    const client = new LocationClient(id, locationOrigin, session);
+    let controller: SharingController | undefined;
+    if (locationBridge) {
+      const bridge = locationBridge(message => {
+        if (alive.current) say(message);
+        void controller?.stop();
+      });
+      controller = new SharingController(bridge, client, true);
+    }
+    return { client, controller };
+  }, [id, locationOrigin, session, locationBridge]);
+
+  const stop = useCallback(async () => {
+    confirm(false);
+    await runtime.controller?.stop();
+    if (alive.current) setState(runtime.controller?.state ?? 'stopped');
+  }, [runtime]);
+
+  useEffect(() => {
+    alive.current = true;
+    return () => {
+      alive.current = false;
+      ++epoch.current;
+      runtime.client.close();
+      void runtime.controller?.stop();
+    };
+  }, [runtime]);
+
+  useEffect(() => {
+    const timer = setInterval(() => {
+      tick(Date.now());
+      if (runtime.controller) {
+        setState(runtime.controller.state);
+        void runtime.controller.checkPermission();
+      }
+    }, 500);
+    return () => clearInterval(timer);
+  }, [runtime]);
+
+  useEffect(() => {
+    if (visible && liveSnapshot) {
+      ++epoch.current;
+      setData(liveSnapshot);
+      setStatus('');
+    }
+  }, [liveSnapshot, visible]);
+
+  useEffect(() => {
+    if (!visible) return;
+    let disposed = false;
+    let timer: ReturnType<typeof setTimeout>;
+    async function read() {
+      const version = ++epoch.current;
+      try {
+        const next = await runtime.client.read();
+        if (disposed || version !== epoch.current) return;
+        setData(next);
+        setStatus('');
+      } catch {
+        if (disposed || version !== epoch.current) return;
+        setData(empty);
+        setStatus('Location unavailable or access changed. Map cleared.');
+        confirm(false);
+        await stop();
+      } finally {
+        if (!disposed) timer = setTimeout(() => void read(), 2000);
+      }
+    }
+    void read();
+    return () => { disposed = true; ++epoch.current; clearTimeout(timer); };
+  }, [runtime, visible, stop]);
+
+  const foreground = useCallback((on: boolean) => {
+    if (!on) {
+      ++epoch.current;
+      setData(empty);
+      setStatus('Refreshing group locations…');
+      confirm(false);
+      void stop();
+    }
+    setVisible(on);
+  }, [stop]);
+
+  async function start() {
+    if (!consent || !runtime.controller || busy) return;
+    setBusy(true);
+    confirm(false);
+    say('');
+    try {
+      await runtime.controller.start(id, 120, false, true);
+      if (alive.current && runtime.controller.state === 'sharing') {
+        say('Sharing your location for up to two minutes.');
+      }
+    } catch (error) {
+      if (alive.current) say(error instanceof Error ? error.message : 'Location permission is required.');
+    } finally {
+      if (alive.current) {
+        setState(runtime.controller.state);
+        setBusy(false);
+      }
+    }
+  }
+
+  async function end() {
+    setBusy(true);
+    try {
+      await stop();
+      const previous = data.shares.find(share => share.userId === session.identity?.userId);
+      if (previous) await runtime.client.stop(id, previous.id);
+      ++epoch.current;
+      const next = await runtime.client.read();
+      if (alive.current) {
+        setData(next);
+        say(runtime.controller?.state === 'stop-pending'
+          ? 'Collection stopped where possible. Retry Stop sharing to confirm server cancellation.' : 'Sharing stopped.');
+      }
+    } catch {
+      if (alive.current) { setData(empty); say('Stop confirmation pending. Retry Stop sharing.'); }
+    } finally { if (alive.current) setBusy(false); }
+  }
+
+  const identity = session.identity?.userId;
+  const markers = visible ? geographicMarkersFor(data, clock, {
+    ...labels, ...(identity ? { [identity]: 'You' } : {}),
+  }) : [];
+  const ownShare = data.shares.find(share => share.userId === identity && Date.parse(share.endsAt) > clock);
+  const sharing = state !== 'stopped' || !!ownShare;
+  const ownPoint = ownShare && Date.parse(ownShare.latestPointExpiresAt ?? '') > clock
+    ? ownShare.latestPoint : undefined;
+
+  return <>
+    <Line text="Group location map · Location is off until you confirm sharing." />
+    <Line text="Map tiles come from OpenFreeMap. The provider can see the area you view, but receives no group credentials or member markers." />
+    <MapView mode="real" foreground={foreground} markers={markers} />
+    <Line text={status || (markers.length ? 'Blue · member     Orange · pin' : 'No current shared positions or pins.')} />
+    {markers.map(marker => <Line key={marker.key} text={(marker.pin ? 'Pin · ' : '') + marker.label} />)}
+    {message && <Line text={message} />}
+    {visible && runtime.controller && <>
+      <Line text={state === 'sharing' ? 'Location sharing is on.' : state === 'starting'
+        ? 'Waiting for location permission or a position…' : state === 'stop-pending'
+          ? 'Stop confirmation pending.' : 'Location sharing is off.'} />
+      {sharing || busy ? <Button label="Stop sharing" press={() => void end()} disabled={false} /> : consent ? <>
+        <Line text="Share your device location with current members of this group for 120 seconds? Sharing stops when you leave this screen or hide the app. You can stop at any time." />
+        <Button label="Confirm real location sharing" press={() => void start()} disabled={busy || !!status} />
+        <Button label="Cancel location sharing" press={() => confirm(false)} disabled={busy} />
+      </> : <Button label="Share my real location" press={() => confirm(true)} disabled={!!status} />}
+      {ownPoint && <>
+        <Line text="A pin is separate from live sharing and remains until its own expiry." />
+        <Button label="Pin my shared position" disabled={busy || !!status} press={() => {
+          setBusy(true);
+          void runtime.client.pin({ latitude: ownPoint.latitude, longitude: ownPoint.longitude })
+            .then(() => { if (alive.current) say('Pin posted. It expires separately from sharing.'); })
+            .catch(() => { if (alive.current) say('Could not post the pin.'); })
+            .finally(() => { if (alive.current) setBusy(false); });
+        }} />
+      </>}
+    </>}
+  </>;
+}

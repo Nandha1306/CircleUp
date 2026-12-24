@@ -1,7 +1,12 @@
 import React, { useEffect } from 'react';
 import { park, type MapProps } from '../../packages/location-ui/model';
+import { GeographicMap } from './GeographicMap';
+
+export function Park(props: MapProps) {
+  return props.mode === 'real' ? <GeographicMap {...props} /> : <DemoPark {...props} />;
+}
 // Clear the current view while this tab is hidden. Resume from a fresh snapshot.
-export function Park({ foreground, markers }: MapProps) {
+function DemoPark({ foreground, markers }: MapProps) {
   useEffect(() => {
     const change = () => foreground(!document.hidden);
     change();
