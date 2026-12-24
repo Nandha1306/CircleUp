@@ -33,6 +33,7 @@ import { OutboxRepository } from '../../services/identity/src/events/repository'
 import { OutboxPublisher } from '../../services/identity/src/events/publisher';
 import { RevocationRepository } from '../../services/realtime/src/events/repository';
 import { RevocationConsumer } from '../../services/realtime/src/events/consumer';
+import { ProducerOutbox } from '../../packages/events/producer';
 
 if (process.env.NODE_ENV === 'production') throw new Error('Local app cannot start in production');
 // Fail before provisioning if another application already owns the requested links.
@@ -136,13 +137,19 @@ const revocations = new EventStream(process.env.EVENTS_VALKEY_URL!, identityStre
 await revocations.ready(); await revocations.group();
 const publisher = new OutboxPublisher(new OutboxRepository(providers.identityPool), revocations);
 const consumer = new RevocationConsumer(new RevocationRepository(providers.realtimePool), revocations, 'local-app');
+const expensePublisherPool = createExpensePool();
+const expenseEvents = new EventStream(process.env.EVENTS_VALKEY_URL!, 'expenses.events');
+const expensePublisher = new ProducerOutbox(expensePublisherPool, 'expenses');
 let workerStatus = 'running';
+expensePublisherPool.on('error', () => { workerStatus = 'retrying a dependency'; });
 let stopped = false;
 const worker = (async () => {
   let ticks = 0;
   while (!stopped) {
     try {
       await publisher.tick(); await consumer.tick(); await dispatcher.flush(); await images.tick();
+      await expensePublisher.ready(); await expenseEvents.ready();
+      await expensePublisher.tick(body => expenseEvents.publish(body));
       if (++ticks % 100 === 0) { await reservations.expireReservations(); await uploads.cleanupExpired(); }
       workerStatus = 'running';
     } catch { workerStatus = 'retrying a dependency'; }
@@ -239,6 +246,8 @@ let closing = false;
 async function close() {
   if (closing) return; closing = true; stopped = true;
   await worker;
+  expenseEvents.close();
+  await expensePublisherPool.end();
   await Promise.all([web.close(), admin.close()]);
   await new Promise<void>(resolve => dashboard.close(() => resolve()));
   relay.close();

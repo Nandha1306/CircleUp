@@ -79,7 +79,8 @@ returns 200 on retries, including retries with a new key. The first
 confirmation updates the row and inserts one `settlement.confirmed` event
 in the outbox before commit. If the insert fails, the status and receipt
 roll back together. Concurrent confirmations wait for the ledger lock and
-then see the confirmed row. Event delivery still needs a publisher.
+then see the confirmed row. The [expense publisher](07-event-publisher.md)
+delivers the stored event to Valkey. Realtime consumption remains separate.
 
 ## Trace the signs
 
@@ -100,8 +101,10 @@ and currency are supplied by a test seam there.
 
 The merged Groups currency response is exercised locally in
 [lesson 05](05-group-currency-integration.md).
-Policy administration, event publication, browser screens and phone
-acceptance remain pending. The migration adds tables without rewriting
+Policy administration, deployed publisher verification and browser/phone
+acceptance remain pending. Local publication is covered in [lesson 07](07-event-publisher.md);
+CU-119 screens are included in release through [PR #55](https://github.com/Nandha1306/CircleUp/pull/55).
+The migration adds tables without rewriting
 existing expenses. Run migrations before deploying this version.
 
 ## Verified results and handoff

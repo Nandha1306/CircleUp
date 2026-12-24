@@ -1,6 +1,6 @@
 # Expense screens
 
-[README](README.md) · [Previous](05-group-currency-integration.md) · Next lesson not yet available
+[README](README.md) · [Previous](05-group-currency-integration.md) · [Next](07-event-publisher.md)
 
 ## What changed
 

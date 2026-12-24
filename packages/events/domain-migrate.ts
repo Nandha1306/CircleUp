@@ -1,10 +1,10 @@
 import { readdirSync, readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import type { Pool } from 'pg';
-import type { Producer } from './producer.js';
+import type { DomainProducer } from './producer.js';
 
 /** Apply additive owner migrations, adopting pre-ledger schemas only after probing their shape. */
-export async function migrateDomain(pool: Pool, source: Producer): Promise<void> {
+export async function migrateDomain(pool: Pool, source: DomainProducer): Promise<void> {
   const directory = process.env[`${source.toUpperCase()}_MIGRATIONS_DIR`] ?? `services/${source}/migrations`;
   const ledger = `${source}_schema_migrations`;
   const probes: Record<number, string> = source === 'groups' ? {
