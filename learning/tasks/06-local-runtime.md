@@ -62,6 +62,18 @@ The shared gateway builder receives actual listener URLs and temporary TLS mater
 
 The worker loop serializes revocation publication/consumption, Media outbox dispatch and image processing. It retries dependency failures instead of acknowledging unfinished work. The existing Groups/Location producer and feed loop runs in the shared providers. The loopback dashboard reports the local worker status.
 
+### Why each app has its own cache folder
+
+Vite prepares libraries such as React once and keeps the result in a cache folder. The member app, the admin app and the browser tests used to share `node_modules/.vite/deps`. When one of them rebuilt it, the others asked for files that no longer existed. The browser got `504 (Outdated Optimize Dep)` and the page stayed blank.
+
+[app.mts](../../scripts/local/app.mts) now gives each app its own folder:
+
+```ts
+cacheDir: resolve('node_modules/.vite/local-web')
+```
+
+`resolve` turns the short path into a full path, so it does not depend on the app folder. If a page is ever blank, open the browser console first. A 504 for a file in `.vite` means a stale cache; stop the app, delete that app's cache folder, and start again.
+
 ## Known limits
 
 Identity-policy and aggregate-audit handlers are absent from the release snapshot. The local admin menu omits those unfinished pages rather than substituting mock results. The normal deployed/admin entry retains its existing menu. External email, deployed private storage/queue infrastructure and physical Android behavior remain separate acceptance work.
