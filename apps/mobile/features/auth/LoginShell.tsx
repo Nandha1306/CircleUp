@@ -1,11 +1,13 @@
 import React, { useEffect, useMemo, useState, useSyncExternalStore } from 'react';
-import { ActivityIndicator, AppState, KeyboardAvoidingView, Platform, Pressable, SafeAreaView, ScrollView, StatusBar, StyleSheet, Text, TextInput, View } from 'react-native';
+import { ActivityIndicator, AppState, BackHandler, KeyboardAvoidingView, Platform, Pressable, SafeAreaView, ScrollView, StatusBar, StyleSheet, Text, TextInput, View } from 'react-native';
 import { LoginController } from './controller';
 import type { MobileConfig } from './config';
 import { GroupScreen, type GroupSlots } from '../shell/GroupScreen';
 import { ParentLinking } from '../../../../packages/member-ui/guardians';
 import { memberControls } from '../../MemberControls';
 import { controllerGuardianApi } from './parent-links';
+import { backAction, subscribeBack } from './backPolicy';
+
 
 function Button({ label, onPress, disabled = false, secondary = false }: {
   label: string; onPress: () => void; disabled?: boolean; secondary?: boolean;
@@ -62,6 +64,24 @@ export function LoginShell({ controller, config, slots, community }: {
     if (state.screen === 'groups') { setCode(''); setName(''); setBirthDate(''); setConsent(false); }
   }, [state.screen]);
   const selected = state.groups.find(group => group.id === selectedId);
+  useEffect(() => {
+    if (selectedId && !selected) setSelectedId(undefined);
+  }, [selectedId, selected]);
+  useEffect(() => {
+    if (Platform.OS !== 'android') return;
+    const route = state.screen !== 'groups' ? state.screen : communityOpen ? 'community'
+      : selected ? 'group-overview' : 'circles';
+    const action = backAction(route, state.busy);
+    if (selected) return;
+    const subscription = subscribeBack(listener => BackHandler.addEventListener('hardwareBackPress', listener), action, {
+      'edit-email': () => { setCode(''); controller.editEmail(); },
+      circles: () => {
+        setSelectedId(undefined);
+        if (communityOpen) { setCommunityOpen(false); void controller.loadGroups(); }
+      },
+    });
+    return () => subscription?.remove();
+  }, [communityOpen, controller, selected, state.busy, state.screen]);
   const resendSeconds = Math.max(0, Math.ceil((state.resendAt - clock) / 1000));
 
   return <SafeAreaView style={styles.safe}>

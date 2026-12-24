@@ -77,6 +77,15 @@ revocation and membership checks remain the server's responsibility.
 
 ## Navigation handoff
 
+Android Back follows the visible shell route: a group tab returns to group
+overview, a group overview returns to the circles list, and community management
+returns to circles and refreshes them. On the OTP screen, Back returns to email
+only while no request is busy; on the root email screen Android keeps its normal
+Back behavior. These listeners are removed when their route changes. Host
+selection also gates the realtime member and local groups demo flags behind
+`__DEV__`, so a production bundle always proceeds through normal mobile config
+validation and cannot use either alternate host to skip it.
+
 `features/shell/GroupScreen.tsx` exposes `overview`, `photos` and `location`
 render slots. Pavi and the Media owner can supply feature screens using
 `LoginShell`'s `slots` prop without replacing authentication. Defaults are empty
