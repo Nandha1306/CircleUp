@@ -10,7 +10,7 @@ Previous: [Policy and wiring](06-policy-events-wiring.md) · [Index](README.md) 
 | `tests/calls-db.test.ts` | PostgreSQL | lifecycle, access, races, retries, sweeper, policy |
 | `tests/calls-livekit.test.ts` | LiveKit | rooms, token accept/refuse, removal |
 | `tests/calls-ui.test.ts` | nothing | screen logic with a fake room and fake API |
-| `tests/calls-web.test.ts` | everything above plus Valkey and Chrome | two real browsers in one call (passed locally, 23 Dec 2026) |
+| `tests/calls-web.test.ts` | everything above plus Valkey and Chrome | two browser contexts in one call (passed locally, 23 Dec 2026) |
 | `tests/calls-control.test.ts` and `tests/calls-control-db.test.ts` | private gRPC server; database suite also needs PostgreSQL | Events certificate, request validation, membership, idempotency and dependency errors |
 
 Without the variables, the database, LiveKit and browser suites are **skipped**,
@@ -20,6 +20,13 @@ A two-person call was also made by hand-run script in the full local app (`pnpm 
 on 23 Dec 2026. Two Chrome windows used the gateway, joined the same call, received
 audio, left and ended it. Chrome supplied a fake camera and microphone.
 Real microphones, phones, 4G and load have not been tested.
+
+On 24 Dec 2026, a separate two-browser check against the local app used fake
+camera and microphone devices. Both browsers received audio and video data,
+mute and unmute worked on each side, leaving removed the remote participant,
+and ending closed the call. This checks the web call path only; it is not a
+phone test. The mobile Android build gate and its Maven DNS blocker are recorded
+in [lesson 12](12-mobile-calls.md).
 
 ```bash
 # Database suite (use a throwaway database)

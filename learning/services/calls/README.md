@@ -13,14 +13,18 @@ Group audio and video calls (backend). Read in order.
 9. [Ringing and decline](09-ringing-and-decline.md)
 10. [LiveKit webhooks](10-livekit-webhooks.md)
 11. [Starting calls for events](11-event-calls.md)
+12. [Mobile call screen build gate](12-mobile-calls.md)
 
 Source: [services/calls](../../../services/calls). Contract:
 [openapi.json](../../../docs%20v2/openapi.json) (operations on port 8109).
 
-**Status:** backend and web call screen implemented. The real-browser
-acceptance test (`tests/calls-web.test.ts`) passed locally on 23 Dec 2026 with
-fake microphones and cameras. Real devices are untested, and mobile has no call
-screen.
+**Status:** backend and web call screen implemented. Two-browser web media
+verification passed on 24 Dec 2026 with fake microphones and cameras. The
+mobile LiveKit packages and native setup are present, but the Android build
+could not download Kotlin compiler dependencies because Maven Central DNS was
+unavailable. This does not establish Expo or React Native incompatibility. The
+mobile room and screen have not been written, and real devices remain untested;
+see [lesson 12](12-mobile-calls.md).
 
 ## Before and after
 

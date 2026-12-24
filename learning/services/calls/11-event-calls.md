@@ -1,6 +1,6 @@
 # 11. Starting calls for events
 
-Previous: [LiveKit webhooks](10-livekit-webhooks.md) · [Index](README.md)
+Previous: [LiveKit webhooks](10-livekit-webhooks.md) · [Index](README.md) · Next: [Mobile call screen build gate](12-mobile-calls.md)
 
 Events sometimes needs to start a call for a group. Calls exposes a private
 gRPC method called `StartEventCall` for that request. **gRPC** is a way for
