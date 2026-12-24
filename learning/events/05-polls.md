@@ -149,11 +149,15 @@ pnpm local:up
 Remove-Item Env:CU074_ACCEPTANCE, Env:NODE_ENV
 ```
 
-This gateway attempt did not reach application startup: Docker timed out
-fetching the existing LiveKit `v1.9.1` dependency. A retry stalled during layer
-download and was stopped. The local gateway run remains pending; the passing
-database, transport and authentication tests above do not establish gateway,
-staging or device acceptance. Existing Events acceptance still checks its four
+The gateway acceptance passed on 24 December 2026 after the pinned LiveKit
+`v1.9.1` and Valkey images downloaded successfully. A fresh PostgreSQL startup
+interrupted the initial bootstrap connection; rerunning after its startup
+completed passed the full journey. The successful run used real APISIX,
+Identity sessions, Groups membership, Events routes and PostgreSQL with
+synthetic accounts and local certificates. It verified create/vote retries,
+replacement, totals, pagination, invalid inputs and revoked-member denial.
+The acceptance runner closed its servers afterward. Staging and device
+acceptance remain separate. Existing Events acceptance still checks its four
 event paths separately from the three new poll paths in Swagger.
 
 Use `pnpm contracts` to validate the shared contract. Run `pnpm local:up` with
