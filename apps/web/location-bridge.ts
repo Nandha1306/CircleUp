@@ -16,6 +16,7 @@ type BrowserNavigator = Navigator & {
   geolocation?: Geolocation;
 };
 
+/** Read device location in the browser only while a confirmed share is active. */
 export function browserLocationBridge(onFailure: (message: string) => void): LocationBridge {
   let watcher: number | undefined;
   let refreshTimer: ReturnType<typeof setInterval> | undefined;
@@ -25,12 +26,14 @@ export function browserLocationBridge(onFailure: (message: string) => void): Loc
   let gotFirstFix = false;
   const refreshIntervalMs = 30_000;
 
+  /** Location works only on a secure page in a browser that supports it. */
   const environment = () => {
     if (typeof window === 'undefined' || typeof navigator === 'undefined' ||
         !window.isSecureContext || !navigator.geolocation) return undefined;
     return navigator as BrowserNavigator;
   };
 
+  /** Check permission without opening the browser's question. */
   const readPermission = async () => {
     const current = environment();
     if (!current) return false;
@@ -42,16 +45,16 @@ export function browserLocationBridge(onFailure: (message: string) => void): Loc
     }
   };
 
+  /** Send a fresh position even when the member stands still, before the server expires the last one. */
   const requestCurrentFix = async (onPoint: (point: Position) => Promise<void>, activeGeneration: number) => {
     const current = environment();
     if (!current || activeGeneration !== generation) return;
     await new Promise<void>((resolve, reject) => {
-      let timer: ReturnType<typeof setTimeout> | undefined;
       const finish = (error?: Error) => {
-        if (timer) clearTimeout(timer);
+        clearTimeout(timer);
         if (error) reject(error); else resolve();
       };
-      timer = setTimeout(() => finish(new Error(readMessage)), firstFixTimeoutMs);
+      const timer = setTimeout(() => finish(new Error(readMessage)), firstFixTimeoutMs);
       current.geolocation!.getCurrentPosition(position => {
         if (activeGeneration !== generation) {
           finish();
@@ -81,13 +84,12 @@ export function browserLocationBridge(onFailure: (message: string) => void): Loc
       if (!current) return false;
       try {
         await new Promise<void>((resolve, reject) => {
-          let timer: ReturnType<typeof setTimeout> | undefined;
-          timer = setTimeout(() => reject(new Error(readMessage)), firstFixTimeoutMs);
+          const timer = setTimeout(() => reject(new Error(readMessage)), firstFixTimeoutMs);
           current.geolocation!.getCurrentPosition(() => {
-            if (timer) clearTimeout(timer);
+            clearTimeout(timer);
             resolve();
           }, error => {
-            if (timer) clearTimeout(timer);
+            clearTimeout(timer);
             reject(new Error(error.code === 1 ? permissionMessage : readMessage));
           }, { enableHighAccuracy: true, maximumAge: 0 });
         });

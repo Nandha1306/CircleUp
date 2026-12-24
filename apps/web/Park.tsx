@@ -2,6 +2,7 @@ import React, { useEffect } from 'react';
 import { park, type MapProps } from '../../packages/location-ui/model';
 import { GeographicMap } from './GeographicMap';
 
+/** Choose the street map for real sharing and the simulated park for demos. */
 export function Park(props: MapProps) {
   return props.mode === 'real' ? <GeographicMap {...props} /> : <DemoPark {...props} />;
 }

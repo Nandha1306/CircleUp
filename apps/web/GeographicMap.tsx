@@ -5,11 +5,15 @@ import { MapReadiness } from './map-readiness';
 import workerUrl from 'maplibre-gl/dist/maplibre-gl-worker.mjs?worker&url';
 import 'maplibre-gl/dist/maplibre-gl.css';
 
+/** Draw member positions and pins on the free OpenFreeMap street map. */
 export function GeographicMap({ foreground, markers }: MapProps) {
   const container = useRef<HTMLDivElement>(null);
   const map = useRef<import('maplibre-gl').Map | undefined>(undefined);
   const current = useRef(markers);
   current.current = markers;
+
+  // The parent rebuilds this list twice a second; redraw only when a shown marker really changed.
+  const drawn = JSON.stringify(markers.filter(isGeographicMarker));
   const [ready, setReady] = useState(false);
   const [tilesReady, setTilesReady] = useState(false);
   const [error, setError] = useState('');
@@ -94,7 +98,7 @@ export function GeographicMap({ foreground, markers }: MapProps) {
     const rendered: import('maplibre-gl').Marker[] = [];
     void import('maplibre-gl').then(({ Marker }) => {
       if (disposed) return;
-      for (const marker of markers.filter(isGeographicMarker)) {
+      for (const marker of current.current.filter(isGeographicMarker)) {
         const element = document.createElement('span');
         element.textContent = marker.pin ? 'P' : '●';
         element.title = marker.label;
@@ -109,8 +113,9 @@ export function GeographicMap({ foreground, markers }: MapProps) {
       }
     });
     return () => { disposed = true; rendered.forEach(marker => marker.remove()); };
-  }, [markers, ready, attempt]);
+  }, [drawn, ready, attempt]);
 
+  /** Move the map so every shown marker is visible. */
   function fit() {
     const points = current.current.filter(isGeographicMarker);
     if (!map.current || !points.length) return;

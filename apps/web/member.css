@@ -44,3 +44,6 @@ body:has(.member-app) { background: #f5efe5; color: #181818; }
 .ni-state { display: inline-block; background: #e6d7bf; border-radius: 20px; padding: 4px 12px; margin-right: 12px; font-size: 14px; }
 .member-app section[aria-label=Inbox] .ni-layout button[aria-pressed=true] { background: #38533f; }
 @media (max-width: 1000px) { .ni-layout { grid-template-columns: minmax(0, 1fr); } }
+
+/* The map draws dark zoom icons, so its buttons need the light background the page style replaces. */
+.member-app section[aria-label="Group geographic map"] .maplibregl-ctrl button { background-color: #fff; }
