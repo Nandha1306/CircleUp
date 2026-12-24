@@ -50,6 +50,8 @@
 .ev-spoken { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
 .ev-detail legend { padding: 0; margin-bottom: 8px; font-weight: 650; }
 .ev-detail .ev-options { display: flex; gap: 8px; flex-wrap: wrap; }
+.ev-detail .ev-call { grid-column: 1 / -1; }
+.ev-call small { display: block; margin-top: 8px; color: #62594d; }
 .member-app .ev-detail .ev-options button { background: #38533f; display: flex; align-items: center; gap: 10px; }
 .member-app .ev-detail .ev-options button:hover { background: #243929; }
 .ev-options span { font-variant-numeric: tabular-nums; color: #e0eddd; }

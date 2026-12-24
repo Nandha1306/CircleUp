@@ -1,4 +1,7 @@
 import type { MemberSessionAccess } from '../member-ui/session';
+import type { CallMode } from '../calls-ui/model';
+
+export type EventCall = { callId: string; expiresAt: string };
 
 export type Choice = 'yes' | 'no' | 'maybe';
 export interface EventItem {
@@ -28,7 +31,7 @@ export function createEventApi({ origin, groupId, session, fetch: send }: {
   fetch?: typeof fetch;
 }) {
   const base = `${origin}/v1/groups/${groupId}/events`;
-  async function request<T>(path: string, method = 'GET', body?: object, key?: string, signal?: AbortSignal): Promise<T> {
+  async function request<T>(path: string, method = 'GET', body?: object, key?: string, signal?: AbortSignal, expected?: number): Promise<T> {
     const controller = new AbortController();
     const cancel = () => controller.abort();
     const timer = setTimeout(cancel, 10000);
@@ -48,6 +51,7 @@ export function createEventApi({ origin, groupId, session, fetch: send }: {
         const problem = await response.json().catch(() => ({})) as { code?: string };
         throw Object.assign(new Error(problem?.code ?? 'Event request failed.'), { status: response.status, code: problem?.code });
       }
+      if (expected && response.status !== expected) throw new Error('Unexpected Events response');
       return (response.status === 204 ? undefined : await response.json()) as T;
     } finally {
       clearTimeout(timer);
@@ -55,7 +59,19 @@ export function createEventApi({ origin, groupId, session, fetch: send }: {
     }
   }
   return {
-    list: (cursor?: string, signal?: AbortSignal) => request<{ items: EventItem[]; nextCursor?: string }>(`?limit=5${cursor ? `&cursor=${encodeURIComponent(cursor)}` : ''}`, 'GET', undefined, undefined, signal),
+    async startCall(id: string, mode: CallMode, key: string, signal?: AbortSignal) {
+      const call = await request<EventCall>(`/${encodeURIComponent(id)}/call`, 'POST', { mode }, key, signal, 201);
+      if (typeof call?.callId !== 'string' || !/^[a-f\d]{8}-(?:[a-f\d]{4}-){3}[a-f\d]{12}$/i.test(call.callId)
+          || typeof call.expiresAt !== 'string' || !Number.isFinite(Date.parse(call.expiresAt))) {
+        throw new Error('Invalid event call response');
+      }
+      return call;
+    },
+    list: (cursor?: string, signal?: AbortSignal, limit = 5) =>
+      request<{ items: EventItem[]; nextCursor?: string }>(
+        `?limit=${limit}${cursor ? `&cursor=${encodeURIComponent(cursor)}` : ''}`,
+        'GET', undefined, undefined, signal,
+      ),
     detail: (id: string, signal?: AbortSignal) => request<EventItem>(`/${id}`, 'GET', undefined, undefined, signal),
     create: (input: EventInput, key: string, signal?: AbortSignal) => request<EventItem>('', 'POST', input, key, signal),
     answer: (id: string, choice: Choice, signal?: AbortSignal) => request<EventItem>(`/${id}/rsvp`, 'PUT', { choice }, undefined, signal),

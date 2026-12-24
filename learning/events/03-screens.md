@@ -56,4 +56,14 @@ To diagnose red browser messages, inspect the request path and response code. An
 
 ## Limits
 
-There is no event edit, cancel, reminder delivery or announcement operation in this client. The client covers create, list, detail and RSVP. The Events call endpoint landed in PR #69. Its button and end-to-end checks are separate work. Access checks happen on the server for every request, including retries.
+## Starting a call on the web
+
+Open an event and choose audio or video under **Start call**. The app asks Events to start the call for this circle and event. Events checks membership on every request. When it returns a call ID, the existing Calls screen uses that ID to join the right room. Other members can answer or decline.
+
+Sometimes the server creates a call but the browser loses the reply. **Try again** sends the same request identifier (the idempotency key). This lets the server recognize the retry and return the original call. The buttons are disabled while the request is running.
+
+## Seeing another member’s changes
+
+The group feed signals some circle changes. It does not announce every new event or vote. While the browser tab is visible, the screen also checks the Events API every ten seconds. Returning to a hidden tab triggers a check. Network delays can make updates take longer.
+
+On the list, the app fetches enough rows to cover the pages already open. It replaces those rows together in server order and keeps one row per event ID. A cursor is the server’s bookmark for the next page. Fetching a fresh bookmark matters when someone inserts an earlier event. On details, only the selected event is fetched. Leaving details cancels the check, and a new vote takes priority over an older response. Loss of access clears protected data.

@@ -1,11 +1,30 @@
 import { describe, expect, it, vi } from 'vitest';
-import { combinePages } from '../packages/events-ui/useEvents';
+import { combinePages, refreshPages } from '../packages/events-ui/useEvents';
 import { buildInput, createEventApi, type EventItem } from '../packages/events-ui/api';
 
 const event: EventItem = { id: 'e1', organizerId: 'u1', details: { title: 'Walk', startsAt: '2027-01-16T06:30:00.000Z', timeZone: 'Asia/Kolkata', place: 'Park' }, rsvpCounts: { yes: 1, no: 0, maybe: 0 } };
 const session = { identity: undefined, access: vi.fn(async () => 'member-token') };
 
 describe('events UI API', () => {
+  it('refreshes the loaded window with new cursors and no overlapping rows', async () => {
+    const signal = new AbortController().signal;
+    const newer = { ...event, rsvpCounts: { yes: 0, no: 0, maybe: 1 } };
+    const list = vi.fn().mockResolvedValueOnce({ items: [event], nextCursor: 'next' })
+      .mockResolvedValueOnce({ items: [newer], nextCursor: 'last' });
+    expect(await refreshPages(list, 105, signal)).toEqual({ items: [newer], nextCursor: 'last' });
+    expect(list.mock.calls).toEqual([[undefined, signal, 100], ['next', signal, 5]]);
+  });
+
+  it('stops requesting pages when a foreground write interrupts refresh', async () => {
+    const controller = new AbortController();
+    const list = vi.fn(async () => {
+      controller.abort();
+      return { items: [event], nextCursor: 'next' };
+    });
+    await refreshPages(list, 110, controller.signal);
+    expect(list).toHaveBeenCalledTimes(1);
+  });
+
   it('keeps one row per ID across overlaps, retries and repeated rows', () => {
     const newer = { ...event, rsvpCounts: { yes: 2, no: 0, maybe: 0 } };
     const second = { ...event, id: 'e2' };

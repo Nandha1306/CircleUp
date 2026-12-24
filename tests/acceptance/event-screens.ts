@@ -171,9 +171,7 @@ export async function verifyScreens(p: Providers, edge: string) {
     await button('Try again').click();
     await panel.getByText('Sunday lunch').waitFor();
     assert.equal(await panel.locator('.ev-row').count(), 6);
-    for (const title of ['Picnic by the lake', ...titles]) {
-      assert.equal(await panel.getByText(title, { exact: true }).count(), 1);
-    }
+    assert.deepEqual(await panel.locator('.ev-row strong').allTextContents(), ['Picnic by the lake', ...titles]);
     await clock.send('Emulation.setTimezoneOverride', { timezoneId: 'UTC' });
     await panel.getByText('Picnic by the lake').click();
     await button('RSVP Maybe').getByText('1').waitFor();
@@ -222,8 +220,9 @@ export async function verifyScreens(p: Providers, edge: string) {
     assert.equal((await p.api(member, edge, path)).status, 403);
     assert.equal((await p.api(member, edge, item)).status, 403);
     assert.equal((await p.api(member, edge, item + '/rsvp', 'PUT', { choice: 'yes' })).status, 403);
+    assert.equal((await p.api(member, edge, item + '/call', 'POST', { mode: 'audio' })).status, 403);
     assert.equal((await p.api(member, edge, path, 'POST', saved.details)).status, 403);
-    console.log('PASS active circle after removal: owner 200, removed list/detail/RSVP/create 403');
+    console.log('PASS active circle after removal: owner 200, removed list/detail/RSVP/create/call 403');
     console.log('Observed idle Calls 404 NO_ACTIVE_CALL responses:', idleCalls);
     await panel.getByText('Picnic by the lake').waitFor({ state: 'hidden' });
     assert.equal(await panel.locator('.ev-row').count(), 0);
