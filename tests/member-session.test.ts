@@ -76,6 +76,62 @@ describe('member session lifecycle', () => {
     await expect(rotating).rejects.toThrow('Session changed'); expect(member.identity).toBeUndefined();
   });
 
+  it('keeps a waiting login behind guardianship until approval, then refreshes', async () => {
+    const fetch = vi.fn().mockResolvedValueOnce(Response.json({ ...response(300), accountState: 'WAITING_FOR_PARENT' }))
+      .mockResolvedValueOnce(Response.json({ accountState: 'WAITING_FOR_PARENT', guardians: [], requests: [], children: [] }))
+      .mockResolvedValueOnce(Response.json({ accountState: 'ACTIVE', guardians: [], requests: [], children: [] }))
+      .mockResolvedValueOnce(Response.json(response(300)));
+    vi.stubGlobal('fetch', fetch);
+    const member = new MemberSession({ origin: 'https://identity.example', platform: 'web', changed() {} });
+    await member.verify('member@example.test', '123456');
+    expect(member.waiting).toBe(true);
+    expect(await member.checkApproval()).toBe(false);
+    expect(fetch).toHaveBeenCalledTimes(2);
+    expect(await member.checkApproval()).toBe(true);
+    expect(member.waiting).toBe(false);
+    expect(fetch).toHaveBeenCalledTimes(4);
+  });
+
+  it('clears waiting when signed out', async () => {
+    vi.stubGlobal('fetch', vi.fn().mockResolvedValueOnce(Response.json({ ...response(300), accountState: 'WAITING_FOR_PARENT' })));
+    const member = new MemberSession({ origin: 'https://identity.example', platform: 'web', changed() {} });
+    await member.verify('member@example.test', '123456');
+    expect(member.waiting).toBe(true);
+    member.dispose();
+    expect(member.waiting).toBe(false);
+  });
+
+  it.each(['web', 'mobile'] as const)('sends guardian actions through the %s transport', async platform => {
+    const fetch = vi.fn()
+      .mockResolvedValueOnce(Response.json(response(300)))
+      .mockResolvedValueOnce(Response.json({ created: true }))
+      .mockResolvedValue(new Response(null, { status: 204 }));
+    vi.stubGlobal('fetch', fetch);
+
+    const member = new MemberSession({ origin: 'https://identity.example', platform, changed() {} });
+    await member.verify('member@example.test', '123456');
+    await member.askParent('pavi@example.test');
+    await member.answerChild('link-one', 'accept');
+    await member.answerChild('link-two', 'decline');
+    await member.endLink('link-one');
+
+    const actions = fetch.mock.calls.slice(1);
+    expect(actions.map(([url, request]) => [url, request.method])).toEqual([
+      ['https://identity.example/v1/auth/guardian-links', 'POST'],
+      ['https://identity.example/v1/auth/guardian-links/link-one/decision', 'POST'],
+      ['https://identity.example/v1/auth/guardian-links/link-two/decision', 'POST'],
+      ['https://identity.example/v1/auth/guardian-links/link-one', 'DELETE'],
+    ]);
+    expect(JSON.parse(actions[0][1].body)).toEqual({ email: 'pavi@example.test' });
+    expect(JSON.parse(actions[1][1].body)).toEqual({ decision: 'accept', consentVersion: 'v1' });
+    expect(JSON.parse(actions[2][1].body)).toEqual({ decision: 'decline' });
+
+    for (const [, request] of actions) {
+      expect(request.credentials).toBe(platform === 'web' ? 'include' : 'omit');
+      expect(request.headers.Authorization).toBe(platform === 'mobile' ? 'Bearer ' + await member.access() : undefined);
+    }
+  });
+
   /** Build a web session whose render callback is counted. */
   function webSession() {
     const changed = vi.fn();
