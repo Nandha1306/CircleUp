@@ -156,6 +156,12 @@ before reverting to older verifiers. Existing elevated tokens can remain valid
 for up to 300 seconds unless the session is revoked. Ensure old tokens have
 expired or been revoked before deploying the older verifier.
 
+An older Expenses API understands only the global flag. Before rolling back to
+that API, set the global flag to disabled while the new API is still available.
+Keep it disabled until scoped enforcement is restored. Otherwise an older API
+with global enabled would ignore regional or organization disables. Keep the
+additive migration and audit data; removing it is not required for this rollback.
+
 The separate publisher change is tracked in [PR #57](https://github.com/Nandha1306/CircleUp/pull/57)
 and lesson 07. An outbox row alone
 does not deliver an event. Deploy the publisher to deliver these events to
@@ -191,3 +197,12 @@ staging/gateway acceptance remain separate checkpoints. The complete local app
 was not launched; its synthetic admin provisioning was updated in source.
 Publishing was authorized by Mohan; peer review and deployed acceptance are
 recorded separately from these local results.
+
+Before publication, release `09b5cfe` was integrated, including the merged
+publisher and signed call-webhook work. Final `pnpm check` passed with 443 tests
+passed and 144 skipped; lint, root/mobile types, contracts and all application
+builds were green. The seven publisher integration cases were enabled alongside
+the policy, browser and real Groups RPC cases. A new case delivers a committed
+`policy.changed` event through the actual Valkey broker, checks that a retry does
+not create another event, and excludes the private audit actor and reason from
+the event body. The ten PR metadata validation cases also passed.
