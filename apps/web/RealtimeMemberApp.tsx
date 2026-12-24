@@ -4,6 +4,7 @@ import { MemberAlbums } from './features/MemberAlbums';
 import { MemberProfile } from './features/MemberProfile';
 import { Inbox } from './features/notifications/Inbox';
 import { Park } from './Park';
+import { browserLocationBridge } from './location-bridge';
 import { GroupEvents } from './features/GroupEvents';
 import { GroupCalls } from './features/GroupCalls';
 import { CallRingingProvider, RingingBar, useCallRinging } from './features/CallRinging';
@@ -85,6 +86,7 @@ function MemberGroups({ session, token }: { session: MemberSession; token: strin
   const openGroup = useCallRinging()?.answering?.groupId;
 
   return <Groups {...controls} MapView={Park}
+    locationBridge={browserLocationBridge}
     GroupCard={GroupCard} initial={token} session={session} Calls={GroupCalls} Expenses={GroupExpenses} Events={GroupEvents} openGroup={openGroup}
     origin={import.meta.env.VITE_GROUPS_ORIGIN ?? ''}
     locationOrigin={import.meta.env.VITE_LOCATION_ORIGIN ?? ''}

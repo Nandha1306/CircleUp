@@ -3,6 +3,7 @@ import { Roster } from './RosterForm';
 import { JoinApprovals } from './JoinApprovals';
 import { Location } from '../location-ui/Location';
 import type { MapProps } from '../location-ui/model';
+import type { LocationBridgeFactory } from '../location-ui/LiveLocation';
 import React, { useState, useEffect, useRef, type ComponentType } from 'react';
 import { ConditionalSnapshots } from '../realtime-client/snapshots';
 import type { MemberSessionAccess } from '../member-ui/session';
@@ -42,6 +43,7 @@ type Controls = {
   initial?: string;
   session?: MemberSessionAccess;
   locationOrigin?: string;
+  locationBridge?: LocationBridgeFactory;
   feed?: { origin: string; socketUrl: string; platform: 'web' | 'mobile' };
   Events?: ComponentType<EventProps>;
   /** Only real member apps on web and mobile pass this; demo screens show no calls. */
@@ -67,11 +69,11 @@ export function Groups({
   Field,
   Line,
   initial = '',
-  session, locationOrigin, feed, Calls, Events, Expenses, openGroup,
+  session, locationOrigin, locationBridge, feed, Calls, Events, Expenses, openGroup,
 }: Controls) {
   const [account, switchTo] = useState(1);
   if (session?.identity) return <Panel key={session.identity.userId + '/' + session.identity.sessionId}
-    {...{ account: 0, MapView, GroupCard, origin, Button, Field, Line, initial, session, locationOrigin, feed, Calls, Events, Expenses, openGroup }} />;
+    {...{ account: 0, MapView, GroupCard, origin, Button, Field, Line, initial, session, locationOrigin, locationBridge, feed, Calls, Events, Expenses, openGroup }} />;
   return (
     <>
       <Line text={'Local demo · User ' + account} />
@@ -102,7 +104,7 @@ function Panel({
   Field,
   Line,
   initial,
-  session, locationOrigin, feed, Calls, Events, Expenses, openGroup,
+  session, locationOrigin, locationBridge, feed, Calls, Events, Expenses, openGroup,
 }: Controls & { account: number }) {
   const snapshots = useRef(new ConditionalSnapshots());
   const [groups, setGroups] = useState<Group[]>([]),
@@ -311,8 +313,12 @@ function Panel({
               {...{ origin, Button, Field, Line }} />
           )}
           {active.status === 'active' && (
-            <Location key={'location/' + id} {...{ id, account, members, MapView, Line, Button, session, locationOrigin }}
-              liveMode={Boolean(session && feed)} liveSnapshot={liveSnapshot} />
+            <Location
+              key={'location/' + id}
+              {...{ id, account, members, MapView, Line, Button, session, locationOrigin, locationBridge }}
+              liveMode={Boolean(session && feed)}
+              liveSnapshot={liveSnapshot}
+            />
           )}
           <Line text={active.name + ' · Members'} />
           {members.map((m) => {

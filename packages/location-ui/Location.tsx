@@ -6,6 +6,7 @@ import React, {
   type ComponentType,
 } from 'react';
 import type { MemberSessionAccess } from '../member-ui/session';
+import { LiveLocation, type LocationBridgeFactory } from './LiveLocation';
 import {
   inside,
   markersFor,
@@ -30,10 +31,24 @@ type Props = {
   locationOrigin?: string;
   liveMode?: boolean;
   liveSnapshot?: Snapshot;
+  locationBridge?: LocationBridgeFactory;
 };
 const empty: Snapshot = { shares: [], pins: [] };
-// The parent keys this component by group and account so consent cannot cross sessions.
-export function Location({ members, account, id, MapView, Line, Button, session, locationOrigin, liveMode, liveSnapshot }: Props) {
+
+/**
+ * Use the real map only where the app supplies device location; mobile and demo screens keep the park.
+ * The parent keys this component by group and account so consent cannot cross sessions.
+ */
+export function Location(props: Props) {
+  if (props.session && props.locationBridge) {
+    return <LiveLocation {...props} session={props.session} />;
+  }
+
+  return <DemoLocation {...props} />;
+}
+
+/** Show the simulated park, where every position is a chosen fixture. */
+function DemoLocation({ members, account, id, MapView, Line, Button, session, locationOrigin, liveMode, liveSnapshot }: Props) {
   const [data, setData] = useState(empty),
     [visible, foreground] = useState(true),
     [status, setStatus] = useState('Connecting…'),
