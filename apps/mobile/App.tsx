@@ -4,6 +4,7 @@ import { createNativeSharing } from './features/location/native';
 import { LocationScreen } from './features/location/LocationScreen';
 import { createMediaClient } from '../../packages/media-client';
 import { AlbumScreen } from './features/photos/AlbumScreen';
+import { readMemberIdentity } from '../../packages/member-ui/session';
 import React, { useEffect, useMemo } from 'react';
 import { SafeAreaView, Text } from 'react-native';
 import { createMobileApi } from './features/auth/api';
@@ -13,6 +14,17 @@ import { LoginShell } from './features/auth/LoginShell';
 import LocalGroupsDemo from './LocalGroupsDemo';
 import RealtimeMemberApp from './RealtimeMemberApp';
 import { selectMobileHost } from './features/hostSelection';
+
+function GroupAlbum({client,group,ownerId,controller}:{client:ReturnType<typeof createMediaClient>;group:string;ownerId:string;controller:LoginController}) {
+  const [userId,setUserId]=React.useState<string>();
+  useEffect(()=>{
+    let active=true;
+    setUserId(undefined);
+    void controller.accessToken().then(token=>{if(active)setUserId(readMemberIdentity(token).userId);}).catch(()=>{});
+    return()=>{active=false;};
+  },[controller,group,controller.sessionEpoch]);
+  return <AlbumScreen client={client} group={group} canManage={Boolean(userId&&ownerId===userId)}/>;
+}
 
 export default function App() {
   const host = selectMobileHost(__DEV__, process.env.EXPO_PUBLIC_REALTIME_MEMBER,
@@ -47,5 +59,5 @@ export default function App() {
     slots={{
       events: setup.config.mode === 'gateway' ? group => <ConnectedEvents key={group.id}
         controller={setup.controller} origin={new URL(setup.config.baseUrl).origin} group={group} /> : undefined,
-      location:group=><LocationScreen key={group.id} sharing={setup.sharing} group={group.id} name={group.name}/>,photos:group=><AlbumScreen key={group.id} group={group.id} client={setup.media}/>}} />;
+      location:group=><LocationScreen key={group.id} sharing={setup.sharing} group={group.id} name={group.name}/>,photos:group=><GroupAlbum key={group.id} group={group.id} ownerId={group.ownerId} client={setup.media} controller={setup.controller}/>}} />;
 }

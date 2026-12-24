@@ -1,6 +1,6 @@
 # 06 · Media folders
 
-[Previous: Album delete controls](05-album-delete-controls.md) · [Media learning path](README.md)
+[Previous: Album delete controls](05-album-delete-controls.md) · [Next: Folder and cover screens](07-folder-cover-screens.md) · [Media learning path](README.md)
 
 Folders organize photos already stored by Media. Folder deletion unfiles photos; it does not delete their objects or change the group's byte totals. The group owner can create, rename, delete, move photos and select a cover. Any current member can list folders and photos. Every route checks current membership, and every write checks the current Media policy.
 

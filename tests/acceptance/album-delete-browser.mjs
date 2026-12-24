@@ -29,6 +29,7 @@ const server = createServer(async (request, response) => {
     response.statusCode = 401;
     return response.end('{}');
   }
+  if (request.method === 'GET' && path.endsWith('/folders')) return response.end('{"items":[]}');
   if (request.method === 'DELETE') {
     const key = request.headers['idempotency-key'];
     writes.push({ path, key });

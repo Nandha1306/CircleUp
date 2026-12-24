@@ -1,10 +1,11 @@
 import { useEffect, useMemo, useState } from 'react';
 import { memberAccessToken, api, feedback } from '../../../packages/browser/api';
 import { createMediaClient } from '../../../packages/media-client';
+import { readMemberIdentity } from '../../../packages/member-ui/session';
 import { Album } from './Album';
 import '../style.css';
 
-type Group = { id: string; name: string };
+type Group = { id: string; name: string; ownerId: string };
 type GroupPage = { items: Group[]; nextCursor?: string };
 
 export function MemberAlbums() {
@@ -15,6 +16,8 @@ export function MemberAlbums() {
       socketUrl: origin.replace(/^http/, 'ws') + '/v1/realtime/socket',
     });
   }, []);
+  const [userId,setUserId]=useState<string>();
+  useEffect(()=>{let active=true;void memberAccessToken().then(token=>{if(active)setUserId(readMemberIdentity(token).userId);}).catch(()=>{});return()=>{active=false;};},[]);
   const [groups, setGroups] = useState<Group[]>([]);
   const [selected, select] = useState('');
   const [next, setNext] = useState<string>();
@@ -55,6 +58,6 @@ export function MemberAlbums() {
     </label>
     {next && <button disabled={busy} onClick={() => void more()}>More groups</button>}
     {error && <p role="alert">{error}</p>}
-    {selected && <Album key={selected} client={client} group={selected}/>}
+    {selected && <Album key={selected} client={client} group={selected} canManage={Boolean(userId&&groups.find(g=>g.id===selected)?.ownerId===userId)}/>}
   </div>;
 }
