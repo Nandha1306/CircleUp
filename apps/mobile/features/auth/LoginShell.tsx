@@ -7,7 +7,7 @@ import { ParentLinking } from '../../../../packages/member-ui/guardians';
 import { memberControls } from '../../MemberControls';
 import { controllerGuardianApi } from './parent-links';
 import { backAction, subscribeBack } from './backPolicy';
-
+import { MobileInbox } from './MobileInbox';
 
 function Button({ label, onPress, disabled = false, secondary = false }: {
   label: string; onPress: () => void; disabled?: boolean; secondary?: boolean;
@@ -42,6 +42,7 @@ export function LoginShell({ controller, config, slots, community }: {
   const [region, setRegion] = useState('IN');
   const [consent, setConsent] = useState(false);
   const [clock, setClock] = useState(Date.now());
+  const [inboxOpen, setInboxOpen] = useState(false);
   const [communityOpen, setCommunityOpen] = useState(false);
   const [selectedId, setSelectedId] = useState<string>();
   // The countdown is display-only. Identity remains responsible for OTP expiry,
@@ -60,7 +61,7 @@ export function LoginShell({ controller, config, slots, community }: {
     return () => subscription.remove();
   }, [controller]);
   useEffect(() => {
-    if (state.screen !== 'groups') { setSelectedId(undefined); setCommunityOpen(false); }
+    if (state.screen !== 'groups') { setSelectedId(undefined); setCommunityOpen(false); setInboxOpen(false); }
     if (state.screen === 'groups' || state.screen === 'waiting') {
       setCode(''); setName(''); setBirthDate(''); setRegion('IN'); setConsent(false);
       setEmail(''); setSignup(false);
@@ -78,19 +79,20 @@ export function LoginShell({ controller, config, slots, community }: {
   }, [selectedId, selected]);
   useEffect(() => {
     if (Platform.OS !== 'android') return;
-    const route = state.screen !== 'groups' ? state.screen : communityOpen ? 'community'
+    const route = state.screen !== 'groups' ? state.screen : inboxOpen || communityOpen ? 'community'
       : selected ? 'group-overview' : 'circles';
     const action = backAction(route, state.busy);
     if (selected) return;
     const subscription = subscribeBack(listener => BackHandler.addEventListener('hardwareBackPress', listener), action, {
       'edit-email': () => { setCode(''); controller.editEmail(); },
       circles: () => {
+        if (inboxOpen) { setInboxOpen(false); void controller.loadGroups(); return; }
         setSelectedId(undefined);
         if (communityOpen) { setCommunityOpen(false); void controller.loadGroups(); }
       },
     });
     return () => subscription?.remove();
-  }, [communityOpen, controller, selected, state.busy, state.screen]);
+  }, [communityOpen, controller, inboxOpen, selected, state.busy, state.screen]);
   const resendSeconds = Math.max(0, Math.ceil((state.resendAt - clock) / 1000));
 
   return <SafeAreaView style={styles.safe}>
@@ -112,7 +114,10 @@ export function LoginShell({ controller, config, slots, community }: {
                 <Text style={styles.link}>Sign out</Text>
               </Pressable>
             </View>
-            {communityOpen && community ? <>
+            {inboxOpen ? <MobileInbox controller={controller} baseUrl={config.baseUrl} close={() => {
+              setInboxOpen(false);
+              void controller.loadGroups();
+            }} /> : communityOpen && community ? <>
               <Button secondary label="Back to my circles" disabled={false} onPress={() => {
                 setCommunityOpen(false); void controller.loadGroups();
               }} />
@@ -122,6 +127,8 @@ export function LoginShell({ controller, config, slots, community }: {
               <Text style={styles.subtitle}>Your people, all in one place.</Text>
               {state.error && <Text accessibilityRole="alert" accessibilityLiveRegion="polite" style={styles.error}>{state.error}</Text>}
               {state.busy && <View style={styles.loading}><ActivityIndicator color="#181818" /><Text style={styles.hint}>Loading your groups…</Text></View>}
+              {config.mode === 'gateway' && <Button label="Notifications" disabled={state.busy}
+                onPress={() => setInboxOpen(true)} />}
               {state.groups.map(group => <Pressable key={group.id} accessibilityRole="button" accessibilityLabel={`Open ${group.name}`}
                 onPress={() => setSelectedId(group.id)} style={styles.groupCard}>
                 <View style={styles.groupIcon}><Text style={styles.groupInitial}>{group.name.charAt(0).toUpperCase()}</Text></View>

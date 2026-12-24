@@ -1,5 +1,7 @@
 // Transport types follow docs v2/openapi.json. Tokens stay in the controller's
 // memory; neither this adapter nor the UI writes them to device storage or logs.
+import type { InboxItem } from '../../../../packages/notifications/inbox';
+
 export interface Profile {
   displayName: string;
   dateOfBirth: string;
@@ -20,6 +22,11 @@ export interface MobileApi {
   refresh(refreshToken: string): Promise<Session>;
   groups(accessToken: string, cursor?: string): Promise<GroupPage>;
   logout(accessToken: string): Promise<void>;
+}
+
+export interface MobileInboxApi extends MobileApi {
+  notices(accessToken: string, cursor?: string): Promise<{ items: InboxItem[]; nextCursor?: string }>;
+  markRead(accessToken: string, id: string): Promise<void>;
 }
 
 export class ApiError extends Error {
@@ -61,7 +68,7 @@ function httpError(status: number, code: string): ApiError {
   return new ApiError(status, code, message);
 }
 
-export function createMobileApi(baseUrl: string, transport: typeof fetch = fetch, timeoutMs = 10_000): MobileApi {
+export function createMobileApi(baseUrl: string, transport: typeof fetch = fetch, timeoutMs = 10_000): MobileInboxApi {
   // Every request has a timeout, avoids cookie-based web sessions, and targets
   // the one configured APISIX/mock origin. No request-body logging is added.
   async function request(path: string, method: string, body?: unknown, token?: string): Promise<unknown> {
@@ -115,6 +122,37 @@ export function createMobileApi(baseUrl: string, transport: typeof fetch = fetch
           status: group.status as Group['status'], memberCount: Number(group.memberCount) };
       });
       return { items, ...(typeof result.nextCursor === 'string' ? { nextCursor: result.nextCursor } : {}) };
+    },
+    async notices(accessToken, cursor) {
+      const result = await request(`/notifications?limit=25${cursor ? `&cursor=${encodeURIComponent(cursor)}` : ''}`,
+        'GET', undefined, accessToken);
+      const invalid = () => new ApiError(503, 'INVALID_RESPONSE', 'Could not load notifications. Please try again.');
+      if (!object(result) || !Array.isArray(result.items) ||
+          (result.nextCursor !== undefined && (typeof result.nextCursor !== 'string' || !result.nextCursor))) {
+        throw invalid();
+      }
+      const items: InboxItem[] = result.items.map((notice: unknown) => {
+        if (!object(notice) || typeof notice.id !== 'string' || !uuid.test(notice.id) ||
+            typeof notice.kind !== 'string' || !notice.kind || typeof notice.title !== 'string' ||
+            typeof notice.read !== 'boolean' || typeof notice.createdAt !== 'string' ||
+            !Number.isFinite(Date.parse(notice.createdAt)) ||
+            (notice.groupId !== undefined && (typeof notice.groupId !== 'string' || !uuid.test(notice.groupId)))) {
+          throw invalid();
+        }
+        return {
+          id: notice.id,
+          kind: notice.kind,
+          title: notice.title,
+          read: notice.read,
+          createdAt: notice.createdAt,
+          ...(typeof notice.groupId === 'string' ? { groupId: notice.groupId } : {}),
+        };
+      });
+      return { items, ...(typeof result.nextCursor === 'string' ? { nextCursor: result.nextCursor } : {}) };
+    },
+    async markRead(accessToken, id) {
+      if (!uuid.test(id)) throw new ApiError(400, 'INVALID_IDENTIFIER', 'Invalid notification.');
+      await request(`/notifications/${id}/read`, 'PUT', undefined, accessToken);
     },
     async logout(accessToken) { await request('/auth/session', 'DELETE', undefined, accessToken); },
   };
