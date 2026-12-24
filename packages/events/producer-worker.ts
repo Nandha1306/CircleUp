@@ -7,7 +7,7 @@ import { runWorker } from './worker.js';
 /** Run one owner-specific publisher; no worker reads another service's private database. */
 async function main(): Promise<void> {
   const source = process.argv[2] as Producer;
-  if (!['groups', 'location', 'calls', 'expenses'].includes(source)) throw new Error('Producer required');
+  if (!['groups', 'location', 'calls', 'expenses', 'events'].includes(source)) throw new Error('Producer required');
   const url = source === 'groups' ? process.env.DATABASE_URL : process.env[`${source.toUpperCase()}_DATABASE_URL`];
   if (!url || !process.env.EVENTS_VALKEY_URL) throw new Error('Producer configuration missing');
   const pool = new pg.Pool({ connectionString: url, max: 5, connectionTimeoutMillis: 2000, statement_timeout: 5000 });

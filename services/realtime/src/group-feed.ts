@@ -13,7 +13,7 @@ export class GroupFeed {
   private cursor = '0-0';
 
   constructor(
-    private readonly source: 'identity' | 'groups' | 'location' | 'media' | 'calls',
+    private readonly source: 'identity' | 'groups' | 'location' | 'media' | 'calls' | 'events',
     private readonly stream: EventStream,
     private readonly replay: Pick<ValkeyReplay, 'append'> & Partial<Pick<ValkeyReplay, 'recordPolicy'>>,
     private readonly pool: Pool,
@@ -33,7 +33,11 @@ export class GroupFeed {
         if (Buffer.byteLength(entry.body) > 16_384) throw new Error('Oversized group event');
         const event = JSON.parse(entry.body);
         if (event.source !== this.source) throw new Error('Wrong producer');
-        if (event.type === 'policy.changed') policy = domainPolicyEvent(event);
+        if (this.source === 'events' && !['poll.created', 'poll.vote.changed'].includes(event.type)) {
+          // Existing Events business messages belong to other consumers.
+          validateEventEnvelope(event);
+          unrelated = true;
+        } else if (event.type === 'policy.changed') policy = domainPolicyEvent(event);
         else if (this.source === 'identity' || this.source === 'media') {
           validateEventEnvelope(event);
           // These streams also carry business events owned by other consumer groups.

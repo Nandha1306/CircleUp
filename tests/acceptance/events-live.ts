@@ -14,7 +14,7 @@ export async function verifyEvents(p: Providers, edge: string, service: string) 
     assert.equal((await fetch(docs + path)).status, 200);
   }
   const contract = await (await fetch(docs + '/openapi.json')).json();
-  assert.equal(Object.keys(contract.paths).length, 4);
+  assert.equal(Object.keys(contract.paths).filter(path => path.startsWith('/groups/{groupId}/events')).length, 4);
   const original = globalThis.fetch;
   let cleanupCall: (() => Promise<{ status: number }>) | undefined;
 

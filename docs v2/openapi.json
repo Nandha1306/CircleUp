@@ -8261,6 +8261,362 @@
         },
         "description": " Current active group membership is required on every attempt, including retries. Only the current group owner may mutate folders, photo placement or covers. Members may list. Folder deletion unfiles photos without deleting bytes or releasing quota. Covers must be ready photos in the same group and folder; construct /v1/groups/{groupId}/photos/{coverPhotoId}/content?variant=thumbnail and authenticate normally. No raw object key or public storage URL is returned."
       }
+    },
+    "/groups/{groupId}/polls": {
+      "post": {
+        "operationId": "createPoll",
+        "summary": "Create a group poll",
+        "tags": [
+          "Events"
+        ],
+        "x-upstream-port": 8110,
+        "responses": {
+          "201": {
+            "description": "Success",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Poll"
+                },
+                "example": {
+                  "id": "00000000-0000-4000-8000-000000000001",
+                  "question": "Where to meet?",
+                  "closesAt": "2027-01-16T12:00:00.000Z",
+                  "createdAt": "2027-01-15T12:00:00.000Z",
+                  "state": "open",
+                  "options": [
+                    {
+                      "id": "00000000-0000-4000-8000-000000000002",
+                      "label": "Park",
+                      "votes": 0
+                    },
+                    {
+                      "id": "00000000-0000-4000-8000-000000000003",
+                      "label": "Cafe",
+                      "votes": 0
+                    }
+                  ],
+                  "totalVotes": 0,
+                  "myOptionId": null
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/Error400"
+          },
+          "401": {
+            "$ref": "#/components/responses/Error401"
+          },
+          "403": {
+            "$ref": "#/components/responses/Error403"
+          },
+          "404": {
+            "$ref": "#/components/responses/Error404"
+          },
+          "409": {
+            "$ref": "#/components/responses/Error409"
+          },
+          "503": {
+            "$ref": "#/components/responses/Error503"
+          }
+        },
+        "parameters": [
+          {
+            "name": "groupId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          {
+            "$ref": "#/components/parameters/IdempotencyKey"
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/PollInput"
+              },
+              "example": {
+                "question": "Where to meet?",
+                "options": [
+                  "Park",
+                  "Cafe"
+                ],
+                "closesAt": "2027-01-16T12:00:00.000Z"
+              }
+            }
+          }
+        }
+      },
+      "get": {
+        "operationId": "listPolls",
+        "summary": "List group polls",
+        "tags": [
+          "Events"
+        ],
+        "x-upstream-port": 8110,
+        "responses": {
+          "200": {
+            "description": "Success",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PollPage"
+                },
+                "example": {
+                  "items": [
+                    {
+                      "id": "00000000-0000-4000-8000-000000000001",
+                      "question": "Where to meet?",
+                      "closesAt": "2027-01-16T12:00:00.000Z",
+                      "createdAt": "2027-01-15T12:00:00.000Z",
+                      "state": "open",
+                      "options": [
+                        {
+                          "id": "00000000-0000-4000-8000-000000000002",
+                          "label": "Park",
+                          "votes": 0
+                        },
+                        {
+                          "id": "00000000-0000-4000-8000-000000000003",
+                          "label": "Cafe",
+                          "votes": 0
+                        }
+                      ],
+                      "totalVotes": 0,
+                      "myOptionId": null
+                    }
+                  ]
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/Error400"
+          },
+          "401": {
+            "$ref": "#/components/responses/Error401"
+          },
+          "403": {
+            "$ref": "#/components/responses/Error403"
+          },
+          "404": {
+            "$ref": "#/components/responses/Error404"
+          },
+          "409": {
+            "$ref": "#/components/responses/Error409"
+          },
+          "503": {
+            "$ref": "#/components/responses/Error503"
+          }
+        },
+        "parameters": [
+          {
+            "name": "groupId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          {
+            "$ref": "#/components/parameters/Limit"
+          },
+          {
+            "name": "cursor",
+            "in": "query",
+            "schema": {
+              "type": "string",
+              "maxLength": 256
+            }
+          }
+        ]
+      }
+    },
+    "/groups/{groupId}/polls/{pollId}": {
+      "get": {
+        "operationId": "getPoll",
+        "summary": "Read a group poll",
+        "tags": [
+          "Events"
+        ],
+        "x-upstream-port": 8110,
+        "responses": {
+          "200": {
+            "description": "Success",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Poll"
+                },
+                "example": {
+                  "id": "00000000-0000-4000-8000-000000000001",
+                  "question": "Where to meet?",
+                  "closesAt": "2027-01-16T12:00:00.000Z",
+                  "createdAt": "2027-01-15T12:00:00.000Z",
+                  "state": "open",
+                  "options": [
+                    {
+                      "id": "00000000-0000-4000-8000-000000000002",
+                      "label": "Park",
+                      "votes": 0
+                    },
+                    {
+                      "id": "00000000-0000-4000-8000-000000000003",
+                      "label": "Cafe",
+                      "votes": 0
+                    }
+                  ],
+                  "totalVotes": 0,
+                  "myOptionId": null
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/Error400"
+          },
+          "401": {
+            "$ref": "#/components/responses/Error401"
+          },
+          "403": {
+            "$ref": "#/components/responses/Error403"
+          },
+          "404": {
+            "$ref": "#/components/responses/Error404"
+          },
+          "409": {
+            "$ref": "#/components/responses/Error409"
+          },
+          "503": {
+            "$ref": "#/components/responses/Error503"
+          }
+        },
+        "parameters": [
+          {
+            "name": "groupId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          {
+            "name": "pollId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ]
+      }
+    },
+    "/groups/{groupId}/polls/{pollId}/vote": {
+      "put": {
+        "operationId": "votePoll",
+        "summary": "Set your poll vote",
+        "tags": [
+          "Events"
+        ],
+        "x-upstream-port": 8110,
+        "responses": {
+          "200": {
+            "description": "Success",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Poll"
+                },
+                "example": {
+                  "id": "00000000-0000-4000-8000-000000000001",
+                  "question": "Where to meet?",
+                  "closesAt": "2027-01-16T12:00:00.000Z",
+                  "createdAt": "2027-01-15T12:00:00.000Z",
+                  "state": "open",
+                  "options": [
+                    {
+                      "id": "00000000-0000-4000-8000-000000000002",
+                      "label": "Park",
+                      "votes": 1
+                    },
+                    {
+                      "id": "00000000-0000-4000-8000-000000000003",
+                      "label": "Cafe",
+                      "votes": 0
+                    }
+                  ],
+                  "totalVotes": 1,
+                  "myOptionId": "00000000-0000-4000-8000-000000000002"
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/Error400"
+          },
+          "401": {
+            "$ref": "#/components/responses/Error401"
+          },
+          "403": {
+            "$ref": "#/components/responses/Error403"
+          },
+          "404": {
+            "$ref": "#/components/responses/Error404"
+          },
+          "409": {
+            "$ref": "#/components/responses/Error409"
+          },
+          "503": {
+            "$ref": "#/components/responses/Error503"
+          }
+        },
+        "parameters": [
+          {
+            "name": "groupId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          {
+            "name": "pollId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          {
+            "$ref": "#/components/parameters/IdempotencyKey"
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/PollVote"
+              },
+              "example": {
+                "optionId": "00000000-0000-4000-8000-000000000002"
+              }
+            }
+          }
+        }
+      }
     }
   },
   "components": {
@@ -11067,6 +11423,161 @@
             "maxLength": 300
           }
         }
+      },
+      "PollInput": {
+        "type": "object",
+        "properties": {
+          "question": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 200
+          },
+          "options": {
+            "type": "array",
+            "minItems": 2,
+            "maxItems": 10,
+            "items": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 120
+            }
+          },
+          "closesAt": {
+            "type": "string",
+            "format": "date-time",
+            "pattern": "^\\d{4}-\\d\\d-\\d\\dT\\d\\d:\\d\\d:\\d\\d\\.\\d{3}Z$",
+            "description": "UTC timestamp with exactly three fractional digits, year 0001–9999."
+          }
+        },
+        "required": [
+          "question",
+          "options",
+          "closesAt"
+        ],
+        "additionalProperties": false
+      },
+      "PollOption": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "label": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 120
+          },
+          "votes": {
+            "type": "integer",
+            "minimum": 0
+          }
+        },
+        "required": [
+          "id",
+          "label",
+          "votes"
+        ],
+        "additionalProperties": false
+      },
+      "Poll": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "question": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 200
+          },
+          "closesAt": {
+            "type": "string",
+            "format": "date-time",
+            "pattern": "^\\d{4}-\\d\\d-\\d\\dT\\d\\d:\\d\\d:\\d\\d\\.\\d{3}Z$",
+            "description": "UTC timestamp with exactly three fractional digits, year 0001–9999."
+          },
+          "createdAt": {
+            "type": "string",
+            "format": "date-time",
+            "pattern": "^\\d{4}-\\d\\d-\\d\\dT\\d\\d:\\d\\d:\\d\\d\\.\\d{3}Z$",
+            "description": "UTC timestamp with exactly three fractional digits, year 0001–9999."
+          },
+          "state": {
+            "type": "string",
+            "enum": [
+              "open",
+              "expired"
+            ]
+          },
+          "options": {
+            "type": "array",
+            "minItems": 2,
+            "maxItems": 10,
+            "items": {
+              "$ref": "#/components/schemas/PollOption"
+            }
+          },
+          "totalVotes": {
+            "type": "integer",
+            "minimum": 0
+          },
+          "myOptionId": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "uuid"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          }
+        },
+        "required": [
+          "id",
+          "question",
+          "closesAt",
+          "createdAt",
+          "state",
+          "options",
+          "totalVotes",
+          "myOptionId"
+        ],
+        "additionalProperties": false
+      },
+      "PollPage": {
+        "type": "object",
+        "properties": {
+          "items": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/Poll"
+            }
+          },
+          "nextCursor": {
+            "type": "string",
+            "maxLength": 256
+          }
+        },
+        "required": [
+          "items"
+        ],
+        "additionalProperties": false
+      },
+      "PollVote": {
+        "type": "object",
+        "properties": {
+          "optionId": {
+            "type": "string",
+            "format": "uuid"
+          }
+        },
+        "required": [
+          "optionId"
+        ],
+        "additionalProperties": false
       }
     },
     "responses": {

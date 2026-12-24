@@ -86,3 +86,42 @@ returns 409 `CALL_ALREADY_ACTIVE`; changed retry input returns 409
 for all replies, shutdown behavior and acceptance commands. There is no new
 database migration. Notify everyone, reminders and the CU-122 screens/button
 remain Niviya's work.
+
+## CU-074 group polls
+
+The Events service owns poll creation, listing, details and one replaceable vote
+per current group member. The four operations appear in Events Swagger under
+`/docs`. Use the existing member Bearer token and a fresh 16–512 character
+`Idempotency-Key` for each POST or PUT. Retry an uncertain write with the same
+key and body. Reusing a key for a different operation, group, poll or body returns
+409. Membership and group-feature availability are checked again on retries.
+
+Create with `{"question":"Where?","options":["Park","Cafe"],"closesAt":"2099-01-01T00:00:00.000Z"}`.
+Questions allow 1–200 characters and the 2–10 immutable options allow 1–120
+characters each. Leading and trailing whitespace is removed. Options must be
+distinct after Unicode normalization and case folding. Use a real future UTC
+timestamp with exactly three fractional digits. PUT `.../polls/{pollId}/vote`
+with `{"optionId":"<option UUID>"}`. The response includes counts, totalVotes and
+only the caller's myOptionId. List accepts limit 1–100 and the opaque nextCursor
+from the preceding page. A new vote after the deadline returns 409 POLL_EXPIRED.
+
+The `expired` state is derived from the deadline. CU-075 will handle final
+closure, winners and notifications. CU-123 will add screens. No finalization
+worker or poll screen is included here.
+
+Apply migrations/001_events.sql and 002_polls.sql in order to the Events
+database. Existing installations apply only 002 after 001. The local launcher
+tracks applied files in local_migrations. The Events publisher reads its own
+EVENTS_DATABASE_URL and EVENTS_VALKEY_URL. Run `pnpm events:publish` with
+.env.events.local configured privately. In the Events container run
+`node producer-worker.mjs events` with those environment variables. Realtime's
+group-feed worker projects validated poll messages into snapshot invalidations.
+The browser can refetch data after receiving an invalidation.
+
+See [lesson 05](../../learning/events/05-polls.md) for the flow and tests.
+
+Set CU074_ACCEPTANCE=1 and NODE_ENV=test before `pnpm local:up` to run the
+opt-in synthetic poll journey through local APISIX, Identity, Groups and Events.
+The local launcher closes its servers after the check. Docker must first be
+able to fetch the stack images, including the existing LiveKit dependency.
+This is a local acceptance command, not staging or real-phone evidence.

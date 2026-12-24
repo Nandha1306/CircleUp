@@ -10,7 +10,7 @@ async function main(): Promise<void> {
   const pool = realtimePool();
   pool.on('error', () => console.error('Group feed database unavailable'));
   const replay = new ValkeyReplay(process.env.REALTIME_REPLAY_URL ?? process.env.REALTIME_TICKETS_URL ?? '');
-  const streams = (['groups', 'location', 'identity', 'media', 'calls'] as const).map(source => {
+  const streams = (['groups', 'location', 'identity', 'media', 'calls', 'events'] as const).map(source => {
     const stream = new EventStream(process.env.EVENTS_VALKEY_URL!, `${source}.events`, groupFeedName);
     return { stream, feed: new GroupFeed(source, stream, replay, pool) };
   });
