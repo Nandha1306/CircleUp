@@ -1,5 +1,6 @@
 import React, { useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import { MemberSession } from './session';
+import { WaitingForParent } from './WaitingForParent';
 
 export interface SignInControls {
   Line: React.ComponentType<{ text: string }>;
@@ -40,7 +41,7 @@ export function MemberSignIn({ origin, platform, Line, Field, Button, children, 
   if (session.identity) return <>
     <Line text={'Signed in · ' + session.identity.email} />
     <Button label="Sign out" disabled={busy} press={() => void run(() => session.logout())} />
-    {children(session)}
+    {session.waiting ? <WaitingForParent {...{ session, Line, Field, Button }} /> : children(session)}
   </>;
   if (restoring) return <Line text="Opening your account…" />;
   return <>
