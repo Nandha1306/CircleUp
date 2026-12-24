@@ -112,3 +112,31 @@ node tests/acceptance/album-delete-browser.mjs
 Both scripts start a local synthetic server and load the real styled Album.
 They require installed Chrome. A folder error stays within the folder section
 so a temporary folders outage does not hide the existing photo list.
+
+## Folders in the local app
+
+The [local launcher](../../scripts/local/app.mts) builds Media itself, so it must
+receive the folder store as well as the deletion store:
+
+```ts
+deletions: new DeletionStore(mediaPool),
+folders: new FolderStore(mediaPool),
+```
+
+`folders` is optional in the Media dependencies. Without it TypeScript reports no
+error, but every folder request returns 503 and the album shows "Media folders are
+unavailable". `new FolderStore(mediaPool)` creates a store that uses the launcher's
+existing Media database connections. Restart the local app after pulling this change.
+
+The [acceptance check](../../tests/acceptance/photo-deletion.ts) now covers folders
+before it deletes the photo. Stop any running local app, then run in PowerShell:
+
+```powershell
+$env:NODE_ENV = 'test'; $env:CU032_ACCEPTANCE = '1'; pnpm local:up
+```
+
+It prints `ALBUM_FOLDERS_OK` and `PHOTO_DELETION_OK`; both appeared on 24 December
+2026. It uses the local gateway, Groups and Media services and database. The owner
+creates, renames and deletes a folder, moves a photo and sets a cover. A member can
+see the folder, but gets 403 when creating or deleting one. Close the terminal
+afterwards, or clear both variables before a normal start.
