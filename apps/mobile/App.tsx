@@ -11,8 +11,11 @@ import { LoginController } from './features/auth/controller';
 import { LoginShell } from './features/auth/LoginShell';
 import LocalGroupsDemo from './LocalGroupsDemo';
 import RealtimeMemberApp from './RealtimeMemberApp';
+import { selectMobileHost } from './features/hostSelection';
 
 export default function App() {
+  const host = selectMobileHost(__DEV__, process.env.EXPO_PUBLIC_REALTIME_MEMBER,
+    process.env.EXPO_PUBLIC_GROUPS_DEMO);
   // Build once per mounted application. Production requires an explicit HTTPS
   // gateway; a configuration failure never silently switches to mock data.
   const setup = useMemo(() => {
@@ -32,8 +35,8 @@ export default function App() {
     }
   }, []);
   useEffect(() => () => { void setup?.sharing.dispose().catch(() => {}); }, [setup]);
-  if (process.env.EXPO_PUBLIC_REALTIME_MEMBER === '1') return <RealtimeMemberApp />;
-  if (__DEV__ && process.env.EXPO_PUBLIC_GROUPS_DEMO === '1') return <LocalGroupsDemo />;
+  if (host === 'realtime-member') return <RealtimeMemberApp />;
+  if (host === 'groups-demo') return <LocalGroupsDemo />;
   if (!setup) return <SafeAreaView style={{ flex: 1, justifyContent: 'center', padding: 28, backgroundColor: '#F4F7FB' }}>
     <Text style={{ fontSize: 26, color: '#16324F', fontWeight: '700' }}>CircleUp</Text>
     <Text style={{ marginTop: 14, color: '#586B80', lineHeight: 24 }}>The app cannot connect yet. Please contact support to check the connection settings.</Text>

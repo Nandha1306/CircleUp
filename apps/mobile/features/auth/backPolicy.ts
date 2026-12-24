@@ -1,0 +1,20 @@
+export type BackRoute = 'email' | 'code' | 'circles' | 'community' | 'group-overview' | 'group-tab';
+export type BackAction = 'edit-email' | 'circles' | 'overview' | 'default' | 'ignore';
+export type BackSubscription = { remove(): void };
+
+export function backAction(route: BackRoute, busy = false): BackAction {
+  if (route === 'code') return busy ? 'ignore' : 'edit-email';
+  if (route === 'community') return 'circles';
+  if (route === 'group-overview') return 'circles';
+  if (route === 'group-tab') return 'overview';
+  return 'default';
+}
+
+export function subscribeBack(addListener: (listener: () => boolean) => BackSubscription,
+  action: BackAction, handlers: Partial<Record<Exclude<BackAction, 'default' | 'ignore'>, () => void>>): BackSubscription | undefined {
+  if (action === 'default') return undefined;
+  return addListener(() => {
+    if (action !== 'ignore') handlers[action]?.();
+    return true;
+  });
+}

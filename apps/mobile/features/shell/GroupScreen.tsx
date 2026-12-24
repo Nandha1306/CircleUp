@@ -1,6 +1,7 @@
-import React, { useState, type ReactNode } from 'react';
-import { Pressable, StyleSheet, Text, View } from 'react-native';
+import React, { useEffect, useState, type ReactNode } from 'react';
+import { BackHandler, Platform, Pressable, StyleSheet, Text, View } from 'react-native';
 import type { Group } from '../auth/api';
+import { backAction, subscribeBack } from '../auth/backPolicy';
 
 // Shared navigation slots let Groups, Media and Location owners supply screens
 // without replacing the login shell. These defaults contain no protected data.
@@ -9,6 +10,15 @@ export type GroupSlots = Partial<Record<GroupSlot, (group: Group) => ReactNode>>
 
 export function GroupScreen({ group, onBack, slots = {} }: { group: Group; onBack: () => void; slots?: GroupSlots }) {
   const [slot, setSlot] = useState<GroupSlot>('overview');
+  useEffect(() => {
+    if (Platform.OS !== 'android') return;
+    const action = backAction(slot === 'overview' ? 'group-overview' : 'group-tab');
+    const subscription = subscribeBack(listener => BackHandler.addEventListener('hardwareBackPress', listener), action, {
+      circles: onBack,
+      overview: () => setSlot('overview'),
+    });
+    return () => subscription?.remove();
+  }, [onBack, slot]);
   return <View style={styles.stack}>
     <Pressable onPress={onBack} accessibilityRole="button" style={styles.back}><Text style={styles.link}>‹ All groups</Text></Pressable>
     <Text style={styles.title}>{group.name}</Text>
