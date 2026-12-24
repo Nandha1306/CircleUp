@@ -19,7 +19,7 @@ export function localCertificates() {
     '-keyout', 'ca-key.pem', '-out', 'ca.pem', '-subj', '/CN=CircleUp local development CA',
     '-addext', 'basicConstraints=critical,CA:TRUE');
 
-  for (const name of ['server', 'groups', 'other']) {
+  for (const name of ['server', 'groups', 'events', 'other']) {
     const extensions = name === 'server'
       ? 'subjectAltName=DNS:localhost,IP:127.0.0.1\nextendedKeyUsage=serverAuth\n'
       : 'extendedKeyUsage=clientAuth\n';
@@ -35,5 +35,6 @@ export function localCertificates() {
     directory,
     read,
     groupsFingerprint: new X509Certificate(read('groups.pem')).fingerprint256,
+    eventsFingerprint: new X509Certificate(read('events.pem')).fingerprint256,
   };
 }
