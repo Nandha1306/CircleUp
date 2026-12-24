@@ -3,6 +3,7 @@ import cors from '@fastify/cors';
 import pg from 'pg';
 import { installMembers, memberFor, memberMode } from '../../../packages/member-auth/requests.js';
 import { activeCall, declineCall, endCall, joinCall, leaveCall, startCall, type Actor } from './calls.js';
+import { controlConfig, eventCallStarter, startControl } from './control.js';
 import { fail } from './errors.js';
 import { liveKit, liveKitConfig, type LiveKit } from './livekit.js';
 import { groupsMembership, requireMember, type Membership } from './membership.js';
@@ -59,6 +60,7 @@ export function register(app: FastifyInstance, dependencies: CallsDependencies =
 
   const rooms = dependencies.liveKit ?? liveKit(liveKitConfig());
   const membership = dependencies.membership ?? groupsMembership();
+  const control = controlConfig();
   const pool = new pg.Pool({ connectionString, max: 10, connectionTimeoutMillis: 5000 });
   pool.on('error', () => app.log.warn('Calls database unavailable'));
 
@@ -103,6 +105,13 @@ export function register(app: FastifyInstance, dependencies: CallsDependencies =
     });
   });
 
+  let controlServer: Awaited<ReturnType<typeof startControl>> | undefined;
+
+  // Share this service's database, LiveKit and Groups connections with the private listener.
+  app.addHook('onReady', async () => {
+    if (control) controlServer = await startControl(eventCallStarter(pool, rooms, membership), control);
+  });
+
   let timer: NodeJS.Timeout | undefined;
   let running: Promise<void> | undefined;
   const sweepMs = dependencies.sweepMs ?? 5000;
@@ -120,6 +129,7 @@ export function register(app: FastifyInstance, dependencies: CallsDependencies =
   });
 
   app.addHook('onClose', async () => {
+    controlServer?.close();
     clearInterval(timer);
     await running;
     membership.close();
