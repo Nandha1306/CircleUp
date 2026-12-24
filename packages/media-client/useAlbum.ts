@@ -3,8 +3,10 @@ import { newAttempt, type MediaClient, type Photo } from './index';
 
 // One request lifetime per mounted group. Navigation/logout abort uploads and
 // polling; revision checks prevent late responses restoring protected content.
-export function useAlbum(client:MediaClient,group:string,active=true){
+export function useAlbum(client:MediaClient,group:string,active=true,folderId?:string){
   const [items,setItems]=useState<Photo[]>([]),[next,setNext]=useState<string>(),[error,setError]=useState('');
+  const [eventVersion,setEventVersion]=useState(0);
+  const [eventCleared,setEventCleared]=useState(false);
   const [busy,setBusy]=useState(false),[deleting,setDeleting]=useState(false),[loading,setLoading]=useState(false),[progress,setProgress]=useState(0);
   const [source,setSource]=useState<Blob>(),[caption,setCaptionValue]=useState('');
   const lifetime=useRef(new AbortController()),revision=useRef(0),sending=useRef(false),attempt=useRef(newAttempt());
@@ -16,11 +18,11 @@ export function useAlbum(client:MediaClient,group:string,active=true){
   },[]);
   const refresh=useCallback(async(cursor?:string)=>{
     if(!active)return;const version=++revision.current;setLoading(true);
-    try{const page=await client.list(group,cursor,lifetime.current.signal);if(version!==revision.current||lifetime.current.signal.aborted)return;
+    try{const page=await client.list(group,cursor,lifetime.current.signal,folderId);if(version!==revision.current||lifetime.current.signal.aborted)return;
       const fresh=page.items.filter(item=>!deleted.current.has(item.id));
       setItems(current=>cursor?[...new Map([...current,...fresh].map(p=>[p.id,p])).values()]:fresh);setNext(page.nextCursor);setError('');
     }catch(e){if(version===revision.current&&!lifetime.current.signal.aborted)fail(e);}finally{if(version===revision.current)setLoading(false);}
-  },[client,group,active,fail]);
+  },[client,group,active,folderId,fail]);
   useEffect(()=>{setSource(undefined);attempt.current=newAttempt();},[client,group]);
   useEffect(()=>{
     lifetime.current=new AbortController();setItems([]);setNext(undefined);if(!active)setSource(undefined);setError('');setBusy(false);setDeleting(false);sending.current=false;deleteActive.current=false;deleteKeys.current.clear();deleted.current.clear();
@@ -33,7 +35,7 @@ export function useAlbum(client:MediaClient,group:string,active=true){
     let alive = true;
     const stop = client.watch(group, {
       snapshot: async (_group, signal) => {
-        try { return { page: await client.list(group, undefined, signal) }; }
+        try { return { page: await client.list(group, undefined, signal, folderId) }; }
         catch (error) {
           // An unavailable feature clears its view while the authorized group feed stays connected.
           // A later enable event can therefore reload the album without requiring a new login.
@@ -45,20 +47,21 @@ export function useAlbum(client:MediaClient,group:string,active=true){
         if (!alive) return;
         const result = value as { page?: Awaited<ReturnType<MediaClient['list']>>; error?: unknown };
         ++revision.current;
+        setEventCleared(!result.page);setEventVersion(v=>v+1);
         if (result.page) {
           setItems(result.page.items.filter(item=>!deleted.current.has(item.id))); setNext(result.page.nextCursor); setError('');
         } else fail(result.error);
         setLoading(false);
       },
       clear: () => {
-        if (alive) { ++revision.current; fail({ status: 403 }); }
+        if (alive) { ++revision.current; setEventCleared(true);setEventVersion(v=>v+1);fail({ status: 403 }); }
       },
     });
     return () => {
       alive = false;
       stop?.();
     };
-  }, [client, group, active, fail]);
+  }, [client, group, active, folderId, fail]);
   function select(blob?:Blob){if(sending.current)return;setSource(blob);attempt.current=newAttempt();setProgress(0);setError('');}
   function setCaption(value:string){if(sending.current)return;setCaptionValue(value);attempt.current=newAttempt();}
   async function upload(){
@@ -80,5 +83,5 @@ export function useAlbum(client:MediaClient,group:string,active=true){
       else fail(e);
     }}finally{if(!signal.aborted){deleteActive.current=false;setDeleting(false);}}
   }
-  return {items,next,error,busy,deleting,loading,progress,source,caption,select,setCaption,upload,remove,refresh,fail};
+  return {eventVersion,eventCleared,items,next,error,busy,deleting,loading,progress,source,caption,select,setCaption,upload,remove,refresh,fail};
 }

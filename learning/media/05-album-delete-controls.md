@@ -1,6 +1,6 @@
 # 05 · Album delete controls
 
-[Previous: Photo deletion](04-photo-deletion.md) · [Media learning path](README.md)
+[Previous: Photo deletion](04-photo-deletion.md) · [Media learning path](README.md) · [Next: Folder and cover screens](07-folder-cover-screens.md)
 
 The web and native albums call the existing Media delete route from an explicit
 confirmation. The photo response has no uploader or owner fields, so the
