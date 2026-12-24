@@ -18,12 +18,14 @@
         }
       ],
       "expo-sharing",
+      "@livekit/react-native-expo-plugin",
+      "@config-plugins/react-native-webrtc",
       [
         "expo-image-picker",
         {
           "photosPermission": "Choose a photo to share with your CircleUp group.",
-          "cameraPermission": false,
-          "microphonePermission": false
+          "cameraPermission": "Use your camera in CircleUp video calls.",
+          "microphonePermission": "Use your microphone in CircleUp calls."
         }
       ]
     ],
