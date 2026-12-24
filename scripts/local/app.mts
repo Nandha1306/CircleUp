@@ -29,6 +29,7 @@ import { PolicyStore } from '../../services/media/src/policies';
 import { UploadStore } from '../../services/media/src/uploads';
 import { AlbumStore } from '../../services/media/src/albums';
 import { DeletionStore } from '../../services/media/src/deletions';
+import { FolderStore } from '../../services/media/src/folders';
 import { FilePrivateObjects } from '../../services/media/src/objects';
 import { ImageWorker } from '../../services/media/src/image-worker';
 import { ImageConsumer } from '../../services/media/src/image-consumer';
@@ -129,6 +130,7 @@ const media = createService('media', app => mediaRoutes(app, {
   store: reservations, policies: new PolicyStore(mediaPool), uploads, albums: new AlbumStore(mediaPool, objects),
   // Without this store, Media answers every delete request with 503.
   deletions: new DeletionStore(mediaPool),
+  folders: new FolderStore(mediaPool),
   access: memberAccess(peer), outbox: dispatcher, membershipPeer: peer,
 }));
 process.env.DATABASE_URL = base + 'circleup_notifications';
