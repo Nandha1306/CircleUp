@@ -1,6 +1,7 @@
 ﻿import React, { useEffect, useRef, useState } from 'react';
 import { Alert, AppState, Pressable, StyleSheet, Switch, Text, View } from 'react-native';
 import type { createNativeSharing } from './native';
+import { ShareConfirmation } from './confirmation';
 
 export function LocationScreen({sharing, group, name}: {
   sharing: ReturnType<typeof createNativeSharing>;
@@ -13,6 +14,8 @@ export function LocationScreen({sharing, group, name}: {
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
   const alive = useRef(true);
+  const confirmation = useRef(new ShareConfirmation());
+  const starting = useRef(false);
 
   useEffect(() => {
     alive.current = true;
@@ -23,13 +26,17 @@ export function LocationScreen({sharing, group, name}: {
     }
     const subscription = AppState.addEventListener('change', next => {
       if (next === 'active') void check();
-      else void sharing.backgrounded().then(() => {
-        if (alive.current) setState(sharing.state());
-      });
+      else {
+        confirmation.current.cancel();
+        void sharing.backgrounded().then(() => {
+          if (alive.current) setState(sharing.state());
+        }).catch(() => {});
+      }
     });
     const timer = setInterval(() => { if (AppState.currentState === 'active') void check(); }, 2000);
     return () => {
       alive.current = false;
+      confirmation.current.cancel();
       clearInterval(timer);
       subscription.remove();
       // Leaving a group/tab invalidates callbacks immediately; cancellation can
@@ -39,12 +46,16 @@ export function LocationScreen({sharing, group, name}: {
   }, [sharing, group]);
 
   async function start() {
-    if (busy) return;
+    if (!alive.current || AppState.currentState !== 'active' || starting.current) return;
+    starting.current = true;
     setBusy(true);
     setError('');
     try { await sharing.start(group, seconds, background); }
     catch (reason) { if (alive.current) setError(reason instanceof Error ? reason.message : 'Cannot start sharing.'); }
-    finally { if (alive.current) { setBusy(false); setState(sharing.state()); } }
+    finally {
+      starting.current = false;
+      if (alive.current) { setBusy(false); setState(sharing.state()); }
+    }
   }
   async function stop() {
     setBusy(true);
@@ -53,11 +64,21 @@ export function LocationScreen({sharing, group, name}: {
     finally { if (alive.current) { setBusy(false); setState(sharing.state()); } }
   }
   function confirm() {
+    if (!alive.current || busy || !sharing.enabled) return;
+    const ticket = confirmation.current.open(AppState.currentState === 'active');
+    if (ticket === undefined) return;
     Alert.alert('Share your location?',
       `Share your current location with ${name} for ${seconds / 60} minute${seconds === 60 ? '' : 's'}? ` +
       (background ? 'Sharing continues when the app is in the background, with a visible notification. Android may open Settings to request background permission.' : 'Sharing stops when you leave the app.') +
       ' You can stop at any time.',
-      [{text: 'Cancel', style: 'cancel'}, {text: 'Continue', onPress: () => { void start(); }}]);
+      [
+        {text: 'Cancel', style: 'cancel', onPress: () => confirmation.current.dismiss(ticket)},
+        {text: 'Continue', onPress: () => {
+          if (alive.current && confirmation.current.accept(ticket, AppState.currentState === 'active')) void start();
+        }},
+      ],
+      {cancelable: true, onDismiss: () => confirmation.current.dismiss(ticket)},
+    );
   }
   return <View style={styles.card}>
     <Text style={styles.title}>Share your location</Text>

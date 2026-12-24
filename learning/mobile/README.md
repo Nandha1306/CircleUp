@@ -6,4 +6,6 @@
 4. [Android host and back navigation](04-android-host-navigation.md)
 5. [Mobile onboarding recovery](05-mobile-onboarding.md)
 
+6. [Location lifecycle](06-location-lifecycle.md)
+
 [Mobile setup](../../apps/mobile/README.md)

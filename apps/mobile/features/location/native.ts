@@ -55,7 +55,10 @@ async function stopNative() {
 async function permission(background: boolean) {
   if (!(await Location.hasServicesEnabledAsync())) return false;
   if (!(await Location.getForegroundPermissionsAsync()).granted) return false;
-  return !background || (await Location.getBackgroundPermissionsAsync()).granted;
+  if (!background) return true;
+  if (!(await Location.getBackgroundPermissionsAsync()).granted) return false;
+  return Number(Platform.Version) < 33 ||
+    await PermissionsAndroid.check(PermissionsAndroid.PERMISSIONS.POST_NOTIFICATIONS);
 }
 
 // The endpoint always comes from current application configuration, never from
@@ -119,6 +122,8 @@ export function createNativeSharing(source: LocationSessionSource) {
   let current: StoredShare | undefined;
   let foregroundAbort = new AbortController();
   const identity = Symbol();
+  let startRequest = 0;
+  let preparingForeground = false;
 
   const controller = new SharingController({
     available: async () => Platform.OS === 'android' && !!endpoint &&
@@ -220,21 +225,32 @@ export function createNativeSharing(source: LocationSessionSource) {
     if (controller.state !== 'stopped') throw new Error('Stop needs retry.');
     if (owner === identity) owner = undefined;
   }
-  const unsubscribe = source.onSessionCleared(() => { void stopAll().catch(() => {}); });
+  const unsubscribe = source.onSessionCleared(() => {
+    ++startRequest;
+    preparingForeground = false;
+    void stopAll().catch(() => {});
+  });
   return {
     enabled: !!endpoint && Platform.OS === 'android',
     state: () => controller.state === 'sharing' && !nativeActive ? 'stop-pending' : controller.state,
     async start(group: string, seconds: number, useBackground: boolean) {
       if (owner && owner !== identity) throw new Error('Stop the previous group share first.');
+      const request = ++startRequest;
+      preparingForeground = !useBackground;
       await stopAll();
+      if (request !== startRequest) return;
+      preparingForeground = false;
       owner = identity;
       background = useBackground;
       try { await controller.start(group, seconds, useBackground, true); }
       catch (error) { if (controller.state === 'stopped' && owner === identity) owner = undefined; throw error; }
     },
-    stop: stopAll,
+    stop: () => { ++startRequest; preparingForeground = false; return stopAll(); },
     check: () => controller.checkPermission(),
-    backgrounded: () => controller.backgrounded(),
-    async dispose() { unsubscribe(); await stopAll(); },
+    backgrounded: () => {
+      if (preparingForeground) { ++startRequest; preparingForeground = false; }
+      return controller.backgrounded();
+    },
+    async dispose() { unsubscribe(); ++startRequest; preparingForeground = false; await stopAll(); },
   };
 }

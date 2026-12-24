@@ -1,6 +1,6 @@
 # 05. Mobile onboarding recovery
 
-[Previous: Android host and Back navigation](04-android-host-navigation.md) | [Learning index](README.md) | [Mobile setup](../../apps/mobile/README.md)
+[Previous: Android host and Back navigation](04-android-host-navigation.md) | [Next: location lifecycle](06-location-lifecycle.md) | [Learning index](README.md) | [Mobile setup](../../apps/mobile/README.md)
 
 ## Before and after
 
