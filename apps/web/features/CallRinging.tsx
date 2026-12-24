@@ -14,6 +14,7 @@ interface Ringing {
   /** The call the person chose to answer; its circle opens and joins it. */
   answering?: { groupId: string; callId: string };
   answer(call: RingingCall): void;
+  joinStarted(groupId: string, callId: string): void;
   decline(call: RingingCall): void;
   /** Stop ringing for a call handled inside its circle. */
   handled(callId: string): void;
@@ -71,6 +72,10 @@ export function CallRingingProvider({ session, feed, children }: {
   const value = useMemo<Ringing>(() => ({
     ...state,
     answering,
+    joinStarted: (groupId, callId) => {
+      ringer.current?.handle(callId);
+      setAnswering({ groupId, callId });
+    },
     answer: ({ circle, call }) => {
       ringer.current?.handle(call.id);
       setAnswering({ groupId: circle.id, callId: call.id });

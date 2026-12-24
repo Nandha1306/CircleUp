@@ -13,7 +13,16 @@ Start Docker and run `pnpm local:up` at the repository root if the app is stoppe
 
 Niviya confirmed three demo sign-ins, circle creation, invitations, activation, visibility, empty state, title validation, creation and details. Switching Yes, No and Maybe worked. Two members produced totals of 1, 0 and 1. Two events appeared in chronological order in IST. Details fit 297 × 642 and creation fit 440 × 956. The removed member lost the circle. The owner saw two remaining members and the forming explanation.
 
-These observations came from the personal preview before reconciliation. The automated checks below provide separate evidence. Native runtime and Start call remain pending.
+These observations came from the original personal preview. The follow-up below covers web calls and refresh. Native device acceptance remains pending.
+
+## Repeat the two-browser check
+
+1. Run `pnpm local:up`. Open http://localhost:5173 in two separate browser profiles. Use http://localhost:5175 to sign in with different local demo accounts. Keep codes private.
+2. Open **My circles → CircleUp demo** in both windows. Keep both visible. Create an event in one window and watch the other list update without clicking Refresh.
+3. Choose **Yes** in the first window. Check the count in the second list. Open the event there, change the first vote to **Maybe** and watch Yes decrease and Maybe increase. Reload to verify persistence. Add an earlier event to check ordering.
+4. In event details choose **Start audio call**. Answer in the other window. Mute, unmute and leave. End the call from the remaining window. Repeat with video, allowing camera access. Decline a separate invitation.
+
+The automated check uses virtual media. On a disposable local stack with Chrome installed, set `NODE_ENV=test`, `CU122_CALL_ACCEPTANCE=1` and `CU122_REFRESH=1` and run `node --import tsx tests/acceptance/event-start-ui.ts`. It creates test events. Use a separate database from personal walkthroughs.
 
 ## Automated verification
 

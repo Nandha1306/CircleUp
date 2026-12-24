@@ -1,6 +1,7 @@
 import React, { useEffect, useRef } from 'react';
 import { choices, counts, fields, labels, useEventScreen, when, type EventProps } from '../../../packages/events-ui/screen';
 import './group-events.css';
+import { useCallRinging } from './CallRinging';
 
 function Icon({ kind }: { kind: 'calendar' | 'place' | 'arrow' | 'reload' }) {
   const paths = {
@@ -17,6 +18,7 @@ const makeKey = () => crypto.randomUUID();
 export function GroupEvents(props: EventProps) {
   // The browser always uses the same-origin APISIX proxy, even in a direct Groups test.
   const ui = useEventScreen({ ...props, origin: '' }, makeKey);
+  const calls = useCallRinging();
   const { detail, editing, busy, denied } = ui;
   const heading = useRef<HTMLHeadingElement>(null);
   const screen = denied ? 'denied' : editing ? 'create' : detail?.id ?? 'list';
@@ -43,9 +45,9 @@ export function GroupEvents(props: EventProps) {
     </div>
     {(ui.validation || ui.error || denied) && <p className="ev-error" role="alert">
       {ui.validation || ui.error || 'You no longer have access to these events.'}
-      {!denied && !editing && <button className="ev-quiet" disabled={busy} onClick={ui.retry}>Try again</button>}
+      {!denied && !editing && ui.canRetry && <button className="ev-quiet" disabled={busy} onClick={ui.retry}>Try again</button>}
     </p>}
-    <div role="status">{busy ? 'Updating events…' : !denied && !editing && ui.notice}</div>
+    <div role="status">{ui.starting ? `Starting ${ui.starting} call…` : busy ? 'Updating events…' : !denied && !editing && ui.notice}</div>
     {!denied && (editing ?
       <form className="ev-form" onSubmit={event => { event.preventDefault(); void ui.submit(); }} noValidate>
         {(['title', 'place', 'date', 'time'] as const).map(key =>
@@ -72,6 +74,15 @@ export function GroupEvents(props: EventProps) {
                 {labels[choice]} <span>{detail.rsvpCounts[choice]}</span>
               </button>)}</div>
           </fieldset>
+          {calls && <fieldset className="ev-call" disabled={busy || calls.inCall || Boolean(calls.answering)}>
+            <legend>Start call</legend>
+            <div className="ev-options">{(['audio', 'video'] as const).map(mode =>
+              <button key={mode} type="button" onClick={() => ui.startCall(mode, id => {
+                calls.joinStarted(props.groupId, id);
+                document.querySelector<HTMLElement>('.call-panel')?.scrollIntoView({ block: 'center' });
+              })}>Start {mode} call</button>)}</div>
+            <small>{calls.inCall ? 'Use the Calls section to manage your call.' : 'Rings the members of this circle.'}</small>
+          </fieldset>}
         </div> :
         <>
           {!ui.items.length && !busy && !ui.error && <div className="ev-empty">

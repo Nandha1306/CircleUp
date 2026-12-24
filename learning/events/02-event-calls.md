@@ -254,10 +254,8 @@ a call for the event's start time, send reminders or Notify everyone. Ringing
 reaches signed-in, open web clients through the existing Calls flow. Native
 phone ringing, push delivery and real-device media are not added here.
 
-CU-122's Start call button will invoke this same contract; it remains Niviya's
-work. Her unmerged CU-059/CU-142 backend changes need reconciliation against
-this branch's small Events route/client/configuration changes. No event screen
-or reminder code was changed to implement this endpoint.
+The [CU-122 web screen](03-screens.md) uses this contract. The endpoint
+implementation remains separate from the screens and reminder delivery.
 
 Exercise: change audio to video while reusing the same key. Why is a 409 safer
 than silently changing the existing room?
