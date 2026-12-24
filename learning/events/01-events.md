@@ -61,8 +61,8 @@ by one and maybe rises by one. Locking the event first serializes competing
 writes while the service reads counts and commits. The counts describe stored
 answers. Removing a member blocks future access but does not erase old answers.
 
-Reminder offsets are stored only. Delivery, policy management, announcements
-and screen rendering are later work. No CU-058 stream message is defined.
+Reminder offsets are stored only. Delivery, policy management and announcements
+are later work. See [event screens](03-screens.md). No CU-058 stream message is defined.
 
 ## How the release launcher finds Events
 

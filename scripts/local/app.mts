@@ -262,7 +262,9 @@ const proxy = {
   '/v1': { target: gateway.origin, changeOrigin: true, ws: true, agent: new Agent({ ca: providers.ca }) },
 };
 // Vite servers that share one cache overwrite it, and the page then stays blank.
-const web = await createViteServer({ configFile: false, root: 'apps/web', mode: 'member', cacheDir: resolve('node_modules/.vite/local-web'), server: {
+const web = await createViteServer({ configFile: false, root: 'apps/web', mode: 'member',
+  cacheDir: resolve('node_modules/.vite/local-web'),
+  optimizeDeps: { include: ['react/jsx-dev-runtime'] }, server: {
   host: '127.0.0.1', port: 5173, strictPort: true, proxy, fs: { allow: [resolve('.')] },
 } });
 const admin = await createViteServer({ configFile: false, root: 'apps/admin', mode: 'desktop-local', cacheDir: resolve('node_modules/.vite/local-admin'), server: {
@@ -290,7 +292,12 @@ async function close() {
 }
 for (const signal of ['SIGINT', 'SIGTERM'] as const) process.once(signal, () => { void close().then(() => process.exit(0)); });
 
-if (process.env.CU058_ACCEPTANCE === '1') {
+if (process.env.CU122_ACCEPTANCE === '1') {
+  try {
+    const { verifyScreens } = await import('../../tests/acceptance/event-screens');
+    await verifyScreens(providers, gateway.origin);
+  } finally { await close(); }
+} else if (process.env.CU058_ACCEPTANCE === '1') {
   try {
     const { verifyEvents } = await import('../../tests/acceptance/events-live');
     await verifyEvents(providers, gateway.origin, eventUrl);

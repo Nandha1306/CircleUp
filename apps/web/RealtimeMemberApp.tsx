@@ -4,6 +4,7 @@ import { MemberAlbums } from './features/MemberAlbums';
 import { MemberProfile } from './features/MemberProfile';
 import { Inbox } from './features/notifications/Inbox';
 import { Park } from './Park';
+import { GroupEvents } from './features/GroupEvents';
 import { GroupCalls } from './features/GroupCalls';
 import { CallRingingProvider, RingingBar, useCallRinging } from './features/CallRinging';
 import { GroupExpenses } from './features/GroupExpenses';
@@ -42,6 +43,8 @@ const GroupCard = ({ name, memberCount, status, disabled, open }: {
 }) => <article className="member-circle-card">
   <h2>{name}</h2><p>{memberCount} members · {status}</p>
   <button disabled={disabled} onClick={open}>Open circle</button>
+  {status === 'forming' && <p>Events will appear when this circle reaches its minimum membership. The owner can open the circle to invite more members.</p>}
+  {status === 'active' && <p>Open this circle to see Events below the circle list.</p>}
 </article>;
 
 function Home() {
@@ -82,7 +85,7 @@ function MemberGroups({ session, token }: { session: MemberSession; token: strin
   const openGroup = useCallRinging()?.answering?.groupId;
 
   return <Groups {...controls} MapView={Park}
-    GroupCard={GroupCard} initial={token} session={session} Calls={GroupCalls} Expenses={GroupExpenses} openGroup={openGroup}
+    GroupCard={GroupCard} initial={token} session={session} Calls={GroupCalls} Expenses={GroupExpenses} Events={GroupEvents} openGroup={openGroup}
     origin={import.meta.env.VITE_GROUPS_ORIGIN ?? ''}
     locationOrigin={import.meta.env.VITE_LOCATION_ORIGIN ?? ''}
     feed={liveFeed()} />;
