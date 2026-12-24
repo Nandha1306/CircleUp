@@ -32,6 +32,9 @@ export function readMemberIdentity(token: string): MemberIdentity {
 /** Keep access/refresh state in memory and serialize refresh so concurrent API calls cannot replay it. */
 export class MemberSession {
   identity?: MemberIdentity;
+  waitingIdentity?: MemberIdentity;
+  get sessionEpoch(): number { return this.generation; }
+  get waitingForParent(): boolean { return Boolean(this.waitingIdentity); }
   private token?: string;
   private refreshToken?: string;
   private refreshing?: Promise<string>;
@@ -109,7 +112,7 @@ export class MemberSession {
 
   /** Reopen the login saved in the browser's secure cookie, so a page refresh does not sign the member out. */
   async restore(): Promise<void> {
-    if (this.options.platform !== 'web' || this.identity) return;
+    if (this.options.platform !== 'web' || this.identity || this.waitingIdentity) return;
 
     const epoch = this.generation;
     try {
@@ -135,8 +138,13 @@ export class MemberSession {
   }
 
   /** Keep UI identity derived from the same credential; it grants no admin authority. */
-  private accept(result: { accessToken: string; refreshToken?: string }): string {
-    this.identity = readMemberIdentity(result.accessToken);
+  private accept(result: { accessToken: string; refreshToken?: string; accountState?: 'ACTIVE' | 'WAITING_FOR_PARENT' }): string {
+    if (result.accountState !== undefined && result.accountState !== 'ACTIVE' && result.accountState !== 'WAITING_FOR_PARENT') {
+      throw new Error('Invalid login response');
+    }
+    const identity = readMemberIdentity(result.accessToken);
+    this.identity = result.accountState === 'WAITING_FOR_PARENT' ? undefined : identity;
+    this.waitingIdentity = result.accountState === 'WAITING_FOR_PARENT' ? identity : undefined;
     this.token = result.accessToken;
     this.refreshToken = result.refreshToken ?? this.refreshToken;
     this.options.changed();
@@ -146,11 +154,33 @@ export class MemberSession {
   /** One shared rotation promise serves concurrent callers; callers may cancel their own fetch afterward. */
   async access(signal?: AbortSignal): Promise<string> {
     if (signal?.aborted) throw new Error('Request cancelled');
-    if (!this.identity || !this.token) throw Object.assign(new Error('Sign in first'), { status: 401 });
-    if (this.identity.expiresAt > Date.now() + 30_000) return this.token;
+    const epoch = this.generation;
+    if (!this.identity && !this.waitingIdentity) throw Object.assign(new Error('Sign in first'), { status: 401 });
+    if (!this.identity) throw Object.assign(new Error('Parent approval is required.'), { status: 403, code: 'PARENT_APPROVAL_REQUIRED' });
+    const token = await this.credential(signal);
+    if (epoch !== this.generation) throw new Error('Session changed');
+    if (!this.identity || this.waitingIdentity) {
+      throw Object.assign(new Error('Parent approval is required.'), { status: 403, code: 'PARENT_APPROVAL_REQUIRED' });
+    }
+    return token;
+  }
+
+  /** Waiting credentials are restricted to parent-link APIs, logout and refresh. */
+  async guardianAccess(signal?: AbortSignal): Promise<string> {
+    if (signal?.aborted) throw new Error('Request cancelled');
+    if (!this.identity && !this.waitingIdentity) throw Object.assign(new Error('Sign in first'), { status: 401 });
+    return this.credential(signal);
+  }
+
+  private async credential(signal?: AbortSignal, force = false): Promise<string> {
+    if (signal?.aborted) throw new Error('Request cancelled');
+    if (!this.token) throw Object.assign(new Error('Sign in first'), { status: 401 });
+    const currentIdentity = this.identity ?? this.waitingIdentity;
+    if (!force && currentIdentity && currentIdentity.expiresAt > Date.now() + 30_000) return this.token;
     if (!this.refreshing) {
       const epoch = this.generation;
-      const userId = this.identity.userId;
+      const userId = currentIdentity?.userId;
+      if (!userId) throw Object.assign(new Error('Sign in first'), { status: 401 });
       this.refreshing = this.rotate()
         .then(result => {
           if (epoch !== this.generation) throw new Error('Session changed');
@@ -169,10 +199,13 @@ export class MemberSession {
     return this.refreshing;
   }
 
+  /** Rotate now after the parent-link overview reports ACTIVE, even if the token is fresh. */
+  async refresh(signal?: AbortSignal): Promise<void> { await this.credential(signal, true); }
+
   /** Revoke the server login and clear memory even when the network cannot confirm the logout. */
   async logout(): Promise<void> {
     try {
-      const token = await this.access();
+      const token = await this.guardianAccess();
       await this.call('session', undefined, 'DELETE', this.options.platform === 'mobile' ? token : undefined);
     } finally {
       this.dispose();
@@ -185,6 +218,7 @@ export class MemberSession {
     this.token = this.refreshToken = undefined;
     this.refreshing = undefined;
     this.identity = undefined;
+    this.waitingIdentity = undefined;
     if (notify) this.options.changed();
   }
 }

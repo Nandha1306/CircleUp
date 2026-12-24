@@ -122,3 +122,5 @@ Before acceptance, install a development build on a phone and test OTP Back
 while idle/busy, Photos/Map → overview → circles, community → circles, sign-out,
 group removal and normal Android Back on root screens. Repeat location-stop
 and album flows to verify navigation preserves their existing lifecycle rules.
+
+Before publication, release c26ddaa (including CU-113) was integrated. The waiting screen leaves Back to Android. The integrated full test run passed 441 tests with 195 opt-in infrastructure tests skipped; Android export passed again with its parent-linking screens included. Physical-device acceptance is still pending.

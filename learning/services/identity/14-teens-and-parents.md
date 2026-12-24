@@ -153,7 +153,7 @@ No other service calls `CheckGuardian` yet. `ListChildren` returns the id and na
 
 ## What is not done yet
 
-- **Screens.** The web and mobile screens are CU-113. Until then the API works but the app has no parent screen.
+- **Screens.** The shared web and mobile screens are CU-113; see [parent-linking screens](15-parent-linking-screens.md) for the client flow.
 - **Email to the parent.** No message is sent; the teen must tell the parent to sign in. This should change when a real email provider is connected.
 - **Proof of parenthood.** We prove the adult owns the email and gave an adult birth date. We do not prove they are the real parent. A real launch needs a legal review and stronger checks.
 - **Email spelling.** The part before `@` must match exactly, because accounts already work that way. `Dad@…` and `dad@…` are different.

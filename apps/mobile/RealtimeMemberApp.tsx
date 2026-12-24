@@ -5,6 +5,7 @@ import { Groups } from '../../packages/groups-ui/Groups';
 import { memberControls as controls } from './MemberControls';
 import { MemberSignIn } from '../../packages/member-ui/SignIn';
 import { GroupExpenses } from './features/shell/GroupExpenses';
+import { MemberParentLinks } from './features/shell/MemberParentLinks';
 
 function RealtimeExpenses(props: React.ComponentProps<typeof GroupExpenses>) {
   return <GroupExpenses {...props}
@@ -70,11 +71,13 @@ export default function RealtimeMemberApp() {
         />
       ) : (
         <MemberSignIn {...controls} platform="mobile" origin={process.env.EXPO_PUBLIC_IDENTITY_ORIGIN ?? 'http://127.0.0.1:8101'}>
-          {session => <Groups {...controls} MapView={Park} session={session} Expenses={RealtimeExpenses}
+          {session => <><MemberParentLinks session={session}
+            origin={process.env.EXPO_PUBLIC_IDENTITY_ORIGIN ?? 'http://127.0.0.1:8101'} />
+            <Groups {...controls} MapView={Park} session={session} Expenses={RealtimeExpenses}
             origin={process.env.EXPO_PUBLIC_GROUPS_ORIGIN ?? 'http://127.0.0.1:8102'}
             locationOrigin={process.env.EXPO_PUBLIC_LOCATION_ORIGIN ?? 'http://127.0.0.1:8105'}
             feed={{ platform: 'mobile', origin: process.env.EXPO_PUBLIC_REALTIME_ORIGIN ?? 'http://127.0.0.1:8104',
-              socketUrl: process.env.EXPO_PUBLIC_REALTIME_SOCKET ?? 'ws://127.0.0.1:8104/v1/realtime/socket' }} />}
+              socketUrl: process.env.EXPO_PUBLIC_REALTIME_SOCKET ?? 'ws://127.0.0.1:8104/v1/realtime/socket' }} /></>}
         </MemberSignIn>
       )}
     </ScrollView>

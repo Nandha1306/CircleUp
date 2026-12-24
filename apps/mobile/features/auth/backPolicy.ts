@@ -1,4 +1,4 @@
-export type BackRoute = 'email' | 'code' | 'circles' | 'community' | 'group-overview' | 'group-tab';
+export type BackRoute = 'email' | 'code' | 'waiting' | 'circles' | 'community' | 'group-overview' | 'group-tab';
 export type BackAction = 'edit-email' | 'circles' | 'overview' | 'default' | 'ignore';
 export type BackSubscription = { remove(): void };
 

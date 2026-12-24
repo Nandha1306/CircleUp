@@ -23,6 +23,7 @@ Start with [01 — the complete flow and changes](01-flow-and-changes.md) for th
 | 12 | [NA-A03 producer code and logic](12-outbox-code-and-logic.md) | Trace actual revocation SQL, leases, publication and retries; continue to the linked shared/Realtime guides. |
 | 13 | [Scoped policy and history](13-scoped-policy.md) | Follow policy resolution, version checks and restoration. |
 | 14 | [Teens and parent approval](14-teens-and-parents.md) | Explain the waiting login, consent records and the withdrawal race. |
+| 15 | [Parent-linking screens](15-parent-linking-screens.md) | Trace waiting credentials, parent-link API transport and consent-first UI. |
 
 ## What the course covers
 Continue after lesson 12 to [A06: MFA elevation, live-session RPC and scoped policy integration](../realtime/11-live-revocation-and-tls.md). Its Previous link returns to the preceding shared integration lesson.

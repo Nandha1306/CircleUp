@@ -44,6 +44,7 @@ describe('Android back route outcomes', () => {
     let registered = false;
     subscribeBack(() => { registered = true; return { remove() {} }; }, backAction('email'), {});
     expect(registered).toBe(false);
+    expect(backAction('waiting')).toBe('default');
   });
 
   it('uses the selected group owner to handle tabs then overview', () => {

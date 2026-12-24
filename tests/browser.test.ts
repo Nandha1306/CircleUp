@@ -120,15 +120,17 @@ it('discards a connected page response after its login is disposed', async () =>
   const { bindMemberSession } = await import('../packages/browser/api');
   const claims = { sub: 'member', sid: 'session', email: 'member@example.test', exp: Math.floor(Date.now() / 1000) + 300 };
   let finish!: (response: Response) => void;
+  let started!: () => void;
+  const requestStarted = new Promise<void>(resolve => { started = resolve; });
   vi.stubGlobal('fetch', vi.fn().mockResolvedValueOnce(Response.json({
     accessToken: 'fixture.' + btoa(JSON.stringify(claims)) + '.fixture',
-  })).mockImplementationOnce(() => new Promise(resolve => { finish = resolve; })));
+  })).mockImplementationOnce(() => new Promise(resolve => { finish = resolve; started(); })));
   const member = new MemberSession({ origin: '', platform: 'web', changed() {} });
   await member.verify('member@example.test', '123456');
   const release = bindMemberSession(member);
   try {
     const pending = api('/notifications');
-    await Promise.resolve();
+    await requestStarted;
     member.dispose();
     finish(Response.json({ items: [{ title: 'private' }] }));
     await expect(pending).rejects.toMatchObject({ status: 401 });
