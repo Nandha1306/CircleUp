@@ -1,6 +1,10 @@
 # Events
 
-[Handbook](../README.md) / [01. Create an event and answer it](01-events.md)
+[Handbook](../README.md)
+
+1. [Create an event and answer it](01-events.md).
+2. [Start a circle call from an event](02-event-calls.md) — CU-059 call endpoint,
+   private Calls client, retries and acceptance checks.
 
 Before CU-058, port 8110 and the four operations existed only in the contract.
 Now the local launcher migrates a dedicated PostgreSQL database, starts Events
