@@ -4,7 +4,7 @@ import { imageType } from './objects.js';
 import { MediaError } from './errors.js';
 import { PolicyStore, uuidPattern, type PolicyContext } from './policies.js';
 
-interface PhotoRow { id:string; group_id:string; uploader_id:string; status:'reserved'|'submitted'|'ready'|'rejected'|'expired'; caption:string|null; created_at:Date; cursor_at:string; approved_key:string|null; thumbnail_key:string|null }
+interface PhotoRow { id:string; group_id:string; uploader_id:string; status:'reserved'|'submitted'|'ready'|'rejected'|'expired'|'deleted'; caption:string|null; created_at:Date; cursor_at:string; approved_key:string|null; thumbnail_key:string|null }
 function view(row:PhotoRow) {
   const path=`/v1/groups/${row.group_id}/photos/${row.id}/content`;
   return {id:row.id,status:row.status, ...(row.caption?{caption:row.caption}:{}),
@@ -40,7 +40,7 @@ export class AlbumStore {
     await this.enabled(context);
     const result=await this.pool.query<PhotoRow>('SELECT * FROM media.photo_reservations WHERE group_id=$1 AND id=$2',[group,id]);
     const row=result.rows[0];
-    if(!row||row.status==='expired'||(row.status==='reserved'&&row.uploader_id!==user))throw new MediaError(404,'PHOTO_NOT_FOUND','Photo is unavailable');
+    if(!row||row.status==='deleted'||row.status==='expired'||(row.status==='reserved'&&row.uploader_id!==user))throw new MediaError(404,'PHOTO_NOT_FOUND','Photo is unavailable');
     return row;
   }
   async metadata(user:string,group:string,id:string,context:PolicyContext){return view(await this.photo(user,group,id,context));}
@@ -52,6 +52,9 @@ export class AlbumStore {
     if(key!==`private/groups/${group}/photos/${id}/${variant==='thumbnail'?'thumbnail':'approved'}`)throw new MediaError(503,'CONTENT_UNAVAILABLE','Approved image is unavailable');
     const bytes=await this.objects.read(key);
     if(!bytes||imageType(bytes)!=='image/webp')throw new MediaError(503,'CONTENT_UNAVAILABLE','Approved image is unavailable');
+    // Deletion can commit while the object provider is reading. Recheck the tombstone.
+    const current=await this.photo(user,group,id,context);
+    if(current.status!=='ready')throw new MediaError(404,'PHOTO_NOT_READY','Approved image is unavailable');
     return bytes;
   }
 }

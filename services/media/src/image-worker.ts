@@ -49,7 +49,7 @@ export class ImageWorker {
           occurredAt: new Date().toISOString(), subject: row.group_id, requestId: job.requestId,
           data: { groupId: row.group_id, photoId: row.id } };
         await client.query('INSERT INTO media.outbox(id,event) VALUES($1,$2)', [event.id, event]);
-      } else if (!['ready', 'rejected'].includes(row.status)) throw new Error('Photo is not submitted');
+      } else if (!['ready', 'rejected', 'deleted'].includes(row.status)) throw new Error('Photo is not submitted');
       await client.query('INSERT INTO media.worker_receipts(event_id,photo_id) VALUES($1,$2)', [job.id, job.data.photoId]);
     });
   }

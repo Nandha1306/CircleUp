@@ -27,7 +27,7 @@ export async function peerCall<T>(work: () => Promise<T>, timeoutMs = 2000): Pro
   } finally { clearTimeout(timer); }
 }
 
-export function membershipContext(membership: Membership): PolicyContext {
+export function membershipContext(membership: Membership, allowDisabled = false): PolicyContext {
   if (typeof membership.active !== 'boolean') throw new MediaError(503, 'INVALID_MEMBERSHIP', 'Membership decision is unavailable');
   if (!membership.active) throw new MediaError(404, 'NOT_A_MEMBER', 'Group is unavailable');
   if (typeof membership.groupFeaturesAvailable !== 'boolean' ||
@@ -35,6 +35,6 @@ export function membershipContext(membership: Membership): PolicyContext {
       (membership.organizationId !== undefined && !uuidPattern.test(membership.organizationId))) {
     throw new MediaError(503, 'INVALID_MEMBERSHIP', 'Membership decision is unavailable');
   }
-  if (!membership.groupFeaturesAvailable) throw new MediaError(403, 'GROUP_UNAVAILABLE', 'Group features are unavailable');
+  if (!membership.groupFeaturesAvailable && !allowDisabled) throw new MediaError(403, 'GROUP_UNAVAILABLE', 'Group features are unavailable');
   return { region: membership.region, ...(membership.organizationId ? { organizationId: membership.organizationId.toLowerCase() } : {}) };
 }
