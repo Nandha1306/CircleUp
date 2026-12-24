@@ -9,7 +9,10 @@ import { generateKeyPair, exportSPKI } from 'jose';
 import { ProfileService } from '../../services/identity/src/profile.js';
 import { GuardianRepository } from '../../services/identity/src/guardians/repository.js';
 import { GuardianService } from '../../services/identity/src/guardians/service.js';
-import { PostgresDisplayNames, PostgresProfileRepository } from '../../services/identity/src/profile-repository.js';
+import {
+  PostgresDisplayNames,
+  PostgresProfileRepository,
+} from '../../services/identity/src/profile-repository.js';
 import pg from 'pg';
 import { createService } from '../../packages/server/index.js';
 import { register as identityRoutes } from '../../services/identity/src/routes.js';
@@ -36,7 +39,11 @@ import { migrateDomain } from '../../packages/events/domain-migrate.js';
 import { ProducerOutbox } from '../../packages/events/producer.js';
 import { EventStream } from '../../packages/events/stream.js';
 import { PublicActorVerifier } from '../../services/realtime/src/auth.js';
-import { ValkeyTickets, TicketService, revocationLookup } from '../../services/realtime/src/tickets.js';
+import {
+  ValkeyTickets,
+  TicketService,
+  revocationLookup,
+} from '../../services/realtime/src/tickets.js';
 import { ValkeyReplay } from '../../services/realtime/src/replay.js';
 import { createRealtime } from '../../services/realtime/src/app.js';
 import { MembershipClient } from '../../services/realtime/src/membership.js';
@@ -50,6 +57,7 @@ function freePort(): Promise<number> {
   return new Promise((resolve, reject) => {
     const server = createServer();
     server.once('error', reject);
+
     server.listen(0, '127.0.0.1', () => {
       const { port } = server.address() as { port: number };
       server.close(() => resolve(port));
@@ -58,28 +66,41 @@ function freePort(): Promise<number> {
 }
 
 /** Share actual feature providers between local development and isolated acceptance; email and certificates are local fixtures. */
-export async function startLocalProviders(options: {
-  webOrigin?: string;
-  adminWebOrigin?: string;
-} = {}) {
-  if (process.env.NODE_ENV === 'production') throw new Error('Local providers cannot run in production');
+export async function startLocalProviders(
+  options: {
+    webOrigin?: string;
+    adminWebOrigin?: string;
+  } = {},
+) {
+  if (process.env.NODE_ENV === 'production')
+    throw new Error('Local providers cannot run in production');
   const saved = new Map<string, string | undefined>();
+
+  /** Set a variable and remember its old value so it can be restored. */
   const setEnvironment = (name: string, value: string) => {
     if (!saved.has(name)) saved.set(name, process.env[name]);
     process.env[name] = value;
   };
+
   const certificate = localCertificates();
   const tls = mkdtempSync(join(tmpdir(), 'circleup-a05-'));
   writeFileSync(join(tls, 'key.pem'), certificate.read('server-key.pem'));
   writeFileSync(join(tls, 'cert.pem'), certificate.read('server.pem'));
   writeFileSync(join(tls, 'ca.pem'), certificate.read('ca.pem'));
   const groupTls = mkdtempSync(join(tmpdir(), 'circleup-a05-group-'));
-  for (const [file, from] of [['key.pem', 'groups-key.pem'], ['cert.pem', 'groups.pem'], ['ca.pem', 'ca.pem']]) {
+
+  for (const [file, from] of [
+    ['key.pem', 'groups-key.pem'],
+    ['cert.pem', 'groups.pem'],
+    ['ca.pem', 'ca.pem'],
+  ]) {
     writeFileSync(join(groupTls, file), certificate.read(from));
   }
+
   const frontendPort = await freePort();
   const webOrigin = options.webOrigin ?? `https://127.0.0.1:${frontendPort}`;
-  setEnvironment('CIRCLEUP_LOCAL', '1'); setEnvironment('CIRCLEUP_LOCAL_TLS_DIR', tls);
+  setEnvironment('CIRCLEUP_LOCAL', '1');
+  setEnvironment('CIRCLEUP_LOCAL_TLS_DIR', tls);
   setEnvironment('MEMBER_WEB_ORIGIN', webOrigin);
   setEnvironment('DATABASE_URL', process.env.GROUPS_TEST_URL!);
   setEnvironment('LOCATION_DATABASE_URL', process.env.LOCATION_TEST_URL!);
@@ -87,40 +108,87 @@ export async function startLocalProviders(options: {
   writeFileSync(join(tls, 'public.pem'), await exportSPKI(keys.publicKey));
   const config = { ...keys, issuer: 'a05-complete', audience: 'circleup', keyId: 'complete' };
   setEnvironment('MEMBER_JWT_PUBLIC_KEY_FILE', join(tls, 'public.pem'));
-  setEnvironment('MEMBER_JWT_ISSUER', config.issuer); setEnvironment('MEMBER_JWT_AUDIENCE', config.audience); setEnvironment('MEMBER_JWT_KEY_ID', config.keyId);
-  const identityPool = createIdentityPool(); const groups = getPool();
+  setEnvironment('MEMBER_JWT_ISSUER', config.issuer);
+  setEnvironment('MEMBER_JWT_AUDIENCE', config.audience);
+  setEnvironment('MEMBER_JWT_KEY_ID', config.keyId);
+  const identityPool = createIdentityPool();
+  const groups = getPool();
   const locations = new pg.Pool({ connectionString: process.env.LOCATION_TEST_URL });
   const realtime = realtimePool();
-  await migrateIdentity(identityPool); await migrateDomain(groups, 'groups'); await migrateDomain(locations, 'location');
+  await migrateIdentity(identityPool);
+  await migrateDomain(groups, 'groups');
+  await migrateDomain(locations, 'location');
   await migrateRealtime(realtime);
+
   // Calls needs a LiveKit server, so suites without one run these providers unchanged.
-  const callsEnabled = Boolean(process.env.CALLS_TEST_URL && process.env.LIVEKIT_API_URL &&
-    process.env.LIVEKIT_API_KEY && process.env.LIVEKIT_API_SECRET);
-  const callsPool = callsEnabled ? new pg.Pool({ connectionString: process.env.CALLS_TEST_URL }) : undefined;
+  const callsEnabled = Boolean(
+    process.env.CALLS_TEST_URL &&
+      process.env.LIVEKIT_API_URL &&
+      process.env.LIVEKIT_API_KEY &&
+      process.env.LIVEKIT_API_SECRET,
+  );
+
+  const callsPool = callsEnabled
+    ? new pg.Pool({ connectionString: process.env.CALLS_TEST_URL })
+    : undefined;
+
   if (callsPool) await migrateDomain(callsPool, 'calls');
   const tokens = new AccessTokens(config);
-  const registration = new RegistrationService(new PostgresRegistrationRepository(identityPool), randomBytes(32));
+
+  const registration = new RegistrationService(
+    new PostgresRegistrationRepository(identityPool),
+    randomBytes(32),
+  );
+
   const sessions = new SessionService(new SessionRepository(identityPool), tokens);
   const guardians = new GuardianService(new GuardianRepository(identityPool));
   const mailbox = new FakeOtpMailbox();
   const adminGrantsFile = join(tls, 'admin-grants.json');
   writeFileSync(adminGrantsFile, '[]');
-  const eligibility = await startEligibility(new EligibilityService(new PostgresEligibilityAccounts(identityPool)), {
-    host: '127.0.0.1', port: 0, allowedClientFingerprint: certificate.groupsFingerprint,
-    sessions,
-    guardians,
-    profiles: new PostgresDisplayNames(identityPool),
-    credentials: grpc.ServerCredentials.createSsl(certificate.read('ca.pem'), [{ private_key: certificate.read('server-key.pem'), cert_chain: certificate.read('server.pem') }], true),
-  });
+
+  const eligibility = await startEligibility(
+    new EligibilityService(new PostgresEligibilityAccounts(identityPool)),
+    {
+      host: '127.0.0.1',
+      port: 0,
+      allowedClientFingerprint: certificate.groupsFingerprint,
+      sessions,
+      guardians,
+      profiles: new PostgresDisplayNames(identityPool),
+      credentials: grpc.ServerCredentials.createSsl(
+        certificate.read('ca.pem'),
+        [
+          {
+            private_key: certificate.read('server-key.pem'),
+            cert_chain: certificate.read('server.pem'),
+          },
+        ],
+        true,
+      ),
+    },
+  );
+
   setEnvironment('GROUPS_IDENTITY_TARGET', '127.0.0.1:' + eligibility.port);
-  setEnvironment('GROUPS_IDENTITY_TLS_DIR', groupTls); setEnvironment('GROUPS_POLICY_TIME_ZONE', 'UTC');
+  setEnvironment('GROUPS_IDENTITY_TLS_DIR', groupTls);
+  setEnvironment('GROUPS_POLICY_TIME_ZONE', 'UTC');
   setEnvironment('MEMBER_IDENTITY_TARGET', 'localhost:' + eligibility.port);
   setEnvironment('MEMBER_IDENTITY_TLS_DIR', groupTls);
-  const identity = createService('identity', app => identityRoutes(app, { registration, delivery: mailbox,
-    profile: new ProfileService(new PostgresProfileRepository(identityPool)),
-    sessions, guardians, webOrigin, adminWebOrigin: options.adminWebOrigin, admin: new AdminService(identityPool, sessions, tokens, adminGrantsFile),
-    policies: new IdentityPolicies(identityPool),
-    session: (account, writer) => sessions.create(account, writer) }));
+
+  const identity = createService('identity', app =>
+    identityRoutes(app, {
+      registration,
+      delivery: mailbox,
+      profile: new ProfileService(new PostgresProfileRepository(identityPool)),
+      sessions,
+      guardians,
+      webOrigin,
+      adminWebOrigin: options.adminWebOrigin,
+      admin: new AdminService(identityPool, sessions, tokens, adminGrantsFile),
+      policies: new IdentityPolicies(identityPool),
+      session: (account, writer) => sessions.create(account, writer),
+    }),
+  );
+
   const groupApp = createService('groups', groupRoutes);
   setEnvironment('GROUPS_MEMBERSHIP_TLS_DIR', tls);
   const membership = await startMembership(0);
@@ -129,6 +197,7 @@ export async function startLocalProviders(options: {
   const location = createService('location', locationRoutes);
   let calls: ReturnType<typeof createService> | undefined;
   let callsControl: { target: string; tlsDirectory: string } | undefined;
+
   if (callsEnabled) {
     setEnvironment('CALLS_DATABASE_URL', process.env.CALLS_TEST_URL!);
     setEnvironment('CALLS_GROUPS_TARGET', '127.0.0.1:' + membership.port);
@@ -148,94 +217,257 @@ export async function startLocalProviders(options: {
 
     calls = createService('calls', app => callRoutes(app));
   }
-  const member = new MembershipClient('localhost:' + membership.port, grpc.credentials.createSsl(
-    certificate.read('ca.pem'), certificate.read('groups-key.pem'), certificate.read('groups.pem'),
-  ));
-  const tickets = new ValkeyTickets(process.env.REALTIME_TICKETS_URL!); await tickets.ready();
-  const replay = new ValkeyReplay(process.env.REALTIME_REPLAY_URL!); await replay.ready();
-  const rt = createRealtime({ verifier: new PublicActorVerifier(config), tickets: new TicketService(tickets, revocationLookup(realtime)),
-    replay, membership: member, webOrigin, pollMs: 40, ready: async () => {}, close: async () => {} }, true);
+
+  const member = new MembershipClient(
+    'localhost:' + membership.port,
+    grpc.credentials.createSsl(
+      certificate.read('ca.pem'),
+      certificate.read('groups-key.pem'),
+      certificate.read('groups.pem'),
+    ),
+  );
+
+  const tickets = new ValkeyTickets(process.env.REALTIME_TICKETS_URL!);
+  await tickets.ready();
+  const replay = new ValkeyReplay(process.env.REALTIME_REPLAY_URL!);
+  await replay.ready();
+
+  const rt = createRealtime(
+    {
+      verifier: new PublicActorVerifier(config),
+      tickets: new TicketService(tickets, revocationLookup(realtime)),
+      replay,
+      membership: member,
+      webOrigin,
+      pollMs: 40,
+      ready: async () => {},
+      close: async () => {},
+    },
+    true,
+  );
+
   // Fastify's custom serverFactory address label defaults to HTTP even for our HTTPS server.
   // Linux containers reach the host bridge, not its loopback listener. Only expose
   // these non-production fixture listeners when gateway acceptance requires mTLS.
-  const gatewayFixture = process.env.CU122_ACCEPTANCE === '1' ||
+  const gatewayFixture =
+    process.env.CU122_ACCEPTANCE === '1' ||
     process.env.CU032_ACCEPTANCE === '1' ||
-    process.env.CU058_ACCEPTANCE === '1' || process.env.A06_GATEWAY_TEST === '1' || process.env.RELEASE_GATEWAY_TEST === '1';
-  const fixtureHost = gatewayFixture && process.env.CIRCLEUP_LOCAL_MTLS === '1' && process.platform !== 'win32'
-    ? '0.0.0.0'
-    : '127.0.0.1';
-  const address = async (app: typeof identity) => (await app.listen({ host: fixtureHost, port: 0 }))
-    .replace('http:', 'https:').replace('0.0.0.0', '127.0.0.1');
-  const urls = { identity: await address(identity), groups: await address(groupApp),
-    location: await address(location), realtime: (await rt.listen({ host: fixtureHost, port: 0 }))
-      .replace('http:', 'https:').replace('0.0.0.0', '127.0.0.1') };
+    process.env.CU058_ACCEPTANCE === '1' ||
+    process.env.A06_GATEWAY_TEST === '1' ||
+    process.env.RELEASE_GATEWAY_TEST === '1';
+
+  const fixtureHost =
+    gatewayFixture && process.env.CIRCLEUP_LOCAL_MTLS === '1' && process.platform !== 'win32'
+      ? '0.0.0.0'
+      : '127.0.0.1';
+
+  /** Start a service on a free port and return its HTTPS address. */
+  const address = async (app: typeof identity) =>
+    (await app.listen({ host: fixtureHost, port: 0 }))
+      .replace('http:', 'https:')
+      .replace('0.0.0.0', '127.0.0.1');
+
+  const urls = {
+    identity: await address(identity),
+    groups: await address(groupApp),
+    location: await address(location),
+    realtime: (await rt.listen({ host: fixtureHost, port: 0 }))
+      .replace('http:', 'https:')
+      .replace('0.0.0.0', '127.0.0.1'),
+  };
+
   const callsUrl = calls ? await address(calls) : undefined;
   const sources = ['groups', 'location', 'identity', 'media', 'calls', 'events'] as const;
-  const streams = sources.map(source => new EventStream(process.env.EVENTS_VALKEY_URL!, `${source}.events`, groupFeedName));
-  for (const stream of streams) { await stream.ready(); await stream.group(); }
-  const publishers = [new ProducerOutbox(groups, 'groups'), new ProducerOutbox(locations, 'location')];
+
+  const streams = sources.map(
+    source => new EventStream(process.env.EVENTS_VALKEY_URL!, `${source}.events`, groupFeedName),
+  );
+
+  for (const stream of streams) {
+    await stream.ready();
+    await stream.group();
+  }
+
+  const publishers = [
+    new ProducerOutbox(groups, 'groups'),
+    new ProducerOutbox(locations, 'location'),
+  ];
+
   const callPublisher = callsPool ? new ProducerOutbox(callsPool, 'calls') : undefined;
-  const feeds = streams.map((stream, index) => new GroupFeed(sources[index], stream, replay, realtime, 0));
-  let stopped = false; let paused = false;
+
+  const feeds = streams.map(
+    (stream, index) => new GroupFeed(sources[index], stream, replay, realtime, 0),
+  );
+
+  let stopped = false;
+  let paused = false;
   let failure: unknown;
+
   const loop = (async () => {
     while (!stopped) {
       try {
         if (!paused) {
-          for (let index = 0; index < publishers.length; index++) await publishers[index].tick(body => streams[index].publish(body));
+          for (let index = 0; index < publishers.length; index++)
+            await publishers[index].tick(body => streams[index].publish(body));
           await publishPolicy(identityPool, streams[2]);
           await callPublisher?.tick(body => streams[4].publish(body));
           for (const feed of feeds) await feed.tick();
         }
-      } catch (error) { failure = error; }
+      } catch (error) {
+        failure = error;
+      }
+
       await new Promise(resolve => setTimeout(resolve, 40));
     }
   })();
+
   // Standard HTTPS checks the disposable CA; browser acceptance separately trusts only its test context.
-  const trustedFetch: typeof fetch = async (input, init) => new Promise((resolve, reject) => {
-    const requestUrl = typeof input === 'string' || input instanceof URL ? input : input.url;
-    const req = request(requestUrl, { method: init?.method ?? 'GET', ca: certificate.read('ca.pem'), agent: false,
-      ...(process.env.CIRCLEUP_LOCAL_MTLS === '1' ? {
-        key: certificate.read('groups-key.pem'), cert: certificate.read('groups.pem'),
-      } : {}),
-      headers: Object.fromEntries(new Headers(init?.headers)), signal: init?.signal ?? undefined }, response => {
-      const headers = new Headers();
-      for (const [name, value] of Object.entries(response.headers)) {
-        const values = Array.isArray(value) ? value : value === undefined ? [] : [value];
-        for (const item of values) headers.append(name, item);
-      }
-      const chunks: Buffer[] = []; response.on('data', chunk => chunks.push(Buffer.from(chunk)));
-      response.on('end', () => resolve(new Response([204, 205, 304].includes(response.statusCode ?? 0) ? null : new Uint8Array(Buffer.concat(chunks)), {
-        status: response.statusCode,
-        headers,
-      })));
+  const trustedFetch: typeof fetch = async (input, init) =>
+    new Promise((resolve, reject) => {
+      const requestUrl = typeof input === 'string' || input instanceof URL ? input : input.url;
+
+      const req = request(
+        requestUrl,
+        {
+          method: init?.method ?? 'GET',
+          ca: certificate.read('ca.pem'),
+          agent: false,
+          ...(process.env.CIRCLEUP_LOCAL_MTLS === '1'
+            ? {
+                key: certificate.read('groups-key.pem'),
+                cert: certificate.read('groups.pem'),
+              }
+            : {}),
+          headers: Object.fromEntries(new Headers(init?.headers)),
+          signal: init?.signal ?? undefined,
+        },
+        response => {
+          const headers = new Headers();
+
+          for (const [name, value] of Object.entries(response.headers)) {
+            const values = Array.isArray(value) ? value : value === undefined ? [] : [value];
+            for (const item of values) headers.append(name, item);
+          }
+
+          const chunks: Buffer[] = [];
+          response.on('data', chunk => chunks.push(Buffer.from(chunk)));
+
+          response.on('end', () =>
+            resolve(
+              new Response(
+                [204, 205, 304].includes(response.statusCode ?? 0)
+                  ? null
+                  : new Uint8Array(Buffer.concat(chunks)),
+                {
+                  status: response.statusCode,
+                  headers,
+                },
+              ),
+            ),
+          );
+        },
+      );
+
+      req.once('error', reject);
+      if (init?.body) req.write(init.body instanceof Uint8Array ? init.body : String(init.body));
+      req.end();
     });
-    req.once('error', reject); if (init?.body) req.write(init.body instanceof Uint8Array ? init.body : String(init.body)); req.end();
-  });
+
+  /** Sign in a test account by reading its code from the local mailbox. */
   const nativeLogin = async (email = randomUUID() + '@example.test', profile = {}) => {
-    const session = new MemberSession({ origin: urls.identity, platform: 'mobile', changed: () => {} });
+    const session = new MemberSession({
+      origin: urls.identity,
+      platform: 'mobile',
+      changed: () => {},
+    });
+
     await session.request(email);
-    await session.verify(email, mailbox.read(email).at(-1)!.code, { displayName: 'Member', dateOfBirth: '2000-01-01', region: 'IN', consentVersion: 'v1', ...profile });
+
+    await session.verify(email, mailbox.read(email).at(-1)!.code, {
+      displayName: 'Member',
+      dateOfBirth: '2000-01-01',
+      region: 'IN',
+      consentVersion: 'v1',
+      ...profile,
+    });
+
     return session;
   };
-  const api = async (session: MemberSession, origin: string, path: string, method = 'GET', body?: object, invite?: string, key = randomUUID()) => {
-    const response = await trustedFetch(origin + path, { method,
-      headers: { Authorization: 'Bearer ' + await session.access(), 'Idempotency-Key': key,
-        ...(body ? { 'Content-Type': 'application/json' } : {}), ...(invite ? { 'Invite-Token': invite.split('#').at(-1)! } : {}) },
-      body: body ? JSON.stringify(body) : undefined });
-    return { status: response.status, body: response.status === 204 ? undefined : await response.json() };
+
+  /** Call a local service as a signed-in test account. */
+  const api = async (
+    session: MemberSession,
+    origin: string,
+    path: string,
+    method = 'GET',
+    body?: object,
+    invite?: string,
+    key = randomUUID(),
+  ) => {
+    const response = await trustedFetch(origin + path, {
+      method,
+      headers: {
+        Authorization: 'Bearer ' + (await session.access()),
+        'Idempotency-Key': key,
+        ...(body ? { 'Content-Type': 'application/json' } : {}),
+        ...(invite ? { 'Invite-Token': invite.split('#').at(-1)! } : {}),
+      },
+      body: body ? JSON.stringify(body) : undefined,
+    });
+
+    return {
+      status: response.status,
+      body: response.status === 204 ? undefined : await response.json(),
+    };
   };
-  return { urls, callsUrl, callsControl, webOrigin, frontendPort, fixtureHost, membershipPort: membership.port, memberTls: groupTls, tls, adminGrantsFile, identityPool, realtimePool: realtime,
-    clientTls: { ca: certificate.read('ca.pem'), key: certificate.read('groups-key.pem'), cert: certificate.read('groups.pem') },
-    ca: certificate.read('ca.pem'), mailbox, nativeLogin, api, groups, locations, replay, trustedFetch,
-    pause(value: boolean) { paused = value; },
+
+  return {
+    urls,
+    callsUrl,
+    callsControl,
+    webOrigin,
+    frontendPort,
+    fixtureHost,
+    membershipPort: membership.port,
+    memberTls: groupTls,
+    tls,
+    adminGrantsFile,
+    identityPool,
+    realtimePool: realtime,
+    clientTls: {
+      ca: certificate.read('ca.pem'),
+      key: certificate.read('groups-key.pem'),
+      cert: certificate.read('groups.pem'),
+    },
+    ca: certificate.read('ca.pem'),
+    mailbox,
+    nativeLogin,
+    api,
+    groups,
+    locations,
+    replay,
+    trustedFetch,
+    pause(value: boolean) {
+      paused = value;
+    },
+
+    /** Stop every service, even when one of them fails to stop. */
     async close() {
       const failures: unknown[] = [];
+
+      /** Run one cleanup step and collect its error instead of stopping. */
       const close = async (step: string, cleanup: () => unknown) => {
         if (process.env.A05_DEBUG_CLOSE === '1') console.info('Provider cleanup: ' + step);
-        try { await cleanup(); } catch (error) { failures.push(error); }
+
+        try {
+          await cleanup();
+        } catch (error) {
+          failures.push(error);
+        }
       };
+
       stopped = true;
+
       try {
         await close('worker loop', () => loop);
         await close('realtime', () => rt.close());
@@ -260,6 +492,7 @@ export async function startLocalProviders(options: {
           else process.env[name] = value;
         }
       }
+
       if (failure) failures.push(failure);
       if (failures.length) throw new AggregateError(failures, 'Provider cleanup failed');
     },
