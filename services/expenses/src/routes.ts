@@ -1,0 +1,241 @@
+import type { FastifyInstance, FastifyReply, FastifyRequest } from 'fastify';
+import type pg from 'pg';
+import cors from '@fastify/cors';
+import { installMembers, memberFor, memberMode } from '../../../packages/member-auth/requests.js';
+import { checkExpenseDatabase, createExpensePool } from './db.js';
+import { ExpenseError } from './errors.js';
+import { createMembershipClient, type ExpenseMember } from './membership.js';
+import { createExpense, listExpenses } from './repository.js';
+import { confirmSettlement, createSettlement, getBalances, listSettlements, parseSettlement } from './settlements.js';
+import { normalizedId, parseExpense } from './split.js';
+import { expensePolicyRoutes } from './policy-routes.js';
+
+type Dependencies = {
+  pool?: pg.Pool;
+  membership?: (groupId: string, userId: string) => Promise<ExpenseMember>;
+  membershipReady?: () => Promise<void>;
+  // Explicit test seam. Production registration always installs member verification.
+  authenticate?: (request: FastifyRequest) => string | undefined;
+};
+
+function failure(reply: FastifyReply, error: unknown) {
+  const status = error instanceof ExpenseError ? error.status : 503;
+  const code = error instanceof ExpenseError ? error.code : 'EXPENSES_UNAVAILABLE';
+  return reply.code(status).type('application/problem+json').send({
+    type: `urn:circleup:error:${status}`, title: status === 503 ? 'Service unavailable' : 'Request rejected',
+    status, code, requestId: reply.request.id,
+  });
+}
+
+function requireMember(member: ExpenseMember) {
+  if (!member.active || !member.groupFeaturesAvailable || (member.role !== 1 && member.role !== 2)) {
+    throw new ExpenseError(403, 'GROUP_ACCESS_DENIED');
+  }
+  if (typeof member.currency !== 'string' || member.currency.length !== 3 || !/^[A-Z]{3}$/.test(member.currency)) {
+    throw new ExpenseError(503, 'GROUP_CURRENCY_UNAVAILABLE');
+  }
+  if (typeof member.region !== 'string' || member.region.length !== 2 || !/^[A-Z]{2}$/.test(member.region) ||
+      (member.organizationId !== undefined && (typeof member.organizationId !== 'string' || member.organizationId.length !== 36 ||
+        !/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(member.organizationId)))) {
+    throw new ExpenseError(503, 'GROUP_POLICY_CONTEXT_UNAVAILABLE');
+  }
+}
+
+export function register(app: FastifyInstance, dependencies: Dependencies = {}) {
+  if ((dependencies.authenticate || dependencies.pool || dependencies.membership || dependencies.membershipReady) &&
+      process.env.NODE_ENV !== 'test') {
+    throw new Error('Expense test dependencies are available only in tests');
+  }
+  const verified = memberMode();
+  if (verified && !dependencies.authenticate) installMembers(app);
+  app.setErrorHandler((error, request, reply) => {
+    const status = (error as { statusCode?: number } | null)?.statusCode;
+    if (status && status >= 400 && status < 500) {
+      return failure(reply, new ExpenseError(status, 'INVALID_REQUEST'));
+    }
+    return failure(reply, error);
+  });
+  const pool = dependencies.pool ?? (process.env.EXPENSES_DATABASE_URL ? createExpensePool() : undefined);
+  app.addHook('onClose', async () => {
+    if (!dependencies.pool) await pool?.end();
+  });
+  app.addHook('onRequest', async (request, reply) => {
+    if (request.routeOptions.url === '/readyz') {
+      try {
+        if (!pool || (!verified && !dependencies.authenticate)) throw Error();
+        await checkExpenseDatabase(pool);
+        if (client) await client.ready();
+        else if (dependencies.membershipReady) await dependencies.membershipReady();
+      } catch {
+        return failure(reply, new ExpenseError(503, 'EXPENSES_UNAVAILABLE'));
+      }
+    }
+  });
+  if (!verified && !dependencies.authenticate) return;
+  expensePolicyRoutes(app, pool);
+  const client = dependencies.membership ? undefined : createMembershipClient();
+  const membership = dependencies.membership ?? client!.membership;
+  app.addHook('onClose', async () => client?.close());
+  app.register(cors, {
+    origin: ['http://127.0.0.1:8085', 'http://localhost:5173', 'http://127.0.0.1:5173',
+      ...(process.env.MEMBER_WEB_ORIGIN ? [process.env.MEMBER_WEB_ORIGIN] : [])],
+    methods: ['GET', 'POST', 'PUT', 'OPTIONS'],
+  });
+
+  async function caller(request: FastifyRequest) {
+    const actor = dependencies.authenticate ? dependencies.authenticate(request) : memberFor(request)?.userId;
+    if (!actor) throw new ExpenseError(401, 'INVALID_SESSION');
+    return normalizedId(actor);
+  }
+
+  async function authorize(groupId: string, userId: string) {
+    const member = await membership(groupId, userId);
+    requireMember(member);
+    return { ...member, organizationId: member.organizationId?.toLowerCase() };
+  }
+
+  function idempotencyKey(request: FastifyRequest) {
+    const key = request.headers['idempotency-key'];
+    if (typeof key !== 'string' || key.length < 16 || key.length > 512) {
+      throw new ExpenseError(400, 'INVALID_IDEMPOTENCY_KEY');
+    }
+    return key;
+  }
+
+  function noQuery(request: FastifyRequest) {
+    if (Object.keys(request.query as object).length) throw new ExpenseError(400, 'INVALID_REQUEST');
+  }
+
+  app.get<{ Params: { groupId: string } }>('/v1/groups/:groupId/balances', async (request, reply) => {
+    try {
+      const actorId = await caller(request);
+      const groupId = normalizedId(request.params.groupId);
+      noQuery(request);
+      const actor = await authorize(groupId, actorId);
+      if (!pool) throw new ExpenseError(503, 'EXPENSES_UNAVAILABLE');
+      const result = await getBalances(pool, groupId, actor.currency, actor);
+      return reply.header('Cache-Control', 'no-store').send(result);
+    } catch (error) {
+      return failure(reply, error);
+    }
+  });
+
+  app.get<{ Params: { groupId: string }; Querystring: { limit?: string; cursor?: string } }>(
+    '/v1/groups/:groupId/settlements', async (request, reply) => {
+      try {
+        const actorId = await caller(request);
+        const groupId = normalizedId(request.params.groupId);
+        const { limit = '25', cursor } = request.query;
+        if (Object.keys(request.query).some(key => key !== 'limit' && key !== 'cursor') ||
+            typeof limit !== 'string' || !/^[1-9][0-9]*$/.test(limit) || Number(limit) > 100 ||
+            (cursor !== undefined && typeof cursor !== 'string')) {
+          throw new ExpenseError(400, 'INVALID_PAGINATION');
+        }
+        const actor = await authorize(groupId, actorId);
+        if (!pool) throw new ExpenseError(503, 'EXPENSES_UNAVAILABLE');
+        const result = await listSettlements(pool, groupId, actor.currency, Number(limit), cursor, actor);
+        return reply.header('Cache-Control', 'no-store').send(result);
+      } catch (error) {
+        return failure(reply, error);
+      }
+    },
+  );
+
+  app.post<{ Params: { groupId: string }; Body: unknown }>(
+    '/v1/groups/:groupId/settlements', async (request, reply) => {
+      try {
+        const actorId = await caller(request);
+        const groupId = normalizedId(request.params.groupId);
+        noQuery(request);
+        const key = idempotencyKey(request);
+        const input = parseSettlement(request.body);
+        if (actorId === input.toUserId) throw new ExpenseError(400, 'SELF_SETTLEMENT');
+        const actor = await authorize(groupId, actorId);
+        const recipient = await authorize(groupId, input.toUserId);
+        if (recipient.currency !== actor.currency) throw new ExpenseError(503, 'GROUP_CURRENCY_UNAVAILABLE');
+        if (recipient.region !== actor.region || recipient.organizationId !== actor.organizationId) {
+          throw new ExpenseError(503, 'GROUP_POLICY_CONTEXT_UNAVAILABLE');
+        }
+        if (!pool) throw new ExpenseError(503, 'EXPENSES_UNAVAILABLE');
+        const result = await createSettlement(pool, {
+          groupId, actorId, key, input, currency: actor.currency, policyContext: actor,
+        });
+        return reply.header('Cache-Control', 'no-store').code(201).send(result);
+      } catch (error) {
+        return failure(reply, error);
+      }
+    },
+  );
+
+  app.post<{ Params: { groupId: string; settlementId: string }; Body: unknown }>(
+    '/v1/groups/:groupId/settlements/:settlementId/confirm', async (request, reply) => {
+      try {
+        const actorId = await caller(request);
+        const groupId = normalizedId(request.params.groupId);
+        const settlementId = normalizedId(request.params.settlementId);
+        noQuery(request);
+        if (request.body !== undefined) throw new ExpenseError(400, 'INVALID_REQUEST');
+        const key = idempotencyKey(request);
+        const actor = await authorize(groupId, actorId);
+        if (!pool) throw new ExpenseError(503, 'EXPENSES_UNAVAILABLE');
+        const result = await confirmSettlement(pool, {
+          groupId, actorId, settlementId, key, currency: actor.currency, requestId: request.id, policyContext: actor,
+        });
+        return reply.header('Cache-Control', 'no-store').send(result);
+      } catch (error) {
+        return failure(reply, error);
+      }
+    },
+  );
+  const path = '/v1/groups/:groupId/expenses';
+  app.post<{ Params: { groupId: string }; Body: unknown }>(path, async (request, reply) => {
+    try {
+      const actorId = await caller(request);
+      const groupId = normalizedId(request.params.groupId);
+      const key = idempotencyKey(request);
+      const { input, shares } = parseExpense(request.body);
+      const actor = await authorize(groupId, actorId);
+      const participants = [...new Set([input.payerId, ...shares.map(share => share.userId)])]
+        .filter(id => id !== actorId);
+      // Bound parallel RPCs while checking every participant, including zero shares.
+      for (let offset = 0; offset < participants.length; offset += 16) {
+        const members = await Promise.all(participants.slice(offset, offset + 16)
+          .map(id => authorize(groupId, id)));
+        if (members.some(member => member.currency !== actor.currency)) {
+          throw new ExpenseError(503, 'GROUP_CURRENCY_UNAVAILABLE');
+        }
+        if (members.some(member => member.region !== actor.region || member.organizationId !== actor.organizationId)) {
+          throw new ExpenseError(503, 'GROUP_POLICY_CONTEXT_UNAVAILABLE');
+        }
+      }
+      if (!pool) throw new ExpenseError(503, 'EXPENSES_UNAVAILABLE');
+      const expense = await createExpense(pool, {
+        groupId, actorId, key, input, shares, currency: actor.currency, requestId: request.id, policyContext: actor,
+      });
+      return reply.header('Cache-Control', 'no-store').code(201).send(expense);
+    } catch (error) {
+      return failure(reply, error);
+    }
+  });
+
+  app.get<{ Params: { groupId: string }; Querystring: { limit?: string; cursor?: string } }>(
+    path, async (request, reply) => {
+      try {
+        const actorId = await caller(request);
+        const groupId = normalizedId(request.params.groupId);
+        const { limit = '25', cursor } = request.query;
+        if (Object.keys(request.query).some(key => key !== 'limit' && key !== 'cursor') ||
+            typeof limit !== 'string' || !/^[1-9][0-9]*$/.test(limit) || Number(limit) > 100 ||
+            (cursor !== undefined && typeof cursor !== 'string')) {
+          throw new ExpenseError(400, 'INVALID_PAGINATION');
+        }
+        const actor = await authorize(groupId, actorId);
+        if (!pool) throw new ExpenseError(503, 'EXPENSES_UNAVAILABLE');
+        const result = await listExpenses(pool, groupId, Number(limit), cursor, actor);
+        return reply.header('Cache-Control', 'no-store').send(result);
+      } catch (error) {
+        return failure(reply, error);
+      }
+    },
+  );
+}

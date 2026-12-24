@@ -1,0 +1,75 @@
+import { Redis } from 'ioredis';
+import { readFileSync } from 'node:fs';
+import { Ajv2020 as Ajv } from 'ajv/dist/2020.js';
+import { createRequire } from 'node:module';
+import { runDeliveryRuntime, type Entry } from './consumer.js';
+
+const group = 'notifications-delivery-v1';
+const streams = ['identity.events','groups.events'] as const;
+type Row = [string, string[]];
+const ajv = new Ajv({strict:false});
+// ajv-formats exports a CommonJS function. Load that function in Node ESM.
+const addFormats: (instance: Ajv) => void = createRequire(import.meta.url)('ajv-formats');
+addFormats(ajv);
+export const validate = ajv.compile(JSON.parse(readFileSync('docs v2/valkey-events.schema.json','utf8')));
+
+// The dedicated group has its own pending list. Never advance Realtime's cursor.
+export async function* entries(url:string, name:string, signal:AbortSignal): AsyncGenerator<Entry> {
+  const address = new URL(url);
+  const fixture = process.env.EVENTS_LOCAL_FIXTURE === '1' && process.env.NODE_ENV !== 'production'
+    && address.hostname === '127.0.0.1' && address.protocol === 'redis:';
+  if (!fixture && address.protocol !== 'rediss:') throw Error('TLS required');
+  const db = new Redis(url,{
+    lazyConnect:true, maxRetriesPerRequest:0, retryStrategy:()=>null, commandTimeout:3000,
+    ...(!fixture && {tls:{servername:address.hostname, rejectUnauthorized:true,
+      ...(process.env.EVENTS_CA_FILE && {ca:readFileSync(process.env.EVENTS_CA_FILE)})}}),
+  });
+  db.on('error',()=>{}); // Do not expose credentials in transport errors.
+  try {
+    await db.connect();
+    for (const stream of streams) {
+      try { await db.call('XGROUP','CREATE',stream,group,'0','MKSTREAM'); }
+      catch (error) {
+        if (!(error instanceof Error && error.message.startsWith('BUSYGROUP'))) throw error;
+      }
+    }
+    const cursor = ['0-0','0-0'];
+    while (!signal.aborted) {
+      for (const [index,stream] of streams.entries()) {
+        if (signal.aborted) return;
+        const [next, stale] = await db.call('XAUTOCLAIM',stream,group,name,
+          '60000',cursor[index],'COUNT','10') as [string,Row[]];
+        cursor[index] = next;
+        const fresh = await db.call('XREADGROUP','GROUP',group,name,'COUNT','10',
+          'BLOCK','250','STREAMS',stream,'>') as [string,Row[]][] | null;
+        for (const [id,fields] of [...stale,...(fresh?.[0][1] ?? [])]) {
+          if (signal.aborted) return;
+          // Bad envelopes remain pending for investigation without blocking later rows.
+          if (fields.length !== 2 || fields[0] !== 'event') continue;
+          let value;
+          try { value = JSON.parse(fields[1]); } catch { continue; }
+          if (!validate(value)) continue;
+          const envelope = value as {source:string; type:string};
+          if (envelope.source + '.events' !== stream) continue;
+          const ack = async () => { await db.call('XACK',stream,group,id); };
+          if (envelope.type !== 'otp.requested' && envelope.type !== 'invite.created') {
+            await ack();
+            continue;
+          }
+          yield {stream,value,ack};
+        }
+      }
+    }
+  } finally { db.disconnect(); }
+}
+
+// The host supplies protected lookups and a mailer. Never fall back to a fixture.
+type DeliveryAdapters = Omit<Parameters<typeof runDeliveryRuntime>[0], 'entries' | 'validate'>;
+
+export function runStreamDelivery(url:string, name:string, adapters:DeliveryAdapters, stop:AbortSignal) {
+  return runDeliveryRuntime({
+    ...adapters,
+    validate,
+    entries:signal => entries(url,name,signal),
+  }, stop);
+}

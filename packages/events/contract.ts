@@ -1,0 +1,72 @@
+import { readFileSync } from 'node:fs';
+import Ajv from 'ajv/dist/2020.js';
+import addFormats from 'ajv-formats';
+
+export interface RevocationEvent {
+  id: string;
+  type: 'account.revoked';
+  version: 1;
+  source: 'identity';
+  occurredAt: string;
+  subject: string;
+  requestId: string;
+  data: { userId: string; sessionId: string };
+}
+
+export interface IdentityPolicyEvent {
+  id: string;
+  type: 'policy.changed';
+  version: 1;
+  source: 'identity';
+  occurredAt: string;
+  subject: string;
+  requestId: string;
+  data: { policyId: string; revision: number; scope?: PolicyEventScope };
+}
+
+export type PolicyEventScope = { type: 'global' } |
+  { type: 'region' | 'organization'; id: string };
+export type DomainPolicyEvent = Omit<IdentityPolicyEvent, 'source'> & {
+  source: 'identity' | 'groups' | 'location' | 'media' | 'calls';
+};
+
+const ajv = new Ajv({ strict: false });
+addFormats(ajv);
+const validate = ajv.compile(JSON.parse(readFileSync('docs v2/valkey-events.schema.json', 'utf8')));
+
+export function validateEventEnvelope(value: unknown): void {
+  if (!validate(value) || Buffer.byteLength(JSON.stringify(value)) > 16_384) {
+    throw new Error('INVALID_EVENT');
+  }
+}
+
+export function identityPolicyEvent(value: unknown): IdentityPolicyEvent {
+  if (!validate(value)) throw new Error('INVALID_EVENT');
+  const event = value as IdentityPolicyEvent;
+  if (event.type !== 'policy.changed' || event.source !== 'identity' ||
+    event.subject !== event.data.policyId || event.requestId.length > 200) throw new Error('INVALID_EVENT');
+  return event;
+}
+
+/** Scope metadata invalidates authorized views; policy values remain with their owner. */
+export function domainPolicyEvent(value: unknown): DomainPolicyEvent {
+  if (!validate(value)) throw new Error('INVALID_EVENT');
+  const event = value as DomainPolicyEvent;
+  if (event.type !== 'policy.changed' ||
+    !['identity', 'groups', 'location', 'media', 'calls'].includes(event.source) ||
+    event.subject !== event.data.policyId || event.requestId.length > 200 ||
+    Buffer.byteLength(JSON.stringify(value)) > 16_384) throw new Error('INVALID_EVENT');
+  return event;
+}
+
+/** Validate the existing envelope and session-scoped meaning without returning private payloads in errors. */
+export function revocationEvent(value: unknown): RevocationEvent {
+  if (!validate(value)) throw new Error('INVALID_EVENT');
+  const event = value as RevocationEvent;
+  if (event.type !== 'account.revoked' || event.source !== 'identity' ||
+      event.subject !== event.data.userId || event.requestId.length > 200 ||
+      Buffer.byteLength(JSON.stringify(value)) > 16_384) {
+    throw new Error('INVALID_EVENT');
+  }
+  return event;
+}

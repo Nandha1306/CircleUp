@@ -12,6 +12,64 @@ service EligibilityService {
   rpc CheckJoinEligibility(CheckJoinEligibilityRequest) returns (Eligibility);
 }
 
+service SessionStatusService {
+  rpc CheckSession(CheckSessionRequest) returns (SessionStatus);
+}
+
+// True only while an adult has an approved link to a person under 18.
+service GuardianshipService {
+  rpc CheckGuardian(CheckGuardianRequest) returns (Guardianship);
+  rpc ListChildren(ListChildrenRequest) returns (Children);
+}
+
+// Public display names for member lists. Never returns email, birth date or region.
+service ProfileService {
+  rpc ListDisplayNames(ListDisplayNamesRequest) returns (DisplayNames);
+}
+
+// 1 to 200 ids per request.
+message ListDisplayNamesRequest {
+  repeated string user_ids = 1;
+}
+
+message DisplayNames {
+  message Account {
+    string id = 1;
+    string display_name = 2;
+  }
+  repeated Account accounts = 1;
+}
+
+message CheckGuardianRequest {
+  string guardian_id = 1;
+  string child_id = 2;
+}
+
+message Guardianship {
+  bool active = 1;
+}
+
+message ListChildrenRequest {
+  string guardian_id = 1;
+}
+
+message Children {
+  message Child {
+    string id = 1;
+    string display_name = 2;
+  }
+  repeated Child children = 1;
+}
+
+message CheckSessionRequest {
+  string user_id = 1;
+  string session_id = 2;
+}
+
+message SessionStatus {
+  bool active = 1;
+}
+
 service CallControlService {
   rpc StartEventCall(StartEventCallRequest) returns (EventCall);
 }
@@ -33,6 +91,7 @@ message Membership {
   bool group_features_available = 4;
   string region = 5;
   optional string organization_id = 6;
+  string currency = 7;
 }
 
 message CheckJoinEligibilityRequest {
@@ -46,6 +105,8 @@ message CheckJoinEligibilityRequest {
 message Eligibility {
   bool eligible = 1;
   string policy_version = 2;
+  // Always sent. Absent means an older Identity, so callers must not assume false.
+  optional bool parent_approval_required = 3;
 }
 
 message StartEventCallRequest {

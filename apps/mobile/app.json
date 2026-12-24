@@ -2,6 +2,37 @@
   "expo": {
     "name": "CircleUp",
     "slug": "circleup",
-    "platforms": ["android", "ios"]
+    "platforms": [
+      "android",
+      "ios"
+    ],
+    "plugins": [
+      "expo-secure-store",
+      [
+        "expo-location",
+        {
+          "locationWhenInUsePermission": "Share your location with your CircleUp group only when you choose to.",
+          "isAndroidBackgroundLocationEnabled": true,
+          "isAndroidForegroundServiceEnabled": true,
+          "isIosBackgroundLocationEnabled": false
+        }
+      ],
+      "expo-sharing",
+      "@livekit/react-native-expo-plugin",
+      "@config-plugins/react-native-webrtc",
+      [
+        "expo-image-picker",
+        {
+          "photosPermission": "Choose a photo to share with your CircleUp group.",
+          "cameraPermission": "Use your camera in CircleUp video calls.",
+          "microphonePermission": "Use your microphone in CircleUp calls."
+        }
+      ]
+    ],
+    "android": {
+      "permissions": [
+        "POST_NOTIFICATIONS"
+      ]
+    }
   }
 }

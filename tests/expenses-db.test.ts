@@ -1,0 +1,191 @@
+import { randomUUID } from 'node:crypto';
+import Fastify from 'fastify';
+import pg from 'pg';
+import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
+import { migrateExpenses } from '../services/expenses/src/migrate.js';
+import { register } from '../services/expenses/src/routes.js';
+import type { ExpenseMember } from '../services/expenses/src/membership.js';
+
+const url = process.env.EXPENSES_TEST_URL ?? process.env.GROUPS_TEST_URL;
+const group = '00000000-0000-4000-8000-000000000001';
+const other = '00000000-0000-4000-8000-000000000002';
+const actor = 'aaaaaaaa-0000-4000-8000-000000000001';
+const payer = 'bbbbbbbb-0000-4000-8000-000000000002';
+const third = 'cccccccc-0000-4000-8000-000000000003';
+const body = {
+  description: ' Lunch ', payerId: payer, totalMinor: '1001',
+  split: { mode: 'equal', userIds: [third, actor] },
+};
+const baseMember: ExpenseMember = {
+  active: true, groupFeaturesAvailable: true, role: 1, currency: 'USD', region: 'US',
+};
+
+describe.skipIf(!url)('expenses PostgreSQL and HTTP', () => {
+  const schema = 'expense_test_' + randomUUID().replaceAll('-', '');
+  let admin: pg.Pool;
+  let pool: pg.Pool;
+  let app: ReturnType<typeof Fastify>;
+  let members: Map<string, ExpenseMember>;
+  let calls: string[];
+
+  beforeAll(async () => {
+    admin = new pg.Pool({ connectionString: url });
+    await admin.query(`CREATE SCHEMA ${schema}`);
+    pool = new pg.Pool({ connectionString: url, options: `-c search_path=${schema}`, max: 10 });
+    await migrateExpenses(pool);
+    await migrateExpenses(pool);
+    app = Fastify();
+    members = new Map();
+    calls = [];
+    register(app, {
+      pool,
+      authenticate: req => req.headers.authorization === 'Bearer test' ? actor : undefined,
+      membership: async (groupId, userId) => {
+        calls.push(groupId + ':' + userId);
+        return members.get(groupId + ':' + userId) ?? { ...baseMember, active: false };
+      },
+    });
+    await app.ready();
+  });
+
+  beforeEach(async () => {
+    await pool.query('TRUNCATE expense_confirmation_receipts, expense_settlements, expense_event_outbox, expense_shares, expenses, expense_ledgers');
+    await pool.query('UPDATE expense_policy SET enabled=true');
+    members.clear();
+    calls.length = 0;
+    for (const groupId of [group, other]) {
+      for (const userId of [actor, payer, third]) members.set(groupId + ':' + userId, baseMember);
+    }
+  });
+
+  afterAll(async () => {
+    await app?.close();
+    await pool?.end();
+    if (admin) {
+      try { await admin.query(`DROP SCHEMA IF EXISTS ${schema} CASCADE`); }
+      finally { await admin.end(); }
+    }
+  });
+
+  function post(key = 'test-key-000000001', payload: unknown = body, groupId = group, auth = 'Bearer test') {
+    return app.inject({
+      method: 'POST', url: `/v1/groups/${groupId}/expenses`,
+      headers: { authorization: auth, 'idempotency-key': key }, payload: payload as object,
+    });
+  }
+
+  function list(query = '', groupId = group, auth = 'Bearer test') {
+    return app.inject({ method: 'GET', url: `/v1/groups/${groupId}/expenses${query}`,
+      headers: { authorization: auth } });
+  }
+
+  async function count(table: 'expenses' | 'expense_shares' | 'expense_event_outbox') {
+    return Number((await pool.query(`SELECT count(*) FROM ${table}`)).rows[0].count);
+  }
+
+  it('checks actor, payer and all participants and stores one event atomically', async () => {
+    const response = await post();
+    expect(response.statusCode).toBe(201);
+    const expense = response.json();
+    expect(expense).toMatchObject({ description: 'Lunch', payerId: payer, totalMinor: '1001', currency: 'USD' });
+    expect(expense.shares).toEqual([
+      { userId: actor, amountMinor: '501' }, { userId: third, amountMinor: '500' },
+    ]);
+    expect(new Set(calls)).toEqual(new Set([actor, payer, third].map(id => group + ':' + id)));
+    const { rows: [event] } = await pool.query('SELECT payload FROM expense_event_outbox');
+    expect(event.payload).toMatchObject({
+      type: 'expense.created', version: 1, source: 'expenses', subject: group,
+      data: { groupId: group, expenseId: expense.id },
+    });
+    expect(event.payload.requestId).toBeTruthy();
+    expect((await list()).json().items).toEqual([expense]);
+  });
+
+  it('rejects missing identity, inactive users, disabled features, and missing currency', async () => {
+    expect((await post(undefined, body, group, 'Bearer invalid')).statusCode).toBe(401);
+    expect((await list('', group, 'Bearer invalid')).statusCode).toBe(401);
+    members.set(group + ':' + actor, { ...baseMember, role: 0 });
+    expect((await post()).statusCode).toBe(403);
+    expect((await list()).statusCode).toBe(403);
+    members.set(group + ':' + actor, { ...baseMember, groupFeaturesAvailable: false });
+    expect((await post()).statusCode).toBe(403);
+    members.set(group + ':' + actor, { ...baseMember, currency: '' });
+    expect((await post()).statusCode).toBe(503);
+    expect(await count('expenses')).toBe(0);
+  });
+
+  it('checks payer and every participant even on retries, including zero shares', async () => {
+    expect((await post()).statusCode).toBe(201);
+    members.set(group + ':' + payer, { ...baseMember, active: false });
+    expect((await post()).statusCode).toBe(403);
+    members.set(group + ':' + payer, baseMember);
+    members.set(group + ':' + third, { ...baseMember, active: false });
+    const fixed = { ...body, split: { mode: 'fixed', shares: [
+      { userId: actor, amountMinor: '1001' }, { userId: third, amountMinor: '0' },
+    ] } };
+    expect((await post('test-key-000000002', fixed)).statusCode).toBe(403);
+    expect(await count('expenses')).toBe(1);
+  });
+
+  it('rejects invalid input and keys, and enforces the local policy', async () => {
+    expect((await post('short')).statusCode).toBe(400);
+    expect((await post(undefined, { ...body, actorId: third })).statusCode).toBe(400);
+    expect((await post(undefined, { ...body, totalMinor: '0' })).statusCode).toBe(400);
+    expect((await post(undefined, { ...body, split: { mode: 'equal', userIds: [actor, actor.toUpperCase()] } })).statusCode).toBe(400);
+    expect((await list('?limit=0')).statusCode).toBe(400);
+    expect((await list('?limit=101')).statusCode).toBe(400);
+    expect((await list('?cursor=invalid')).statusCode).toBe(400);
+    await pool.query('UPDATE expense_policy SET enabled=false');
+    expect((await post()).statusCode).toBe(403);
+    expect((await list()).statusCode).toBe(403);
+    expect(await count('expenses')).toBe(0);
+  });
+
+  it('serializes concurrent idempotent writes and rejects changed payloads', async () => {
+    const results = await Promise.all(Array.from({ length: 8 }, () => post()));
+    expect(results.map(r => r.statusCode)).toEqual(Array(8).fill(201));
+    expect(new Set(results.map(r => r.json().id)).size).toBe(1);
+    expect((await post(undefined, { ...body, description: 'Dinner' })).statusCode).toBe(409);
+    expect(await count('expenses')).toBe(1);
+    expect(await count('expense_shares')).toBe(2);
+    expect(await count('expense_event_outbox')).toBe(1);
+  });
+
+  it('uses group-scoped keyset pages and rejects cursors from another group', async () => {
+    for (let i = 0; i < 3; i++) expect((await post('test-page-key-00000' + i)).statusCode).toBe(201);
+    expect((await post('test-page-key-000000', body, other)).statusCode).toBe(201);
+    const first = (await list('?limit=2')).json();
+    expect(first.items).toHaveLength(2);
+    expect(first.nextCursor).toBeTruthy();
+    const second = (await list('?limit=2&cursor=' + first.nextCursor)).json();
+    expect(second.items).toHaveLength(1);
+    expect(new Set([...first.items, ...second.items].map(item => item.id)).size).toBe(3);
+    expect((await list('?cursor=' + first.nextCursor, other)).statusCode).toBe(400);
+    members.set(other + ':' + actor, { ...baseMember, active: false });
+    expect((await list('', other)).statusCode).toBe(403);
+  });
+
+  it('rejects currency changes and rolls back all rows if the outbox fails', async () => {
+    await pool.query('ALTER TABLE expense_event_outbox ADD CONSTRAINT reject_test CHECK (false) NOT VALID');
+    try {
+      expect((await post()).statusCode).toBe(503);
+      expect(await count('expenses')).toBe(0);
+      expect(await count('expense_shares')).toBe(0);
+      expect(await count('expense_event_outbox')).toBe(0);
+      expect((await pool.query('SELECT count(*) FROM expense_ledgers')).rows[0].count).toBe('0');
+    } finally {
+      await pool.query('ALTER TABLE expense_event_outbox DROP CONSTRAINT reject_test');
+    }
+    expect((await post()).statusCode).toBe(201);
+    for (const id of [actor, payer, third]) members.set(group + ':' + id, { ...baseMember, currency: 'EUR' });
+    expect((await post('test-key-000000002')).statusCode).toBe(409);
+    expect(await count('expenses')).toBe(1);
+  });
+
+  it('enforces the share total at commit', async () => {
+    const expense = (await post()).json();
+    await expect(pool.query('UPDATE expense_shares SET amount_minor=0 WHERE expense_id=$1', [expense.id]))
+      .rejects.toThrow();
+    expect((await list()).json().items[0].shares).toEqual(expense.shares);
+  });
+});

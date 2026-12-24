@@ -1,0 +1,181 @@
+import * as grpc from '@grpc/grpc-js';
+import { loadSync } from '@grpc/proto-loader';
+import { EligibilityInputError, type EligibilityRequest, type EligibilityService } from './service.js';
+
+/** Use the shared camelCase proto mapping expected by Groups. */
+export function eligibilityDefinition(): grpc.ServiceDefinition {
+  return loadSync('docs v2/internal.proto')[
+    'circleup.internal.v1.EligibilityService'
+  ] as grpc.ServiceDefinition;
+}
+
+export interface EligibilityListenerOptions {
+  host: string;
+  port: number;
+  credentials: grpc.ServerCredentials;
+  allowedClientFingerprint?: string;
+  localTest?: boolean;
+  sessions?: { active(userId: string, sessionId: string): Promise<boolean> };
+  sessionClientFingerprints?: string[];
+  guardians?: {
+    isGuardian(guardianId: string, childId: string): Promise<boolean>;
+    children(guardianId: string): Promise<{ id: string; displayName: string }[]>;
+  };
+  profiles?: {
+    displayNames(userIds: string[]): Promise<{ id: string; displayName: string }[]>;
+  };
+}
+
+/** Require authenticated Groups transport; plaintext is limited to explicit loopback tests. */
+export async function startEligibility(service: EligibilityService, options: EligibilityListenerOptions) {
+  if (options.localTest) {
+    if (process.env.NODE_ENV === 'production' || options.host !== '127.0.0.1') {
+      throw new Error('Insecure eligibility fixtures require non-production loopback');
+    }
+  } else if (!options.allowedClientFingerprint ||
+    !/^([0-9A-F]{2}:){31}[0-9A-F]{2}$/i.test(options.allowedClientFingerprint)) {
+    throw new Error('Groups client certificate fingerprint required');
+  }
+
+  const server = new grpc.Server();
+  if (options.sessionClientFingerprints?.some(value => !/^([0-9A-F]{2}:){31}[0-9A-F]{2}$/i.test(value))) {
+    throw new Error('Invalid session workload fingerprint');
+  }
+  /** Allow only the owner services that were given permission to ask about accounts. */
+  function knownService(call: Pick<grpc.ServerUnaryCall<unknown, unknown>, 'getAuthContext'>): boolean {
+    const auth = call.getAuthContext();
+    const allowed = options.sessionClientFingerprints ?? [options.allowedClientFingerprint ?? ''];
+    return Boolean(options.localTest) || (auth.transportSecurityType === 'ssl' &&
+      allowed.some(value => value.toUpperCase() === auth.sslPeerCertificate?.fingerprint256));
+  }
+
+  /** Check the caller and the ids, then answer or report that the lookup is unavailable. */
+  function guarded<T>(
+    valid: (request: T) => boolean,
+    answer: (request: T) => Promise<object>,
+    unavailable: string,
+  ) {
+    return async (call: grpc.ServerUnaryCall<T, unknown>, done: grpc.sendUnaryData<unknown>) => {
+      if (!knownService(call)) {
+        done({ code: grpc.status.PERMISSION_DENIED, message: 'Service is not authorized' });
+        return;
+      }
+      if (!valid(call.request)) {
+        done({ code: grpc.status.INVALID_ARGUMENT, message: 'Invalid account identity' });
+        return;
+      }
+      try {
+        const reply = await answer(call.request);
+        if (!call.cancelled) done(null, reply);
+      } catch {
+        if (!call.cancelled) done({ code: grpc.status.UNAVAILABLE, message: unavailable });
+      }
+    };
+  }
+
+  /** Accept only UUID text, so nothing else reaches a database query. */
+  const isId = (id: string) => /^[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}$/i.test(id);
+
+  if (options.guardians) {
+    const definition = loadSync('docs v2/internal.proto')[
+      'circleup.internal.v1.GuardianshipService'
+    ] as grpc.ServiceDefinition;
+    const guardians = options.guardians;
+    server.addService(definition, {
+      CheckGuardian: guarded<{ guardianId: string; childId: string }>(
+        request => isId(request.guardianId) && isId(request.childId),
+        async request => ({ active: await guardians.isGuardian(request.guardianId, request.childId) }),
+        'Guardianship unavailable',
+      ),
+      ListChildren: guarded<{ guardianId: string }>(
+        request => isId(request.guardianId),
+        async request => ({ children: await guardians.children(request.guardianId) }),
+        'Guardianship unavailable',
+      ),
+    });
+  }
+  if (options.profiles) {
+    const definition = loadSync('docs v2/internal.proto')[
+      'circleup.internal.v1.ProfileService'
+    ] as grpc.ServiceDefinition;
+    const profiles = options.profiles;
+    server.addService(definition, {
+      // An empty repeated field arrives as undefined.
+      ListDisplayNames: guarded<{ userIds?: string[] }>(
+        ({ userIds = [] }) => userIds.length > 0 && userIds.length <= 200 && userIds.every(isId),
+        async ({ userIds = [] }) => ({
+          // Copy the two public fields, so a wider query result can never be sent.
+          accounts: (await profiles.displayNames(userIds)).map(({ id, displayName }) => ({ id, displayName })),
+        }),
+        'Display names unavailable',
+      ),
+    });
+  }
+  if (options.sessions) {
+    const definition = loadSync('docs v2/internal.proto')[
+      'circleup.internal.v1.SessionStatusService'
+    ] as grpc.ServiceDefinition;
+    server.addService(definition, {
+      CheckSession: async (
+        call: grpc.ServerUnaryCall<{ userId: string; sessionId: string }, unknown>,
+        done: grpc.sendUnaryData<unknown>,
+      ) => {
+        if (!knownService(call)) {
+          done({ code: grpc.status.PERMISSION_DENIED, message: 'Service is not authorized' });
+          return;
+        }
+        if (!/^[0-9a-f-]{36}$/i.test(call.request.userId) || !/^[0-9a-f-]{36}$/i.test(call.request.sessionId)) {
+          done({ code: grpc.status.INVALID_ARGUMENT, message: 'Invalid session identity' });
+          return;
+        }
+        try {
+          const active = await options.sessions!.active(call.request.userId, call.request.sessionId);
+          if (!call.cancelled) done(null, { active });
+        } catch {
+          if (!call.cancelled) done({ code: grpc.status.UNAVAILABLE, message: 'Session status unavailable' });
+        }
+      },
+    });
+  }
+  server.addService(eligibilityDefinition(), {
+    /** Check workload identity before accessing an account, then map only safe RPC errors. */
+    CheckJoinEligibility: async (
+      call: grpc.ServerUnaryCall<EligibilityRequest, unknown>,
+      done: grpc.sendUnaryData<unknown>,
+    ) => {
+      const auth = call.getAuthContext();
+      const authorized = options.localTest || (
+        auth.transportSecurityType === 'ssl' &&
+        auth.sslPeerCertificate?.fingerprint256 === options.allowedClientFingerprint?.toUpperCase()
+      );
+
+      if (!authorized) {
+        done({ code: grpc.status.PERMISSION_DENIED, message: 'Service is not authorized' });
+        return;
+      }
+      if (call.cancelled || Number(call.getDeadline()) <= Date.now()) {
+        done({ code: grpc.status.DEADLINE_EXCEEDED, message: 'Eligibility deadline exceeded' });
+        return;
+      }
+
+      try {
+        const decision = await service.check(call.request);
+        if (!call.cancelled) done(null, decision);
+      } catch (error) {
+        if (!call.cancelled) done({
+          code: error instanceof EligibilityInputError ? grpc.status.INVALID_ARGUMENT : grpc.status.UNAVAILABLE,
+          message: error instanceof EligibilityInputError ? 'Invalid eligibility request' : 'Eligibility unavailable',
+        });
+      }
+    },
+  });
+
+  const port = await new Promise<number>((resolve, reject) => {
+    server.bindAsync(`${options.host}:${options.port}`, options.credentials, (error, bound) => {
+      if (error) reject(error);
+      else resolve(bound);
+    });
+  });
+
+  return { server, port };
+}

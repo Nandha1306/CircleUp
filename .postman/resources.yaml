@@ -1,0 +1,10 @@
+# Use this workspace to collaborate
+workspace:
+  id: aeb59c53-fdb5-4505-9c3a-617a59141f30
+
+localResources:
+  specs:
+    - ../docs v2/internal.proto
+    - ../docs v2/openapi.json
+    - ../docs v2/archive/before-service-owned-policies/internal.proto
+    - ../docs v2/archive/before-service-owned-policies/openapi.json

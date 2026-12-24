@@ -1,0 +1,281 @@
+import { randomUUID } from 'node:crypto';
+import Fastify from 'fastify';
+import pg from 'pg';
+import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
+import { migrateExpenses } from '../services/expenses/src/migrate.js';
+import { register } from '../services/expenses/src/routes.js';
+import type { ExpenseMember } from '../services/expenses/src/membership.js';
+
+const url = process.env.EXPENSES_TEST_URL ?? process.env.GROUPS_TEST_URL;
+const group = '00000000-0000-4000-8000-000000000001';
+const other = '00000000-0000-4000-8000-000000000002';
+const sender = 'aaaaaaaa-0000-4000-8000-000000000001';
+const recipient = 'bbbbbbbb-0000-4000-8000-000000000002';
+const third = 'cccccccc-0000-4000-8000-000000000003';
+const member: ExpenseMember = { active: true, groupFeaturesAvailable: true, role: 1, currency: 'USD', region: 'US' };
+const input = { toUserId: recipient, amountMinor: '500' };
+const key = 'settlement-key-000001';
+
+describe.skipIf(!url)('settlements PostgreSQL and HTTP', () => {
+  const schema = 'settlement_test_' + randomUUID().replaceAll('-', '');
+  let admin: pg.Pool;
+  let pool: pg.Pool;
+  let app: ReturnType<typeof Fastify>;
+  const members = new Map<string, ExpenseMember>();
+
+  beforeAll(async () => {
+    admin = new pg.Pool({ connectionString: url });
+    await admin.query(`CREATE SCHEMA ${schema}`);
+    pool = new pg.Pool({ connectionString: url, options: `-c search_path=${schema}`, max: 10 });
+    await migrateExpenses(pool);
+    await migrateExpenses(pool);
+    app = Fastify();
+    register(app, {
+      pool,
+      authenticate: request => {
+        const user = request.headers.authorization?.replace(/^Bearer /, '');
+        return [sender, recipient, third].includes(user?.toLowerCase() ?? '') ? user : undefined;
+      },
+      membership: async (groupId, userId) => members.get(groupId + ':' + userId) ?? { ...member, active: false },
+    });
+    await app.ready();
+  });
+
+  beforeEach(async () => {
+    await pool.query('TRUNCATE expense_confirmation_receipts, expense_settlements, expense_event_outbox, expense_shares, expenses, expense_ledgers');
+    await pool.query('UPDATE expense_policy SET enabled=true');
+    members.clear();
+    for (const groupId of [group, other]) {
+      for (const user of [sender, recipient, third]) members.set(groupId + ':' + user, member);
+    }
+  });
+
+  afterAll(async () => {
+    await app?.close();
+    await pool?.end();
+    if (admin) {
+      try { await admin.query(`DROP SCHEMA IF EXISTS ${schema} CASCADE`); }
+      finally { await admin.end(); }
+    }
+  });
+
+  function create(payload: unknown = input, requestKey = key, actor = sender, groupId = group) {
+    return app.inject({
+      method: 'POST', url: `/v1/groups/${groupId}/settlements`,
+      headers: { authorization: 'Bearer ' + actor, 'idempotency-key': requestKey },
+      payload: payload as object,
+    });
+  }
+
+  function confirm(id: string, requestKey = key, actor = recipient, groupId = group, payload?: object) {
+    return app.inject({
+      method: 'POST', url: `/v1/groups/${groupId}/settlements/${id}/confirm`,
+      headers: { authorization: 'Bearer ' + actor, 'idempotency-key': requestKey },
+      ...(payload === undefined ? {} : { payload }),
+    });
+  }
+
+  function balances(actor = sender, groupId = group, query = '') {
+    return app.inject({
+      method: 'GET', url: `/v1/groups/${groupId}/balances${query}`,
+      headers: { authorization: 'Bearer ' + actor },
+    });
+  }
+
+  async function count(table: 'expense_settlements' | 'expense_confirmation_receipts' | 'expense_event_outbox') {
+    return Number((await pool.query(`SELECT count(*) FROM ${table}`)).rows[0].count);
+  }
+
+  async function seedExpense() {
+    const result = await app.inject({
+      method: 'POST', url: `/v1/groups/${group}/expenses`,
+      headers: { authorization: 'Bearer ' + recipient, 'idempotency-key': 'expense-seed-000001' },
+      payload: {
+        description: 'Lunch', payerId: recipient, totalMinor: '1000',
+        split: { mode: 'equal', userIds: [sender, recipient] },
+      },
+    });
+    expect(result.statusCode).toBe(201);
+  }
+
+  function history(query = '', actor = sender, groupId = group) {
+    return app.inject({ method: 'GET', url: `/v1/groups/${groupId}/settlements${query}`,
+      headers: { authorization: 'Bearer ' + actor } });
+  }
+
+  it('pages pending and confirmed payments deterministically without leaking storage fields', async () => {
+    const first = (await create(input, 'history-payment-0001')).json();
+    const second = (await create({ ...input, amountMinor: '501' }, 'history-payment-0002')).json();
+    await confirm(first.id);
+    await create(input, 'other-group-payment-001', sender, other);
+    // Equal timestamps exercise the UUID tie-breaker independently of clock resolution.
+    await pool.query('UPDATE expense_settlements SET created_at=$1 WHERE group_id=$2',
+      ['2026-12-24T12:00:00.000Z', group]);
+    const page = await history('?limit=1', third);
+    expect(page.statusCode).toBe(200);
+    expect(page.headers['cache-control']).toBe('no-store');
+    expect(page.json().items).toHaveLength(1);
+    const next = await history('?limit=1&cursor=' + encodeURIComponent(page.json().nextCursor));
+    expect(next.statusCode).toBe(200);
+    expect(next.json().nextCursor).toBeUndefined();
+    const items = [...page.json().items, ...next.json().items];
+    expect(items.map(item => item.id)).toEqual([first.id, second.id].sort().reverse());
+    expect(items.find(item => item.id === first.id).status).toBe('confirmed');
+    expect(items.find(item => item.id === second.id).status).toBe('pending');
+    for (const item of items) expect(Object.keys(item).sort()).toEqual(
+      ['amountMinor', 'fromUserId', 'id', 'status', 'toUserId']);
+    expect((await history('', sender, other)).json().items).toHaveLength(1);
+    expect((await history('?cursor=' + page.json().nextCursor, sender, other)).statusCode).toBe(400);
+  });
+
+  it('protects payment history with authentication, membership, feature and currency checks', async () => {
+    expect((await history('', 'invalid')).statusCode).toBe(401);
+    for (const change of [{ active: false }, { groupFeaturesAvailable: false }, { role: 3 }]) {
+      members.set(group + ':' + sender, { ...member, ...change });
+      expect((await history()).statusCode).toBe(403);
+    }
+    members.set(group + ':' + sender, member);
+    await create();
+    members.set(group + ':' + sender, { ...member, currency: 'GBP' });
+    expect((await history()).statusCode).toBe(503);
+    members.set(group + ':' + sender, member);
+    await pool.query('UPDATE expense_policy SET enabled=false');
+    expect((await history()).statusCode).toBe(403);
+  });
+
+  it('rejects invalid payment pagination and accepts an empty group history', async () => {
+    expect((await history()).json()).toEqual({ items: [] });
+    for (const query of ['?limit=0', '?limit=101', '?limit=1.5', '?cursor=bad',
+      '?limit=1&limit=2', '?status=pending', '?cursor=']) {
+      expect((await history(query)).statusCode, query).toBe(400);
+    }
+    const expenseCursor = Buffer.from(JSON.stringify({ groupId: group,
+      createdAt: '2026-12-24T12:00:00.000Z', id: group })).toString('base64url');
+    expect((await history('?cursor=' + expenseCursor)).statusCode).toBe(400);
+  });
+
+  it('changes balances only after the recipient confirms receipt', async () => {
+    expect((await balances()).json()).toEqual({ currency: 'USD', balances: [], suggestedPayments: [] });
+    await seedExpense();
+    const before = (await balances()).json();
+    expect(before.balances).toEqual([
+      { userId: sender, netMinor: '-500' }, { userId: recipient, netMinor: '500' },
+    ]);
+    expect(before.suggestedPayments).toEqual([{ fromUserId: sender, toUserId: recipient, amountMinor: '500' }]);
+    const pending = await create();
+    expect(pending.statusCode).toBe(201);
+    const settlement = pending.json();
+    expect(settlement).toEqual({
+      id: expect.any(String), fromUserId: sender, toUserId: recipient, amountMinor: '500', status: 'pending',
+    });
+    expect((await balances()).json()).toEqual(before);
+    const confirmed = await confirm(settlement.id);
+    expect(confirmed.statusCode).toBe(200);
+    expect(confirmed.json()).toEqual({ ...settlement, status: 'confirmed' });
+    expect((await balances()).json()).toEqual({
+      currency: 'USD', balances: [
+        { userId: sender, netMinor: '0' }, { userId: recipient, netMinor: '0' },
+      ], suggestedPayments: [],
+    });
+    const events = await pool.query("SELECT payload FROM expense_event_outbox WHERE payload->>'type'='settlement.confirmed'");
+    expect(events.rows).toHaveLength(1);
+    expect(events.rows[0].payload).toMatchObject({
+      type: 'settlement.confirmed', version: 1, source: 'expenses', subject: group,
+      requestId: expect.any(String), data: { groupId: group, settlementId: settlement.id },
+    });
+    expect((await create()).json()).toEqual(confirmed.json());
+  });
+
+  it('checks identity, membership, feature, currency and policy on every operation and retry', async () => {
+    expect((await balances('invalid')).statusCode).toBe(401);
+    expect((await create(input, key, 'invalid')).statusCode).toBe(401);
+    const created = (await create()).json();
+    expect((await confirm(created.id, key, 'invalid')).statusCode).toBe(401);
+    expect((await confirm(created.id, key, sender)).statusCode).toBe(403);
+    expect((await confirm(created.id, key, third)).statusCode).toBe(403);
+    expect((await confirm(created.id, key, recipient, other)).statusCode).toBe(404);
+    members.set(group + ':' + recipient, { ...member, active: false });
+    expect((await create()).statusCode).toBe(403);
+    expect((await confirm(created.id)).statusCode).toBe(403);
+    members.set(group + ':' + recipient, { ...member, currency: '' });
+    expect((await confirm(created.id)).statusCode).toBe(503);
+    members.set(group + ':' + recipient, { ...member, groupFeaturesAvailable: false });
+    expect((await confirm(created.id)).statusCode).toBe(403);
+    members.set(group + ':' + recipient, member);
+    expect((await confirm(created.id)).statusCode).toBe(200);
+    members.set(group + ':' + recipient, { ...member, role: 0 });
+    expect((await confirm(created.id)).statusCode).toBe(403);
+    expect((await balances(recipient)).statusCode).toBe(403);
+    members.set(group + ':' + recipient, member);
+    await pool.query('UPDATE expense_policy SET enabled=false');
+    expect((await balances()).statusCode).toBe(403);
+    expect((await create()).statusCode).toBe(403);
+    expect((await confirm(created.id)).statusCode).toBe(403);
+  });
+
+  it('allows receipt after sender departure and retains historical balances', async () => {
+    await seedExpense();
+    const settlement = (await create()).json();
+    members.set(group + ':' + sender, { ...member, active: false });
+    expect((await confirm(settlement.id)).statusCode).toBe(200);
+    const result = (await balances(recipient)).json();
+    expect(result.balances).toEqual([
+      { userId: sender, netMinor: '0' }, { userId: recipient, netMinor: '0' },
+    ]);
+  });
+
+  it('validates input, keys, currency and query parameters', async () => {
+    for (const amountMinor of ['0', '-1', '01', '1.5', '1000000000000000000', 1, '1\n']) {
+      expect((await create({ ...input, amountMinor })).statusCode).toBe(400);
+    }
+    expect((await create({ ...input, fromUserId: third })).statusCode).toBe(400);
+    expect((await create({ ...input, toUserId: sender.toUpperCase() })).statusCode).toBe(400);
+    expect((await create({ ...input, toUserId: 'invalid' })).statusCode).toBe(400);
+    expect((await create(input, 'short')).statusCode).toBe(400);
+    expect((await balances(sender, group, '?extra=1')).statusCode).toBe(400);
+    const created = (await create()).json();
+    expect((await confirm(created.id, 'short')).statusCode).toBe(400);
+    expect((await confirm(created.id, key, recipient, group, {})).statusCode).toBe(400);
+    members.set(group + ':' + sender, { ...member, currency: 'EUR' });
+    members.set(group + ':' + recipient, { ...member, currency: 'EUR' });
+    expect((await balances()).statusCode).toBe(503);
+    expect((await create()).statusCode).toBe(409);
+    expect((await confirm(created.id)).statusCode).toBe(409);
+    members.set(group + ':' + sender, member);
+    expect((await create()).statusCode).toBe(503);
+  });
+
+  it('serializes duplicate creations and confirmations and scopes confirmation keys', async () => {
+    const created = await Promise.all(Array.from({ length: 8 }, () => create(input, key, sender.toUpperCase())));
+    expect(created.map(result => result.statusCode)).toEqual(Array(8).fill(201));
+    expect(new Set(created.map(result => result.json().id)).size).toBe(1);
+    const id = created[0].json().id;
+    expect((await create({ ...input, amountMinor: '501' })).statusCode).toBe(409);
+    const second = (await create(input, 'settlement-key-000002')).json();
+    const confirmed = await Promise.all(Array.from({ length: 8 }, (_, index) =>
+      confirm(id, index % 2 ? key : 'confirm-key-0000002')));
+    expect(confirmed.map(result => result.statusCode)).toEqual(Array(8).fill(200));
+    expect(confirmed.every(result => result.json().status === 'confirmed')).toBe(true);
+    expect((await confirm(second.id, key)).statusCode).toBe(409);
+    expect(await count('expense_settlements')).toBe(2);
+    expect(await count('expense_confirmation_receipts')).toBe(2);
+    expect(await count('expense_event_outbox')).toBe(1);
+    expect((await confirm(second.id, 'confirm-key-0000003')).statusCode).toBe(200);
+    expect(await count('expense_event_outbox')).toBe(2);
+  });
+
+  it('rolls back receipt and status when the outbox insert fails', async () => {
+    const settlement = (await create()).json();
+    await pool.query('ALTER TABLE expense_event_outbox ADD CONSTRAINT reject_test CHECK (false) NOT VALID');
+    try {
+      expect((await confirm(settlement.id)).statusCode).toBe(503);
+      expect(await count('expense_confirmation_receipts')).toBe(0);
+      expect(await count('expense_event_outbox')).toBe(0);
+      const { rows: [row] } = await pool.query('SELECT status,confirmed_at FROM expense_settlements WHERE id=$1', [settlement.id]);
+      expect(row).toEqual({ status: 'pending', confirmed_at: null });
+    } finally {
+      await pool.query('ALTER TABLE expense_event_outbox DROP CONSTRAINT reject_test');
+    }
+    expect((await confirm(settlement.id)).statusCode).toBe(200);
+  });
+});

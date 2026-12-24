@@ -72,7 +72,7 @@ for (const [path, methods] of Object.entries(spec.paths)) {
   for (const [method, operation] of Object.entries(methods)) {
     const port = operation['x-upstream-port'];
     if (!serviceByPort.has(port)) {
-      if (port >= 8108 && port <= 8111) continue; // Stage B remains separate.
+      if ([8108, 8110, 8111].includes(port)) continue; // Unbuilt Stage B remains separate.
       throw new Error('Unknown Stage A upstream port: ' + port);
     }
     routes.push({

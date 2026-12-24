@@ -1,0 +1,345 @@
+import { randomBytes, randomUUID } from 'node:crypto';
+import { rmSync } from 'node:fs';
+import * as grpc from '@grpc/grpc-js';
+import { loadSync } from '@grpc/proto-loader';
+import Fastify, { type FastifyInstance } from 'fastify';
+import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
+import { PublicActorVerifier } from '../packages/member-auth/server.js';
+import { PostgresEligibilityAccounts } from '../services/identity/src/eligibility/repository.js';
+import { startEligibility } from '../services/identity/src/eligibility/server.js';
+import { EligibilityService } from '../services/identity/src/eligibility/service.js';
+import { GuardianRepository } from '../services/identity/src/guardians/repository.js';
+import { GuardianService } from '../services/identity/src/guardians/service.js';
+import { PostgresDisplayNames } from '../services/identity/src/profile-repository.js';
+import { createIdentityPool } from '../services/identity/src/registration/database.js';
+import { migrateIdentity } from '../services/identity/src/registration/migrate.js';
+import { PostgresRegistrationRepository } from '../services/identity/src/registration/repository.js';
+import { RegistrationService } from '../services/identity/src/registration/service.js';
+import { register } from '../services/identity/src/routes.js';
+import { SessionRepository } from '../services/identity/src/sessions/repository.js';
+import { SessionService } from '../services/identity/src/sessions/service.js';
+import { testCertificates, testTokens } from './helpers/identity-fixtures.js';
+
+const DAY = 24 * 60 * 60_000;
+const teenBirthDate = `${new Date().getUTCFullYear() - 15}-01-01`;
+const adultBirthDate = '1980-01-01';
+// A private region lets this file accept teens without changing the shared global age policy.
+const region = 'QT';
+
+describe.skipIf(process.env.IDENTITY_DB_TEST !== '1')('teen accounts and parent links', () => {
+  let pool: ReturnType<typeof createIdentityPool>;
+  let sessions: SessionService;
+  let registration: RegistrationService;
+  let guardians: GuardianService;
+  let app: FastifyInstance;
+  let otherServices: PublicActorVerifier;
+  let now = 0;
+  const emails: string[] = [];
+
+  function newEmail(): string {
+    const email = `${randomUUID()}@example.test`;
+    emails.push(email);
+    return email;
+  }
+
+  async function issueCode(email: string): Promise<string> {
+    const issued = await registration.issue(email);
+    if (!issued.issued) throw new Error('Expected a sign-in code');
+    return issued.code;
+  }
+
+  /** Sign in with a real code; the first call for an email also creates the account. */
+  async function login(email: string, dateOfBirth = adultBirthDate) {
+    // Step past the resend cooldown so one test can sign in several times.
+    now += 61_000;
+    return registration.verify(email, await issueCode(email),
+      { displayName: 'Person', dateOfBirth, region, consentVersion: 'v1' },
+      (account, writer) => sessions.create(account, writer));
+  }
+
+  async function person(dateOfBirth: string) {
+    const email = newEmail();
+    const session = await login(email, dateOfBirth);
+    const { accountId } = await sessions.authenticateWaiting(session.accessToken);
+    return { email, session, id: accountId };
+  }
+
+  /** Create a teen and a parent whose link is already approved. */
+  async function family() {
+    const teen = await person(teenBirthDate);
+    const parent = await person(adultBirthDate);
+    const { link } = await guardians.request(teen.id, parent.email);
+    await guardians.answer(parent.id, link.id, 'accept', 'v1', 'request-accept');
+    return { teen, parent, link };
+  }
+
+  async function consents(linkId: string) {
+    return (await pool.query<{ action: string }>(
+      'SELECT action FROM identity.guardian_consents WHERE link_id=$1 ORDER BY created_at,id', [linkId],
+    )).rows.map(row => row.action);
+  }
+
+  function call(method: 'GET' | 'POST' | 'DELETE', path: string, token: string, payload?: object) {
+    return app.inject({
+      method,
+      url: '/v1/auth/' + path,
+      headers: { 'x-circleup-client': 'mobile', authorization: `Bearer ${token}` },
+      payload,
+    });
+  }
+
+  beforeAll(async () => {
+    pool = createIdentityPool();
+    await migrateIdentity(pool);
+    await pool.query(`INSERT INTO identity.policies(scope_type,scope_id,version,age_min,age_max)
+      VALUES('region',$1,1,13,90) ON CONFLICT DO NOTHING`, [region]);
+
+    const keys = await testTokens(() => now);
+    otherServices = new PublicActorVerifier(keys.configuration);
+    sessions = new SessionService(new SessionRepository(pool), keys.tokens, () => now);
+    guardians = new GuardianService(new GuardianRepository(pool), () => now);
+    registration = new RegistrationService(new PostgresRegistrationRepository(pool), randomBytes(32), {
+      now: () => now,
+    });
+    app = Fastify();
+    register(app, {
+      registration, sessions, guardians, delivery: { send: async () => {} }, webOrigin: 'https://localhost',
+      session: (account, writer) => sessions.create(account, writer),
+    });
+  });
+
+  // The shared verifier reads the real clock, so start early enough to step past code cooldowns.
+  beforeEach(() => { now = Date.now() - 10 * 60_000; });
+
+  afterAll(async () => {
+    try {
+      await app.close();
+      await pool.query('DELETE FROM identity.email_challenges WHERE email=ANY($1::text[])', [emails]);
+      await pool.query('DELETE FROM identity.accounts WHERE email=ANY($1::text[])', [emails]);
+      await pool.query("DELETE FROM identity.policies WHERE scope_type='region' AND scope_id=$1", [region]);
+    } finally {
+      await pool.end();
+    }
+  });
+
+  it('gives a new teen a login that no other service or member route accepts', async () => {
+    const { session } = await person(teenBirthDate);
+
+    expect(session.accountState).toBe('WAITING_FOR_PARENT');
+    expect(await otherServices.verify(session.accessToken).catch(() => 'refused')).toBe('refused');
+    await expect(sessions.authenticate(session.accessToken))
+      .rejects.toMatchObject({ status: 403, code: 'PARENT_APPROVAL_REQUIRED' });
+    expect((await call('GET', 'guardianship', session.accessToken)).json())
+      .toEqual({ accountState: 'WAITING_FOR_PARENT', guardians: [], requests: [], children: [] });
+    expect((await call('DELETE', 'session', session.accessToken)).statusCode).toBe(204);
+    expect((await call('GET', 'guardianship', session.accessToken)).statusCode).toBe(401);
+  });
+
+  it('leaves adult logins unchanged', async () => {
+    const { session, id } = await person(adultBirthDate);
+
+    expect(session).not.toHaveProperty('accountState');
+    expect(await otherServices.verify(session.accessToken)).toMatchObject({ userId: id });
+  });
+
+  it('opens the app after the invited parent accepts, over the real HTTP routes', async () => {
+    const teen = await person(teenBirthDate);
+    const parent = await person(adultBirthDate);
+
+    const asked = await call('POST', 'guardian-links', teen.session.accessToken, { email: parent.email });
+    expect(asked.statusCode).toBe(201);
+    expect((await call('POST', 'guardian-links', teen.session.accessToken, { email: parent.email })).statusCode).toBe(200);
+
+    const seen = (await call('GET', 'guardianship', parent.session.accessToken)).json();
+    expect(seen.requests).toMatchObject([{ id: asked.json().id, child: { email: teen.email } }]);
+    expect(JSON.stringify(seen)).not.toContain(teenBirthDate);
+
+    const decision = `guardian-links/${asked.json().id}/decision`;
+    expect((await call('POST', decision, parent.session.accessToken, { decision: 'accept' })).json().code)
+      .toBe('CONSENT_REQUIRED');
+    expect((await call('POST', decision, parent.session.accessToken,
+      { decision: 'accept', consentVersion: 'v1' })).statusCode).toBe(204);
+
+    const refreshed = await call('POST', 'session/refresh', '', { refreshToken: teen.session.refreshToken });
+    expect(refreshed.json()).not.toHaveProperty('accountState');
+    expect(await otherServices.verify(refreshed.json().accessToken)).toMatchObject({ userId: teen.id });
+    expect((await call('GET', 'guardianship', parent.session.accessToken)).json().children)
+      .toMatchObject([{ child: { id: teen.id } }]);
+    expect(await guardians.isGuardian(parent.id, teen.id)).toBe(true);
+    expect(await guardians.isGuardian(teen.id, parent.id)).toBe(false);
+  });
+
+  it('hides a request from strangers and never lets a teen approve', async () => {
+    const teen = await person(teenBirthDate);
+    const stranger = await person(adultBirthDate);
+    const otherTeen = await person(teenBirthDate);
+    const { link } = await guardians.request(teen.id, otherTeen.email);
+
+    for (const id of [stranger.id, teen.id]) {
+      await expect(guardians.answer(id, link.id, 'accept', 'v1', 'r')).rejects.toMatchObject({ code: 'LINK_NOT_FOUND' });
+    }
+    await expect(guardians.end(stranger.id, link.id, 'r')).rejects.toMatchObject({ code: 'LINK_NOT_FOUND' });
+    await expect(guardians.answer(otherTeen.id, link.id, 'accept', 'v1', 'r'))
+      .rejects.toMatchObject({ code: 'ADULT_REQUIRED' });
+    expect(await consents(link.id)).toEqual([]);
+  });
+
+  it('refuses requests from adults, to yourself, and above the limits', async () => {
+    const adult = await person(adultBirthDate);
+    const teen = await person(teenBirthDate);
+
+    await expect(guardians.request(adult.id, newEmail())).rejects.toMatchObject({ code: 'PARENT_NOT_NEEDED' });
+    await expect(guardians.request(teen.id, teen.email.toUpperCase())).rejects.toMatchObject({ code: 'OWN_EMAIL' });
+
+    for (let count = 0; count < 5; count++) {
+      const { link } = await guardians.request(teen.id, newEmail());
+      if (count === 1) {
+        await expect(guardians.request(teen.id, newEmail())).rejects.toMatchObject({ code: 'LINK_LIMIT_REACHED' });
+      }
+      if (count > 0) await guardians.end(teen.id, link.id, 'r');
+    }
+    await expect(guardians.request(teen.id, newEmail())).rejects.toMatchObject({ code: 'TOO_MANY_REQUESTS' });
+  });
+
+  it('closes an unanswered request after seven days and allows a new one', async () => {
+    const teen = await person(teenBirthDate);
+    const parent = await person(adultBirthDate);
+    const { link } = await guardians.request(teen.id, parent.email);
+
+    now += 7 * DAY;
+    expect((await guardians.overview(parent.id)).requests).toEqual([]);
+    await expect(guardians.answer(parent.id, link.id, 'accept', 'v1', 'r')).rejects.toMatchObject({ code: 'LINK_CLOSED' });
+    expect((await guardians.request(teen.id, parent.email)).created).toBe(true);
+  });
+
+  it('signs the teen out everywhere when the only parent withdraws', async () => {
+    const { teen, parent, link } = await family();
+    const phone = await login(teen.email);
+    const laptop = await login(teen.email);
+    await sessions.authenticate(phone.accessToken);
+
+    await expect(guardians.end(teen.id, link.id, 'r')).rejects.toMatchObject({ code: 'PARENT_ONLY' });
+    await guardians.end(parent.id, link.id, 'request-withdraw');
+    await guardians.end(parent.id, link.id, 'request-withdraw');
+
+    for (const session of [phone, laptop]) {
+      await expect(sessions.authenticate(session.accessToken)).rejects.toMatchObject({ status: 401 });
+      await expect(sessions.refresh(session.refreshToken!)).rejects.toMatchObject({ status: 401 });
+    }
+    const events = await pool.query(
+      "SELECT 1 FROM identity.event_outbox WHERE payload->'data'->>'userId'=$1", [teen.id]);
+    expect(events.rowCount).toBe(3);
+    expect(await consents(link.id)).toEqual(['GRANTED', 'WITHDRAWN']);
+    expect((await login(teen.email)).accountState).toBe('WAITING_FOR_PARENT');
+    expect(await guardians.isGuardian(parent.id, teen.id)).toBe(false);
+  });
+
+  it('keeps the teen signed in while a second parent still approves', async () => {
+    const { teen, parent, link } = await family();
+    const second = await person(adultBirthDate);
+    const other = await guardians.request(teen.id, second.email);
+    await guardians.answer(second.id, other.link.id, 'accept', 'v1', 'r');
+    const session = await login(teen.email);
+
+    await guardians.end(parent.id, link.id, 'r');
+    expect(await sessions.authenticate(session.accessToken)).toMatchObject({ accountId: teen.id });
+  });
+
+  it('records one consent when the parent taps accept twice at once', async () => {
+    const teen = await person(teenBirthDate);
+    const parent = await person(adultBirthDate);
+    const { link } = await guardians.request(teen.id, parent.email);
+
+    await Promise.all([1, 2, 3].map(() => guardians.answer(parent.id, link.id, 'accept', 'v1', 'r')));
+    expect(await consents(link.id)).toEqual(['GRANTED']);
+    await expect(guardians.answer(parent.id, link.id, 'decline', undefined, 'r'))
+      .rejects.toMatchObject({ code: 'LINK_CLOSED' });
+    await expect(pool.query("UPDATE identity.guardian_consents SET action='DECLINED' WHERE link_id=$1", [link.id]))
+      .rejects.toThrow('cannot be changed');
+  });
+
+  it('never leaves a working login when withdrawal races with sign-in and refresh', async () => {
+    for (let round = 0; round < 8; round++) {
+      const { teen, parent, link } = await family();
+      const open = await login(teen.email);
+      now += 61_000;
+      const code = await issueCode(teen.email);
+
+      const [signedIn, refreshed] = await Promise.allSettled([
+        registration.verify(teen.email, code, undefined, (account, writer) => sessions.create(account, writer)),
+        sessions.refresh(open.refreshToken!),
+        guardians.end(parent.id, link.id, 'r'),
+      ]);
+      expect((await guardians.overview(teen.id)).guardians).toEqual([]);
+      for (const result of [signedIn, refreshed]) {
+        if (result.status === 'fulfilled') {
+          await expect(sessions.authenticate(result.value.accessToken)).rejects.toHaveProperty('status');
+        }
+      }
+    }
+  }, 30_000);
+
+  it('stops needing a parent on the 18th birthday without any stored change', async () => {
+    now = Date.parse('2026-12-24T09:00:00Z');
+    const teen = await person('2008-12-25');
+    const parent = await person(adultBirthDate);
+    const { link } = await guardians.request(teen.id, parent.email);
+    await guardians.answer(parent.id, link.id, 'accept', 'v1', 'r');
+    const waiting = await person('2008-12-25');
+    expect(waiting.session.accountState).toBe('WAITING_FOR_PARENT');
+
+    now = Date.parse('2026-12-25T00:00:00Z');
+    expect(await sessions.refresh(waiting.session.refreshToken!)).not.toHaveProperty('accountState');
+    expect(await guardians.isGuardian(parent.id, teen.id)).toBe(false);
+    expect((await guardians.overview(parent.id)).children).toEqual([]);
+  });
+
+  it('reads only the id and display name of known accounts', async () => {
+    const adult = await person(adultBirthDate);
+
+    expect(await new PostgresDisplayNames(pool).displayNames([adult.id, randomUUID()]))
+      .toEqual([{ id: adult.id, displayName: 'Person' }]);
+  });
+
+  it('answers the relationship RPC only for authorized services', async () => {
+    const { teen, parent } = await family();
+    const certificates = testCertificates();
+    const listener = await startEligibility(new EligibilityService(new PostgresEligibilityAccounts(pool)), {
+      host: '127.0.0.1',
+      port: 0,
+      credentials: grpc.ServerCredentials.createSsl(certificates.read('ca.pem'), [{
+        private_key: certificates.read('server-key.pem'), cert_chain: certificates.read('server.pem'),
+      }], true),
+      allowedClientFingerprint: certificates.groupsFingerprint,
+      guardians,
+    });
+    const Client = grpc.makeClientConstructor(loadSync('docs v2/internal.proto')[
+      'circleup.internal.v1.GuardianshipService'] as grpc.ServiceDefinition, 'GuardianshipService');
+
+    /** Ask as one named workload and return the reply or the gRPC error code. */
+    async function ask(workload: string, guardianId: string, childId?: string) {
+      const client = new Client(`localhost:${listener.port}`, grpc.credentials.createSsl(
+        certificates.read('ca.pem'), certificates.read(`${workload}-key.pem`), certificates.read(`${workload}.pem`)));
+      try {
+        // Without a child, ask for the whole list.
+        return await new Promise(resolve => client[childId ? 'CheckGuardian' : 'ListChildren']({ guardianId, childId },
+          (error: grpc.ServiceError | null, reply: unknown) => resolve(error ? error.code : reply)));
+      } finally {
+        client.close();
+      }
+    }
+
+    try {
+      expect(await ask('groups', parent.id, teen.id)).toEqual({ active: true });
+      expect(await ask('groups', teen.id, parent.id)).toEqual({ active: false });
+      expect(await ask('groups', parent.id)).toEqual({ children: [{ id: teen.id, displayName: 'Person' }] });
+      expect(await ask('groups', teen.id)).toEqual({});
+      expect(await ask('other', parent.id)).toBe(grpc.status.PERMISSION_DENIED);
+      expect(await ask('groups', 'not-an-id', teen.id)).toBe(grpc.status.INVALID_ARGUMENT);
+      expect(await ask('other', parent.id, teen.id)).toBe(grpc.status.PERMISSION_DENIED);
+    } finally {
+      listener.server.forceShutdown();
+      rmSync(certificates.directory, { recursive: true, force: true });
+    }
+  }, 60_000);
+});

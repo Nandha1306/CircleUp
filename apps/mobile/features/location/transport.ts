@@ -1,0 +1,102 @@
+import type { Position } from './controller';
+
+export interface Credential { token: string; expiresAt: number }
+export interface StoredShare {
+  group: string;
+  gateway: string;
+  startedAt: number;
+  id: string;
+  endsAt: number;
+  token: string;
+  tokenExpiresAt: number;
+  sequence: number;
+  background: boolean;
+}
+export const uuid = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+
+// Configuration permits a future verified integration, never an automatic
+// fallback to Pavi's synthetic local identities or an arbitrary stored URL.
+export function locationGateway(mode?: string, endpoint?: string, ready?: string) {
+  if (mode !== 'gateway' || ready !== '1' || !endpoint) return undefined;
+  try {
+    const url = new URL(endpoint);
+    if (url.protocol !== 'https:' || url.username || url.password || url.search || url.hash ||
+        url.pathname.replace(/\/$/, '') !== '/v1' ||
+        ['localhost', '127.0.0.1', '[::1]', '10.0.2.2'].includes(url.hostname)) return undefined;
+    return url.toString().replace(/\/$/, '');
+  } catch { return undefined; }
+}
+
+export function validShare(value: StoredShare, now: number) {
+  return !!value && uuid.test(value.group) && uuid.test(value.id) &&
+    typeof value.gateway === 'string' && locationGateway('gateway', value.gateway, '1') === value.gateway &&
+    Number.isFinite(value.startedAt) && value.startedAt <= now && value.endsAt <= value.startedAt + 305_000 &&
+    typeof value.token === 'string' && value.token.length >= 16 && value.token.length <= 4096 &&
+    !value.token.startsWith('local-') && Number.isFinite(value.endsAt) &&
+    value.endsAt > now && value.endsAt <= now + 305_000 &&
+    Number.isFinite(value.tokenExpiresAt) && value.tokenExpiresAt > now &&
+    Number.isSafeInteger(value.sequence) && value.sequence >= 0 &&
+    typeof value.background === 'boolean';
+}
+
+export function validPoint(point: Position, now: number) {
+  return Number.isFinite(point.latitude) && Math.abs(point.latitude) <= 90 &&
+    Number.isFinite(point.longitude) && Math.abs(point.longitude) <= 180 &&
+    Number.isFinite(point.timestamp) && Math.abs(now - point.timestamp) <= 60_000;
+}
+
+export interface ShareTransport {
+  create(group: string, seconds: number, credential: Credential, key: string): Promise<{id: string; endsAt: string}>;
+  point(share: StoredShare, point: Position, signal: AbortSignal): Promise<void>;
+  stop(share: StoredShare): Promise<void>;
+}
+
+export function createShareTransport(endpoint: string, fetcher: typeof fetch = fetch): ShareTransport {
+  if (!locationGateway('gateway', endpoint, '1')) throw new Error('Verified HTTPS Location gateway required');
+  const path = (group: string, id?: string) => {
+    if (!uuid.test(group) || (id !== undefined && !uuid.test(id))) throw new Error('Invalid share path');
+    return `${endpoint}/groups/${group}/location/shares${id ? '/' + id : ''}`;
+  };
+  async function request(url: string, method: string, token: string, body?: object, key?: string, signal?: AbortSignal) {
+    const abort = new AbortController();
+    const cancel = () => abort.abort();
+    signal?.addEventListener('abort', cancel, {once: true});
+    if (signal?.aborted) cancel();
+    const timer = setTimeout(cancel, 5000);
+    try {
+      const response = await fetcher(url, {
+        method, signal: abort.signal, credentials: 'omit', cache: 'no-store', redirect: 'error',
+        headers: {
+          Authorization: `Bearer ${token}`,
+          'X-CircleUp-Client': 'mobile',
+          ...(body ? {'Content-Type': 'application/json'} : {}),
+          ...(key ? {'Idempotency-Key': key} : {}),
+        },
+        ...(body ? {body: JSON.stringify(body)} : {}),
+      });
+      if (!response.ok) throw new Error(response.status === 401 ? 'Session expired. Sign in again.' : 'Location sharing is unavailable. Collection stopped.');
+      return response.status === 204 ? undefined : await response.json();
+    } finally {
+      clearTimeout(timer);
+      signal?.removeEventListener('abort', cancel);
+    }
+  }
+  return {
+    async create(group, seconds, credential, key) {
+      if (credential.token.startsWith('local-') || credential.expiresAt <= Date.now()) throw new Error('Current session required');
+      const value = await request(path(group), 'POST', credential.token, {durationSeconds: seconds}, key);
+      if (!value || !uuid.test(value.id) || !Number.isFinite(Date.parse(value.endsAt))) throw new Error('Invalid share response');
+      return {id: value.id, endsAt: value.endsAt};
+    },
+    async point(share, point, signal) {
+      if (share.gateway !== endpoint) throw new Error('Location gateway changed. Stop sharing.');
+      await request(path(share.group, share.id) + '/point', 'PUT', share.token, {
+        latitude: point.latitude, longitude: point.longitude,
+        capturedAt: new Date(point.timestamp).toISOString(), sequence: share.sequence,
+      }, undefined, signal);
+    },
+    async stop(share) {
+      if (share.gateway !== endpoint) throw new Error('Location gateway changed. Stop sharing.');
+      await request(path(share.group, share.id), 'DELETE', share.token); },
+  };
+}

@@ -1,0 +1,59 @@
+# Fresh, isolated dependencies for media:integration. Only loopback test ports
+# are published. No deployed credentials or existing gateway stack is reused.
+name: circleup-media-integration
+services:
+  objects:
+    profiles: [s3]
+    image: rustfs/rustfs@sha256:2b7ab5b97481d4670de29826b09999ec809ad94e1825cec39642023477742620
+    environment:
+      RUSTFS_ACCESS_KEY: ${MEDIA_TEST_S3_ACCESS:?}
+      RUSTFS_SECRET_KEY: ${MEDIA_TEST_S3_SECRET:?}
+      RUSTFS_VOLUMES: /data
+      RUSTFS_TLS_PATH: /run/tls
+      RUSTFS_CONSOLE_ENABLE: "false"
+      RUSTFS_OBS_LOGGER_LEVEL: error
+    ports: ["127.0.0.1:19000:9000"]
+    volumes:
+      - ${MEDIA_TEST_TLS_ROOT:?}/objects:/run/tls:ro
+    networks: [backend]
+  valkey:
+    image: valkey/valkey:8.1.3
+    command: ["valkey-server", "--port", "0", "--tls-port", "6379", "--tls-cert-file", "/run/tls/cert.pem", "--tls-key-file", "/run/tls/key.pem", "--tls-ca-cert-file", "/run/tls/ca.pem", "--tls-auth-clients", "yes", "--appendonly", "yes", "--appendfsync", "always"]
+    ports: ["127.0.0.1:16379:6379"]
+    volumes:
+      - ${MEDIA_TEST_TLS_ROOT:?}/valkey:/run/tls:ro
+      - valkey-data:/data
+    networks: [backend]
+  media:
+    image: circleup-media:integration
+    build: {context: ../../.., dockerfile: services/media/testing/Dockerfile}
+    environment:
+      MEDIA_INTEGRATION_TEST: "1"
+      MEDIA_TEST_OBJECTS: ${MEDIA_TEST_OBJECTS:-file}
+      PGHOST: host.docker.internal
+      PGPORT: ${PGPORT:?}
+      PGDATABASE: circleup_media
+      PGUSER: ${PGUSER:?}
+      PGPASSWORD: ${PGPASSWORD:?}
+      MEDIA_TEST_USER: ${MEDIA_TEST_USER:?}
+      MEDIA_TEST_GROUP: ${MEDIA_TEST_GROUP:?}
+      MEDIA_TEST_ORGANIZATION: ${MEDIA_TEST_ORGANIZATION:?}
+      MEDIA_TEST_TOKEN: ${MEDIA_TEST_TOKEN:?}
+      AWS_ACCESS_KEY_ID: ${MEDIA_TEST_S3_ACCESS:?}
+      AWS_SECRET_ACCESS_KEY: ${MEDIA_TEST_S3_SECRET:?}
+    volumes:
+      - ${MEDIA_TEST_TLS_ROOT:?}/media:/run/tls:ro
+      - ${MEDIA_TEST_TLS_ROOT:?}/groups:/run/groups:ro
+    networks: [backend]
+  gateway:
+    image: apache/apisix:3.14.1-debian
+    ports: ["127.0.0.1:18446:9443"]
+    volumes:
+      - ../../../gateway/config.yaml:/usr/local/apisix/conf/config.yaml:ro
+      - ${MEDIA_TEST_TLS_ROOT:?}/apisix.yaml:/usr/local/apisix/conf/apisix.yaml:ro
+      - ${MEDIA_TEST_TLS_ROOT:?}/gateway:/run/tls:ro
+    networks: [backend]
+volumes:
+  valkey-data:
+networks:
+  backend:

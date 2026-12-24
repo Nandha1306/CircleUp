@@ -49,6 +49,16 @@ jobs:
         run: node scripts/ci/pr-metadata.mjs
   # Install dependencies and run the repository's full validation command.
   checks:
+    # Run the Groups concurrency test against a disposable database.
+    env:
+      GROUPS_TEST_URL: postgres://postgres:groups_test@localhost:5432/postgres
+    services:
+      postgres:
+        image: postgres:17
+        env:
+          POSTGRES_PASSWORD: groups_test
+        ports: ["5432:5432"]
+        options: --health-cmd="pg_isready -U postgres" --health-interval=5s --health-timeout=5s --health-retries=10
     runs-on: ubuntu-latest
     timeout-minutes: 20
     steps:
@@ -66,6 +76,184 @@ jobs:
       - run: pnpm install --frozen-lockfile
       # Run lint, type checking, contract validation, tests, and application builds.
       - run: pnpm check
+      - name: Events PostgreSQL acceptance
+        env:
+          EVENTS_DB_TEST: '1'
+        run: |
+          export EVENTS_TEST_URL="$GROUPS_TEST_URL"
+          pnpm exec vitest run services/events/src/repository.test.ts
+      - name: Media PostgreSQL acceptance
+        env:
+          PGHOST: 127.0.0.1
+          PGPORT: '5432'
+          PGUSER: postgres
+          PGPASSWORD: groups_test
+          PGDATABASE: circleup_media
+          MEDIA_DB_TEST: '1'
+        run: |
+          node --input-type=module -e "import pg from 'pg'; const client = new pg.Client({database: 'postgres'}); await client.connect(); await client.query('CREATE DATABASE circleup_media'); await client.end();"
+          node --import tsx scripts/media.ts migrate
+          node --import tsx scripts/media-db-tests.ts
+  # Real PostgreSQL acceptance is separate because ordinary unit tests deliberately skip this suite.
+  identity-db:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    services:
+      postgres:
+        image: postgres:16-alpine
+        env:
+          # Disposable CI-only database/credentials; never use deployment credentials here.
+          POSTGRES_DB: circleup_identity
+          POSTGRES_USER: identity_test
+          POSTGRES_PASSWORD: local-test-only
+        ports: ['5432:5432']
+        options: >-
+          --health-cmd "pg_isready -U identity_test -d circleup_identity"
+          --health-interval 5s --health-timeout 5s --health-retries 10
+    env:
+      IDENTITY_DB_TEST: '1'
+      IDENTITY_DATABASE_URL: postgres://identity_test:local-test-only@127.0.0.1:5432/circleup_identity
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+          ref: ${{ inputs.pr_number && format('refs/pull/{0}/merge', inputs.pr_number) || github.sha }}
+      - uses: actions/setup-node@v4
+        with:
+          node-version-file: .nvmrc
+      - run: npm install -g pnpm@10.28.2
+      - run: pnpm install --frozen-lockfile
+      - name: Verify registration, sessions, HTTPS cookies and private eligibility
+        run: pnpm exec vitest run tests/identity-registration-db.test.ts tests/identity-sessions-db.test.ts tests/identity-policies-db.test.ts tests/identity-guardians-db.test.ts
+  event-delivery:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    services:
+      postgres:
+        image: postgres:16-alpine
+        env:
+          POSTGRES_DB: circleup_identity
+          POSTGRES_USER: event_test
+          POSTGRES_PASSWORD: local-events-only
+        ports: ['5432:5432']
+        options: --health-cmd="pg_isready -U event_test -d circleup_identity" --health-interval=5s --health-timeout=5s --health-retries=10
+      valkey:
+        image: valkey/valkey:8.1-alpine
+        ports: ['6379:6379']
+        options: --health-cmd="valkey-cli ping" --health-interval=5s --health-timeout=5s --health-retries=10
+    env:
+      EVENTS_TEST: '1'
+      EVENTS_LOCAL_FIXTURE: '1'
+      IDENTITY_DATABASE_URL: postgres://event_test:local-events-only@127.0.0.1:5432/circleup_identity
+      REALTIME_DATABASE_URL: postgres://event_test:local-events-only@127.0.0.1:5432/circleup_realtime
+      EVENTS_VALKEY_URL: redis://127.0.0.1:6379
+      REALTIME_TEST: '1'
+      REALTIME_LOCAL_FIXTURE: '1'
+      REALTIME_TICKETS_URL: redis://127.0.0.1:6379/1
+      REPLAY_TEST: '1'
+      REALTIME_REPLAY_URL: redis://127.0.0.1:6379/2
+      GROUPS_TEST_URL: postgres://event_test:local-events-only@127.0.0.1:5432/circleup_groups
+      LOCATION_TEST_URL: postgres://event_test:local-events-only@127.0.0.1:5432/circleup_location
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+          ref: ${{ inputs.pr_number && format('refs/pull/{0}/merge', inputs.pr_number) || github.sha }}
+      - uses: actions/setup-node@v4
+        with:
+          node-version-file: .nvmrc
+      - run: npm install -g pnpm@10.28.2
+      - run: pnpm install --frozen-lockfile
+      - name: Create isolated consumer database in the disposable instance
+        run: node -e "const {Pool}=require('pg');const p=new Pool({connectionString:process.env.IDENTITY_DATABASE_URL});(async()=>{await p.query('CREATE DATABASE circleup_realtime');await p.query('CREATE DATABASE circleup_groups');await p.query('CREATE DATABASE circleup_location');await p.query('CREATE DATABASE circleup_calls')})().catch(()=>{process.exitCode=1}).finally(()=>p.end())"
+      - name: Prove transactional events and actual process restart recovery
+        run: pnpm exec vitest run tests/event-contract.test.ts tests/event-delivery-integration.test.ts --maxWorkers=2
+      - name: Prove call lifecycle, caps and sweeper rules on PostgreSQL
+        env:
+          CALLS_TEST_URL: postgres://event_test:local-events-only@127.0.0.1:5432/circleup_calls
+        run: pnpm exec vitest run tests/calls-db.test.ts tests/calls-control-db.test.ts --maxWorkers=1
+      - name: Prove expense outbox delivery and restart recovery
+        env:
+          EXPENSES_TEST_URL: postgres://event_test:local-events-only@127.0.0.1:5432/circleup_expenses
+          EXPENSE_EVENTS_VALKEY_URL: redis://127.0.0.1:6379/5
+        run: |
+          node -e "const {Pool}=require('pg');const p=new Pool({connectionString:process.env.IDENTITY_DATABASE_URL});p.query('CREATE DATABASE circleup_expenses').catch(()=>{process.exitCode=1}).finally(()=>p.end())"
+          pnpm exec vitest run tests/expense-events.test.ts --maxWorkers=1
+      - name: Prove one-use tickets and membership-gated sockets
+        run: pnpm exec vitest run tests/realtime-tickets.test.ts tests/realtime-integration.test.ts --maxWorkers=2
+      - name: Prove retained replay and expired-cursor recovery for web and mobile adapters
+        run: pnpm exec vitest run tests/realtime-replay.test.ts tests/realtime-client.test.ts tests/realtime-replay-integration.test.ts --maxWorkers=2
+      - name: Install disposable browser runtime
+        run: pnpm exec playwright-core install --with-deps chromium
+      - name: Groups screen in a browser
+        env:
+          GROUPS_WEB_TEST: '1'
+        run: pnpm exec vitest run tests/groups-web.test.ts
+      - name: Prove actual producer delivery, member login and browser recovery
+        env:
+          A05_FULL_TEST: '1'
+          A05_BROWSER_TEST: '1'
+        run: pnpm exec vitest run tests/a05-complete.test.ts tests/a06-providers.test.ts --maxWorkers=1
+      - name: Prove APISIX HTTPS and WSS against actual mTLS providers
+        env:
+          A05_FULL_TEST: '1'
+          A06_GATEWAY_TEST: '1'
+        run: |
+          docker pull apache/apisix:3.14.1-debian
+          pnpm exec vitest run tests/a06-gateway.test.ts --maxWorkers=1
+      - name: Verify connected release workspace and persisted self-profile
+        run: pnpm integration:verify
+      - name: Verify Notifications ownership and guarded stream delivery
+        env:
+          NODE_ENV: test
+          DATABASE_URL: postgres://event_test:local-events-only@127.0.0.1:5432/ni_test
+          NI_TEST_STREAM: redis://127.0.0.1:6379/4
+        run: |
+          node -e "const {Pool}=require('pg');const p=new Pool({connectionString:process.env.IDENTITY_DATABASE_URL});p.query('CREATE DATABASE ni_test').finally(()=>p.end()).catch(()=>{process.exitCode=1})"
+          node --import tsx tests/acceptance/notifications-live.mjs
+      - name: Preserve actual member-screen evidence
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: a05-member-browser-evidence
+          path: .tmp/a05-member-live.png
+          if-no-files-found: ignore
+  teen-parent-ui:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    services:
+      postgres:
+        image: postgres:17-alpine
+        env:
+          POSTGRES_DB: postgres
+          POSTGRES_USER: cu113_test
+          POSTGRES_PASSWORD: local-cu113-only
+        ports: ['5432:5432']
+        options: --health-cmd="pg_isready -U cu113_test -d postgres" --health-interval=5s --health-timeout=5s --health-retries=10
+    env:
+      CU113_TEST_URL: postgres://cu113_test:local-cu113-only@127.0.0.1:5432/postgres
+      CU113_BROWSER_TEST: '1'
+      CU113_BROWSER_CHANNEL: chromium
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+          ref: ${{ inputs.pr_number && format('refs/pull/{0}/merge', inputs.pr_number) || github.sha }}
+      - uses: actions/setup-node@v4
+        with:
+          node-version-file: .nvmrc
+      - run: npm install -g pnpm@10.28.2
+      - run: pnpm install --frozen-lockfile
+      - run: pnpm exec playwright-core install --with-deps chromium
+      - name: Prove waiting signup, explicit consent and approval refresh against Identity
+        run: pnpm exec vitest run tests/guardian-browser.test.ts tests/guardian-ui.test.ts tests/member-waiting-session.test.ts tests/member-session.test.ts tests/mobile-parent-linking.test.ts tests/mobile-auth.test.ts --maxWorkers=1
+      - name: Preserve isolated parent-link screen evidence
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: cu113-parent-linking-browser-evidence
+          path: .tmp/cu113-parent-links.png
+          if-no-files-found: ignore
   # Build each service's Docker image in a separate matrix job.
   images:
     runs-on: ubuntu-latest
@@ -74,7 +262,7 @@ jobs:
       # Continue the remaining service builds if one service fails.
       fail-fast: false
       matrix:
-        service: [identity, groups, realtime, location, media, notifications]
+        service: [identity, groups, realtime, location, media, notifications, expenses, calls, events]
     steps:
       - uses: actions/checkout@v4
         with:
@@ -92,7 +280,7 @@ jobs:
   gate:
     # Run even if a dependency fails or is skipped so the gate can report failure.
     if: always()
-    needs: [pr-format, checks, images, gateway-transport]
+    needs: [pr-format, checks, identity-db, event-delivery, teen-parent-ui, images, gateway-transport]
     runs-on: ubuntu-latest
     steps:
       - name: Require all checks and image builds
@@ -100,5 +288,8 @@ jobs:
         run: |
           test "${{ needs.pr-format.result }}" = success
           test "${{ needs.checks.result }}" = success
+          test "${{ needs.identity-db.result }}" = success
+          test "${{ needs.event-delivery.result }}" = success
+          test "${{ needs.teen-parent-ui.result }}" = success
           test "${{ needs.images.result }}" = success
           test "${{ needs.gateway-transport.result }}" = success

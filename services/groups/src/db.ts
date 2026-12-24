@@ -1,0 +1,43 @@
+import pg from 'pg';
+
+const { Pool } = pg;
+
+let pool: pg.Pool | undefined;
+
+// Reuse one bounded pool per process, opening connections only on demand.
+export function getPool(): pg.Pool {
+  if (!pool) {
+    const connectionString = process.env.DATABASE_URL;
+
+    if (!connectionString) {
+      throw new Error('DATABASE_URL is required');
+    }
+
+    pool = new Pool({
+      connectionString,
+      max: 10,
+      idleTimeoutMillis: 30000,
+      connectionTimeoutMillis: 5000,
+    });
+  }
+
+  return pool;
+}
+
+export async function checkDatabaseConnection() {
+  await getPool().query(
+    'SELECT g.id,m.role,i.token_hash FROM groups g, memberships m, group_invites i LIMIT 0',
+  );
+  await policy();
+}
+export async function policy(region?: string, organization?: string) {
+  const {
+    rows: [row],
+  } = await getPool().query(
+    `SELECT (settings->>'groupMin')::int AS min_size,(settings->>'groupMax')::int AS max_size,
+    (settings->>'joinAgeMin')::int AS min_age,(settings->>'joinAgeMax')::int AS max_age,revision
+    FROM group_effective_policy($1,$2)`, [region ?? null, organization ?? null],
+  );
+  if (!row) throw new Error('Group policy unavailable');
+  return row;
+}

@@ -1,0 +1,8 @@
+{
+  "name": "@circleup/events",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "dev": "cd ../.. && tsx services/events/src/server.ts"
+  }
+}

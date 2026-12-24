@@ -4,5 +4,8 @@
   "realtime": 8104,
   "location": 8105,
   "media": 8106,
-  "notifications": 8107
+  "notifications": 8107,
+  "expenses": 8108,
+  "calls": 8109,
+  "events": 8110
 }

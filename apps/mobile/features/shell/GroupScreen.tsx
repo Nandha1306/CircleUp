@@ -1,0 +1,52 @@
+import React, { useEffect, useState, type ReactNode } from 'react';
+import { BackHandler, Platform, Pressable, StyleSheet, Text, View } from 'react-native';
+import type { Group } from '../auth/api';
+import { backAction, subscribeBack } from '../auth/backPolicy';
+
+// Shared navigation slots let Groups, Media and Location owners supply screens
+// without replacing the login shell. These defaults contain no protected data.
+export type GroupSlot = 'overview' | 'photos' | 'location' | 'events';
+export type GroupSlots = Partial<Record<GroupSlot, (group: Group) => ReactNode>>;
+
+export function GroupScreen({ group, onBack, slots = {} }: { group: Group; onBack: () => void; slots?: GroupSlots }) {
+  const [slot, setSlot] = useState<GroupSlot>('overview');
+  useEffect(() => {
+    if (Platform.OS !== 'android') return;
+    const action = backAction(slot === 'overview' ? 'group-overview' : 'group-tab');
+    const subscription = subscribeBack(listener => BackHandler.addEventListener('hardwareBackPress', listener), action, {
+      circles: onBack,
+      overview: () => setSlot('overview'),
+    });
+    return () => subscription?.remove();
+  }, [onBack, slot]);
+  const tabs: GroupSlot[] = ['overview', 'photos', 'location'];
+  if (slots.events && group.status === 'active') tabs.push('events');
+  const visible = tabs.includes(slot) ? slot : 'overview';
+  return <View style={styles.stack}>
+    <Pressable onPress={onBack} accessibilityRole="button" style={styles.back}><Text style={styles.link}>‹ All groups</Text></Pressable>
+    <Text style={styles.title}>{group.name}</Text>
+    <Text style={styles.muted}>{group.memberCount} members · {group.currency} · {group.status}</Text>
+    <View style={styles.tabs} accessibilityRole="tablist">
+      {tabs.map(name => <Pressable key={name} accessibilityRole="tab"
+        accessibilityState={{ selected: visible === name }} onPress={() => setSlot(name)}
+        style={[styles.tab, visible === name && styles.selected]}>
+        <Text style={[styles.tabText, visible === name && styles.selectedText]}>{name === 'location' ? 'Map' : name[0].toUpperCase() + name.slice(1)}</Text>
+      </Pressable>)}
+    </View>
+    {slots[visible] ? slots[visible]!(group) : <View style={styles.card}>
+      <Text style={styles.heading}>{visible === 'overview' ? 'A space for your people' : visible === 'photos' ? 'Your shared album' : 'Stay connected'}</Text>
+      <Text style={styles.muted}>{visible === 'overview' ? 'Keep your group’s photos and shared moments together.'
+        : visible === 'photos' ? 'Your group’s photos will appear here.' : 'Locations shared with your group will appear here.'}</Text>
+    </View>}
+  </View>;
+}
+
+const styles = StyleSheet.create({
+  stack: { gap: 18 }, back: { alignSelf: 'flex-start', paddingVertical: 10 }, link: { color: '#181818', fontWeight: '600' },
+  title: { color: '#181818', fontSize: 28, fontWeight: '700' }, muted: { color: '#756F66', fontSize: 15, lineHeight: 23 },
+  tabs: { flexDirection: 'row', flexWrap: 'wrap', backgroundColor: '#EAE0D2', borderRadius: 16, padding: 4 },
+  tab: { flexGrow: 1, minWidth: 68, paddingVertical: 12, alignItems: 'center', borderRadius: 12 }, selected: { backgroundColor: '#FFFFFF' },
+  tabText: { color: '#756F66', fontWeight: '600' }, selectedText: { color: '#181818' },
+  card: { backgroundColor: '#FFFFFF', padding: 24, borderRadius: 20, gap: 12, borderWidth: 1, borderColor: '#D8C7AD' },
+  heading: { fontSize: 20, fontWeight: '600', color: '#181818' },
+});
