@@ -5,4 +5,6 @@
 3. [Image performance evidence](03-image-performance-evidence.md)
 4. [Android host and back navigation](04-android-host-navigation.md)
 
+5. [Location lifecycle](06-location-lifecycle.md)
+
 [Mobile setup](../../apps/mobile/README.md)

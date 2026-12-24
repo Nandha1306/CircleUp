@@ -18,11 +18,10 @@ permissions. Android asks foreground permission first; optional background
 sharing explains the Settings transition and requires notification permission
 on Android 13+. A visible foreground-service notification says sharing is active.
 
-Keep real sharing disabled until DevOps/Pavi provide verified session/membership
-and HTTPS Location integration. The current release Location service only
-supports synthetic local identities. Do not send real GPS there.
-
-After that handoff, configure:
+The Location service implements verified member authorization and share admission.
+Keep real sharing disabled until DevOps/Pavi confirm the deployed HTTPS gateway,
+session and membership integration. The separate local identity fixture is
+synthetic only. After the verified handoff, configure:
 
 ```text
 EXPO_PUBLIC_API_MODE=gateway
@@ -56,7 +55,10 @@ interactive; headless tasks never rotate refresh credentials.
 
 The background task sends only the newest valid batch position, drops concurrent
 work, rejects stale/pre-consent points and persists its sequence before HTTP.
-It checks current permissions and deadlines before emission. Native collection
+It checks current permissions and deadlines before emission. Android 13 and
+later also require the notification permission to remain granted for background
+sharing. The confirmation is invalidated when the screen leaves or the app
+becomes inactive. Native collection
 stops on errors or withdrawal; consent is cleared before network cancellation.
 If offline, Stop remains pending for server confirmation, without resuming GPS.
 The next Stop retries cancellation. Android permission withdrawal and app-kill
@@ -93,3 +95,5 @@ No push or PR was performed. The tracker must not mark native acceptance Done.
 
 Read the [learning lesson](../../../../learning/mobile/02-android-location-sharing.md)
 for code-by-code explanations and before/after flow.
+
+[CU-117 lifecycle lesson](../../../../learning/mobile/06-location-lifecycle.md)
