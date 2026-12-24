@@ -2,10 +2,11 @@
 
 [Previous: Location policy](PA-A05-location-policy.md) · [Index](README.md) · [Next: Timing](PA-A07-timing.md)
 
-## Current increment: CU-116 — partially implemented
+## Current increment: CU-116 — web map implemented
 
 This web increment adds a real geographic map and explicit foreground-sharing
-controls to signed-in Groups. Browser acceptance is currently unverified.
+controls to signed-in Groups. The two-browser acceptance test passed after
+the merge with `release`; real device sensors and native maps are not tested.
 Mobile remains on its demo map; unfinished native changes are outside this web
 PR. Opening a map does not request device location. The legacy park below remains
 a labelled demo.
@@ -44,7 +45,8 @@ offline downloader is implemented. Read the
 
 ### Consent and request order
 
-[LiveLocation](../packages/location-ui/LiveLocation.tsx) owns the signed-in UI.
+[LiveLocation](../packages/location-ui/LiveLocation.tsx) owns the signed-in web UI
+(mobile does not use it; see [which app gets which map](#which-app-gets-which-map)).
 Opening it reads an authorized snapshot only. The user must press Share my real
 location and confirm the group, two-minute sharing duration and stop behavior before:
 
@@ -88,7 +90,7 @@ demo park. The native map experiment is excluded from this PR, and no Android
 APK or device acceptance is claimed. The existing background-sharing runtime
 and its verified-integration gate remain unchanged.
 
-### Correction: preserve browser fetch and Metro resolution behavior
+### Correction: preserve browser fetch behavior
 
 The first guest-readiness failure was a JavaScript receiver issue, not a denied
 membership. `LocationClient` stored browser `fetch` as a property and called it
@@ -108,30 +110,8 @@ No authentication, membership or consent check is skipped. A regression transpor
 that enforces the browser receiver rule failed before this change and passed
 afterward; a separate Chrome probe reproduced `Illegal invocation` directly.
 
-[metro.config.js](../apps/mobile/metro.config.js) adapts the working resolver from
-`D:\CircleUp-Android\apps\mobile\metro.config.js`. That checkout was read only.
-The new configuration starts with Expo's defaults and preserves its configured
-resolver, falling back to Metro's context resolver when none is configured:
-
-```js
-const resolveNormally = upstreamResolveRequest ?? context.resolveRequest;
-```
-
-`??` uses the right-hand value only when the left-hand value is null or undefined.
-Normal resolution always runs first, so an existing JavaScript file still wins.
-Only a failed relative `.js` import from this workspace's shared packages may
-retry without its extension. Metro then applies its normal TypeScript and
-platform-file rules. Vendor paths, including nested `node_modules`, are excluded;
-if the retry also fails, the original error is retained. Other resolver,
-transformer and extension settings are not replaced.
-
-Shared TypeScript uses `.js` paths for emitted Node modules. Metro reads the
-TypeScript source directly, which is why it needs this narrow fallback instead
-of rewriting all shared imports. Five regression cases cover both resolver
-entry paths, JavaScript precedence, source-only fallback, vendor exclusion and
-original-error retention. The two original lint errors are also corrected: the
-optional native map uses a documented line-local CommonJS exception, and the
-unused adapter constant is removed.
+The Metro resolver experiment for mobile is not part of this PR. The mobile app
+keeps its existing [metro.config.cjs](../apps/mobile/metro.config.cjs).
 
 ### Executed verification and remaining blockers — 24 December 2026
 
@@ -304,7 +284,10 @@ APK. This is a toolchain-download blocker, not evidence that native code compile
 See `.tmp/cu116-android-compilation.txt` for the attempt summary. Physical-phone
 installation, GPS, permissions and lifecycle testing were not performed.
 
-### Recovered browser evidence — acceptance unverified
+### Recovered browser evidence — earlier runs
+
+This section records runs from before the merge. The passing run is described in
+[Merge with release](#merge-with-release-names-and-fewer-redraws).
 
 The saved browser records are inconsistent. `.tmp/cu116-cycle2-round1.log`
 contains a passing test result, while `.tmp/map-network-browser-round1.log`,
@@ -450,21 +433,16 @@ the first fix still clears the watch, cancels the share and rejects late fixes.
 This fixture does not certify physical sensor behavior or operating-system
 permission recovery.
 
-True peer names remain unavailable: Groups currently supplies the user ID as
-`displayName`. Map labels use distinct full IDs rather than inventing names.
-Signed-in member actions also include full IDs, so two members sharing the same
-first character are not ambiguous during access-removal checks.
-A trusted peer-name contract and full invite-link work remain dependencies;
-invitation delivery remains manual. No API or event contract changed here.
+Map labels and member actions now use display names instead of raw user IDs; see
+[Merge with release](#merge-with-release-names-and-fewer-redraws). Invitation
+delivery remains manual.
 
-The opt-in browser test must pass its complete sequence. Do not claim
-two-member acceptance until both maps load and the full browser sequence passes.
 Rebuilt native apps still need compilation and device validation. Never bypass
 consent or access checks to make acceptance pass. Run the opt-in test only against
 a fresh dedicated PostgreSQL container with bootstrap database `map_bootstrap`:
 
 ```text
-pnpm exec vitest run tests/metro-resolution.test.mjs tests/location-client.test.ts tests/browser-location-bridge.test.ts tests/native-location-bridge.test.mjs tests/mobile-location.test.ts
+pnpm exec vitest run tests/location-client.test.ts tests/browser-location-bridge.test.ts tests/geographic-map.test.ts tests/mobile-location.test.ts
 pnpm check
 ```
 
@@ -476,6 +454,117 @@ only databases it created. Do not point it at an existing application stack.
 
 Exercise: explain why a map viewer must not start a position watcher, and why
 stopping collection locally must happen before waiting for network cancellation.
+
+## Merge with release: names and fewer redraws
+
+Merging the real web map with `release` changed two things: where marker names come
+from, and when the map redraws its markers.
+
+### Which app gets which map
+
+[Location.tsx](../packages/location-ui/Location.tsx) chooses:
+
+```tsx
+export function Location(props: Props) {
+  if (props.session && props.locationBridge) {
+    return <LiveLocation {...props} session={props.session} />;
+  }
+
+  return <DemoLocation {...props} />;
+}
+```
+
+A **prop** is a value a parent component hands to a child. `&&` here requires both a
+signed-in `session` and a `locationBridge` (the code that reads the device's
+location). `{...props}` passes all the props on.
+
+| App | Has session | Passes `locationBridge` | Map |
+| --- | --- | --- | --- |
+| Signed-in web | Yes | Yes | Real street map |
+| Signed-in mobile | Yes | No | Simulated park |
+| Local demo | No | No | Simulated park |
+
+**Mobile does not currently use the real map.**
+
+### Names instead of user IDs
+
+[Groups.tsx](../packages/groups-ui/Groups.tsx) now hands the member list to the map:
+
+```tsx
+{...{ id, account, members, MapView, Line, Button, session, locationOrigin, locationBridge }}
+```
+
+`{ id, account }` is shorthand for `{ id: id, account: account }`.
+[LiveLocation.tsx](../packages/location-ui/LiveLocation.tsx) turns the list into a
+lookup from user ID to name:
+
+```ts
+const identity = session.identity?.userId;
+const labels = Object.fromEntries(members.map(member => [
+  member.userId,
+  memberName(members, member.userId),
+]));
+
+// The member list can still be loading, so the reader's own marker is named separately.
+if (identity) labels[identity] = 'You';
+const markers = visible ? geographicMarkersFor(data, clock, labels) : [];
+```
+
+`map` makes one `[id, name]` pair per member, and `Object.fromEntries` turns the
+pairs into an object such as `{ u1: 'Asha', u2: 'Ben' }`. `?.` gives `undefined`
+instead of an error when `identity` is missing.
+[memberName](../packages/member-ui/names.ts) never returns a raw user ID:
+
+```ts
+if (!member) return 'Member';
+
+// Groups repeats the id as the name when Identity could not be asked.
+const name = member.displayName;
+if (!name || name === userId) return member.role === 'owner' ? 'Circle owner' : `Member ${index + 1}`;
+```
+
+If two members share a name, or someone is literally named "You", the next lines of
+the function add the first four ID characters to keep them apart. A sharer missing
+from the list is labelled `'Member'` by
+[geographic.ts](../packages/location-ui/geographic.ts).
+
+### Redraw only when a marker changed
+
+`LiveLocation` updates a clock every 500 ms so that expired points disappear. Each
+update **renders** (runs the component again) and builds a new `markers` array.
+[GeographicMap.tsx](../apps/web/GeographicMap.tsx) avoids redrawing for that alone:
+
+```ts
+// The parent rebuilds this list twice a second; redraw only when a shown marker really changed.
+const drawn = JSON.stringify(markers.filter(isGeographicMarker));
+```
+
+A React **effect** (`useEffect`) is code that runs after a render. The list after it,
+`[drawn, ready, attempt]`, is its **dependencies**: React reruns the effect only
+when one of them differs from last time. Two arrays with the same contents are still
+different objects, but two strings with the same characters are equal.
+
+Example: Asha is reading the map and Ben is also sharing.
+
+| Moment | Marker labels | `markers` array | `drawn` string | Marker effect |
+| --- | --- | --- | --- | --- |
+| Start, map ready | You, Ben | first array | text A | Draws two markers |
+| 500 ms tick, same data | You, Ben | new array | text A again | Skipped |
+| Ben's position changes | You, Ben | new array | text B | Removes and redraws both |
+| Ben's point expires | You | new array | text C | Removes both, draws one |
+
+The effect reads the list through `current.current`. `useRef` creates a box that
+survives renders, and `current.current = markers` puts the newest list in it.
+`ready` and `attempt` cover a map that has just become ready or is being retried.
+
+### Browser evidence after the merge
+
+The opt-in browser test passed its complete sequence on 24 December 2026, after the
+merge with `release` (1 test, about 2 minutes, Windows Chrome). It covered refused
+permission creating no share, both names on both maps, 90 seconds of standing still,
+movement, a pin, stop sharing, an expired point and a removed member. Services and map
+tiles were real; users, code delivery and positions after the first fix were fixtures.
+A real device's location sensor has not been tested.
 
 ## Legacy demo exercise — synthetic positions only
 
@@ -493,7 +582,8 @@ and open http://localhost:5173 in two windows. Select an active test group with
 at least three members. In the second window switch to User 2 and select the same group.
 
 For Android, connect an authorized development phone, run the following in PowerShell
-and open an installed development build. MapLibre is not available in Expo Go.
+and open an installed development build. Mobile shows the simulated park; it does
+not use MapLibre or the real map.
 
 ```powershell
 $env:Path += ";$env:LOCALAPPDATA\Android\Sdk\platform-tools"
@@ -524,14 +614,16 @@ a substitute.
 ## How the code works
 
 Groups mounts Location for the selected active group. Switching accounts or groups
-creates a new component. packages/location-ui/Location.tsx handles consent, posts
+creates a new component. In this demo, `DemoLocation` inside
+packages/location-ui/Location.tsx handles consent, posts
 one simulated point at a time, and reads a fresh snapshot two seconds after the
 previous response. A request counter discards stale responses. Hidden screens and
 failed reads clear their data. Stop calls DELETE. Closing the app does not cancel
 the server session, which expires after 60 seconds.
 
-model.ts converts coordinates into percentages inside the park. The two Park.tsx
-renderers use the same marker logic. Points outside the park appear in the list.
+model.ts converts coordinates into percentages inside the park. The mobile park and
+the web demo park use the same marker logic; web `Park.tsx` switches to
+`GeographicMap` when `mode` is `'real'`. Points outside the park appear in the list.
 Run pnpm check with GROUPS_TEST_URL set to include the database tests.
 
 ## Legacy demo boundary
