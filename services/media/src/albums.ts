@@ -4,10 +4,10 @@ import { imageType } from './objects.js';
 import { MediaError } from './errors.js';
 import { PolicyStore, uuidPattern, type PolicyContext } from './policies.js';
 
-interface PhotoRow { id:string; group_id:string; uploader_id:string; status:'reserved'|'submitted'|'ready'|'rejected'|'expired'|'deleted'; caption:string|null; created_at:Date; cursor_at:string; approved_key:string|null; thumbnail_key:string|null }
+interface PhotoRow { id:string; group_id:string; uploader_id:string; folder_id?:string|null; status:'reserved'|'submitted'|'ready'|'rejected'|'expired'|'deleted'; caption:string|null; created_at:Date; cursor_at:string; approved_key:string|null; thumbnail_key:string|null }
 function view(row:PhotoRow) {
   const path=`/v1/groups/${row.group_id}/photos/${row.id}/content`;
-  return {id:row.id,status:row.status, ...(row.caption?{caption:row.caption}:{}),
+  return {id:row.id,status:row.status, ...(row.folder_id !== undefined ? { folderId: row.folder_id } : {}), ...(row.caption?{caption:row.caption}:{}),
     ...(row.status==='ready'?{thumbnailUrl:path+'?variant=thumbnail',downloadUrl:path+'?variant=download'}:{})};
 }
 export class AlbumStore {
@@ -17,24 +17,27 @@ export class AlbumStore {
     try {if(!(await new PolicyStore(this.pool).effective(client,context)).enabled)throw new MediaError(403,'MEDIA_DISABLED','Media is unavailable');}
     finally{client.release();}
   }
-  async list(group:string,context:PolicyContext,limit=25,cursor?:string){
+  async list(group:string,context:PolicyContext,limit=25,cursor?:string,folderFilter?:string){
     await this.enabled(context);
     let at:string|null=null,id:string|null=null;
     if(cursor){
       try{
-        if(cursor.length>200||!/^[A-Za-z0-9_-]+$/.test(cursor))throw new Error();
+        if(cursor.length>512||!/^[A-Za-z0-9_-]+$/.test(cursor))throw new Error();
         const value=JSON.parse(Buffer.from(cursor,'base64url').toString('utf8'));
         if(!uuidPattern.test(value.id??'')||typeof value.at!=='string'||!/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}\.\d{6}Z$/.test(value.at)||!Number.isFinite(Date.parse(value.at))||new Date(value.at).toISOString().slice(0,19)!==value.at.slice(0,19))throw new Error();
+        if (value.group !== undefined && (value.group !== group || value.filter !== (folderFilter ?? 'all'))) throw new Error();
+        if (folderFilter && value.group === undefined) throw new Error();
         at=value.at;id=value.id;
       }catch{throw new MediaError(400,'INVALID_CURSOR','Invalid album cursor');}
     }
-    const result=await this.pool.query<PhotoRow>(`SELECT id,group_id,status,caption,created_at,
+    const result=await this.pool.query<PhotoRow>(`SELECT id,group_id,status,caption,folder_id,created_at,
       to_char(created_at AT TIME ZONE 'UTC','YYYY-MM-DD"T"HH24:MI:SS.US"Z"') AS cursor_at FROM media.photo_reservations
       WHERE group_id=$1 AND status IN ('submitted','ready','rejected')
+      AND ($5::text IS NULL OR ($5='unfiled' AND folder_id IS NULL) OR folder_id::text=$5)
       AND ($2::timestamptz IS NULL OR (created_at,id)<($2::timestamptz,$3::uuid))
-      ORDER BY created_at DESC,id DESC LIMIT $4`,[group,at,id,limit+1]);
+      ORDER BY created_at DESC,id DESC LIMIT $4`,[group,at,id,limit+1,folderFilter ?? null]);
     const rows=result.rows.slice(0,limit);const last=rows.at(-1);
-    return {items:rows.map(view),...(result.rows.length>limit&&last?{nextCursor:Buffer.from(JSON.stringify({at:last.cursor_at,id:last.id})).toString('base64url')}:{})};
+        return {items:rows.map(view),...(result.rows.length>limit&&last?{nextCursor:Buffer.from(JSON.stringify({at:last.cursor_at,id:last.id,group,filter:folderFilter ?? 'all'})).toString('base64url')}:{})};
   }
   async photo(user:string,group:string,id:string,context:PolicyContext){
     await this.enabled(context);

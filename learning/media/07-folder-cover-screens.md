@@ -1,9 +1,9 @@
 # 07 · Folder and cover screens
 
-[Previous: Album delete controls](05-album-delete-controls.md) · [Media learning path](README.md)
+[Previous: Media folders](06-media-folders.md) · [Media learning path](README.md)
 
-The Media folder service lesson is 06 in the backend change. These screens use
-its folder routes after that change is merged and migration 008 is deployed.
+The Media folder service is described in lesson 06. PR #76 is merged into
+release and integrated here. These screens use its folder routes once migration 008 is deployed.
 The screens remain usable for the existing album when folder endpoints are
 unavailable. Folder errors appear in the folder section.
 
@@ -79,7 +79,7 @@ This proves bundling, not connectivity or a native device run.
 
 The native screen requires
 a device and deployed Media service for end-to-end acceptance. Backend
-availability depends on PR #76 merging and migration 008 being deployed.
+availability requires migration 008 and the updated Media service to be deployed.
 
 Run the browser regressions from the repository root:
 
