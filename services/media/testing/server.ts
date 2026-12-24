@@ -1,4 +1,5 @@
 import { AlbumStore } from '../src/albums.js';
+import { FolderStore } from '../src/folders.js';
 import { readFileSync } from 'node:fs';
 import { Server, ServerCredentials, loadPackageDefinition } from '@grpc/grpc-js';
 import { loadSync } from '@grpc/proto-loader';
@@ -40,7 +41,7 @@ const objects = process.env.MEDIA_TEST_OBJECTS === 's3'
 const events = new ValkeyEvents('rediss://valkey:6379', { ca, cert: readFileSync('/run/tls/cert.pem'), key: readFileSync('/run/tls/key.pem') });
 const store = new ReservationStore(pool); const uploads = new UploadStore(pool, objects);
 const outbox = new OutboxDispatcher(pool, events);
-const app = createService('media', app => register(app, { store, uploads, albums: new AlbumStore(pool, objects), outbox, membershipPeer, policies: new PolicyStore(pool), access: {
+const app = createService('media', app => register(app, { store, uploads, albums: new AlbumStore(pool, objects), folders: new FolderStore(pool), outbox, membershipPeer, policies: new PolicyStore(pool), access: {
   authenticate: async authorization => {
     if (authorization !== `Bearer ${process.env.MEDIA_TEST_TOKEN}`) throw new MediaError(401, 'UNAUTHENTICATED', 'Test session required');
     return user;

@@ -10,6 +10,7 @@ import type { PolicyContext } from './policies.js';
 import type { AlbumStore } from './albums.js';
 import type { DeletionStore } from './deletions.js';
 import type { OutboxDispatcher } from './outbox.js';
+import type { FolderStore } from './folders.js';
 
 export interface MediaDependencies {
   store: ReservationStore;
@@ -17,6 +18,7 @@ export interface MediaDependencies {
   access: MediaAccess;
   uploads?: UploadStore;
   albums?: AlbumStore;
+  folders?: FolderStore;
   deletions?: DeletionStore;
   outbox?: OutboxDispatcher;
   membershipPeer?: { ready(): Promise<void> };
@@ -52,6 +54,7 @@ export function register(app: FastifyInstance, dependencies?: MediaDependencies)
       if (!dependencies?.uploads) throw new Error('Media dependencies not configured');
       await dependencies.store.ready();
       await dependencies.uploads.ready();
+      await dependencies.folders?.ready();
       await dependencies.outbox?.ready();
       await dependencies.membershipPeer?.ready();
     } catch {
@@ -146,14 +149,85 @@ export function register(app: FastifyInstance, dependencies?: MediaDependencies)
     const context=membershipContext(await peerCall(()=>dependencies.access.membership(user,group)));
     return {user,context};
   }
-  app.get<{Params:{groupId:string};Querystring:{limit?:string;cursor?:string}}>('/v1/groups/:groupId/photos',async(request,reply)=>{
+  async function folderCaller(request: FastifyRequest, group: string, ownerOnly = false) {
+    if (!dependencies?.folders) throw new MediaError(503, 'DEPENDENCY_UNAVAILABLE', 'Folder adapters are unavailable');
+    const user = await peerCall(() => dependencies.access.authenticate(request.headers.authorization, request));
+    if (!uuidPattern.test(group)) throw new MediaError(400, 'INVALID_GROUP', 'groupId must be a UUID');
+    const membership = await peerCall(() => dependencies.access.membership(user, group));
+    const context = membershipContext(membership);
+    if (ownerOnly && membership.role !== 'owner') throw new MediaError(403, 'FOLDER_OWNER_REQUIRED', 'Only the group owner can manage folders');
+    return { user, role: membership.role, context };
+  }
+  app.get<{ Params: { groupId: string }; Querystring: { limit?: string; cursor?: string } }>('/v1/groups/:groupId/folders', async (request, reply) => {
+    reply.header('Cache-Control', 'private, no-store');
+    try {
+      const group = request.params.groupId.toLowerCase();
+      const caller = await folderCaller(request, group);
+      const limit = request.query.limit === undefined ? 25 : Number(request.query.limit);
+      if (Object.keys(request.query).some(key => !['limit', 'cursor'].includes(key)) || !Number.isInteger(limit) || limit < 1 || limit > 100 ||
+          (request.query.cursor !== undefined && typeof request.query.cursor !== 'string')) throw new MediaError(400, 'INVALID_PAGE', 'Use limit 1 to 100 and an optional cursor');
+      return await dependencies!.folders!.list(group, caller.context, limit, request.query.cursor);
+    } catch (error) { return fail(error, request, reply); }
+  });
+  app.post<{ Params: { groupId: string } }>('/v1/groups/:groupId/folders', async (request, reply) => {
+    try {
+      reply.header('Cache-Control', 'private, no-store');
+      const group = request.params.groupId.toLowerCase();
+      const caller = await folderCaller(request, group, true);
+      const body = request.body as Record<string, unknown>;
+      if (Object.keys(request.query as object).length || !body || Object.keys(body).length !== 1 || typeof body.name !== 'string' || body.name.trim().length < 1 || body.name.trim().length > 80) throw new MediaError(400, 'INVALID_FOLDER', 'Folder name must contain 1 to 80 characters and no query parameters');
+      const result = await dependencies!.folders!.mutate(caller.user, group, null, 'create', { name: body.name.trim() }, idempotencyKey(request), caller.role, caller.context, request.id);
+      return reply.code(201).send(result);
+    } catch (error) { return fail(error, request, reply); }
+  });
+  app.patch<{ Params: { groupId: string; folderId: string } }>('/v1/groups/:groupId/folders/:folderId', async (request, reply) => {
+    try {
+      reply.header('Cache-Control', 'private, no-store');
+      const group = request.params.groupId.toLowerCase(); const folder = request.params.folderId.toLowerCase();
+      const caller = await folderCaller(request, group, true);
+      const body = request.body as Record<string, unknown>;
+      if (!uuidPattern.test(folder) || Object.keys(request.query as object).length || !body || Object.keys(body).length !== 1 || typeof body.name !== 'string' || !body.name.trim() || body.name.trim().length > 80) throw new MediaError(400, 'INVALID_FOLDER', 'Provide a folder UUID and a 1 to 80 character name without query parameters');
+      return await dependencies!.folders!.mutate(caller.user, group, folder, 'rename', { name: body.name.trim() }, idempotencyKey(request), caller.role, caller.context, request.id);
+    } catch (error) { return fail(error, request, reply); }
+  });
+  app.delete<{ Params: { groupId: string; folderId: string } }>('/v1/groups/:groupId/folders/:folderId', async (request, reply) => {
+    try {
+      reply.header('Cache-Control', 'private, no-store');
+      const group = request.params.groupId.toLowerCase(); const folder = request.params.folderId.toLowerCase();
+      const caller = await folderCaller(request, group, true);
+      if (!uuidPattern.test(folder) || Object.keys(request.query as object).length || (request.body !== undefined && request.body !== null)) throw new MediaError(400, 'INVALID_FOLDER', 'Use a folder UUID without a body or query');
+      await dependencies!.folders!.mutate(caller.user, group, folder, 'delete', {}, idempotencyKey(request), caller.role, caller.context, request.id);
+      return reply.code(204).send();
+    } catch (error) { return fail(error, request, reply); }
+  });
+  app.put<{ Params: { groupId: string; folderId: string } }>('/v1/groups/:groupId/folders/:folderId/cover', async (request, reply) => {
+    try {
+      reply.header('Cache-Control', 'private, no-store');
+      const group = request.params.groupId.toLowerCase(); const folder = request.params.folderId.toLowerCase();
+      const caller = await folderCaller(request, group, true); const body = request.body as Record<string, unknown>;
+      if (!uuidPattern.test(folder) || Object.keys(request.query as object).length || !body || Object.keys(body).length !== 1 || !(body.photoId === null || (typeof body.photoId === 'string' && uuidPattern.test(body.photoId)))) throw new MediaError(400, 'INVALID_FOLDER_COVER', 'Provide a ready photoId or null to clear the cover without query parameters');
+      return await dependencies!.folders!.mutate(caller.user, group, folder, 'cover', { photoId: body.photoId }, idempotencyKey(request), caller.role, caller.context, request.id);
+    } catch (error) { return fail(error, request, reply); }
+  });
+  app.put<{ Params: { groupId: string; photoId: string } }>('/v1/groups/:groupId/photos/:photoId/folder', async (request, reply) => {
+    try {
+      reply.header('Cache-Control', 'private, no-store');
+      const group = request.params.groupId.toLowerCase(); const photoId = request.params.photoId.toLowerCase();
+      const caller = await folderCaller(request, group, true); const body = request.body as Record<string, unknown>;
+      if (!uuidPattern.test(photoId) || Object.keys(request.query as object).length || !body || Object.keys(body).length !== 1 || !(body.folderId === null || (typeof body.folderId === 'string' && uuidPattern.test(body.folderId)))) throw new MediaError(400, 'INVALID_FOLDER', 'Provide a folderId or null to unfile the photo without query parameters');
+      await dependencies!.folders!.mutate(caller.user, group, body.folderId as string | null, 'move', { photoId, folderId: body.folderId }, idempotencyKey(request), caller.role, caller.context, request.id);
+      return reply.code(204).send();
+    } catch (error) { return fail(error, request, reply); }
+  });
+  app.get<{Params:{groupId:string};Querystring:{limit?:string;cursor?:string;folderId?:string}}>('/v1/groups/:groupId/photos',async(request,reply)=>{
     reply.header('Cache-Control','private, no-store');
     try{
       const group=request.params.groupId.toLowerCase();const caller=await albumCaller(request,group);
       const limit=request.query.limit===undefined?25:Number(request.query.limit);
-      if(Object.keys(request.query).some(key=>!['limit','cursor'].includes(key))||!Number.isInteger(limit)||limit<1||limit>100||
-          (request.query.cursor!==undefined&&typeof request.query.cursor!=='string'))throw new MediaError(400,'INVALID_PAGE','Use limit 1 to 100 and an optional cursor');
-      return await dependencies!.albums!.list(group,caller.context,limit,request.query.cursor);
+      const filter=request.query.folderId?.toLowerCase() === 'unfiled' ? 'unfiled' : request.query.folderId?.toLowerCase();
+      if(Object.keys(request.query).some(key=>!['limit','cursor','folderId'].includes(key))||!Number.isInteger(limit)||limit<1||limit>100||
+          (request.query.cursor!==undefined&&typeof request.query.cursor!=='string')||(filter!==undefined&&filter!=='unfiled'&&!uuidPattern.test(filter)))throw new MediaError(400,'INVALID_PAGE','Use limit 1 to 100 and an optional cursor or folderId');
+      return await dependencies!.albums!.list(group,caller.context,limit,request.query.cursor,filter);
     }catch(error){return fail(error,request,reply);}
   });
   app.get<{Params:{groupId:string;photoId:string}}>('/v1/groups/:groupId/photos/:photoId',async(request,reply)=>{
