@@ -9,3 +9,4 @@ Read these in order.
 5. [Stored group currency](05-group-currency-integration.md)
 6. [Expense screens](06-expense-screens.md)
 7. [Expense event publisher](07-event-publisher.md)
+8. [Expense policy administration](08-policy-administration.md)

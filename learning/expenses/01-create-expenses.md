@@ -51,7 +51,7 @@ Run `pnpm expenses:test` with Node 24. Set `EXPENSES_TEST_URL` to a disposable P
 
 On 23 December 2026, `pnpm expenses:test` passed 13 tests with the disposable PostgreSQL database configured. Eight tests exercised HTTP handlers and PostgreSQL with explicit test identities and membership responses. This does not verify deployed token verification or the Groups RPC.
 
-The local policy has one enabled flag. Balances and settlement confirmation are implemented in lesson 04. Policy administration and event delivery remain future work. Events are stored in the outbox for a future publisher.
+The global policy keeps its enabled flag. [Lesson 08](08-policy-administration.md) adds scoped overrides and admin read/update endpoints. Balances and settlement confirmation are implemented in lesson 04. Events are stored transactionally in the outbox; deploying the separate publisher is required for stream delivery.
 
 The Groups currency extension has since merged. Local integration is covered
 in [lesson 05](05-group-currency-integration.md). Browser and phone testing

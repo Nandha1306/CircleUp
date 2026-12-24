@@ -12,7 +12,7 @@ const other = '00000000-0000-4000-8000-000000000002';
 const sender = 'aaaaaaaa-0000-4000-8000-000000000001';
 const recipient = 'bbbbbbbb-0000-4000-8000-000000000002';
 const third = 'cccccccc-0000-4000-8000-000000000003';
-const member: ExpenseMember = { active: true, groupFeaturesAvailable: true, role: 1, currency: 'USD' };
+const member: ExpenseMember = { active: true, groupFeaturesAvailable: true, role: 1, currency: 'USD', region: 'US' };
 const input = { toUserId: recipient, amountMinor: '500' };
 const key = 'settlement-key-000001';
 
