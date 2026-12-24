@@ -131,4 +131,3 @@ describe('Recovery cleanup', () => {
     expect(controller.state.error).toBe('Check the details you entered and try again.');
   });
 });
-
