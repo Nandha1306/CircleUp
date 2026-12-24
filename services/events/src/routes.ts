@@ -26,7 +26,7 @@ type Params = { groupId: string; eventId: string };
 
 export function readiness(pool: Pool, peer: Peer) {
   return async () => {
-    await Promise.all([peer.ready(), pool.query('SELECT 1 FROM events, event_rsvps, event_idempotency, group_polls, group_poll_options, group_poll_votes, group_poll_receipts, event_event_outbox LIMIT 0')]);
+    await Promise.all([peer.ready(), pool.query('SELECT 1 FROM events, event_rsvps, event_idempotency, group_polls, group_poll_options, group_poll_votes, group_poll_receipts, event_event_outbox, poll_closure_deployment LIMIT 0')]);
   };
 }
 
@@ -92,16 +92,16 @@ export function register(
   });
 
   // Recheck before every operation, including retries of previously authorized writes.
-  async function authorize(request: FastifyRequest) {
+  async function authorize(request: FastifyRequest, closing = false) {
     const userId = memberFor(request)?.userId;
     if (!userId) throw Error('denied');
     const { groupId, eventId } = request.params as Params;
     if (!uuid.test(groupId) || (eventId !== undefined && !uuid.test(eventId))) throw Error('invalid_input');
     const member = await membership.membership(userId, groupId);
-    if (!member.active || !member.groupFeaturesAvailable || !['owner', 'member'].includes(member.role)) {
+    if (!member.active || (!closing && !member.groupFeaturesAvailable) || !['owner', 'member'].includes(member.role)) {
       throw Error('denied');
     }
-    return { userId, groupId: groupId.toLowerCase(), eventId };
+    return { userId, groupId: groupId.toLowerCase(), eventId, role: member.role };
   }
 
   registerPolls(app, pool, authorize);
