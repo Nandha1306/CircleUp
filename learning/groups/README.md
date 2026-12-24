@@ -1,5 +1,10 @@
 # Groups learning path
 
 1. [Create a group from an email roster](01-roster-groups.md)
+2. [Stored currency in the membership RPC](02-membership-currency.md)
+3. [Letting approved teens join a circle](03-teen-joining-age.md)
+4. [A parent approves a circle](04-parent-approves-a-join.md)
+5. [The parent dashboard](05-parent-dashboard.md)
+6. [Real member names](06-real-member-names.md)
 
 Read the Groups runtime and LOCAL guides for database setup and sessions.

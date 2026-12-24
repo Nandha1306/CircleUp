@@ -1,4 +1,5 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState, type ComponentType } from 'react';
+import { memberName, type NamedMember } from '../member-ui/names';
 import type { MemberSessionAccess } from '../member-ui/session';
 import { SharingController, type LocationBridge } from './sharing';
 import { LocationClient } from './client';
@@ -15,13 +16,23 @@ export type LiveLocationProps = {
   Button: ComponentType<{ label: string; press(): void; disabled: boolean }>;
   locationBridge?: LocationBridgeFactory;
   liveSnapshot?: Snapshot;
-  labels?: Record<string, string>;
+  members?: NamedMember[];
 };
+
+const noMembers: NamedMember[] = [];
 const empty: Snapshot = { shares: [], pins: [] };
 
 /** A signed-in view never acquires a position until its explicit confirmation action. */
 export function LiveLocation({
-  id, session, locationOrigin = '', MapView, Line, Button, locationBridge, liveSnapshot, labels,
+  id,
+  session,
+  members = noMembers,
+  locationOrigin = '',
+  MapView,
+  Line,
+  Button,
+  locationBridge,
+  liveSnapshot,
 }: LiveLocationProps) {
   const [data, setData] = useState<Snapshot>(empty);
   const [status, setStatus] = useState('Loading group locations…');
@@ -47,6 +58,7 @@ export function LiveLocation({
     return { client, controller };
   }, [id, locationOrigin, session, locationBridge]);
 
+  /** End collection on this device and cancel the share on the server. */
   const stop = useCallback(async () => {
     confirm(false);
     await runtime.controller?.stop();
@@ -107,6 +119,7 @@ export function LiveLocation({
     return () => { disposed = true; ++epoch.current; clearTimeout(timer); };
   }, [runtime, visible, stop]);
 
+  /** Hiding the page clears the map and stops sharing. */
   const foreground = useCallback((on: boolean) => {
     if (!on) {
       ++epoch.current;
@@ -118,6 +131,7 @@ export function LiveLocation({
     setVisible(on);
   }, [stop]);
 
+  /** Start one two-minute share after the member confirms. */
   async function start() {
     if (!consent || !runtime.controller || busy) return;
     setBusy(true);
@@ -138,6 +152,7 @@ export function LiveLocation({
     }
   }
 
+  /** Stop sharing, also when the share was started before this page was opened. */
   async function end() {
     setBusy(true);
     try {
@@ -157,9 +172,15 @@ export function LiveLocation({
   }
 
   const identity = session.identity?.userId;
-  const markers = visible ? geographicMarkersFor(data, clock, {
-    ...labels, ...(identity ? { [identity]: 'You' } : {}),
-  }) : [];
+  const labels = Object.fromEntries(members.map(member => [
+    member.userId,
+    memberName(members, member.userId),
+  ]));
+
+  // The member list can still be loading, so the reader's own marker is named separately.
+  if (identity) labels[identity] = 'You';
+  const markers = visible ? geographicMarkersFor(data, clock, labels) : [];
+
   const ownShare = data.shares.find(share => share.userId === identity && Date.parse(share.endsAt) > clock);
   const sharing = state !== 'stopped' || !!ownShare;
   const ownPoint = ownShare && Date.parse(ownShare.latestPointExpiresAt ?? '') > clock

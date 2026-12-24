@@ -1,6 +1,6 @@
 # 02 · From stream entry to delivery receipt
 
-[Previous · Inbox](01-inbox.md) | [Next · Run the fixture](../../services/notifications/README.md#delivery-runtime-and-integration-decisions)
+[Previous · Inbox](01-inbox.md) | [Run the fixture](../../services/notifications/README.md#delivery-runtime-and-integration-decisions) | [Next · Inbox clients](03-inbox-clients.md)
 
 Previously the HTTP service prepared an empty delivery table. Now the
 [consumer](../../services/notifications/src/consumer.ts) validates a decoded

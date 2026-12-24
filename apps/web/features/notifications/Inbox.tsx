@@ -3,12 +3,14 @@ import { Preferences } from './Preferences';
 import { useContext, useState } from 'react';
 import { api, feedback } from '../../../../packages/browser/api';
 
-type Item = {groupId?:string; id:string; title:string; read:boolean; createdAt:string};
+import {
+  filterInbox, mergeInbox, type InboxFilter, type InboxItem,
+} from '../../../../packages/notifications/inbox';
 
 export function Inbox() {
   const navigate = useContext(WorkspaceNavigation);
-  const [onlyUnread, filter] = useState(false);
-  const [items, update] = useState<Item[]>();
+  const [filter, setFilter] = useState<InboxFilter>('all');
+  const [items, update] = useState<InboxItem[]>();
   const [cursor, next] = useState<string>();
   const [busy, wait] = useState(false);
   const [message, report] = useState('');
@@ -21,32 +23,33 @@ export function Inbox() {
         await api('/notifications/' + encodeURIComponent(id) + '/read','PUT');
         update(items?.map(item => item.id === id ? {...item, read:true} : item));
       } else {
-        const page = await api<{items:Item[]; nextCursor?:string}>('/notifications' +
+        const page = await api<{items:InboxItem[]; nextCursor?:string}>('/notifications' +
           (after ? '?cursor=' + encodeURIComponent(after) : ''));
-        const merged = new Map((after ? items ?? [] : []).map(item => [item.id, item]));
-        for (const item of page.items) {
-          const previous = merged.get(item.id);
-          merged.set(item.id, previous?.read ? previous : item);
-        }
-        update([...merged.values()]);
+        update(mergeInbox(after ? items ?? [] : [], page.items));
         next(page.nextCursor);
       }
     } catch (error) { report(feedback(error)); }
     finally { wait(false); }
   }
-  const unread = items?.filter(item => !item.read);
-  const visible = onlyUnread ? unread : items;
+  const unread = filterInbox(items ?? [], 'unread');
+  const visible = filterInbox(items ?? [], filter);
   return <div className="ni-layout">
     <div aria-busy={busy}>
       <div className="member-hero">
-        <h2 aria-live="polite">{items ? unread?.length + (cursor ? ' unread on loaded pages' : ' unread') : 'Your inbox'}</h2>
+        <h2 aria-live="polite">{items ? unread.length + (cursor ? ' unread on loaded pages' : ' unread') : 'Your inbox'}</h2>
         <p>{items ? items.length + ' loaded' : 'Catch up on updates from your circles.'}</p>
       </div>
       <button disabled={busy} onClick={() => load()}>{items ? 'Refresh inbox' : 'Load inbox'}</button>
-      {items && <button aria-pressed={onlyUnread} onClick={() => filter(!onlyUnread)}>Unread only</button>}
-      <p role="status">{busy ? 'Updating inbox...' : message || (visible?.length === 0 &&
-        (items?.length ? 'No unread notifications on loaded pages.' : 'No notifications yet.'))}</p>
-      {visible?.map(item => <article key={item.id}>
+      {items && <div role="group" aria-label="Filter notifications">
+        {(['all', 'unread', 'read'] as const).map(option =>
+          <button key={option} aria-pressed={filter === option}
+            onClick={() => setFilter(filter === option ? 'all' : option)}>
+            {{ all: 'All', unread: 'Unread only', read: 'Read only' }[option]}
+          </button>)}
+      </div>}
+      <p role="status">{busy ? 'Updating inbox...' : message || (items && !visible.length &&
+        (items.length ? `No ${filter} notifications on loaded pages.` : 'No notifications yet.'))}</p>
+      {visible.map(item => <article key={item.id} aria-label={item.title}>
         <span className="ni-state">{item.read ? 'Read' : 'Unread'}</span>
         <time dateTime={item.createdAt}>{new Date(item.createdAt).toLocaleString()}</time>
         <h2>{item.title}</h2>

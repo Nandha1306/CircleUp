@@ -13,10 +13,12 @@ export function groupInvalidation(input: unknown): {
   const serialized = JSON.stringify(input);
   if (typeof serialized !== 'string' || Buffer.byteLength(serialized) > 16_384) throw new Error('INVALID_GROUP_EVENT');
   if (!valid(input)) throw new Error('INVALID_GROUP_EVENT');
-  const event = input as { id: string; type: 'membership.changed' | 'share.stopped' | 'location.changed'; source: string; data: { groupId: string } };
+  const event = input as { id: string; type: 'membership.changed' | 'share.stopped' | 'location.changed' | 'call.ringing' | 'call.changed' | 'call.ended'; source: string; data: { groupId: string } };
   if (event.type === 'membership.changed' && event.source === 'groups' ||
-      ['share.stopped', 'location.changed'].includes(event.type) && event.source === 'location') {
-    return { id: event.id.toLowerCase(), groupId: event.data.groupId.toLowerCase(), kind: event.type === 'location.changed' ? 'snapshot.changed' : event.type };
+      ['share.stopped', 'location.changed'].includes(event.type) && event.source === 'location' ||
+      ['call.ringing', 'call.changed', 'call.ended'].includes(event.type) && event.source === 'calls') {
+    const kind = event.type === 'membership.changed' || event.type === 'share.stopped' ? event.type : 'snapshot.changed';
+    return { id: event.id.toLowerCase(), groupId: event.data.groupId.toLowerCase(), kind };
   }
   throw new Error('UNSUPPORTED_GROUP_EVENT');
 }

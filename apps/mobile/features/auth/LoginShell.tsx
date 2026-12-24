@@ -1,8 +1,13 @@
-import React, { useEffect, useState, useSyncExternalStore } from 'react';
-import { ActivityIndicator, AppState, KeyboardAvoidingView, Platform, Pressable, SafeAreaView, ScrollView, StatusBar, StyleSheet, Text, TextInput, View } from 'react-native';
+import React, { useEffect, useMemo, useState, useSyncExternalStore } from 'react';
+import { ActivityIndicator, AppState, BackHandler, KeyboardAvoidingView, Platform, Pressable, SafeAreaView, ScrollView, StatusBar, StyleSheet, Text, TextInput, View } from 'react-native';
 import { LoginController } from './controller';
 import type { MobileConfig } from './config';
 import { GroupScreen, type GroupSlots } from '../shell/GroupScreen';
+import { ParentLinking } from '../../../../packages/member-ui/guardians';
+import { memberControls } from '../../MemberControls';
+import { controllerGuardianApi } from './parent-links';
+import { backAction, subscribeBack } from './backPolicy';
+import { MobileInbox } from './MobileInbox';
 
 function Button({ label, onPress, disabled = false, secondary = false }: {
   label: string; onPress: () => void; disabled?: boolean; secondary?: boolean;
@@ -26,6 +31,9 @@ export function LoginShell({ controller, config, slots, community }: {
   community?: React.ReactNode;
 }) {
   const state = useSyncExternalStore(controller.subscribe, controller.snapshot);
+  const guardianEpoch = controller.sessionEpoch;
+  const guardianApi = useMemo(() => controllerGuardianApi(controller, config.baseUrl),
+    [controller, config.baseUrl, guardianEpoch]);
   const [signup, setSignup] = useState(false);
   const [email, setEmail] = useState('');
   const [code, setCode] = useState('');
@@ -34,6 +42,7 @@ export function LoginShell({ controller, config, slots, community }: {
   const [region, setRegion] = useState('IN');
   const [consent, setConsent] = useState(false);
   const [clock, setClock] = useState(Date.now());
+  const [inboxOpen, setInboxOpen] = useState(false);
   const [communityOpen, setCommunityOpen] = useState(false);
   const [selectedId, setSelectedId] = useState<string>();
   // The countdown is display-only. Identity remains responsible for OTP expiry,
@@ -52,10 +61,38 @@ export function LoginShell({ controller, config, slots, community }: {
     return () => subscription.remove();
   }, [controller]);
   useEffect(() => {
-    if (state.screen !== 'groups') { setSelectedId(undefined); setCommunityOpen(false); }
-    if (state.screen === 'groups') { setCode(''); setName(''); setBirthDate(''); setConsent(false); }
-  }, [state.screen]);
+    if (state.screen !== 'groups') { setSelectedId(undefined); setCommunityOpen(false); setInboxOpen(false); }
+    if (state.screen === 'groups' || state.screen === 'waiting') {
+      setCode(''); setName(''); setBirthDate(''); setRegion('IN'); setConsent(false);
+      setEmail(''); setSignup(false);
+    }
+    if (state.screen === 'email' && state.signupRequired) {
+      setSignup(true); setCode(''); setConsent(false);
+    }
+    if (state.screen === 'email' && !state.signupRequired) {
+      setCode(''); setName(''); setBirthDate(''); setRegion('IN'); setConsent(false); setSignup(false);
+    }
+  }, [state.screen, state.signupRequired]);
   const selected = state.groups.find(group => group.id === selectedId);
+  useEffect(() => {
+    if (selectedId && !selected) setSelectedId(undefined);
+  }, [selectedId, selected]);
+  useEffect(() => {
+    if (Platform.OS !== 'android') return;
+    const route = state.screen !== 'groups' ? state.screen : inboxOpen || communityOpen ? 'community'
+      : selected ? 'group-overview' : 'circles';
+    const action = backAction(route, state.busy);
+    if (selected) return;
+    const subscription = subscribeBack(listener => BackHandler.addEventListener('hardwareBackPress', listener), action, {
+      'edit-email': () => { setCode(''); controller.editEmail(); },
+      circles: () => {
+        if (inboxOpen) { setInboxOpen(false); void controller.loadGroups(); return; }
+        setSelectedId(undefined);
+        if (communityOpen) { setCommunityOpen(false); void controller.loadGroups(); }
+      },
+    });
+    return () => subscription?.remove();
+  }, [communityOpen, controller, inboxOpen, selected, state.busy, state.screen]);
   const resendSeconds = Math.max(0, Math.ceil((state.resendAt - clock) / 1000));
 
   return <SafeAreaView style={styles.safe}>
@@ -68,13 +105,19 @@ export function LoginShell({ controller, config, slots, community }: {
             <Text style={styles.brand}>circleup.</Text>
             {config.mode === 'mock' && <View style={styles.badge}><Text style={styles.badgeText}>Demo API</Text></View>}
           </View>
-          {state.screen === 'groups' ? <>
+          {state.screen === 'waiting' ? <>
+            <ParentLinking key={guardianEpoch} {...memberControls} api={guardianApi} waiting />
+            <Button secondary label="Sign out" disabled={state.busy} onPress={() => { void controller.logout(); }} />
+          </> : state.screen === 'groups' ? <>
             <View style={styles.topline}><Text style={styles.eyebrow}>YOUR CIRCLE</Text>
               <Pressable accessibilityRole="button" onPress={() => { void controller.logout(); }} style={styles.textAction}>
                 <Text style={styles.link}>Sign out</Text>
               </Pressable>
             </View>
-            {communityOpen && community ? <>
+            {inboxOpen ? <MobileInbox controller={controller} baseUrl={config.baseUrl} close={() => {
+              setInboxOpen(false);
+              void controller.loadGroups();
+            }} /> : communityOpen && community ? <>
               <Button secondary label="Back to my circles" disabled={false} onPress={() => {
                 setCommunityOpen(false); void controller.loadGroups();
               }} />
@@ -84,6 +127,8 @@ export function LoginShell({ controller, config, slots, community }: {
               <Text style={styles.subtitle}>Your people, all in one place.</Text>
               {state.error && <Text accessibilityRole="alert" accessibilityLiveRegion="polite" style={styles.error}>{state.error}</Text>}
               {state.busy && <View style={styles.loading}><ActivityIndicator color="#181818" /><Text style={styles.hint}>Loading your groups…</Text></View>}
+              {config.mode === 'gateway' && <Button label="Notifications" disabled={state.busy}
+                onPress={() => setInboxOpen(true)} />}
               {state.groups.map(group => <Pressable key={group.id} accessibilityRole="button" accessibilityLabel={`Open ${group.name}`}
                 onPress={() => setSelectedId(group.id)} style={styles.groupCard}>
                 <View style={styles.groupIcon}><Text style={styles.groupInitial}>{group.name.charAt(0).toUpperCase()}</Text></View>
@@ -121,16 +166,18 @@ export function LoginShell({ controller, config, slots, community }: {
               : 'Share moments. Stay connected. Start with your email.'}</Text>
             <View style={styles.card}>
               {state.screen === 'email' ? <>
-                <View style={styles.modeRow}>{[false, true].map(mode => <Pressable key={String(mode)} accessibilityRole="button"
+                {!state.signupRequired && <View style={styles.modeRow}>{[false, true].map(mode => <Pressable key={String(mode)} accessibilityRole="button"
                   accessibilityState={{ selected: signup === mode }} disabled={state.busy} onPress={() => setSignup(mode)}
                   style={[styles.mode, signup === mode && styles.modeSelected]}>
                   <Text style={signup === mode ? styles.link : styles.hint}>{mode ? 'Create account' : 'Sign in'}</Text>
-                </Pressable>)}</View>
-                <Field label="Email address" value={email} onChangeText={setEmail} placeholder="you@example.com" editable={!state.busy}
+                </Pressable>)}</View>}
+                <Field label="Email address" value={state.signupRequired ? state.email : email} onChangeText={setEmail}
+                  placeholder="you@example.com" maxLength={254} editable={!state.busy && !state.signupRequired}
                   keyboardType="email-address" autoCapitalize="none" autoCorrect={false} autoComplete="email" />
                 {signup && <>
                   <Field label="Your name" value={name} onChangeText={setName} maxLength={80} editable={!state.busy} autoComplete="name" />
                   <Field label="Date of birth" value={birthDate} onChangeText={setBirthDate} placeholder="YYYY-MM-DD" maxLength={10} editable={!state.busy} />
+                  <Text style={styles.hint}>Your birth date is locked after registration. Identity checks the current age policy.</Text>
                   <Field label="Country code" value={region} onChangeText={value => setRegion(value.toUpperCase())} maxLength={2} editable={!state.busy}
                     placeholder="IN" autoCapitalize="characters" autoCorrect={false} />
                   <Pressable accessibilityRole="checkbox" accessibilityState={{ checked: consent, disabled: state.busy }} disabled={state.busy}
@@ -139,10 +186,15 @@ export function LoginShell({ controller, config, slots, community }: {
                     <Text style={styles.consentText}>I consent to creating my account and using group features.</Text>
                   </Pressable>
                 </>}
-                <Button label={state.busy ? 'Sending code…' : 'Send sign-in code'} disabled={state.busy || (signup && !consent)} onPress={() => {
-                  setCode('');
-                  void controller.requestCode(email, signup ? { displayName: name, dateOfBirth: birthDate, region, consentVersion: config.consentVersion } : undefined);
-                }} />
+                <Button label={state.busy ? 'Please wait…' : state.signupRequired ? 'Create account' : 'Send sign-in code'}
+                  disabled={state.busy || (signup && !consent)} onPress={() => {
+                    setCode('');
+                    const profile = { displayName: name, dateOfBirth: birthDate, region, consentVersion: config.consentVersion };
+                    if (state.signupRequired) void controller.completeRegistration(profile);
+                    else void controller.requestCode(email, signup ? profile : undefined);
+                  }} />
+                {state.signupRequired && <Button secondary label="Use a different email" disabled={state.busy}
+                  onPress={() => controller.editEmail()} />}
                 <Text style={styles.hint}>A code, not another password to remember.</Text>
               </> : <>
                 <Field label="Email code" value={code} onChangeText={value => setCode(value.replace(/\D/g, '').slice(0, 6))} editable={!state.busy}

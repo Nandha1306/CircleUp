@@ -12,8 +12,8 @@
 | Initial permission test only | Permission, expiry and consent generation are checked around every emission |
 
 Pavi's existing demo still uses synthetic accounts/positions. Its Location
-service has no production session adapter yet. That is why real GPS is disabled
-by default. This is an integration dependency, not permission to use a local
+service now supports verified member authorization. Real GPS remains disabled
+by default until the deployed integration is verified. This is an integration dependency, not permission to use a local
 token with real coordinates. The feature README lists the exact enablement
 conditions and pending device acceptance.
 

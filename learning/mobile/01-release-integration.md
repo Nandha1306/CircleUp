@@ -10,6 +10,10 @@ login as the default and preserves the old component in LocalGroupsDemo.tsx:
 if (__DEV__ && process.env.EXPO_PUBLIC_GROUPS_DEMO === '1') return <LocalGroupsDemo />;
 ```
 
+The later [Android host and Back navigation guide](04-android-host-navigation.md)
+explains how both development-only hosts now pass through one tested selection
+function and how production always reaches mobile gateway configuration.
+
 `&&` requires both conditions: a development build and the explicit string `1`.
 Returning a React element chooses which screen is mounted. The demo's synthetic
 accounts do not establish the login user's membership. Replace this separate demo

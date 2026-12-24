@@ -37,4 +37,32 @@ describe('Shared album transport',()=>{
     await expect(client.content(group,id,'download')).rejects.toMatchObject({status:404});await expect(client.content(group,id,'download')).rejects.toThrow();
     await expect(client.upload(group,new Blob([new Uint8Array(maxPhotoBytes+1)],{type:'image/jpeg'}),'',newAttempt(),()=>{})).rejects.toMatchObject({status:413});
   });
+  it('sends constructed DELETE with a stable key and accepts an empty 204 response',async()=>{
+    const transport=vi.fn<typeof fetch>().mockResolvedValue(new Response(null,{status:204}));
+    const client=createMediaClient('https://gateway.example/v1',async()=>'access-token',transport),key='delete-operation-0001';
+    await client.remove(group,id,key);await client.remove(group,id,key);
+    expect(transport).toHaveBeenCalledTimes(2);
+    for(const [,init] of transport.mock.calls){expect(init?.method).toBe('DELETE');expect(init?.headers).toMatchObject({Authorization:'Bearer access-token','Idempotency-Key':key});}
+    expect(transport.mock.calls[0][0]).toBe(`https://gateway.example/v1/groups/${group}/photos/${id}`);
+  });
+  it('validates delete keys and never transports after an abort during authorization',async()=>{
+    const transport=vi.fn<typeof fetch>().mockResolvedValue(new Response(null,{status:204}));
+    await expect(createMediaClient('/v1',async()=>'token',transport).remove(group,id,'short-key')).rejects.toMatchObject({status:400});
+    const controller=new AbortController();
+    const client=createMediaClient('/v1',async()=>{controller.abort();return 'token';},transport);
+    await expect(client.remove(group,id,'delete-operation-0002',controller.signal)).rejects.toThrow();
+    expect(transport).not.toHaveBeenCalled();
+  });
+  it('invalidates a list response that finishes after deletion',async()=>{
+    let finishList!:(response:Response)=>void;
+    const transport=vi.fn<typeof fetch>().mockImplementation((input)=>String(input).includes('/photos?')
+      ?new Promise(resolve=>{finishList=resolve;})
+      :Promise.resolve(new Response(null,{status:204})));
+    const client=createMediaClient('/v1',async()=>'access-token',transport);
+    const pending=client.list(group);
+    await Promise.resolve();
+    await client.remove(group,id,'delete-operation-0003');
+    finishList(json({items:[{id,status:'ready'}]}));
+    await expect(pending).rejects.toThrow();
+  });
 });

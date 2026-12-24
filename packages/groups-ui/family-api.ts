@@ -1,0 +1,56 @@
+import type { MemberSessionAccess } from '../member-ui/session';
+import type { JoinApprovalList } from './JoinApprovals';
+
+export interface ChildCircle {
+  id: string;
+  name: string;
+  status: string;
+  memberCount: number;
+  role: 'owner' | 'member';
+}
+
+export interface FamilyChild {
+  id: string;
+  displayName: string;
+  groups: ChildCircle[];
+}
+
+const messages: Record<number, string> = {
+  401: 'Your session ended. Sign in again.',
+  403: 'The joining rules changed, so this can no longer be approved.',
+  404: 'This is no longer available. Refresh to see the latest.',
+  409: 'This changed in the meantime, or the circle is full. Refresh to see the latest.',
+};
+
+/** Talk to Groups as the signed-in parent. */
+export function createFamilyApi({ origin, session, fetch: send }: {
+  origin: string;
+  session: MemberSessionAccess;
+  fetch?: typeof fetch;
+}) {
+  /** Send one authenticated request and turn a refusal into a message people can act on. */
+  async function request<T>(path: string, method = 'GET', body?: object): Promise<T> {
+    const response = await (send ?? fetch)(origin + '/v1/groups' + path, {
+      method,
+      credentials: 'omit',
+      cache: 'no-store',
+      signal: AbortSignal.timeout(10_000),
+      headers: {
+        Authorization: 'Bearer ' + (await session.access()),
+        ...(body ? { 'Content-Type': 'application/json' } : {}),
+      },
+      body: body ? JSON.stringify(body) : undefined,
+    });
+    if (!response.ok) throw new Error(messages[response.status] ?? 'Circles are unavailable. Try again shortly.');
+    return (response.status === 204 ? undefined : await response.json()) as T;
+  }
+
+  return {
+    children: async () => (await request<{ items: FamilyChild[] }>('/children')).items,
+    approvals: () => request<JoinApprovalList>('/join-approvals'),
+    decide: (id: string, decision: 'accept' | 'decline') =>
+      request<void>('/join-approvals/' + id, 'POST', { decision }),
+    remove: (childId: string, groupId: string) =>
+      request<void>(`/children/${childId}/groups/${groupId}`, 'DELETE'),
+  };
+}

@@ -455,6 +455,66 @@
           "format": "uuid"
         },
         "type": {
+          "const": "photo.deleted"
+        },
+        "version": {
+          "const": 1
+        },
+        "source": {
+          "const": "media"
+        },
+        "occurredAt": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "subject": {
+          "type": "string",
+          "format": "uuid"
+        },
+        "requestId": {
+          "type": "string",
+          "minLength": 1
+        },
+        "data": {
+          "type": "object",
+          "properties": {
+            "groupId": {
+              "type": "string",
+              "format": "uuid"
+            },
+            "photoId": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          "required": [
+            "groupId",
+            "photoId"
+          ],
+          "additionalProperties": false
+        }
+      },
+      "required": [
+        "id",
+        "type",
+        "version",
+        "source",
+        "occurredAt",
+        "subject",
+        "requestId",
+        "data"
+      ],
+      "additionalProperties": false,
+      "description": "media.events -> Realtime; reload the authorized album snapshot after logical deletion"
+    },
+    {
+      "type": "object",
+      "properties": {
+        "id": {
+          "type": "string",
+          "format": "uuid"
+        },
+        "type": {
           "const": "photo.rejected"
         },
         "version": {
@@ -686,6 +746,66 @@
       ],
       "additionalProperties": false,
       "description": "calls.events -> Notifications, Realtime"
+    },
+    {
+      "type": "object",
+      "properties": {
+        "id": {
+          "type": "string",
+          "format": "uuid"
+        },
+        "type": {
+          "const": "call.changed"
+        },
+        "version": {
+          "const": 1
+        },
+        "source": {
+          "const": "calls"
+        },
+        "occurredAt": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "subject": {
+          "type": "string",
+          "format": "uuid"
+        },
+        "requestId": {
+          "type": "string",
+          "minLength": 1
+        },
+        "data": {
+          "type": "object",
+          "properties": {
+            "groupId": {
+              "type": "string",
+              "format": "uuid"
+            },
+            "callId": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          "required": [
+            "groupId",
+            "callId"
+          ],
+          "additionalProperties": false
+        }
+      },
+      "required": [
+        "id",
+        "type",
+        "version",
+        "source",
+        "occurredAt",
+        "subject",
+        "requestId",
+        "data"
+      ],
+      "additionalProperties": false,
+      "description": "calls.events -> Realtime"
     },
     {
       "type": "object",
@@ -1756,6 +1876,115 @@
       ],
       "additionalProperties": false,
       "description": "location.events -> Realtime: reload the authorized current snapshot; no coordinates in replay"
+    },
+    {
+      "type": "object",
+      "properties": {
+        "id": {
+          "type": "string",
+          "format": "uuid"
+        },
+        "type": {
+          "const": "media.folder.changed"
+        },
+        "version": {
+          "const": 1
+        },
+        "source": {
+          "const": "media"
+        },
+        "occurredAt": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "subject": {
+          "type": "string",
+          "format": "uuid"
+        },
+        "requestId": {
+          "type": "string",
+          "minLength": 1
+        },
+        "data": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "groupId",
+            "folderId",
+            "action"
+          ],
+          "properties": {
+            "groupId": {
+              "type": "string",
+              "format": "uuid"
+            },
+            "folderId": {
+              "type": [
+                "string",
+                "null"
+              ],
+              "format": "uuid"
+            },
+            "action": {
+              "enum": [
+                "create",
+                "rename",
+                "delete",
+                "cover",
+                "move"
+              ]
+            },
+            "photoId": {
+              "type": "string",
+              "format": "uuid"
+            },
+            "previousFolderId": {
+              "type": [
+                "string",
+                "null"
+              ],
+              "format": "uuid"
+            }
+          },
+          "allOf": [
+            {
+              "if": {
+                "properties": {
+                  "action": {
+                    "const": "move"
+                  }
+                }
+              },
+              "then": {
+                "required": [
+                  "photoId",
+                  "previousFolderId"
+                ]
+              },
+              "else": {
+                "properties": {
+                  "folderId": {
+                    "type": "string",
+                    "format": "uuid"
+                  }
+                }
+              }
+            }
+          ]
+        }
+      },
+      "required": [
+        "id",
+        "type",
+        "version",
+        "source",
+        "occurredAt",
+        "subject",
+        "requestId",
+        "data"
+      ],
+      "additionalProperties": false,
+      "description": "media.events -> Realtime; reload the authorized album snapshot after logical deletion"
     }
   ],
   "examples": [
@@ -2047,6 +2276,49 @@
       "data": {
         "policyId": "00000000-0000-4000-8000-000000000001",
         "revision": 1
+      }
+    },
+    {
+      "id": "00000000-0000-4000-8000-000000000110",
+      "type": "photo.deleted",
+      "version": 1,
+      "source": "media",
+      "occurredAt": "2027-01-15T12:00:00Z",
+      "subject": "00000000-0000-4000-8000-000000000001",
+      "requestId": "demo-123",
+      "data": {
+        "groupId": "00000000-0000-4000-8000-000000000001",
+        "photoId": "00000000-0000-4000-8000-000000000002"
+      }
+    },
+    {
+      "id": "00000000-0000-4000-8000-000000000110",
+      "type": "media.folder.changed",
+      "version": 1,
+      "source": "media",
+      "occurredAt": "2027-01-15T12:00:00Z",
+      "subject": "00000000-0000-4000-8000-000000000001",
+      "requestId": "demo-123",
+      "data": {
+        "groupId": "00000000-0000-4000-8000-000000000003",
+        "folderId": "00000000-0000-4000-8000-000000000004",
+        "action": "create"
+      }
+    },
+    {
+      "id": "00000000-0000-4000-8000-000000000110",
+      "type": "media.folder.changed",
+      "version": 1,
+      "source": "media",
+      "occurredAt": "2027-01-15T12:00:00Z",
+      "subject": "00000000-0000-4000-8000-000000000001",
+      "requestId": "demo-123",
+      "data": {
+        "groupId": "00000000-0000-4000-8000-000000000003",
+        "folderId": null,
+        "action": "move",
+        "photoId": "00000000-0000-4000-8000-000000000004",
+        "previousFolderId": "00000000-0000-4000-8000-000000000004"
       }
     }
   ]

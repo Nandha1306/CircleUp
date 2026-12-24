@@ -18,3 +18,9 @@ These verify implemented Stage A routes. Unimplemented future services and
 production infrastructure are not counted as working merely because OpenAPI
 has a path for them.
 
+CU-050 adds Expenses on port 8108 to the inventory, composition and local
+launcher. Read [Expenses service wiring](../expenses/02-service-wiring.md)
+for migration, authentication and currency integration requirements. Its
+create/list implementation does not establish acceptance of balances,
+settlement or policy routes that already exist in the API contract.
+

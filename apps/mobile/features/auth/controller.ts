@@ -1,8 +1,8 @@
 import { ApiError, type Group, type MobileApi, type Profile, type Session } from './api';
 
 export interface LoginState {
-  screen: 'email' | 'code' | 'groups'; email: string; busy: boolean; error?: string;
-  groups: Group[]; nextCursor?: string; resendAt: number;
+  screen: 'email' | 'code' | 'waiting' | 'groups'; email: string; busy: boolean; error?: string;
+  groups: Group[]; nextCursor?: string; resendAt: number; signupRequired?: boolean;
 }
 const initial = (): LoginState => ({ screen: 'email', email: '', busy: false, groups: [], resendAt: 0 });
 
@@ -10,7 +10,7 @@ const initial = (): LoginState => ({ screen: 'email', email: '', busy: false, gr
 // validity, required consent and basic fields before making a registration call.
 export function validateProfile(profile: Profile, now: number): Profile {
   const date = new Date(`${profile.dateOfBirth}T00:00:00Z`);
-  if (!profile.displayName.trim() || profile.displayName.trim().length > 80 || !/^\d{4}-\d{2}-\d{2}$/.test(profile.dateOfBirth) ||
+  if (!profile.displayName.trim() || profile.displayName.length > 80 || profile.dateOfBirth.startsWith('0000-') || !/^\d{4}-\d{2}-\d{2}$/.test(profile.dateOfBirth) ||
       !Number.isFinite(date.getTime()) || date.toISOString().slice(0, 10) !== profile.dateOfBirth || date.getTime() > now ||
       !/^[A-Z]{2}$/.test(profile.region) || !profile.consentVersion.trim() || profile.consentVersion.length > 40) {
     throw new ApiError(400, 'INVALID_PROFILE', 'Enter your name, a valid birth date and a two-letter country code.');
@@ -26,7 +26,10 @@ export class LoginController {
   private session?: Session;
   private expiresAt = 0;
   private profile?: Profile;
+  private recoveryCode?: string;
   private revision = 0;
+  private guardianEpoch = 0;
+  get sessionEpoch(): number { return this.guardianEpoch; }
   constructor(private api: MobileApi, private now = () => Date.now()) {}
   subscribe = (listener: () => void) => { this.listeners.add(listener); return () => { this.listeners.delete(listener); }; };
   snapshot = () => this.state;
@@ -35,6 +38,15 @@ export class LoginController {
     this.listeners.forEach(listener => listener());
   }
   private save(session: Session) { this.session = session; this.expiresAt = this.now() + session.expiresIn * 1000; }
+  private requireActive(session: Session) {
+    if (session.accountState === 'WAITING_FOR_PARENT' || this.state.screen === 'waiting') {
+      if (this.state.screen !== 'waiting') {
+        for (const listener of this.sessionClearListeners) { try { listener(); } catch { /* Clear every protected feature. */ } }
+      }
+      this.patch({ screen: 'waiting', groups: [], nextCursor: undefined });
+      throw new ApiError(403, 'PARENT_APPROVAL_REQUIRED', 'Your account is waiting for parent approval.');
+    }
+  }
   private message(error: unknown) { return error instanceof ApiError ? error.message : 'Something went wrong. Please try again.'; }
 
   // A lost refresh response might already have consumed the rotating token.
@@ -54,15 +66,16 @@ export class LoginController {
   async requestCode(email: string, profile?: Profile) {
     if (this.state.busy) return;
     const normalized = email.trim().toLowerCase();
-    if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(normalized)) { this.patch({ error: 'Enter a valid email address.' }); return; }
+    if (normalized.length > 254 || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(normalized)) { this.patch({ error: 'Enter a valid email address.' }); return; }
     try { this.profile = profile ? validateProfile(profile, this.now()) : undefined; }
     catch (error) { this.patch({ error: this.message(error) }); return; }
+    this.recoveryCode = undefined;
     const revision = ++this.revision;
     this.patch({ busy: true, error: undefined });
     try {
       await this.api.requestCode(normalized);
       if (revision !== this.revision) return;
-      this.patch({ screen: 'code', email: normalized, resendAt: this.now() + 30_000 });
+      this.patch({ screen: 'code', email: normalized, signupRequired: false, resendAt: this.now() + 60_000 });
     } catch (error) { if (revision === this.revision) this.patch({ error: this.message(error) }); }
     finally { if (revision === this.revision) this.patch({ busy: false }); }
   }
@@ -75,7 +88,19 @@ export class LoginController {
   editEmail() {
     ++this.revision;
     this.profile = undefined;
-    this.patch({ screen: 'email', busy: false, error: undefined });
+    this.recoveryCode = undefined;
+    this.patch({ screen: 'email', signupRequired: false, busy: false, error: undefined });
+  }
+
+  async completeRegistration(profile: Profile) {
+    if (this.state.busy || !this.state.signupRequired || !this.recoveryCode) return;
+    try { this.profile = validateProfile(profile, this.now()); }
+    catch (error) { this.patch({ error: this.message(error) }); return; }
+    const code = this.recoveryCode;
+    this.recoveryCode = undefined;
+    // Identity leaves the verified challenge unconsumed when registration fails.
+    this.patch({ screen: 'code', signupRequired: false, error: undefined });
+    await this.verify(code);
   }
 
   async verify(code: string) {
@@ -86,12 +111,28 @@ export class LoginController {
     try {
       const session = await this.api.verify(this.state.email, code, this.profile);
       if (revision !== this.revision) return;
+      this.guardianEpoch++;
       this.save(session);
       this.profile = undefined;
+      this.recoveryCode = undefined;
+      if (session.accountState === 'WAITING_FOR_PARENT') {
+        this.patch({ screen: 'waiting', groups: [], nextCursor: undefined, busy: false });
+        return;
+      }
       this.patch({ screen: 'groups', groups: [], nextCursor: undefined, busy: false });
       await this.loadGroups();
-    } catch (error) { if (revision === this.revision) this.patch({ error: this.message(error) }); }
-    finally { if (revision === this.revision) this.patch({ busy: false }); }
+    } catch (error) {
+      if (revision !== this.revision) return;
+      if (error instanceof ApiError && (
+        (error.status === 400 && ['PROFILE_REQUIRED', 'INVALID_DATE_OF_BIRTH'].includes(error.code)) ||
+        (error.status === 403 && error.code === 'AGE_OUTSIDE_POLICY')
+      )) {
+        this.recoveryCode = code;
+        this.patch({ screen: 'email', signupRequired: true, error: this.message(error) });
+      } else {
+        this.patch({ error: this.message(error) });
+      }
+    } finally { if (revision === this.revision) this.patch({ busy: false }); }
   }
 
   // Retry an authenticated read at most once after refresh. A non-401 error
@@ -111,12 +152,14 @@ export class LoginController {
         refreshed = true;
       }
       let page;
+      this.requireActive(current);
       try { page = await this.api.groups(current.accessToken, cursor); }
       catch (error) {
         if (!(error instanceof ApiError) || error.status !== 401 || !current.refreshToken || refreshed || revision !== this.revision) throw error;
         current = await this.renew(current);
         if (revision !== this.revision) return;
         this.save(current);
+        this.requireActive(current);
         page = await this.api.groups(current.accessToken, cursor);
       }
       if (revision !== this.revision) return;
@@ -143,6 +186,7 @@ export class LoginController {
     const current = this.session;
     const revision = this.revision;
     if (!current) throw new ApiError(401, 'SESSION_EXPIRED', 'Sign in again.');
+    this.requireActive(current);
     if (this.expiresAt - this.now() < 305_000) {
       this.locationRefresh ??= this.renew(current).finally(() => { this.locationRefresh = undefined; });
       let renewed: Session;
@@ -150,6 +194,7 @@ export class LoginController {
       catch (error) { if (revision === this.revision) this.clearSession('Sign in again.'); throw error; }
       if (revision !== this.revision || !this.session) throw new ApiError(401, 'SESSION_EXPIRED', 'Sign in again.');
       this.save(renewed);
+      this.requireActive(renewed);
     }
     return {token: this.session!.accessToken, expiresAt: this.expiresAt};
   }
@@ -160,22 +205,73 @@ export class LoginController {
   async accessToken():Promise<string>{
     const current=this.session;const revision=this.revision;
     if(!current)throw new ApiError(401,'SESSION_EXPIRED','Please sign in again.');
+    this.requireActive(current);
     if(this.now()>=this.expiresAt){
       this.mediaRefresh??=this.renew(current).finally(()=>{this.mediaRefresh=undefined;});
       let renewed:Session;
       try{renewed=await this.mediaRefresh;}catch(error){if(revision===this.revision)this.clearSession('Please sign in again.');throw error;}
       if(revision!==this.revision||!this.session)throw new ApiError(401,'SESSION_EXPIRED','Please sign in again.');
       this.save(renewed);
+      this.requireActive(renewed);
     }
     return this.session!.accessToken;
   }
 
+  /** Waiting credentials are usable only by the parent-link Identity client. */
+  async guardianAccess(signal?: AbortSignal): Promise<string> {
+    const epoch = this.guardianEpoch;
+    const current = this.session;
+    if (signal?.aborted) throw new ApiError(0, 'CANCELLED', 'Request cancelled.');
+    if (!current) throw new ApiError(401, 'SESSION_EXPIRED', 'Please sign in again.');
+    if (this.now() >= this.expiresAt) {
+      try {
+        const next = await this.renew(current);
+        if (epoch !== this.guardianEpoch || !this.session) throw new ApiError(401, 'SESSION_EXPIRED', 'Session changed.');
+        if (this.session === current) this.save(next);
+      } catch (error) {
+        if (epoch === this.guardianEpoch) this.clearSession('Please sign in again.');
+        throw error;
+      }
+    }
+    if (epoch !== this.guardianEpoch || !this.session) throw new ApiError(401, 'SESSION_EXPIRED', 'Session changed.');
+    if (signal?.aborted) throw new ApiError(0, 'CANCELLED', 'Request cancelled.');
+    return this.session.accessToken;
+  }
+
+  /** Parent approval changes token purpose only after Identity rotates the session. */
+  async checkParentApproval(signal?: AbortSignal): Promise<void> {
+    const epoch = this.guardianEpoch;
+    const current = this.session;
+    if (signal?.aborted || !current) throw new ApiError(401, 'SESSION_EXPIRED', 'Please sign in again.');
+    let next: Session;
+    try { next = await this.renew(current); }
+    catch (error) {
+      if (epoch === this.guardianEpoch) this.clearSession('Your session could not be renewed. Please sign in again.');
+      throw error;
+    }
+    if (epoch !== this.guardianEpoch || !this.session) throw new ApiError(401, 'SESSION_EXPIRED', 'Session changed.');
+    if (this.session === current) this.save(next);
+    if (signal?.aborted) return;
+    if (this.session.accountState === 'WAITING_FOR_PARENT') {
+      this.patch({ screen: 'waiting', groups: [], nextCursor: undefined, busy: false });
+      return;
+    }
+    this.patch({ screen: 'groups', groups: [], nextCursor: undefined, busy: false, error: undefined });
+    await this.loadGroups();
+  }
+
+  endGuardianSession(): void {
+    this.clearSession('Your session has expired. Please sign in again.');
+  }
+
   private clearSession(error?: string) {
+    this.guardianEpoch++;
     ++this.revision;
     for (const listener of this.sessionClearListeners) { try { listener(); } catch { /* Session must still be cleared if native cleanup fails. */ } }
     this.session = undefined;
     this.expiresAt = 0;
     this.profile = undefined;
+    this.recoveryCode = undefined;
     this.state = { ...initial(), error };
     this.listeners.forEach(listener => listener());
   }

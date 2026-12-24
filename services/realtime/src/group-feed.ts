@@ -13,7 +13,7 @@ export class GroupFeed {
   private cursor = '0-0';
 
   constructor(
-    private readonly source: 'identity' | 'groups' | 'location' | 'media',
+    private readonly source: 'identity' | 'groups' | 'location' | 'media' | 'calls',
     private readonly stream: EventStream,
     private readonly replay: Pick<ValkeyReplay, 'append'> & Partial<Pick<ValkeyReplay, 'recordPolicy'>>,
     private readonly pool: Pool,

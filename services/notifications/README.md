@@ -699,3 +699,33 @@ No deployed gateway or external provider is involved.
 With MEMBER_JWT_PUBLIC_KEY_FILE configured, Notifications uses the shared member verifier and live Identity session-status RPC before resolving the current user. Configure the same public JWT labels and authorized private status peer as Groups. Legacy standalone/local configuration remains separate. The integrated gateway/browser tests verify inbox access and denial after logout; they do not prove external email delivery. See the [integration lesson](../../learning/tasks/05-integration.md).
 
 The mailbox requires explicit NODE_ENV=test or both NODE_ENV=development and CIRCLEUP_LOCAL=1. An unset mode is denied. Browser registrations require absolute HTTPS endpoints without embedded credentials and nonblank subscription keys. Delivery stays disconnected pending provider approval.
+
+## CU-076 personal acceptance
+
+1. Use Node 24, Docker Desktop and `pnpm install --frozen-lockfile`. Start
+   `pnpm local:up` and wait for LOCAL_APP_READY. Open http://localhost:5173.
+   Use a demo email and its local mailbox at http://localhost:5175.
+2. Choose Notifications, then Load inbox. Compare All, Unread only and
+   Read only. Mark one unread item read. Expect the unread count to fall by
+   one. If the welcome row is already read, use the automated test below.
+3. Choose More when available. Counts and filters cover the loaded pages.
+   Refresh begins again on page one. Open my circles should reach the member
+   workspace for a group-linked item. Verify the read row after reloading and
+   signing back in. Use another browser profile with another demo account.
+   Identical welcome titles can refer to separate records.
+4. For the automated Chrome check keep the launcher running. In a separate
+   PowerShell session set NODE_ENV to test and CU076_TEST_URL privately to the
+   launcher's local Notifications database on 127.0.0.1 port 35434. Run
+   `node --import tsx tests/acceptance/inbox-browser.mjs`. It adds 26 rows
+   for a demo account, removes those rows on exit and may wait for OTP
+   cooldown. Do not run concurrent sign-ins for those accounts.
+5. For native acceptance use a compatible Expo SDK 58 client or development
+   build, EXPO_PUBLIC_API_MODE=gateway and EXPO_PUBLIC_API_BASE_URL pointing
+   to a trusted, device-reachable HTTPS gateway ending in /v1. Leave
+   EXPO_PUBLIC_REALTIME_MEMBER and EXPO_PUBLIC_GROUPS_DEMO off. Run
+   `pnpm mobile`, sign in, open Notifications from My circles, load and
+   filter the list, mark read, then return and reopen. Check TalkBack or
+   VoiceOver and larger text. The HTTP browser proxy is for local tests.
+
+See [the walkthrough](../../learning/notifications/03-inbox-clients.md).
+No provider subscription or outgoing message is needed for inbox checks.

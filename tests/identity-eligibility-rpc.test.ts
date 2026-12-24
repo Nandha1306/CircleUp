@@ -1,8 +1,11 @@
 import * as grpc from '@grpc/grpc-js';
+import { loadSync } from '@grpc/proto-loader';
 import { randomUUID } from 'node:crypto';
+import { rmSync } from 'node:fs';
 import { expect, it } from 'vitest';
 import { EligibilityService } from '../services/identity/src/eligibility/service.js';
 import { eligibilityDefinition, startEligibility } from '../services/identity/src/eligibility/server.js';
+import { testCertificates } from './helpers/identity-fixtures.js';
 
 it('maps dependency failure safely and honors a caller deadline on loopback fixtures', async () => {
   let slow = false;
@@ -41,3 +44,51 @@ it('maps dependency failure safely and honors a caller deadline on loopback fixt
     listener.server.forceShutdown();
   }
 });
+
+it('gives an authorized service only ids and display names', async () => {
+  const id = randomUUID();
+  const asked: string[][] = [];
+  const certificates = testCertificates();
+  const listener = await startEligibility(new EligibilityService({ findBirthDate: async () => undefined }), {
+    host: '127.0.0.1',
+    port: 0,
+    credentials: grpc.ServerCredentials.createSsl(certificates.read('ca.pem'), [{
+      private_key: certificates.read('server-key.pem'), cert_chain: certificates.read('server.pem'),
+    }], true),
+    allowedClientFingerprint: certificates.groupsFingerprint,
+    profiles: {
+      displayNames: async userIds => {
+        asked.push(userIds);
+        // Extra account fields must not leave Identity.
+        return [{ id, displayName: 'Pavi', email: 'private@example.test', region: 'IN' }];
+      },
+    },
+  });
+  const Client = grpc.makeClientConstructor(loadSync('docs v2/internal.proto')[
+    'circleup.internal.v1.ProfileService'] as grpc.ServiceDefinition, 'ProfileService');
+
+  /** Ask as one named workload and return the reply or the gRPC error code. */
+  async function ask(workload: string, userIds: string[]) {
+    const client = new Client(`localhost:${listener.port}`, grpc.credentials.createSsl(
+      certificates.read('ca.pem'), certificates.read(`${workload}-key.pem`), certificates.read(`${workload}.pem`)));
+    try {
+      return await new Promise(resolve => client.ListDisplayNames({ userIds },
+        (error: grpc.ServiceError | null, reply: unknown) => resolve(error ? error.code : reply)));
+    } finally {
+      client.close();
+    }
+  }
+
+  try {
+    expect(await ask('groups', [id])).toEqual({ accounts: [{ id, displayName: 'Pavi' }] });
+    expect(await ask('other', [id])).toBe(grpc.status.PERMISSION_DENIED);
+    expect(await ask('groups', [])).toBe(grpc.status.INVALID_ARGUMENT);
+    expect(await ask('groups', [id, 'not-an-id'])).toBe(grpc.status.INVALID_ARGUMENT);
+    expect(await ask('groups', Array.from({ length: 201 }, () => randomUUID()))).toBe(grpc.status.INVALID_ARGUMENT);
+    // Rejected requests never reach the database.
+    expect(asked).toEqual([[id]]);
+  } finally {
+    listener.server.forceShutdown();
+    rmSync(certificates.directory, { recursive: true, force: true });
+  }
+}, 60_000);

@@ -1,4 +1,5 @@
 node_modules/
+apps/mobile/android/
 dist/
 coverage/
 .expo/

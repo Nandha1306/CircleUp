@@ -15,7 +15,9 @@ import {
   type Share,
   type MapProps,
 } from './model';
+import { memberName, type NamedMember } from '../member-ui/names';
 type Props = {
+  members?: NamedMember[];
   account: number;
   id: string;
   MapView: ComponentType<MapProps>;
@@ -30,18 +32,23 @@ type Props = {
   liveMode?: boolean;
   liveSnapshot?: Snapshot;
   locationBridge?: LocationBridgeFactory;
-  labels?: Record<string, string>;
 };
 const empty: Snapshot = { shares: [], pins: [] };
-// The parent keys this component by group and account so consent cannot cross sessions.
+
+/**
+ * Use the real map only where the app supplies device location; mobile and demo screens keep the park.
+ * The parent keys this component by group and account so consent cannot cross sessions.
+ */
 export function Location(props: Props) {
   if (props.session && props.locationBridge) {
     return <LiveLocation {...props} session={props.session} />;
   }
+
   return <DemoLocation {...props} />;
 }
 
-function DemoLocation({ account, id, MapView, Line, Button, session, locationOrigin, liveMode, liveSnapshot }: Props) {
+/** Show the simulated park, where every position is a chosen fixture. */
+function DemoLocation({ members, account, id, MapView, Line, Button, session, locationOrigin, liveMode, liveSnapshot }: Props) {
   const [data, setData] = useState(empty),
     [visible, foreground] = useState(true),
     [status, setStatus] = useState('Connecting…'),
@@ -175,7 +182,7 @@ function DemoLocation({ account, id, MapView, Line, Button, session, locationOri
     }
     foreground(on);
   }, []);
-  const markers = markersFor(data, clock);
+  const markers = markersFor(data, clock, members?.length ? userId => memberName(members, userId) : undefined);
   return (
     <>
       <Line text="Group map · Simulated locations" />

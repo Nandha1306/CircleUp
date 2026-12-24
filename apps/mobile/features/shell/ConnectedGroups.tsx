@@ -1,15 +1,23 @@
-import React, { useEffect, useState } from 'react';
+import React, { useEffect, useMemo, useState } from 'react';
 import { Text } from 'react-native';
+import { GroupEvents } from '../GroupEvents';
 import { Groups } from '../../../../packages/groups-ui/Groups';
+import { Family } from '../../../../packages/groups-ui/Family';
 import type { MemberSessionAccess } from '../../../../packages/member-ui/session';
 import type { LoginController } from '../auth/controller';
 import { memberControls } from '../../MemberControls';
 import { Park } from '../../Park';
 import { controllerMemberSession } from './member-session';
+import { GroupExpenses } from './GroupExpenses';
+import { GroupCalls } from '../calls/GroupCalls';
+import { ParentLinking } from '../../../../packages/member-ui/guardians';
+import { controllerGuardianApi } from '../auth/parent-links';
 
 export function ConnectedGroups({ controller, baseUrl }: { controller: LoginController; baseUrl: string }) {
   const [session, setSession] = useState<MemberSessionAccess>();
   const [failed, setFailed] = useState(false);
+  const guardianEpoch = controller.sessionEpoch;
+  const guardianApi = useMemo(() => controllerGuardianApi(controller, baseUrl), [controller, baseUrl, guardianEpoch]);
 
   useEffect(() => {
     let active = true;
@@ -23,7 +31,10 @@ export function ConnectedGroups({ controller, baseUrl }: { controller: LoginCont
   if (!session) return <Text accessibilityLiveRegion="polite">Opening your circles…</Text>;
 
   const origin = baseUrl.replace(/\/v1$/, '');
-  return <Groups {...memberControls} MapView={Park} session={session}
+  return <><Groups Events={GroupEvents} {...memberControls} MapView={Park} session={session} Expenses={GroupExpenses}
+    Calls={GroupCalls}
     origin={origin} locationOrigin={origin}
-    feed={{ platform: 'mobile', origin, socketUrl: origin.replace(/^https:/, 'wss:') + '/v1/realtime/socket' }} />;
+    feed={{ platform: 'mobile', origin, socketUrl: origin.replace(/^https:/, 'wss:') + '/v1/realtime/socket' }} />
+    <ParentLinking key={guardianEpoch} {...memberControls} api={guardianApi} waiting={false} />
+    <Family embedded Button={memberControls.Button} Line={memberControls.Line} session={session} origin={origin} /></>;
 }

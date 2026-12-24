@@ -16,7 +16,10 @@
 !scripts/
 !scripts/gateway/
 !scripts/gateway/fixture.mjs
+!scripts/media-s3-staging-probe.ts
 !services/groups/migrations/
+!services/events/migrations/
+!services/events/migrations/*.sql
 !services/groups/migrations/*.sql
 !docs v2/
 docs v2/**
@@ -28,6 +31,10 @@ docs v2/**
 !services/identity/migrations/*.sql
 !services/location/migrations/
 !services/location/migrations/*.sql
+!services/expenses/migrations/
+!services/expenses/migrations/*.sql
+!services/calls/migrations/
+!services/calls/migrations/*.sql
 !docs v2/openapi.json
 # Temporary checkouts may contain Windows package links that are not image inputs.
 .tmp/

@@ -27,7 +27,7 @@ export interface IdentityPolicyEvent {
 export type PolicyEventScope = { type: 'global' } |
   { type: 'region' | 'organization'; id: string };
 export type DomainPolicyEvent = Omit<IdentityPolicyEvent, 'source'> & {
-  source: 'identity' | 'groups' | 'location' | 'media';
+  source: 'identity' | 'groups' | 'location' | 'media' | 'calls';
 };
 
 const ajv = new Ajv({ strict: false });
@@ -53,7 +53,7 @@ export function domainPolicyEvent(value: unknown): DomainPolicyEvent {
   if (!validate(value)) throw new Error('INVALID_EVENT');
   const event = value as DomainPolicyEvent;
   if (event.type !== 'policy.changed' ||
-    !['identity', 'groups', 'location', 'media'].includes(event.source) ||
+    !['identity', 'groups', 'location', 'media', 'calls'].includes(event.source) ||
     event.subject !== event.data.policyId || event.requestId.length > 200 ||
     Buffer.byteLength(JSON.stringify(value)) > 16_384) throw new Error('INVALID_EVENT');
   return event;

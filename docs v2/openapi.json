@@ -150,6 +150,288 @@
         }
       }
     },
+    "/auth/guardianship": {
+      "get": {
+        "operationId": "getGuardianship",
+        "summary": "Read parent links for the signed-in account",
+        "tags": [
+          "Identity"
+        ],
+        "x-upstream-port": 8101,
+        "x-use-cases": [
+          "UC-01"
+        ],
+        "description": "Shows who supervises me (guardians), who asked me to be their parent (requests) and whom I supervise (children). Also works for a teen who is waiting for a parent. Birth dates are never returned.",
+        "security": [
+          {
+            "bearerAuth": []
+          },
+          {
+            "webSession": []
+          }
+        ],
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/ProfileClient"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Current parent links",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Guardianship"
+                },
+                "example": {
+                  "accountState": "WAITING_FOR_PARENT",
+                  "guardians": [
+                    {
+                      "id": "00000000-0000-4000-8000-000000000009",
+                      "status": "PENDING",
+                      "createdAt": "2026-12-24T09:00:00.000Z",
+                      "expiresAt": "2026-12-31T09:00:00.000Z",
+                      "email": "parent@example.org"
+                    }
+                  ],
+                  "requests": [],
+                  "children": []
+                }
+              }
+            }
+          },
+          "401": {
+            "$ref": "#/components/responses/Error401"
+          },
+          "403": {
+            "$ref": "#/components/responses/Error403"
+          },
+          "503": {
+            "$ref": "#/components/responses/Error503"
+          }
+        }
+      }
+    },
+    "/auth/guardian-links": {
+      "post": {
+        "operationId": "requestGuardian",
+        "summary": "Ask a parent to approve this teen account",
+        "tags": [
+          "Identity"
+        ],
+        "x-upstream-port": 8101,
+        "x-use-cases": [
+          "UC-01"
+        ],
+        "description": "Only for an account under 18. At most two open links and five new requests in 24 hours. A request expires after seven days. Repeating an open request returns it with 200. The reply never says whether the parent already has an account.",
+        "security": [
+          {
+            "bearerAuth": []
+          },
+          {
+            "webSession": []
+          }
+        ],
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/ProfileClient"
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/GuardianRequest"
+              },
+              "example": {
+                "email": "parent@example.org"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "The request was already open",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/GuardianLink"
+                },
+                "example": {
+                  "id": "00000000-0000-4000-8000-000000000009",
+                  "status": "PENDING",
+                  "createdAt": "2026-12-24T09:00:00.000Z",
+                  "expiresAt": "2026-12-31T09:00:00.000Z"
+                }
+              }
+            }
+          },
+          "201": {
+            "description": "Request created",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/GuardianLink"
+                },
+                "example": {
+                  "id": "00000000-0000-4000-8000-000000000009",
+                  "status": "PENDING",
+                  "createdAt": "2026-12-24T09:00:00.000Z",
+                  "expiresAt": "2026-12-31T09:00:00.000Z"
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/Error400"
+          },
+          "401": {
+            "$ref": "#/components/responses/Error401"
+          },
+          "403": {
+            "$ref": "#/components/responses/Error403"
+          },
+          "409": {
+            "$ref": "#/components/responses/Error409"
+          },
+          "429": {
+            "$ref": "#/components/responses/Error429"
+          },
+          "503": {
+            "$ref": "#/components/responses/Error503"
+          }
+        }
+      }
+    },
+    "/auth/guardian-links/{linkId}/decision": {
+      "post": {
+        "operationId": "decideGuardianLink",
+        "summary": "Accept or decline a teen's request",
+        "tags": [
+          "Identity"
+        ],
+        "x-upstream-port": 8101,
+        "x-use-cases": [
+          "UC-01"
+        ],
+        "description": "Only the adult whose verified sign-in email was invited can answer. Accept needs the version of the consent text that was shown. The answer and its consent record are saved together. Repeating the same answer changes nothing.",
+        "security": [
+          {
+            "bearerAuth": []
+          },
+          {
+            "webSession": []
+          }
+        ],
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/ProfileClient"
+          },
+          {
+            "name": "linkId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            },
+            "example": "00000000-0000-4000-8000-000000000009"
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/GuardianDecision"
+              },
+              "example": {
+                "decision": "accept",
+                "consentVersion": "v1"
+              }
+            }
+          }
+        },
+        "responses": {
+          "204": {
+            "description": "Answer saved"
+          },
+          "400": {
+            "$ref": "#/components/responses/Error400"
+          },
+          "401": {
+            "$ref": "#/components/responses/Error401"
+          },
+          "403": {
+            "$ref": "#/components/responses/Error403"
+          },
+          "404": {
+            "$ref": "#/components/responses/Error404"
+          },
+          "409": {
+            "$ref": "#/components/responses/Error409"
+          },
+          "503": {
+            "$ref": "#/components/responses/Error503"
+          }
+        }
+      }
+    },
+    "/auth/guardian-links/{linkId}": {
+      "delete": {
+        "operationId": "endGuardianLink",
+        "summary": "Cancel a request or withdraw consent",
+        "tags": [
+          "Identity"
+        ],
+        "x-upstream-port": 8101,
+        "x-use-cases": [
+          "UC-01"
+        ],
+        "description": "A teen can cancel an unanswered request. A parent can withdraw an approved link; when no other parent remains, every login of the teen is revoked.",
+        "security": [
+          {
+            "bearerAuth": []
+          },
+          {
+            "webSession": []
+          }
+        ],
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/ProfileClient"
+          },
+          {
+            "name": "linkId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            },
+            "example": "00000000-0000-4000-8000-000000000009"
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "Link ended"
+          },
+          "401": {
+            "$ref": "#/components/responses/Error401"
+          },
+          "403": {
+            "$ref": "#/components/responses/Error403"
+          },
+          "404": {
+            "$ref": "#/components/responses/Error404"
+          },
+          "503": {
+            "$ref": "#/components/responses/Error503"
+          }
+        }
+      }
+    },
     "/auth/otp/request": {
       "post": {
         "operationId": "requestOtp",
@@ -613,6 +895,9 @@
               }
             }
           },
+          "304": {
+            "description": "Authorized representation unchanged; no response body."
+          },
           "400": {
             "$ref": "#/components/responses/Error400"
           },
@@ -630,9 +915,6 @@
           },
           "503": {
             "$ref": "#/components/responses/Error503"
-          },
-          "304": {
-            "description": "Authorized representation unchanged; no response body."
           }
         },
         "parameters": [
@@ -804,6 +1086,9 @@
               }
             }
           },
+          "304": {
+            "description": "Authorized representation unchanged; no response body."
+          },
           "400": {
             "$ref": "#/components/responses/Error400"
           },
@@ -821,9 +1106,6 @@
           },
           "503": {
             "$ref": "#/components/responses/Error503"
-          },
-          "304": {
-            "description": "Authorized representation unchanged; no response body."
           }
         },
         "parameters": [
@@ -888,6 +1170,9 @@
               }
             }
           },
+          "304": {
+            "description": "Authorized representation unchanged; no response body."
+          },
           "400": {
             "$ref": "#/components/responses/Error400"
           },
@@ -905,9 +1190,6 @@
           },
           "503": {
             "$ref": "#/components/responses/Error503"
-          },
-          "304": {
-            "description": "Authorized representation unchanged; no response body."
           }
         },
         "parameters": [
@@ -1054,6 +1336,9 @@
               }
             }
           },
+          "304": {
+            "description": "Authorized representation unchanged; no response body."
+          },
           "400": {
             "$ref": "#/components/responses/Error400"
           },
@@ -1071,9 +1356,6 @@
           },
           "503": {
             "$ref": "#/components/responses/Error503"
-          },
-          "304": {
-            "description": "Authorized representation unchanged; no response body."
           }
         },
         "parameters": [
@@ -1113,6 +1395,31 @@
           "UC-02"
         ],
         "responses": {
+          "202": {
+            "description": "The person is under 18. Their parent must approve before they become a member.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "additionalProperties": false,
+                  "required": [
+                    "status"
+                  ],
+                  "properties": {
+                    "status": {
+                      "type": "string",
+                      "enum": [
+                        "waiting_for_parent"
+                      ]
+                    }
+                  }
+                },
+                "example": {
+                  "status": "waiting_for_parent"
+                }
+              }
+            }
+          },
           "204": {
             "description": "Success with no response body"
           },
@@ -1166,6 +1473,221 @@
                 "decision": "accept"
               }
             }
+          }
+        }
+      }
+    },
+    "/groups/join-approvals": {
+      "get": {
+        "operationId": "getJoinApprovals",
+        "summary": "Read group joins that wait for a parent",
+        "tags": [
+          "Groups"
+        ],
+        "x-upstream-port": 8102,
+        "x-use-cases": [
+          "UC-02"
+        ],
+        "description": "items are open requests from teens the signed-in parent currently supervises. mine are the caller's own requests, waiting or declined. Requests close after seven days.",
+        "responses": {
+          "200": {
+            "description": "Success",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/JoinApprovals"
+                },
+                "example": {
+                  "items": [
+                    {
+                      "id": "00000000-0000-4000-8000-000000000005",
+                      "groupName": "Weekend crew",
+                      "memberCount": 4,
+                      "child": {
+                        "id": "00000000-0000-4000-8000-000000000002",
+                        "displayName": "Mia"
+                      },
+                      "createdAt": "2026-12-24T09:00:00.000Z",
+                      "expiresAt": "2026-12-31T09:00:00.000Z"
+                    }
+                  ],
+                  "mine": []
+                }
+              }
+            }
+          },
+          "401": {
+            "$ref": "#/components/responses/Error401"
+          },
+          "503": {
+            "$ref": "#/components/responses/Error503"
+          }
+        }
+      }
+    },
+    "/groups/join-approvals/{approvalId}": {
+      "post": {
+        "operationId": "decideJoinApproval",
+        "summary": "Approve or decline a teen's group join",
+        "tags": [
+          "Groups"
+        ],
+        "x-upstream-port": 8102,
+        "x-use-cases": [
+          "UC-02"
+        ],
+        "description": "Only a parent with an approved link to the teen can answer; anyone else gets 404. Approval checks the joining age and free seats again. Repeating the same answer changes nothing.",
+        "parameters": [
+          {
+            "name": "approvalId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            },
+            "example": "00000000-0000-4000-8000-000000000005"
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/Decision"
+              },
+              "example": {
+                "decision": "accept"
+              }
+            }
+          }
+        },
+        "responses": {
+          "204": {
+            "description": "Answer saved"
+          },
+          "400": {
+            "$ref": "#/components/responses/Error400"
+          },
+          "401": {
+            "$ref": "#/components/responses/Error401"
+          },
+          "403": {
+            "$ref": "#/components/responses/Error403"
+          },
+          "404": {
+            "$ref": "#/components/responses/Error404"
+          },
+          "409": {
+            "$ref": "#/components/responses/Error409"
+          },
+          "503": {
+            "$ref": "#/components/responses/Error503"
+          }
+        }
+      }
+    },
+    "/groups/children": {
+      "get": {
+        "operationId": "listChildGroups",
+        "summary": "Read the circles of the teens I supervise",
+        "tags": [
+          "Groups"
+        ],
+        "x-upstream-port": 8102,
+        "x-use-cases": [
+          "UC-02"
+        ],
+        "description": "One entry per teen with an approved link to the caller; empty for anyone else. Shows circle names and sizes only, never other members, messages or locations.",
+        "responses": {
+          "200": {
+            "description": "Success",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ChildGroups"
+                },
+                "example": {
+                  "items": [
+                    {
+                      "id": "00000000-0000-4000-8000-000000000002",
+                      "displayName": "Mia",
+                      "groups": [
+                        {
+                          "id": "00000000-0000-4000-8000-000000000003",
+                          "name": "Weekend crew",
+                          "status": "active",
+                          "memberCount": 4,
+                          "role": "member"
+                        }
+                      ]
+                    }
+                  ]
+                }
+              }
+            }
+          },
+          "401": {
+            "$ref": "#/components/responses/Error401"
+          },
+          "503": {
+            "$ref": "#/components/responses/Error503"
+          }
+        }
+      }
+    },
+    "/groups/children/{childId}/groups/{groupId}": {
+      "delete": {
+        "operationId": "removeChildFromGroup",
+        "summary": "Take my teen out of a circle",
+        "tags": [
+          "Groups"
+        ],
+        "x-upstream-port": 8102,
+        "x-use-cases": [
+          "UC-02"
+        ],
+        "description": "Only for a parent with an approved link to the teen; anyone else gets 404. A teen who owns the circle must transfer it first (409). Repeating the request changes nothing.",
+        "parameters": [
+          {
+            "name": "childId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            },
+            "example": "00000000-0000-4000-8000-000000000002"
+          },
+          {
+            "name": "groupId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            },
+            "example": "00000000-0000-4000-8000-000000000003"
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "The teen is not a member"
+          },
+          "400": {
+            "$ref": "#/components/responses/Error400"
+          },
+          "401": {
+            "$ref": "#/components/responses/Error401"
+          },
+          "404": {
+            "$ref": "#/components/responses/Error404"
+          },
+          "409": {
+            "$ref": "#/components/responses/Error409"
+          },
+          "503": {
+            "$ref": "#/components/responses/Error503"
           }
         }
       }
@@ -1735,6 +2257,9 @@
               }
             }
           },
+          "304": {
+            "description": "Authorized representation unchanged; no response body."
+          },
           "400": {
             "$ref": "#/components/responses/Error400"
           },
@@ -1752,9 +2277,6 @@
           },
           "503": {
             "$ref": "#/components/responses/Error503"
-          },
-          "304": {
-            "description": "Authorized representation unchanged; no response body."
           }
         },
         "parameters": [
@@ -1987,6 +2509,9 @@
               }
             }
           },
+          "304": {
+            "description": "Authorized representation unchanged; no response body."
+          },
           "400": {
             "$ref": "#/components/responses/Error400"
           },
@@ -2004,9 +2529,6 @@
           },
           "503": {
             "$ref": "#/components/responses/Error503"
-          },
-          "304": {
-            "description": "Authorized representation unchanged; no response body."
           }
         },
         "parameters": [
@@ -2021,7 +2543,13 @@
             "example": "00000000-0000-4000-8000-000000000003"
           },
           {
-            "$ref": "#/components/parameters/Cursor"
+            "name": "cursor",
+            "in": "query",
+            "schema": {
+              "type": "string",
+              "maxLength": 512
+            },
+            "description": "Opaque cursor bound to the group and listing filter; use the returned value unchanged."
           },
           {
             "$ref": "#/components/parameters/Limit"
@@ -2034,6 +2562,24 @@
               "type": "string"
             },
             "description": "Revalidate the authorized JSON representation; authorization runs before a 304 response."
+          },
+          {
+            "name": "folderId",
+            "in": "query",
+            "required": false,
+            "description": "Omit for all photos; use unfiled for photos without a folder, or a folder UUID for one active folder.",
+            "schema": {
+              "oneOf": [
+                {
+                  "type": "string",
+                  "format": "uuid"
+                },
+                {
+                  "type": "string",
+                  "const": "unfiled"
+                }
+              ]
+            }
           }
         ]
       }
@@ -2248,6 +2794,9 @@
               }
             }
           },
+          "304": {
+            "description": "Authorized representation unchanged; no response body."
+          },
           "400": {
             "$ref": "#/components/responses/Error400"
           },
@@ -2265,9 +2814,6 @@
           },
           "503": {
             "$ref": "#/components/responses/Error503"
-          },
-          "304": {
-            "description": "Authorized representation unchanged; no response body."
           }
         },
         "parameters": [
@@ -2301,6 +2847,69 @@
             "description": "Revalidate the authorized JSON representation; authorization runs before a 304 response."
           }
         ]
+      },
+      "delete": {
+        "operationId": "deletePhoto",
+        "summary": "Delete a photo",
+        "description": "The current uploader or group owner can delete a photo. A successful retry requires current membership and the same Idempotency-Key. Logical deletion immediately prevents access; private object cleanup is asynchronous.",
+        "tags": [
+          "Media"
+        ],
+        "x-upstream-port": 8106,
+        "x-use-cases": [
+          "UC-04"
+        ],
+        "parameters": [
+          {
+            "name": "groupId",
+            "in": "path",
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            },
+            "required": true,
+            "example": "00000000-0000-4000-8000-000000000003"
+          },
+          {
+            "name": "photoId",
+            "in": "path",
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            },
+            "required": true,
+            "example": "00000000-0000-4000-8000-000000000004"
+          },
+          {
+            "$ref": "#/components/parameters/IdempotencyKey"
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "Deleted or already deleted"
+          },
+          "400": {
+            "$ref": "#/components/responses/Error400"
+          },
+          "401": {
+            "$ref": "#/components/responses/Error401"
+          },
+          "403": {
+            "$ref": "#/components/responses/Error403"
+          },
+          "404": {
+            "$ref": "#/components/responses/Error404"
+          },
+          "409": {
+            "$ref": "#/components/responses/Error409"
+          },
+          "429": {
+            "$ref": "#/components/responses/Error429"
+          },
+          "503": {
+            "$ref": "#/components/responses/Error503"
+          }
+        }
       }
     },
     "/groups/{groupId}/photos/{photoId}/content": {
@@ -2740,6 +3349,77 @@
             }
           }
         }
+      },
+      "get": {
+        "operationId": "listSettlements",
+        "summary": "List group payments pending or confirmed",
+        "tags": [
+          "Expenses"
+        ],
+        "x-upstream-port": 8108,
+        "x-use-cases": [
+          "UC-05"
+        ],
+        "responses": {
+          "200": {
+            "description": "Success",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Settlements"
+                },
+                "example": {
+                  "items": [
+                    {
+                      "id": "00000000-0000-4000-8000-000000000004",
+                      "fromUserId": "00000000-0000-4000-8000-000000000002",
+                      "toUserId": "00000000-0000-4000-8000-000000000001",
+                      "amountMinor": "500",
+                      "status": "pending"
+                    }
+                  ]
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/Error400"
+          },
+          "401": {
+            "$ref": "#/components/responses/Error401"
+          },
+          "403": {
+            "$ref": "#/components/responses/Error403"
+          },
+          "404": {
+            "$ref": "#/components/responses/Error404"
+          },
+          "429": {
+            "$ref": "#/components/responses/Error429"
+          },
+          "503": {
+            "$ref": "#/components/responses/Error503"
+          }
+        },
+        "parameters": [
+          {
+            "name": "groupId",
+            "in": "path",
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            },
+            "required": true,
+            "example": "00000000-0000-4000-8000-000000000003"
+          },
+          {
+            "$ref": "#/components/parameters/Cursor"
+          },
+          {
+            "$ref": "#/components/parameters/Limit"
+          }
+        ],
+        "description": "Active group members can read payment history. Only the recipient can confirm a pending payment using confirmSettlement. Pages use group-bound opaque cursors ordered by creation time and ID, newest first."
       }
     },
     "/groups/{groupId}/settlements/{settlementId}/confirm": {
@@ -2843,7 +3523,11 @@
                   "id": "00000000-0000-4000-8000-000000000004",
                   "mode": "audio",
                   "status": "ringing",
-                  "expiresAt": "2027-01-16T12:00:00Z"
+                  "expiresAt": "2027-01-16T12:00:00Z",
+                  "startedBy": "00000000-0000-4000-8000-000000000001",
+                  "ringsUntil": "2027-01-16T11:01:00Z",
+                  "response": "none",
+                  "declinedCount": 0
                 }
               }
             }
@@ -2923,7 +3607,11 @@
                   "id": "00000000-0000-4000-8000-000000000004",
                   "mode": "audio",
                   "status": "ringing",
-                  "expiresAt": "2027-01-16T12:00:00Z"
+                  "expiresAt": "2027-01-16T12:00:00Z",
+                  "startedBy": "00000000-0000-4000-8000-000000000001",
+                  "ringsUntil": "2027-01-16T11:01:00Z",
+                  "response": "none",
+                  "declinedCount": 0
                 }
               }
             }
@@ -3033,6 +3721,67 @@
           },
           {
             "$ref": "#/components/parameters/IdempotencyKey"
+          }
+        ]
+      }
+    },
+    "/groups/{groupId}/calls/{callId}/decline": {
+      "post": {
+        "operationId": "declineCall",
+        "summary": "Decline the call",
+        "tags": [
+          "Calls"
+        ],
+        "x-upstream-port": 8109,
+        "x-use-cases": [
+          "UC-06"
+        ],
+        "responses": {
+          "204": {
+            "description": "Success with no response body"
+          },
+          "400": {
+            "$ref": "#/components/responses/Error400"
+          },
+          "401": {
+            "$ref": "#/components/responses/Error401"
+          },
+          "403": {
+            "$ref": "#/components/responses/Error403"
+          },
+          "404": {
+            "$ref": "#/components/responses/Error404"
+          },
+          "409": {
+            "$ref": "#/components/responses/Error409"
+          },
+          "429": {
+            "$ref": "#/components/responses/Error429"
+          },
+          "503": {
+            "$ref": "#/components/responses/Error503"
+          }
+        },
+        "parameters": [
+          {
+            "name": "groupId",
+            "in": "path",
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            },
+            "required": true,
+            "example": "00000000-0000-4000-8000-000000000003"
+          },
+          {
+            "name": "callId",
+            "in": "path",
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            },
+            "required": true,
+            "example": "00000000-0000-4000-8000-000000000004"
           }
         ]
       }
@@ -4693,14 +5442,14 @@
           "409": {
             "$ref": "#/components/responses/Error409"
           },
+          "412": {
+            "$ref": "#/components/responses/Error412"
+          },
           "429": {
             "$ref": "#/components/responses/Error429"
           },
           "503": {
             "$ref": "#/components/responses/Error503"
-          },
-          "412": {
-            "$ref": "#/components/responses/Error412"
           }
         },
         "requestBody": {
@@ -4788,6 +5537,9 @@
               }
             }
           },
+          "304": {
+            "description": "Scoped representation unchanged"
+          },
           "400": {
             "$ref": "#/components/responses/Error400"
           },
@@ -4805,9 +5557,6 @@
           },
           "503": {
             "$ref": "#/components/responses/Error503"
-          },
-          "304": {
-            "description": "Scoped representation unchanged"
           }
         },
         "parameters": [
@@ -4894,14 +5643,14 @@
           "409": {
             "$ref": "#/components/responses/Error409"
           },
+          "412": {
+            "$ref": "#/components/responses/Error412"
+          },
           "429": {
             "$ref": "#/components/responses/Error429"
           },
           "503": {
             "$ref": "#/components/responses/Error503"
-          },
-          "412": {
-            "$ref": "#/components/responses/Error412"
           }
         },
         "requestBody": {
@@ -4990,6 +5739,9 @@
               }
             }
           },
+          "304": {
+            "description": "Scoped representation unchanged"
+          },
           "400": {
             "$ref": "#/components/responses/Error400"
           },
@@ -5007,9 +5759,6 @@
           },
           "503": {
             "$ref": "#/components/responses/Error503"
-          },
-          "304": {
-            "description": "Scoped representation unchanged"
           }
         },
         "parameters": [
@@ -5095,14 +5844,14 @@
           "409": {
             "$ref": "#/components/responses/Error409"
           },
+          "412": {
+            "$ref": "#/components/responses/Error412"
+          },
           "429": {
             "$ref": "#/components/responses/Error429"
           },
           "503": {
             "$ref": "#/components/responses/Error503"
-          },
-          "412": {
-            "$ref": "#/components/responses/Error412"
           }
         },
         "requestBody": {
@@ -5190,6 +5939,9 @@
               }
             }
           },
+          "304": {
+            "description": "Scoped representation unchanged"
+          },
           "400": {
             "$ref": "#/components/responses/Error400"
           },
@@ -5207,9 +5959,6 @@
           },
           "503": {
             "$ref": "#/components/responses/Error503"
-          },
-          "304": {
-            "description": "Scoped representation unchanged"
           }
         },
         "parameters": [
@@ -5295,14 +6044,14 @@
           "409": {
             "$ref": "#/components/responses/Error409"
           },
+          "412": {
+            "$ref": "#/components/responses/Error412"
+          },
           "429": {
             "$ref": "#/components/responses/Error429"
           },
           "503": {
             "$ref": "#/components/responses/Error503"
-          },
-          "412": {
-            "$ref": "#/components/responses/Error412"
           }
         },
         "requestBody": {
@@ -5341,6 +6090,72 @@
             "description": "Strong validator list or wildcard; expectedVersion still guards the atomic write."
           }
         ]
+      }
+    },
+    "/calls/livekit/webhook": {
+      "post": {
+        "operationId": "receiveLiveKitWebhook",
+        "summary": "Receive a LiveKit room message",
+        "tags": [
+          "Calls"
+        ],
+        "x-upstream-port": 8109,
+        "x-use-cases": [
+          "UC-06"
+        ],
+        "description": "Called only by the LiveKit server. The Authorization header holds a LiveKit-signed token with a hash of the body; member tokens are refused.",
+        "security": [],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/webhook+json": {
+              "schema": {
+                "type": "object",
+                "required": [
+                  "event"
+                ],
+                "properties": {
+                  "event": {
+                    "type": "string"
+                  },
+                  "createdAt": {
+                    "type": "string"
+                  },
+                  "room": {
+                    "type": "object"
+                  },
+                  "participant": {
+                    "type": "object"
+                  }
+                }
+              },
+              "example": {
+                "event": "participant_left",
+                "createdAt": "1798043640",
+                "room": {
+                  "name": "00000000-0000-4000-8000-000000000004"
+                },
+                "participant": {
+                  "identity": "00000000-0000-4000-8000-000000000001"
+                }
+              }
+            }
+          }
+        },
+        "responses": {
+          "204": {
+            "description": "Success with no response body"
+          },
+          "401": {
+            "$ref": "#/components/responses/Error401"
+          },
+          "429": {
+            "$ref": "#/components/responses/Error429"
+          },
+          "503": {
+            "$ref": "#/components/responses/Error503"
+          }
+        }
       }
     },
     "/admin/policies/calls": {
@@ -5548,6 +6363,9 @@
               }
             }
           },
+          "304": {
+            "description": "Authorized policy representation unchanged; no response body."
+          },
           "400": {
             "$ref": "#/components/responses/Error400"
           },
@@ -5638,6 +6456,9 @@
           },
           "409": {
             "$ref": "#/components/responses/Error409"
+          },
+          "412": {
+            "$ref": "#/components/responses/Error412"
           },
           "429": {
             "$ref": "#/components/responses/Error429"
@@ -6067,20 +6888,20 @@
           "403": {
             "$ref": "#/components/responses/Error403"
           },
+          "404": {
+            "$ref": "#/components/responses/Error404"
+          },
           "409": {
             "$ref": "#/components/responses/Error409"
+          },
+          "412": {
+            "$ref": "#/components/responses/Error412"
           },
           "429": {
             "$ref": "#/components/responses/Error429"
           },
           "503": {
             "$ref": "#/components/responses/Error503"
-          },
-          "404": {
-            "$ref": "#/components/responses/Error404"
-          },
-          "412": {
-            "$ref": "#/components/responses/Error412"
           }
         },
         "requestBody": {
@@ -6372,20 +7193,20 @@
           "403": {
             "$ref": "#/components/responses/Error403"
           },
+          "404": {
+            "$ref": "#/components/responses/Error404"
+          },
           "409": {
             "$ref": "#/components/responses/Error409"
+          },
+          "412": {
+            "$ref": "#/components/responses/Error412"
           },
           "429": {
             "$ref": "#/components/responses/Error429"
           },
           "503": {
             "$ref": "#/components/responses/Error503"
-          },
-          "404": {
-            "$ref": "#/components/responses/Error404"
-          },
-          "412": {
-            "$ref": "#/components/responses/Error412"
           }
         },
         "requestBody": {
@@ -6599,20 +7420,20 @@
           "403": {
             "$ref": "#/components/responses/Error403"
           },
+          "404": {
+            "$ref": "#/components/responses/Error404"
+          },
           "409": {
             "$ref": "#/components/responses/Error409"
+          },
+          "412": {
+            "$ref": "#/components/responses/Error412"
           },
           "429": {
             "$ref": "#/components/responses/Error429"
           },
           "503": {
             "$ref": "#/components/responses/Error503"
-          },
-          "404": {
-            "$ref": "#/components/responses/Error404"
-          },
-          "412": {
-            "$ref": "#/components/responses/Error412"
           }
         },
         "requestBody": {
@@ -6826,20 +7647,20 @@
           "403": {
             "$ref": "#/components/responses/Error403"
           },
+          "404": {
+            "$ref": "#/components/responses/Error404"
+          },
           "409": {
             "$ref": "#/components/responses/Error409"
+          },
+          "412": {
+            "$ref": "#/components/responses/Error412"
           },
           "429": {
             "$ref": "#/components/responses/Error429"
           },
           "503": {
             "$ref": "#/components/responses/Error503"
-          },
-          "404": {
-            "$ref": "#/components/responses/Error404"
-          },
-          "412": {
-            "$ref": "#/components/responses/Error412"
           }
         },
         "requestBody": {
@@ -6887,6 +7708,558 @@
             "description": "Strong validator list or wildcard; expectedVersion still guards the atomic write."
           }
         ]
+      }
+    },
+    "/groups/{groupId}/events/{eventId}/call": {
+      "post": {
+        "operationId": "startEventCall",
+        "summary": "Start a call for an event",
+        "tags": [
+          "Events"
+        ],
+        "x-upstream-port": 8110,
+        "responses": {
+          "201": {
+            "description": "Call started",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/EventCall"
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/Error400"
+          },
+          "401": {
+            "$ref": "#/components/responses/Error401"
+          },
+          "403": {
+            "$ref": "#/components/responses/Error403"
+          },
+          "404": {
+            "$ref": "#/components/responses/Error404"
+          },
+          "409": {
+            "$ref": "#/components/responses/Error409"
+          },
+          "503": {
+            "$ref": "#/components/responses/Error503"
+          }
+        },
+        "parameters": [
+          {
+            "name": "groupId",
+            "in": "path",
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            },
+            "required": true
+          },
+          {
+            "name": "eventId",
+            "in": "path",
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            },
+            "required": true
+          },
+          {
+            "$ref": "#/components/parameters/IdempotencyKey"
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/CallInput"
+              }
+            }
+          }
+        }
+      }
+    },
+    "/groups/{groupId}/folders": {
+      "get": {
+        "tags": [
+          "Media"
+        ],
+        "x-upstream-port": 8106,
+        "operationId": "listMediaFolders",
+        "summary": "List active group folders",
+        "parameters": [
+          {
+            "name": "groupId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          {
+            "name": "cursor",
+            "in": "query",
+            "schema": {
+              "type": "string",
+              "maxLength": 300
+            },
+            "description": "Opaque cursor bound to the group and listing filter; use the returned value unchanged."
+          },
+          {
+            "$ref": "#/components/parameters/Limit"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Active folders ordered by creation time with a group-bound cursor",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/MediaFolderPage"
+                },
+                "example": {
+                  "items": [
+                    {
+                      "id": "00000000-0000-4000-8000-000000000004",
+                      "groupId": "00000000-0000-4000-8000-000000000003",
+                      "name": "Trip photos",
+                      "coverPhotoId": null,
+                      "createdAt": "2026-12-24T10:00:00.000Z"
+                    }
+                  ]
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/Error400"
+          },
+          "401": {
+            "$ref": "#/components/responses/Error401"
+          },
+          "403": {
+            "$ref": "#/components/responses/Error403"
+          },
+          "404": {
+            "$ref": "#/components/responses/Error404"
+          },
+          "503": {
+            "$ref": "#/components/responses/Error503"
+          }
+        },
+        "description": " Current active group membership is required on every attempt, including retries. Only the current group owner may mutate folders, photo placement or covers. Members may list. Folder deletion unfiles photos without deleting bytes or releasing quota. Covers must be ready photos in the same group and folder; construct /v1/groups/{groupId}/photos/{coverPhotoId}/content?variant=thumbnail and authenticate normally. No raw object key or public storage URL is returned."
+      },
+      "post": {
+        "tags": [
+          "Media"
+        ],
+        "x-upstream-port": 8106,
+        "operationId": "createMediaFolder",
+        "summary": "Create a group folder (owner only)",
+        "parameters": [
+          {
+            "name": "groupId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          {
+            "$ref": "#/components/parameters/IdempotencyKey"
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "additionalProperties": false,
+                "required": [
+                  "name"
+                ],
+                "properties": {
+                  "name": {
+                    "type": "string",
+                    "minLength": 1,
+                    "maxLength": 80
+                  }
+                }
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": "Folder created",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/MediaFolder"
+                },
+                "example": {
+                  "id": "00000000-0000-4000-8000-000000000004",
+                  "groupId": "00000000-0000-4000-8000-000000000003",
+                  "name": "Trip photos",
+                  "coverPhotoId": null,
+                  "createdAt": "2026-12-24T10:00:00.000Z"
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/Error400"
+          },
+          "401": {
+            "$ref": "#/components/responses/Error401"
+          },
+          "403": {
+            "$ref": "#/components/responses/Error403"
+          },
+          "409": {
+            "$ref": "#/components/responses/Error409"
+          },
+          "503": {
+            "$ref": "#/components/responses/Error503"
+          }
+        },
+        "description": " Current active group membership is required on every attempt, including retries. Only the current group owner may mutate folders, photo placement or covers. Members may list. Folder deletion unfiles photos without deleting bytes or releasing quota. Covers must be ready photos in the same group and folder; construct /v1/groups/{groupId}/photos/{coverPhotoId}/content?variant=thumbnail and authenticate normally. No raw object key or public storage URL is returned."
+      }
+    },
+    "/groups/{groupId}/folders/{folderId}": {
+      "patch": {
+        "tags": [
+          "Media"
+        ],
+        "x-upstream-port": 8106,
+        "operationId": "renameMediaFolder",
+        "summary": "Rename a group folder (owner only)",
+        "parameters": [
+          {
+            "name": "groupId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          {
+            "name": "folderId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          {
+            "$ref": "#/components/parameters/IdempotencyKey"
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "additionalProperties": false,
+                "required": [
+                  "name"
+                ],
+                "properties": {
+                  "name": {
+                    "type": "string",
+                    "minLength": 1,
+                    "maxLength": 80
+                  }
+                }
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Folder renamed",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/MediaFolder"
+                },
+                "example": {
+                  "id": "00000000-0000-4000-8000-000000000004",
+                  "groupId": "00000000-0000-4000-8000-000000000003",
+                  "name": "Trip photos",
+                  "coverPhotoId": null,
+                  "createdAt": "2026-12-24T10:00:00.000Z"
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/Error400"
+          },
+          "401": {
+            "$ref": "#/components/responses/Error401"
+          },
+          "403": {
+            "$ref": "#/components/responses/Error403"
+          },
+          "404": {
+            "$ref": "#/components/responses/Error404"
+          },
+          "409": {
+            "$ref": "#/components/responses/Error409"
+          },
+          "503": {
+            "$ref": "#/components/responses/Error503"
+          }
+        },
+        "description": " Current active group membership is required on every attempt, including retries. Only the current group owner may mutate folders, photo placement or covers. Members may list. Folder deletion unfiles photos without deleting bytes or releasing quota. Covers must be ready photos in the same group and folder; construct /v1/groups/{groupId}/photos/{coverPhotoId}/content?variant=thumbnail and authenticate normally. No raw object key or public storage URL is returned."
+      },
+      "delete": {
+        "tags": [
+          "Media"
+        ],
+        "x-upstream-port": 8106,
+        "operationId": "deleteMediaFolder",
+        "summary": "Delete a folder and unfile its photos (owner only)",
+        "parameters": [
+          {
+            "name": "groupId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          {
+            "name": "folderId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          {
+            "$ref": "#/components/parameters/IdempotencyKey"
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "Folder tombstoned; photo files and quota are unchanged"
+          },
+          "400": {
+            "$ref": "#/components/responses/Error400"
+          },
+          "401": {
+            "$ref": "#/components/responses/Error401"
+          },
+          "403": {
+            "$ref": "#/components/responses/Error403"
+          },
+          "404": {
+            "$ref": "#/components/responses/Error404"
+          },
+          "409": {
+            "$ref": "#/components/responses/Error409"
+          },
+          "503": {
+            "$ref": "#/components/responses/Error503"
+          }
+        },
+        "description": " Current active group membership is required on every attempt, including retries. Only the current group owner may mutate folders, photo placement or covers. Members may list. Folder deletion unfiles photos without deleting bytes or releasing quota. Covers must be ready photos in the same group and folder; construct /v1/groups/{groupId}/photos/{coverPhotoId}/content?variant=thumbnail and authenticate normally. No raw object key or public storage URL is returned."
+      }
+    },
+    "/groups/{groupId}/folders/{folderId}/cover": {
+      "put": {
+        "tags": [
+          "Media"
+        ],
+        "x-upstream-port": 8106,
+        "operationId": "setMediaFolderCover",
+        "summary": "Set or clear a folder cover (owner only)",
+        "parameters": [
+          {
+            "name": "groupId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          {
+            "name": "folderId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          {
+            "$ref": "#/components/parameters/IdempotencyKey"
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "additionalProperties": false,
+                "required": [
+                  "photoId"
+                ],
+                "properties": {
+                  "photoId": {
+                    "oneOf": [
+                      {
+                        "type": "string",
+                        "format": "uuid"
+                      },
+                      {
+                        "type": "null"
+                      }
+                    ]
+                  }
+                }
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Folder cover updated",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/MediaFolder"
+                },
+                "example": {
+                  "id": "00000000-0000-4000-8000-000000000004",
+                  "groupId": "00000000-0000-4000-8000-000000000003",
+                  "name": "Trip photos",
+                  "coverPhotoId": null,
+                  "createdAt": "2026-12-24T10:00:00.000Z"
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/Error400"
+          },
+          "401": {
+            "$ref": "#/components/responses/Error401"
+          },
+          "403": {
+            "$ref": "#/components/responses/Error403"
+          },
+          "404": {
+            "$ref": "#/components/responses/Error404"
+          },
+          "409": {
+            "$ref": "#/components/responses/Error409"
+          },
+          "503": {
+            "$ref": "#/components/responses/Error503"
+          }
+        },
+        "description": " Current active group membership is required on every attempt, including retries. Only the current group owner may mutate folders, photo placement or covers. Members may list. Folder deletion unfiles photos without deleting bytes or releasing quota. Covers must be ready photos in the same group and folder; construct /v1/groups/{groupId}/photos/{coverPhotoId}/content?variant=thumbnail and authenticate normally. No raw object key or public storage URL is returned."
+      }
+    },
+    "/groups/{groupId}/photos/{photoId}/folder": {
+      "put": {
+        "tags": [
+          "Media"
+        ],
+        "x-upstream-port": 8106,
+        "operationId": "moveMediaPhoto",
+        "summary": "File or unfile a group photo (owner only)",
+        "parameters": [
+          {
+            "name": "groupId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          {
+            "name": "photoId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          {
+            "$ref": "#/components/parameters/IdempotencyKey"
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "additionalProperties": false,
+                "required": [
+                  "folderId"
+                ],
+                "properties": {
+                  "folderId": {
+                    "oneOf": [
+                      {
+                        "type": "string",
+                        "format": "uuid"
+                      },
+                      {
+                        "type": "null"
+                      }
+                    ]
+                  }
+                }
+              }
+            }
+          }
+        },
+        "responses": {
+          "204": {
+            "description": "Photo folder changed"
+          },
+          "400": {
+            "$ref": "#/components/responses/Error400"
+          },
+          "401": {
+            "$ref": "#/components/responses/Error401"
+          },
+          "403": {
+            "$ref": "#/components/responses/Error403"
+          },
+          "404": {
+            "$ref": "#/components/responses/Error404"
+          },
+          "409": {
+            "$ref": "#/components/responses/Error409"
+          },
+          "503": {
+            "$ref": "#/components/responses/Error503"
+          }
+        },
+        "description": " Current active group membership is required on every attempt, including retries. Only the current group owner may mutate folders, photo placement or covers. Members may list. Folder deletion unfiles photos without deleting bytes or releasing quota. Covers must be ready photos in the same group and folder; construct /v1/groups/{groupId}/photos/{coverPhotoId}/content?variant=thumbnail and authenticate normally. No raw object key or public storage URL is returned."
       }
     }
   },
@@ -7056,6 +8429,13 @@
             "enum": [
               "Bearer"
             ]
+          },
+          "accountState": {
+            "type": "string",
+            "enum": [
+              "WAITING_FOR_PARENT"
+            ],
+            "description": "Present only for a teen who still needs a parent's approval. The access token then works only for sign-out and parent links; refresh again after approval."
           }
         },
         "required": [
@@ -7605,6 +8985,13 @@
           "downloadUrl": {
             "type": "string",
             "format": "uri-reference"
+          },
+          "folderId": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "uuid"
           }
         },
         "required": [
@@ -7960,13 +9347,40 @@
           "expiresAt": {
             "type": "string",
             "format": "date-time"
+          },
+          "startedBy": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "ringsUntil": {
+            "type": "string",
+            "format": "date-time",
+            "description": "People who have not answered are rung until this time."
+          },
+          "response": {
+            "type": "string",
+            "enum": [
+              "none",
+              "joined",
+              "left",
+              "declined"
+            ],
+            "description": "The answer of the person asking."
+          },
+          "declinedCount": {
+            "type": "integer",
+            "minimum": 0
           }
         },
         "required": [
           "id",
           "mode",
           "status",
-          "expiresAt"
+          "expiresAt",
+          "startedBy",
+          "ringsUntil",
+          "response",
+          "declinedCount"
         ],
         "additionalProperties": false
       },
@@ -8558,6 +9972,24 @@
         ],
         "additionalProperties": false
       },
+      "Settlements": {
+        "type": "object",
+        "properties": {
+          "items": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/Settlement"
+            }
+          },
+          "nextCursor": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "items"
+        ],
+        "additionalProperties": false
+      },
       "Expenses": {
         "type": "object",
         "properties": {
@@ -8781,7 +10213,7 @@
           },
           "joinAgeMin": {
             "type": "integer",
-            "minimum": 1
+            "minimum": 13
           },
           "joinAgeMax": {
             "type": "integer",
@@ -9152,6 +10584,487 @@
             "type": "string",
             "minLength": 1,
             "maxLength": 400
+          }
+        }
+      },
+      "GuardianLink": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "id",
+          "status",
+          "createdAt"
+        ],
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "status": {
+            "type": "string",
+            "enum": [
+              "PENDING",
+              "ACTIVE"
+            ]
+          },
+          "createdAt": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "expiresAt": {
+            "type": "string",
+            "format": "date-time"
+          }
+        }
+      },
+      "GuardianRequest": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "email"
+        ],
+        "properties": {
+          "email": {
+            "type": "string",
+            "format": "email",
+            "maxLength": 254
+          }
+        }
+      },
+      "GuardianDecision": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "decision"
+        ],
+        "properties": {
+          "decision": {
+            "type": "string",
+            "enum": [
+              "accept",
+              "decline"
+            ]
+          },
+          "consentVersion": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 40
+          }
+        }
+      },
+      "Guardianship": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "accountState",
+          "guardians",
+          "requests",
+          "children"
+        ],
+        "properties": {
+          "accountState": {
+            "type": "string",
+            "enum": [
+              "ACTIVE",
+              "WAITING_FOR_PARENT"
+            ]
+          },
+          "guardians": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "additionalProperties": false,
+              "required": [
+                "id",
+                "status",
+                "createdAt",
+                "email"
+              ],
+              "properties": {
+                "id": {
+                  "type": "string",
+                  "format": "uuid"
+                },
+                "status": {
+                  "type": "string",
+                  "enum": [
+                    "PENDING",
+                    "ACTIVE"
+                  ]
+                },
+                "createdAt": {
+                  "type": "string",
+                  "format": "date-time"
+                },
+                "expiresAt": {
+                  "type": "string",
+                  "format": "date-time"
+                },
+                "email": {
+                  "type": "string",
+                  "format": "email",
+                  "maxLength": 254
+                },
+                "displayName": {
+                  "type": "string"
+                }
+              }
+            }
+          },
+          "requests": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "additionalProperties": false,
+              "required": [
+                "id",
+                "status",
+                "createdAt",
+                "child"
+              ],
+              "properties": {
+                "id": {
+                  "type": "string",
+                  "format": "uuid"
+                },
+                "status": {
+                  "type": "string",
+                  "enum": [
+                    "PENDING",
+                    "ACTIVE"
+                  ]
+                },
+                "createdAt": {
+                  "type": "string",
+                  "format": "date-time"
+                },
+                "expiresAt": {
+                  "type": "string",
+                  "format": "date-time"
+                },
+                "child": {
+                  "type": "object",
+                  "additionalProperties": false,
+                  "required": [
+                    "displayName",
+                    "email"
+                  ],
+                  "properties": {
+                    "displayName": {
+                      "type": "string"
+                    },
+                    "email": {
+                      "type": "string",
+                      "format": "email",
+                      "maxLength": 254
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "children": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "additionalProperties": false,
+              "required": [
+                "id",
+                "status",
+                "createdAt",
+                "child"
+              ],
+              "properties": {
+                "id": {
+                  "type": "string",
+                  "format": "uuid"
+                },
+                "status": {
+                  "type": "string",
+                  "enum": [
+                    "PENDING",
+                    "ACTIVE"
+                  ]
+                },
+                "createdAt": {
+                  "type": "string",
+                  "format": "date-time"
+                },
+                "expiresAt": {
+                  "type": "string",
+                  "format": "date-time"
+                },
+                "child": {
+                  "type": "object",
+                  "additionalProperties": false,
+                  "required": [
+                    "id",
+                    "displayName",
+                    "email"
+                  ],
+                  "properties": {
+                    "id": {
+                      "type": "string",
+                      "format": "uuid"
+                    },
+                    "displayName": {
+                      "type": "string"
+                    },
+                    "email": {
+                      "type": "string",
+                      "format": "email",
+                      "maxLength": 254
+                    }
+                  }
+                }
+              }
+            }
+          }
+        }
+      },
+      "JoinApprovals": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "items",
+          "mine"
+        ],
+        "properties": {
+          "items": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "additionalProperties": false,
+              "required": [
+                "id",
+                "groupName",
+                "createdAt",
+                "expiresAt",
+                "memberCount",
+                "child"
+              ],
+              "properties": {
+                "id": {
+                  "type": "string",
+                  "format": "uuid"
+                },
+                "groupName": {
+                  "type": "string"
+                },
+                "createdAt": {
+                  "type": "string",
+                  "format": "date-time"
+                },
+                "expiresAt": {
+                  "type": "string",
+                  "format": "date-time"
+                },
+                "memberCount": {
+                  "type": "integer",
+                  "minimum": 0
+                },
+                "child": {
+                  "type": "object",
+                  "additionalProperties": false,
+                  "required": [
+                    "id",
+                    "displayName"
+                  ],
+                  "properties": {
+                    "id": {
+                      "type": "string",
+                      "format": "uuid"
+                    },
+                    "displayName": {
+                      "type": "string"
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "mine": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "additionalProperties": false,
+              "required": [
+                "id",
+                "groupName",
+                "createdAt",
+                "expiresAt",
+                "status"
+              ],
+              "properties": {
+                "id": {
+                  "type": "string",
+                  "format": "uuid"
+                },
+                "groupName": {
+                  "type": "string"
+                },
+                "createdAt": {
+                  "type": "string",
+                  "format": "date-time"
+                },
+                "expiresAt": {
+                  "type": "string",
+                  "format": "date-time"
+                },
+                "status": {
+                  "type": "string",
+                  "enum": [
+                    "pending",
+                    "declined"
+                  ]
+                }
+              }
+            }
+          }
+        }
+      },
+      "ChildGroups": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "items"
+        ],
+        "properties": {
+          "items": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "additionalProperties": false,
+              "required": [
+                "id",
+                "displayName",
+                "groups"
+              ],
+              "properties": {
+                "id": {
+                  "type": "string",
+                  "format": "uuid"
+                },
+                "displayName": {
+                  "type": "string"
+                },
+                "groups": {
+                  "type": "array",
+                  "items": {
+                    "type": "object",
+                    "additionalProperties": false,
+                    "required": [
+                      "id",
+                      "name",
+                      "status",
+                      "memberCount",
+                      "role"
+                    ],
+                    "properties": {
+                      "id": {
+                        "type": "string",
+                        "format": "uuid"
+                      },
+                      "name": {
+                        "type": "string"
+                      },
+                      "status": {
+                        "type": "string",
+                        "enum": [
+                          "forming",
+                          "active",
+                          "disabled"
+                        ]
+                      },
+                      "memberCount": {
+                        "type": "integer",
+                        "minimum": 1
+                      },
+                      "role": {
+                        "type": "string",
+                        "enum": [
+                          "owner",
+                          "member"
+                        ]
+                      }
+                    }
+                  }
+                }
+              }
+            }
+          }
+        }
+      },
+      "EventCall": {
+        "type": "object",
+        "properties": {
+          "callId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "expiresAt": {
+            "type": "string",
+            "format": "date-time"
+          }
+        },
+        "required": [
+          "callId",
+          "expiresAt"
+        ],
+        "additionalProperties": false
+      },
+      "MediaFolder": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "id",
+          "groupId",
+          "name",
+          "coverPhotoId",
+          "createdAt"
+        ],
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "groupId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "name": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 80
+          },
+          "coverPhotoId": {
+            "type": "string",
+            "format": "uuid",
+            "nullable": true
+          },
+          "createdAt": {
+            "type": "string",
+            "format": "date-time"
+          }
+        }
+      },
+      "MediaFolderPage": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "items"
+        ],
+        "properties": {
+          "items": {
+            "type": "array",
+            "maxItems": 100,
+            "items": {
+              "$ref": "#/components/schemas/MediaFolder"
+            }
+          },
+          "nextCursor": {
+            "type": "string",
+            "maxLength": 300
           }
         }
       }

@@ -6,6 +6,8 @@ import { getPool } from './db.js';
 
 type Scope = { type: 'global' | 'region' | 'organization'; id?: string };
 type Values = { groupMin: number; groupMax: number; joinAgeMin: number; joinAgeMax: number };
+// Under-18 members are safe here because Identity gives a normal login only after a parent approves.
+const YOUNGEST_JOIN_AGE = 13;
 function fail(statusCode: number): never { throw Object.assign(new Error('Policy request denied'), { statusCode }); }
 function scopeOf(type: unknown, id: unknown): Scope {
   if (type === 'global' && id === undefined) return { type };
@@ -24,7 +26,7 @@ function valuesOf(input: Values): Values {
   const { groupMin, groupMax, joinAgeMin, joinAgeMax } = input;
   if (![groupMin, groupMax, joinAgeMin, joinAgeMax].every(Number.isSafeInteger) ||
       groupMin < 1 || groupMax < groupMin || groupMax > 2147483647 ||
-      joinAgeMin < 18 || joinAgeMax < joinAgeMin || joinAgeMax > 120) return fail(400);
+      joinAgeMin < YOUNGEST_JOIN_AGE || joinAgeMax < joinAgeMin || joinAgeMax > 120) return fail(400);
   return { groupMin, groupMax, joinAgeMin, joinAgeMax };
 }
 export function groupPolicyRoutes(app: FastifyInstance) {

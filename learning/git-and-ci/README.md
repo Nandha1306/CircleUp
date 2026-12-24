@@ -14,6 +14,14 @@ Read the [PR format guide](../../.github/PR_GUIDE.md), [workflow](../../.github/
 
 Update release, create a story branch, implement a small change, run checks, push, open a PR targeting release, receive independent review, fix feedback and merge after evidence is accepted. A new branch isolates your work; a commit records a snapshot; a PR requests review before integration.
 
+The PR metadata validator accepts current tracker IDs such as `CU-050` in
+addition to legacy workbook and Stage A IDs. In
+`scripts/ci/pr-metadata.mjs`, `CU-\d{3}\b` means the CU prefix, exactly three
+digits, and a word boundary. This accepts `CU-050` and rejects `CU-50`,
+`CU-0500` and `CU-050suffix`. It validates the ID's format, not completion.
+Run `node --test scripts/ci/pr-metadata.cases.mjs` to check both current and
+legacy IDs, reviewer handles, required sections and review checkboxes.
+
 ## NA-A02: why the database job matters
 
 The identity-db job now runs both maintained acceptance suites:

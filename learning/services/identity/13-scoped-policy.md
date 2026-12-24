@@ -1,6 +1,6 @@
 # Scoped policy and history
 
-Previous [Outbox code](12-outbox-code-and-logic.md) · [Reading path](README.md)
+Previous [Outbox code](12-outbox-code-and-logic.md) · [Reading path](README.md) · Next [Teens and parents](14-teens-and-parents.md)
 
 | Task | Before | Implemented flow |
 | --- | --- | --- |

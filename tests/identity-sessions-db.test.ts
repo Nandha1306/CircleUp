@@ -76,7 +76,7 @@ describe.skipIf(process.env.IDENTITY_DB_TEST !== '1')('NA-A02 durable sessions a
     const restarted = new SessionService(new SessionRepository(pool), keys.tokens, () => now);
     expect(await restarted.authenticate(result.accessToken)).toEqual(identity);
     expect((await pool.query('SELECT version FROM identity.schema_migrations ORDER BY version')).rows).toEqual([
-      { version: 1 }, { version: 2 }, { version: 3 }, { version: 4 }, { version: 5 },
+      { version: 1 }, { version: 2 }, { version: 3 }, { version: 4 }, { version: 5 }, { version: 6 },
     ]);
   });
 
@@ -257,9 +257,9 @@ describe.skipIf(process.env.IDENTITY_DB_TEST !== '1')('NA-A02 durable sessions a
     );
     try {
       const check = identityChecker(app, target, credentials('groups'), 'Asia/Kolkata');
-      expect(await check({ id: identity.accountId, age: 99 }, { min_age: 18, max_age: 90, revision: '7' })).toBe(true);
-      expect(await check({ id: identity.accountId, age: 1 }, { min_age: 30, max_age: 90, revision: '8' })).toBe(false);
-      expect(await check({ id: randomUUID(), age: 25 }, { min_age: 18, max_age: 90, revision: '9' })).toBe(false);
+      expect(await check({ id: identity.accountId, age: 99 }, { min_age: 18, max_age: 90, revision: '7' })).toMatchObject({ eligible: true });
+      expect(await check({ id: identity.accountId, age: 1 }, { min_age: 30, max_age: 90, revision: '8' })).toMatchObject({ eligible: false });
+      expect(await check({ id: randomUUID(), age: 25 }, { min_age: 18, max_age: 90, revision: '9' })).toMatchObject({ eligible: false });
       const denied = identityChecker(app, target, credentials('other'), 'UTC');
       await expect(denied({ id: identity.accountId, age: 25 }, { min_age: 18, max_age: 90, revision: '10' })).rejects.toMatchObject({ statusCode: 503 });
 

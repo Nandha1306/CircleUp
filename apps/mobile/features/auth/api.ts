@@ -1,12 +1,17 @@
 // Transport types follow docs v2/openapi.json. Tokens stay in the controller's
 // memory; neither this adapter nor the UI writes them to device storage or logs.
+import type { InboxItem } from '../../../../packages/notifications/inbox';
+
 export interface Profile {
   displayName: string;
   dateOfBirth: string;
   region: string;
   consentVersion: string;
 }
-export interface Session { accessToken: string; refreshToken?: string; expiresIn: number; tokenType: 'Bearer' }
+export interface Session {
+  accessToken: string; refreshToken?: string; expiresIn: number; tokenType: 'Bearer';
+  accountState?: 'ACTIVE' | 'WAITING_FOR_PARENT';
+}
 export interface Group {
   id: string; name: string; currency: string; status: 'forming' | 'active' | 'disabled'; ownerId: string; memberCount: number;
 }
@@ -17,6 +22,11 @@ export interface MobileApi {
   refresh(refreshToken: string): Promise<Session>;
   groups(accessToken: string, cursor?: string): Promise<GroupPage>;
   logout(accessToken: string): Promise<void>;
+}
+
+export interface MobileInboxApi extends MobileApi {
+  notices(accessToken: string, cursor?: string): Promise<{ items: InboxItem[]; nextCursor?: string }>;
+  markRead(accessToken: string, id: string): Promise<void>;
 }
 
 export class ApiError extends Error {
@@ -31,24 +41,34 @@ function session(value: unknown): Session {
   }
   if (!object(value) || typeof value.accessToken !== 'string' || !value.accessToken.trim() || value.tokenType !== 'Bearer' ||
       !Number.isSafeInteger(value.expiresIn) || Number(value.expiresIn) <= 0 ||
+      (value.accountState !== undefined && value.accountState !== 'ACTIVE' && value.accountState !== 'WAITING_FOR_PARENT') ||
       (value.refreshToken !== undefined && (typeof value.refreshToken !== 'string' || value.refreshToken.length < 16 || value.refreshToken.length > 512))) {
     throw new ApiError(503, 'INVALID_RESPONSE', 'Sign-in is temporarily unavailable. Please try again.');
   }
   return { accessToken: value.accessToken, tokenType: 'Bearer', expiresIn: Number(value.expiresIn),
+    ...(value.accountState === 'WAITING_FOR_PARENT' ? { accountState: 'WAITING_FOR_PARENT' as const } : {}),
     ...(typeof value.refreshToken === 'string' ? { refreshToken: value.refreshToken } : {}) };
 }
 
 // Render fixed, actionable messages instead of untrusted backend detail strings.
 function httpError(status: number, code: string): ApiError {
-  const message = status === 401 ? 'Your code or session has expired. Please sign in again.'
+  const known: Record<string, string> = {
+    PROFILE_REQUIRED: 'Complete your profile and consent to create an account.',
+    INVALID_DATE_OF_BIRTH: 'Enter a valid date of birth in YYYY-MM-DD format.',
+    AGE_OUTSIDE_POLICY: 'This birth date does not meet the current registration age policy. Check the date before continuing.',
+    INVALID_OTP: 'That code is invalid or unavailable. Check it or request a new code.',
+    RESEND_COOLDOWN: 'Please wait before requesting another code.',
+    INVALID_EMAIL: 'Enter a valid email address.',
+  };
+  const message = (Object.hasOwn(known, code) ? known[code] : undefined) ?? (status === 401 ? 'Your code or session has expired. Please sign in again.'
     : status === 403 ? 'This action is not available for your account. Check your details or contact your group owner.'
     : status === 429 ? 'Too many attempts. Wait a little before trying again.'
     : status === 400 ? 'Check the details you entered and try again.'
-    : 'The service is temporarily unavailable. Please try again.';
+    : 'The service is temporarily unavailable. Please try again.');
   return new ApiError(status, code, message);
 }
 
-export function createMobileApi(baseUrl: string, transport: typeof fetch = fetch, timeoutMs = 10_000): MobileApi {
+export function createMobileApi(baseUrl: string, transport: typeof fetch = fetch, timeoutMs = 10_000): MobileInboxApi {
   // Every request has a timeout, avoids cookie-based web sessions, and targets
   // the one configured APISIX/mock origin. No request-body logging is added.
   async function request(path: string, method: string, body?: unknown, token?: string): Promise<unknown> {
@@ -102,6 +122,37 @@ export function createMobileApi(baseUrl: string, transport: typeof fetch = fetch
           status: group.status as Group['status'], memberCount: Number(group.memberCount) };
       });
       return { items, ...(typeof result.nextCursor === 'string' ? { nextCursor: result.nextCursor } : {}) };
+    },
+    async notices(accessToken, cursor) {
+      const result = await request(`/notifications?limit=25${cursor ? `&cursor=${encodeURIComponent(cursor)}` : ''}`,
+        'GET', undefined, accessToken);
+      const invalid = () => new ApiError(503, 'INVALID_RESPONSE', 'Could not load notifications. Please try again.');
+      if (!object(result) || !Array.isArray(result.items) ||
+          (result.nextCursor !== undefined && (typeof result.nextCursor !== 'string' || !result.nextCursor))) {
+        throw invalid();
+      }
+      const items: InboxItem[] = result.items.map((notice: unknown) => {
+        if (!object(notice) || typeof notice.id !== 'string' || !uuid.test(notice.id) ||
+            typeof notice.kind !== 'string' || !notice.kind || typeof notice.title !== 'string' ||
+            typeof notice.read !== 'boolean' || typeof notice.createdAt !== 'string' ||
+            !Number.isFinite(Date.parse(notice.createdAt)) ||
+            (notice.groupId !== undefined && (typeof notice.groupId !== 'string' || !uuid.test(notice.groupId)))) {
+          throw invalid();
+        }
+        return {
+          id: notice.id,
+          kind: notice.kind,
+          title: notice.title,
+          read: notice.read,
+          createdAt: notice.createdAt,
+          ...(typeof notice.groupId === 'string' ? { groupId: notice.groupId } : {}),
+        };
+      });
+      return { items, ...(typeof result.nextCursor === 'string' ? { nextCursor: result.nextCursor } : {}) };
+    },
+    async markRead(accessToken, id) {
+      if (!uuid.test(id)) throw new ApiError(400, 'INVALID_IDENTIFIER', 'Invalid notification.');
+      await request(`/notifications/${id}/read`, 'PUT', undefined, accessToken);
     },
     async logout(accessToken) { await request('/auth/session', 'DELETE', undefined, accessToken); },
   };

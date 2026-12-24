@@ -1,4 +1,6 @@
+import type { EventProps } from '../events-ui/screen';
 import { Roster } from './RosterForm';
+import { JoinApprovals } from './JoinApprovals';
 import { Location } from '../location-ui/Location';
 import type { MapProps } from '../location-ui/model';
 import type { LocationBridgeFactory } from '../location-ui/LiveLocation';
@@ -8,6 +10,7 @@ import type { MemberSessionAccess } from '../member-ui/session';
 import { createWebClient } from '../realtime-client/web';
 import { createNativeClient } from '../realtime-client/native';
 import type { Snapshot } from '../location-ui/model';
+import { memberName, type NamedMember } from '../member-ui/names';
 type Group = {
   id: string;
   name: string;
@@ -15,12 +18,7 @@ type Group = {
   memberCount: number;
   ownerId: string;
 };
-type Member = { userId: string; role: string; displayName?: string };
-
-function memberLabel(member: Member) {
-  return member.displayName && member.displayName !== member.userId
-    ? member.displayName + ' (' + member.userId + ')' : 'Member ' + member.userId;
-}
+type Member = NamedMember;
 type Controls = {
   MapView: ComponentType<MapProps>;
   GroupCard?: ComponentType<{
@@ -47,6 +45,21 @@ type Controls = {
   locationOrigin?: string;
   locationBridge?: LocationBridgeFactory;
   feed?: { origin: string; socketUrl: string; platform: 'web' | 'mobile' };
+  Events?: ComponentType<EventProps>;
+  /** Only real member apps on web and mobile pass this; demo screens show no calls. */
+  Calls?: ComponentType<{
+    groupId: string;
+    members: Member[];
+    version: number;
+    session: MemberSessionAccess;
+    origin?: string;
+  }>;
+  Expenses?: ComponentType<{
+    groupId: string; members: Member[]; session: MemberSessionAccess; origin: string;
+    Button: Controls['Button']; Field: Controls['Field']; Line: Controls['Line'];
+  }>;
+  /** Open this circle, for example when a call from it is answered on another page. */
+  openGroup?: string;
 };
 export function Groups({
   MapView,
@@ -56,11 +69,11 @@ export function Groups({
   Field,
   Line,
   initial = '',
-  session, locationOrigin, locationBridge, feed,
+  session, locationOrigin, locationBridge, feed, Calls, Events, Expenses, openGroup,
 }: Controls) {
   const [account, switchTo] = useState(1);
   if (session?.identity) return <Panel key={session.identity.userId + '/' + session.identity.sessionId}
-    {...{ account: 0, MapView, GroupCard, origin, Button, Field, Line, initial, session, locationOrigin, locationBridge, feed }} />;
+    {...{ account: 0, MapView, GroupCard, origin, Button, Field, Line, initial, session, locationOrigin, locationBridge, feed, Calls, Events, Expenses, openGroup }} />;
   return (
     <>
       <Line text={'Local demo · User ' + account} />
@@ -91,7 +104,7 @@ function Panel({
   Field,
   Line,
   initial,
-  session, locationOrigin, locationBridge, feed,
+  session, locationOrigin, locationBridge, feed, Calls, Events, Expenses, openGroup,
 }: Controls & { account: number }) {
   const snapshots = useRef(new ConditionalSnapshots());
   const [groups, setGroups] = useState<Group[]>([]),
@@ -106,6 +119,8 @@ function Panel({
   const owner = session?.identity ? active?.ownerId === session.identity.userId : active?.ownerId.startsWith(String(account));
   const [liveSnapshot, setLiveSnapshot] = useState<Snapshot>();
   const [connection, setConnection] = useState('');
+  const [updates, setUpdates] = useState(0);
+  const [refreshes, setRefreshes] = useState(0);
   async function api(
     path = '',
     method = 'GET',
@@ -113,13 +128,14 @@ function Panel({
     invite?: string,
     signal?: AbortSignal,
   ) {
-    if (method === 'GET') {
+    // The cached reader sends no invitation token, so previews use a plain request.
+    if (method === 'GET' && !invite) {
       return snapshots.current.json(origin + '/v1/groups' + path, {
         signal, credentials: 'omit',
         headers: { Authorization: 'Bearer ' + (session ? await session.access(signal) : 'local-' + account) },
       });
     }
-    snapshots.current.clear();
+    if (method !== 'GET') snapshots.current.clear();
     const res = await fetch(origin + '/v1/groups' + path, {
       method,
       signal,
@@ -157,6 +173,7 @@ function Panel({
     const current = list.find((g) => g.id === next);
     setMembers(current ? (await api('/' + next + '/members')).items : []);
     select(current ? next : '');
+    setRefreshes(count => count + 1);
   }
   async function run(fn: () => Promise<void>) {
     setBusy(true);
@@ -170,8 +187,12 @@ function Panel({
     }
   }
   useEffect(() => {
-    void run(() => refresh());
+    void run(() => refresh(openGroup));
   }, []);
+  // Wait for the first list, so the slower of two loads cannot close the circle again.
+  useEffect(() => {
+    if (refreshes && openGroup && openGroup !== id) void run(() => refresh(openGroup));
+  }, [openGroup, refreshes > 0]);
   // One group feed refreshes membership and Location together using the same verified actor.
   useEffect(() => {
     if (!session?.identity || !feed || active?.status !== 'active') return;
@@ -198,6 +219,7 @@ function Panel({
         const data = value as { current: Group; members: { items: Member[] }; locations: Snapshot };
         setGroups(previous => previous.map(group => group.id === data.current.id ? data.current : group));
         setMembers(data.members.items); setLiveSnapshot(data.locations);
+        setUpdates(count => count + 1);
       },
       clear: () => {
         if (!alive) return;
@@ -233,15 +255,21 @@ function Panel({
     <Button disabled={busy} label={label} press={() => void run(fn)} />
   );
   const respond = (decision: string) => async () => {
-    await api('/invites/response', 'POST', { decision }, token);
+    const answer = await api('/invites/response', 'POST', { decision }, token);
     setToken('');
     await refresh();
-    say(decision === 'accept' ? 'Joined group' : 'Invitation declined');
+    if (answer?.status === 'waiting_for_parent') say('Your parent must approve this circle before you join.');
+    else say(decision === 'accept' ? 'Joined group' : 'Invitation declined');
   };
   return (
     <>
       <Line text={busy ? 'Working…' : message || 'My groups'} />
       {session && connection && <Line text={connection} />}
+      {refreshes > 0 && (
+        <JoinApprovals Button={Button} Line={Line} version={refreshes}
+          load={() => api('/join-approvals')}
+          decide={(approvalId, decision) => api('/join-approvals/' + approvalId, 'POST', { decision })} />
+      )}
       {groups.map((group) => GroupCard ? (
         <GroupCard key={group.id} name={group.name} memberCount={group.memberCount}
           status={group.status} disabled={busy} open={() => void run(() => refresh(group.id))} />
@@ -250,6 +278,10 @@ function Panel({
           {action(group.name + ' · ' + group.memberCount + ' · ' + group.status, () => refresh(group.id))}
         </React.Fragment>
       ))}
+      {Events && session && active?.status === 'active' && (
+        <Events key={'events/' + active.id} groupId={active.id} groupName={active.name}
+          session={session} origin={origin} version={updates} />
+      )}
       <Field label="Group name" value={name} change={setName} />
       {action('Create group', async () => {
         const g = await api('', 'POST', { name });
@@ -265,36 +297,56 @@ function Panel({
       />
       {active && (
         <>
+          {/* Keyed by group, so switching circles closes the old call's media. */}
+          {Calls && session && active.status === 'active' && (
+            <Calls
+              key={'calls/' + id}
+              groupId={id}
+              members={members}
+              version={updates}
+              session={session}
+              origin={origin}
+            />
+          )}
+          {Expenses && session && active.status === 'active' && (
+            <Expenses key={'expenses/' + id} groupId={id} members={members} session={session}
+              {...{ origin, Button, Field, Line }} />
+          )}
           {active.status === 'active' && (
-            <Location key={id} {...{ id, account, MapView, Line, Button, session, locationOrigin, locationBridge }}
-              labels={Object.fromEntries(members.map(member => [member.userId,
-                member.displayName && member.displayName !== member.userId
-                  ? member.displayName : 'Member ' + member.userId]))}
-              liveMode={Boolean(session && feed)} liveSnapshot={liveSnapshot} />
+            <Location
+              key={'location/' + id}
+              {...{ id, account, members, MapView, Line, Button, session, locationOrigin, locationBridge }}
+              liveMode={Boolean(session && feed)}
+              liveSnapshot={liveSnapshot}
+            />
           )}
           <Line text={active.name + ' · Members'} />
-          {members.map((m) => (
-            <React.Fragment key={m.userId}>
-              <Line text={(session ? memberLabel(m) : 'User ' + m.userId[0]) + ' · ' + m.role} />
-              {owner && m.role === 'member' && (
-                <>
-                  {action(
-                    session ? 'Transfer ownership to ' + memberLabel(m) : 'Transfer ownership to user ' + m.userId[0],
-                    async () => {
-                      await api('/' + id + '/owner', 'PUT', {
-                        newOwnerId: m.userId,
-                      });
+          {members.map((m) => {
+            const person = memberName(members, m.userId);
+            const self = session?.identity?.userId === m.userId;
+            return (
+              <React.Fragment key={m.userId}>
+                <Line text={(self ? 'You' : person) + ' · ' + m.role} />
+                {owner && m.role === 'member' && (
+                  <>
+                    {action(
+                      'Transfer ownership to ' + person,
+                      async () => {
+                        await api('/' + id + '/owner', 'PUT', {
+                          newOwnerId: m.userId,
+                        });
+                        await refresh();
+                      },
+                    )}
+                    {action('Remove ' + person, async () => {
+                      await api('/' + id + '/members/' + m.userId, 'DELETE');
                       await refresh();
-                    },
-                  )}
-                  {action(session ? 'Remove ' + memberLabel(m) : 'Remove user ' + m.userId[0], async () => {
-                    await api('/' + id + '/members/' + m.userId, 'DELETE');
-                    await refresh();
-                  })}
-                </>
-              )}
-            </React.Fragment>
-          ))}
+                    })}
+                  </>
+                )}
+              </React.Fragment>
+            );
+          })}
           {owner ? (
             <>
               <Field

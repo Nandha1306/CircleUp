@@ -1,0 +1,239 @@
+import { createHash, randomUUID } from 'node:crypto';
+import type pg from 'pg';
+import { BalanceError, calculateBalances, type LedgerExpense, type LedgerSettlement } from './balances.js';
+import { ExpenseError } from './errors.js';
+import { assertEnabled, lockLedger } from './repository.js';
+import { normalizedId } from './split.js';
+import type { PolicyContext } from './policies.js';
+
+export type Settlement = {
+  id: string;
+  fromUserId: string;
+  toUserId: string;
+  amountMinor: string;
+  status: 'pending' | 'confirmed';
+};
+
+export type SettlementInput = { toUserId: string; amountMinor: string };
+
+export function parseSettlement(value: unknown): SettlementInput {
+  if (!value || typeof value !== 'object' || Array.isArray(value)) {
+    throw new ExpenseError(400, 'INVALID_SETTLEMENT');
+  }
+  const body = value as Record<string, unknown>;
+  if (Object.keys(body).length !== 2 || !('toUserId' in body) || !('amountMinor' in body) ||
+      typeof body.amountMinor !== 'string' || body.amountMinor.length > 18 ||
+      !/^[1-9][0-9]{0,17}$/.test(body.amountMinor) || /[^0-9]/.test(body.amountMinor)) {
+    throw new ExpenseError(400, 'INVALID_SETTLEMENT');
+  }
+  return { toUserId: normalizedId(body.toUserId), amountMinor: body.amountMinor };
+}
+
+type SettlementRow = {
+  id: string;
+  from_user_id: string;
+  to_user_id: string;
+  amount_minor: string;
+  status: Settlement['status'];
+};
+
+function settlementView(row: SettlementRow): Settlement {
+  return {
+    id: row.id, fromUserId: row.from_user_id, toUserId: row.to_user_id,
+    amountMinor: row.amount_minor, status: row.status,
+  };
+}
+
+function checkedCurrency(currency: string) {
+  if (typeof currency !== 'string' || currency.length !== 3 || !/^[A-Z]{3}$/.test(currency)) {
+    throw new ExpenseError(503, 'GROUP_CURRENCY_UNAVAILABLE');
+  }
+}
+
+/** Group-bound keyset pages keep a growing payment history bounded. */
+export async function listSettlements(
+  pool: pg.Pool, groupId: string, currency: string, limit: number, cursor?: string,
+  context: PolicyContext = {},
+) {
+  checkedCurrency(currency);
+  let position: { id: string; createdAt: string } | undefined;
+  if (cursor !== undefined) {
+    try {
+      if (cursor.length > 512 || !/^[A-Za-z0-9_-]+$/.test(cursor)) throw Error();
+      const value = JSON.parse(Buffer.from(cursor, 'base64url').toString('utf8'));
+      if (!value || value.kind !== 'settlements' || value.groupId !== groupId ||
+          normalizedId(value.id) !== value.id || typeof value.createdAt !== 'string' ||
+          new Date(value.createdAt).toISOString() !== value.createdAt) throw Error();
+      position = value;
+    } catch {
+      throw new ExpenseError(400, 'INVALID_CURSOR');
+    }
+  }
+  const client = await pool.connect();
+  try {
+    await client.query('BEGIN ISOLATION LEVEL REPEATABLE READ');
+    await assertEnabled(client, context);
+    const { rows: [ledger] } = await client.query(
+      'SELECT currency FROM expense_ledgers WHERE group_id=$1', [groupId],
+    );
+    if (ledger && ledger.currency !== currency) throw new ExpenseError(503, 'GROUP_CURRENCY_UNAVAILABLE');
+    const { rows } = await client.query<SettlementRow & { created_at: Date }>(
+      `SELECT id,from_user_id,to_user_id,amount_minor,status,created_at
+        FROM expense_settlements WHERE group_id=$1
+        AND ($2::timestamptz IS NULL OR (created_at,id)<($2::timestamptz,$3::uuid))
+        ORDER BY created_at DESC,id DESC LIMIT $4`,
+      [groupId, position?.createdAt ?? null, position?.id ?? null, limit + 1],
+    );
+    const page = rows.slice(0, limit);
+    const last = page.at(-1);
+    const nextCursor = rows.length > limit && last ? Buffer.from(JSON.stringify({
+      kind: 'settlements', groupId, createdAt: last.created_at.toISOString(), id: last.id,
+    })).toString('base64url') : undefined;
+    await client.query('COMMIT');
+    return { items: page.map(settlementView), ...(nextCursor ? { nextCursor } : {}) };
+  } catch (error) {
+    await client.query('ROLLBACK');
+    throw error;
+  } finally {
+    client.release();
+  }
+}
+
+export async function getBalances(pool: pg.Pool, groupId: string, currency: string, context: PolicyContext = {}) {
+  checkedCurrency(currency);
+  const client = await pool.connect();
+  try {
+    // Every query sees the same committed ledger, including the policy.
+    await client.query('BEGIN ISOLATION LEVEL REPEATABLE READ');
+    await assertEnabled(client, context);
+    const { rows: [ledger] } = await client.query(
+      'SELECT currency FROM expense_ledgers WHERE group_id=$1', [groupId],
+    );
+    if (ledger && ledger.currency !== currency) throw new ExpenseError(503, 'GROUP_CURRENCY_UNAVAILABLE');
+    const { rows: expenses } = await client.query<{
+      id: string; payer_id: string; total_minor: string; currency: string;
+    }>('SELECT id,payer_id,total_minor,currency FROM expenses WHERE group_id=$1', [groupId]);
+    const { rows: shares } = await client.query<{
+      expense_id: string; user_id: string; amount_minor: string;
+    }>(
+      'SELECT s.expense_id,s.user_id,s.amount_minor FROM expense_shares s JOIN expenses e ON e.id=s.expense_id WHERE e.group_id=$1',
+      [groupId],
+    );
+    const byExpense = new Map<string, LedgerExpense['shares'][number][]>();
+    for (const share of shares) {
+      const list = byExpense.get(share.expense_id) ?? [];
+      list.push({ userId: share.user_id, amountMinor: share.amount_minor });
+      byExpense.set(share.expense_id, list);
+    }
+    const ledgerExpenses: LedgerExpense[] = expenses.map(row => ({
+      id: row.id, payerId: row.payer_id, totalMinor: row.total_minor,
+      currency: row.currency, shares: byExpense.get(row.id) ?? [],
+    }));
+    const { rows: settlements } = await client.query<SettlementRow>(
+      "SELECT * FROM expense_settlements WHERE group_id=$1 AND status='confirmed'", [groupId],
+    );
+    const ledgerSettlements: LedgerSettlement[] = settlements.map(settlementView);
+    const result = calculateBalances(currency, ledgerExpenses, ledgerSettlements);
+    await client.query('COMMIT');
+    return result;
+  } catch (error) {
+    await client.query('ROLLBACK');
+    if (error instanceof BalanceError) throw new ExpenseError(503, 'EXPENSES_UNAVAILABLE');
+    throw error;
+  } finally {
+    client.release();
+  }
+}
+
+export async function createSettlement(pool: pg.Pool, args: {
+  groupId: string; actorId: string; key: string; input: SettlementInput; currency: string;
+  policyContext?: PolicyContext;
+}): Promise<Settlement> {
+  const { groupId, actorId, key, input, currency } = args;
+  if (actorId === input.toUserId) throw new ExpenseError(400, 'SELF_SETTLEMENT');
+  const fingerprint = createHash('sha256').update(JSON.stringify(input)).digest('hex');
+  const client = await pool.connect();
+  try {
+    await client.query('BEGIN');
+    await assertEnabled(client, args.policyContext);
+    await lockLedger(client, groupId, currency);
+    const { rows: [existing] } = await client.query<SettlementRow & { fingerprint: string }>(
+      'SELECT * FROM expense_settlements WHERE group_id=$1 AND from_user_id=$2 AND idempotency_key=$3',
+      [groupId, actorId, key],
+    );
+    if (existing) {
+      if (existing.fingerprint !== fingerprint) throw new ExpenseError(409, 'IDEMPOTENCY_CONFLICT');
+      await client.query('COMMIT');
+      return settlementView(existing);
+    }
+    const { rows: [row] } = await client.query<SettlementRow>(
+      `INSERT INTO expense_settlements(id,group_id,currency,from_user_id,to_user_id,amount_minor,idempotency_key,fingerprint)
+        VALUES ($1,$2,$3,$4,$5,$6,$7,$8) RETURNING *`,
+      [randomUUID(), groupId, currency, actorId, input.toUserId, input.amountMinor, key, fingerprint],
+    );
+    await client.query('COMMIT');
+    return settlementView(row);
+  } catch (error) {
+    await client.query('ROLLBACK');
+    throw error;
+  } finally {
+    client.release();
+  }
+}
+
+export async function confirmSettlement(pool: pg.Pool, args: {
+  groupId: string; actorId: string; settlementId: string; key: string; currency: string; requestId: string;
+  policyContext?: PolicyContext;
+}): Promise<Settlement> {
+  const { groupId, actorId, settlementId, key, currency, requestId } = args;
+  const client = await pool.connect();
+  try {
+    await client.query('BEGIN');
+    await assertEnabled(client, args.policyContext);
+    // Do not create a ledger for a nonexistent settlement.
+    const { rows: [ledger] } = await client.query(
+      'SELECT currency FROM expense_ledgers WHERE group_id=$1 FOR UPDATE', [groupId],
+    );
+    if (!ledger) throw new ExpenseError(404, 'SETTLEMENT_NOT_FOUND');
+    checkedCurrency(currency);
+    if (ledger.currency !== currency) throw new ExpenseError(409, 'GROUP_CURRENCY_CHANGED');
+    const { rows: [row] } = await client.query<SettlementRow>(
+      'SELECT * FROM expense_settlements WHERE group_id=$1 AND id=$2 FOR UPDATE', [groupId, settlementId],
+    );
+    if (!row) throw new ExpenseError(404, 'SETTLEMENT_NOT_FOUND');
+    if (row.to_user_id !== actorId) throw new ExpenseError(403, 'SETTLEMENT_ACCESS_DENIED');
+    const { rows: [receipt] } = await client.query<{ settlement_id: string }>(
+      'SELECT settlement_id FROM expense_confirmation_receipts WHERE group_id=$1 AND recipient_id=$2 AND idempotency_key=$3',
+      [groupId, actorId, key],
+    );
+    if (receipt && receipt.settlement_id !== settlementId) throw new ExpenseError(409, 'IDEMPOTENCY_CONFLICT');
+    if (!receipt) {
+      await client.query(
+        'INSERT INTO expense_confirmation_receipts(group_id,recipient_id,idempotency_key,settlement_id) VALUES ($1,$2,$3,$4)',
+        [groupId, actorId, key, settlementId],
+      );
+    }
+    if (row.status === 'confirmed') {
+      await client.query('COMMIT');
+      return settlementView(row);
+    }
+    const { rows: [confirmed] } = await client.query<SettlementRow & { confirmed_at: Date }>(
+      "UPDATE expense_settlements SET status='confirmed',confirmed_at=clock_timestamp() WHERE id=$1 RETURNING *",
+      [settlementId],
+    );
+    const eventId = randomUUID();
+    const event = {
+      id: eventId, type: 'settlement.confirmed', version: 1, source: 'expenses',
+      occurredAt: confirmed.confirmed_at.toISOString(), subject: groupId, requestId,
+      data: { groupId, settlementId },
+    };
+    await client.query('INSERT INTO expense_event_outbox(id,payload) VALUES ($1,$2)', [eventId, event]);
+    await client.query('COMMIT');
+    return settlementView(confirmed);
+  } catch (error) {
+    await client.query('ROLLBACK');
+    throw error;
+  } finally {
+    client.release();
+  }
+}

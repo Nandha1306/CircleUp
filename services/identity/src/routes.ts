@@ -17,6 +17,8 @@ import { IdentityError } from './registration/errors.js';
 import type { RegistrationOperations, RegistrationProfile, SessionFactory } from './registration/types.js';
 import type { AdminService } from './admin.js';
 import type { ProfileService } from './profile.js';
+import type { GuardianService } from './guardians/service.js';
+import { registerGuardians } from './guardians/routes.js';
 import { parseScope, parseUpdate, type IdentityPolicies } from './policies.js';
 import { policyMatch } from '../../../packages/server/policy-http.js';
 
@@ -29,6 +31,7 @@ export interface IdentityDependencies {
   adminWebOrigin?: string;
   admin?: AdminService;
   profile?: ProfileService;
+  guardians?: GuardianService;
   policies?: IdentityPolicies;
 }
 
@@ -148,10 +151,8 @@ export function register(app: FastifyInstance, dependencies?: IdentityDependenci
       body.expectedVersion, body.reason, request.id, policyMatch(request, body.expectedVersion));
   });
 
-  async function profileAccount(request: FastifyRequest) {
-    if (!dependencies?.sessions || !dependencies.profile) {
-      throw new IdentityError(503, 'DEPENDENCY_UNAVAILABLE', 'Identity profile is unavailable');
-    }
+  /** Read the access credential after checking which kind of client is calling. */
+  function memberCredential(request: FastifyRequest): string {
     // Browsers omit Origin on same-origin GETs; Fetch Metadata still identifies that read.
     // Writes continue to require the existing exact-Origin transport check.
     const sameOriginRead = request.method === 'GET' &&
@@ -160,8 +161,15 @@ export function register(app: FastifyInstance, dependencies?: IdentityDependenci
       request.headers['sec-fetch-site'] === 'same-origin';
     const client = sameOriginRead
       ? 'web'
-      : sessionClient(request, dependencies.webOrigin!, dependencies.adminWebOrigin);
-    const identity = await dependencies.sessions.authenticate(accessCredential(request, client));
+      : sessionClient(request, dependencies!.webOrigin!, dependencies!.adminWebOrigin);
+    return accessCredential(request, client);
+  }
+
+  async function profileAccount(request: FastifyRequest) {
+    if (!dependencies?.sessions || !dependencies.profile) {
+      throw new IdentityError(503, 'DEPENDENCY_UNAVAILABLE', 'Identity profile is unavailable');
+    }
+    const identity = await dependencies.sessions.authenticate(memberCredential(request));
     return { accountId: identity.accountId, profile: dependencies.profile };
   }
 
@@ -186,6 +194,13 @@ export function register(app: FastifyInstance, dependencies?: IdentityDependenci
     const { accountId, profile } = await profileAccount(request);
     return profile.rename(accountId, request.body.displayName);
   });
+
+  registerGuardians(app, dependencies?.guardians, async request => {
+    if (!dependencies?.sessions) {
+      throw new IdentityError(503, 'DEPENDENCY_UNAVAILABLE', 'Identity is unavailable');
+    }
+    return (await dependencies.sessions.authenticateWaiting(memberCredential(request))).accountId;
+  }, assertProperties);
 
   // Convert expected and unexpected failures into stable Problem JSON without leaking provider details.
   app.setErrorHandler<FastifyError>((error, request, reply) => {

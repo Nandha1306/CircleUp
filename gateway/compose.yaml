@@ -21,6 +21,9 @@ services:
       - location
       - media
       - notifications
+      - expenses
+      - calls
+      - events
   identity:
     # All APIs follow this pattern: own image, own certificate and private DNS.
     build: {context: .., dockerfile: services/identity/Dockerfile}
@@ -42,9 +45,30 @@ services:
     build: {context: .., dockerfile: services/media/Dockerfile}
     volumes: ["../.tmp/gateway/media:/run/tls:ro"]
     networks: [backend]
+  events:
+    build: {context: .., dockerfile: services/events/Dockerfile}
+    volumes: ["../.tmp/gateway/events:/run/tls:ro"]
+    networks: [backend]
   notifications:
     build: {context: .., dockerfile: services/notifications/Dockerfile}
     volumes: ["../.tmp/gateway/notifications:/run/tls:ro"]
+    networks: [backend]
+  expenses:
+    build: {context: .., dockerfile: services/expenses/Dockerfile}
+    volumes: ["../.tmp/gateway/expenses:/run/tls:ro"]
+    networks: [backend]
+  calls:
+    build: {context: .., dockerfile: services/calls/Dockerfile}
+    volumes: ["../.tmp/gateway/calls:/run/tls:ro"]
+    # Calls stops at startup without these. Supply them from your shell; never commit values.
+    environment:
+      CALLS_DATABASE_URL: ${CALLS_DATABASE_URL:-}
+      LIVEKIT_API_URL: ${LIVEKIT_API_URL:-}
+      LIVEKIT_API_KEY: ${LIVEKIT_API_KEY:-}
+      LIVEKIT_API_SECRET: ${LIVEKIT_API_SECRET:-}
+      CALLS_SIGNALING_URL: ${CALLS_SIGNALING_URL:-}
+      # Empty keeps the private Events listener (port 9109) off.
+      CALLS_CONTROL_EVENTS_FINGERPRINT: ${CALLS_CONTROL_EVENTS_FINGERPRINT:-}
     networks: [backend]
 networks:
   # A Compose network provides DNS and container connectivity. It is not a

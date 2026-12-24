@@ -24,6 +24,11 @@ class PostgresRegistrationTransaction implements RegistrationTransaction {
     await new SessionQueries(this.client).createSession(session, refresh);
   }
 
+  /** Read the parent rule's facts on this connection, where the new account is already visible. */
+  lockGuardianFacts(accountId: string) {
+    return new SessionQueries(this.client).lockGuardianFacts(accountId);
+  }
+
   /** Map SQL timestamp/column names to the shared OTP record; do not evaluate the code here. */
   async findChallenge(email: string): Promise<OtpChallenge | undefined> {
     const row = (await this.client.query<ChallengeRow>('SELECT * FROM identity.email_challenges WHERE email=$1', [email])).rows[0];

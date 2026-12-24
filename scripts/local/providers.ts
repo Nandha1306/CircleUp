@@ -7,12 +7,15 @@ import { createServer } from 'node:net';
 import { request } from 'node:https';
 import { generateKeyPair, exportSPKI } from 'jose';
 import { ProfileService } from '../../services/identity/src/profile.js';
-import { PostgresProfileRepository } from '../../services/identity/src/profile-repository.js';
+import { GuardianRepository } from '../../services/identity/src/guardians/repository.js';
+import { GuardianService } from '../../services/identity/src/guardians/service.js';
+import { PostgresDisplayNames, PostgresProfileRepository } from '../../services/identity/src/profile-repository.js';
 import pg from 'pg';
 import { createService } from '../../packages/server/index.js';
 import { register as identityRoutes } from '../../services/identity/src/routes.js';
 import { register as groupRoutes } from '../../services/groups/src/routes.js';
 import { register as locationRoutes } from '../../services/location/src/routes.js';
+import { register as callRoutes } from '../../services/calls/src/routes.js';
 import { createIdentityPool } from '../../services/identity/src/registration/database.js';
 import { migrateIdentity } from '../../services/identity/src/registration/migrate.js';
 import { IdentityPolicies } from '../../services/identity/src/policies.js';
@@ -42,6 +45,18 @@ import { realtimePool, migrateRealtime } from '../../services/realtime/src/event
 import { MemberSession } from '../../packages/member-ui/session.js';
 import { AdminService } from '../../services/identity/src/admin.js';
 
+/** Ask the system for a port that is free right now. */
+function freePort(): Promise<number> {
+  return new Promise((resolve, reject) => {
+    const server = createServer();
+    server.once('error', reject);
+    server.listen(0, '127.0.0.1', () => {
+      const { port } = server.address() as { port: number };
+      server.close(() => resolve(port));
+    });
+  });
+}
+
 /** Share actual feature providers between local development and isolated acceptance; email and certificates are local fixtures. */
 export async function startLocalProviders(options: {
   webOrigin?: string;
@@ -62,10 +77,7 @@ export async function startLocalProviders(options: {
   for (const [file, from] of [['key.pem', 'groups-key.pem'], ['cert.pem', 'groups.pem'], ['ca.pem', 'ca.pem']]) {
     writeFileSync(join(groupTls, file), certificate.read(from));
   }
-  const frontendPort = await new Promise<number>((resolve, reject) => {
-    const server = createServer(); server.once('error', reject);
-    server.listen(0, '127.0.0.1', () => { const port = (server.address() as { port: number }).port; server.close(() => resolve(port)); });
-  });
+  const frontendPort = await freePort();
   const webOrigin = options.webOrigin ?? `https://127.0.0.1:${frontendPort}`;
   setEnvironment('CIRCLEUP_LOCAL', '1'); setEnvironment('CIRCLEUP_LOCAL_TLS_DIR', tls);
   setEnvironment('MEMBER_WEB_ORIGIN', webOrigin);
@@ -81,15 +93,23 @@ export async function startLocalProviders(options: {
   const realtime = realtimePool();
   await migrateIdentity(identityPool); await migrateDomain(groups, 'groups'); await migrateDomain(locations, 'location');
   await migrateRealtime(realtime);
+  // Calls needs a LiveKit server, so suites without one run these providers unchanged.
+  const callsEnabled = Boolean(process.env.CALLS_TEST_URL && process.env.LIVEKIT_API_URL &&
+    process.env.LIVEKIT_API_KEY && process.env.LIVEKIT_API_SECRET);
+  const callsPool = callsEnabled ? new pg.Pool({ connectionString: process.env.CALLS_TEST_URL }) : undefined;
+  if (callsPool) await migrateDomain(callsPool, 'calls');
   const tokens = new AccessTokens(config);
   const registration = new RegistrationService(new PostgresRegistrationRepository(identityPool), randomBytes(32));
   const sessions = new SessionService(new SessionRepository(identityPool), tokens);
+  const guardians = new GuardianService(new GuardianRepository(identityPool));
   const mailbox = new FakeOtpMailbox();
   const adminGrantsFile = join(tls, 'admin-grants.json');
   writeFileSync(adminGrantsFile, '[]');
   const eligibility = await startEligibility(new EligibilityService(new PostgresEligibilityAccounts(identityPool)), {
     host: '127.0.0.1', port: 0, allowedClientFingerprint: certificate.groupsFingerprint,
     sessions,
+    guardians,
+    profiles: new PostgresDisplayNames(identityPool),
     credentials: grpc.ServerCredentials.createSsl(certificate.read('ca.pem'), [{ private_key: certificate.read('server-key.pem'), cert_chain: certificate.read('server.pem') }], true),
   });
   setEnvironment('GROUPS_IDENTITY_TARGET', '127.0.0.1:' + eligibility.port);
@@ -98,7 +118,7 @@ export async function startLocalProviders(options: {
   setEnvironment('MEMBER_IDENTITY_TLS_DIR', groupTls);
   const identity = createService('identity', app => identityRoutes(app, { registration, delivery: mailbox,
     profile: new ProfileService(new PostgresProfileRepository(identityPool)),
-    sessions, webOrigin, adminWebOrigin: options.adminWebOrigin, admin: new AdminService(identityPool, sessions, tokens, adminGrantsFile),
+    sessions, guardians, webOrigin, adminWebOrigin: options.adminWebOrigin, admin: new AdminService(identityPool, sessions, tokens, adminGrantsFile),
     policies: new IdentityPolicies(identityPool),
     session: (account, writer) => sessions.create(account, writer) }));
   const groupApp = createService('groups', groupRoutes);
@@ -107,6 +127,27 @@ export async function startLocalProviders(options: {
   setEnvironment('LOCATION_GROUPS_PORT', String(membership.port));
   setEnvironment('LOCATION_GROUPS_TLS_DIR', groupTls);
   const location = createService('location', locationRoutes);
+  let calls: ReturnType<typeof createService> | undefined;
+  let callsControl: { target: string; tlsDirectory: string } | undefined;
+  if (callsEnabled) {
+    setEnvironment('CALLS_DATABASE_URL', process.env.CALLS_TEST_URL!);
+    setEnvironment('CALLS_GROUPS_TARGET', '127.0.0.1:' + membership.port);
+    setEnvironment('CALLS_GROUPS_TLS_DIR', groupTls);
+
+    // Events gets its own certificate, because Calls accepts no other service here.
+    const eventsTls = mkdtempSync(join(tmpdir(), 'circleup-events-'));
+    writeFileSync(join(eventsTls, 'key.pem'), certificate.read('events-key.pem'));
+    writeFileSync(join(eventsTls, 'cert.pem'), certificate.read('events.pem'));
+    writeFileSync(join(eventsTls, 'ca.pem'), certificate.read('ca.pem'));
+
+    const controlPort = await freePort();
+    setEnvironment('CALLS_CONTROL_PORT', String(controlPort));
+    setEnvironment('CALLS_CONTROL_TLS_DIR', tls);
+    setEnvironment('CALLS_CONTROL_EVENTS_FINGERPRINT', certificate.eventsFingerprint);
+    callsControl = { target: 'localhost:' + controlPort, tlsDirectory: eventsTls };
+
+    calls = createService('calls', app => callRoutes(app));
+  }
   const member = new MembershipClient('localhost:' + membership.port, grpc.credentials.createSsl(
     certificate.read('ca.pem'), certificate.read('groups-key.pem'), certificate.read('groups.pem'),
   ));
@@ -117,7 +158,9 @@ export async function startLocalProviders(options: {
   // Fastify's custom serverFactory address label defaults to HTTP even for our HTTPS server.
   // Linux containers reach the host bridge, not its loopback listener. Only expose
   // these non-production fixture listeners when gateway acceptance requires mTLS.
-  const gatewayFixture = process.env.A06_GATEWAY_TEST === '1' || process.env.RELEASE_GATEWAY_TEST === '1';
+  const gatewayFixture = process.env.CU122_ACCEPTANCE === '1' ||
+    process.env.CU032_ACCEPTANCE === '1' ||
+    process.env.CU058_ACCEPTANCE === '1' || process.env.A06_GATEWAY_TEST === '1' || process.env.RELEASE_GATEWAY_TEST === '1';
   const fixtureHost = gatewayFixture && process.env.CIRCLEUP_LOCAL_MTLS === '1' && process.platform !== 'win32'
     ? '0.0.0.0'
     : '127.0.0.1';
@@ -126,10 +169,12 @@ export async function startLocalProviders(options: {
   const urls = { identity: await address(identity), groups: await address(groupApp),
     location: await address(location), realtime: (await rt.listen({ host: fixtureHost, port: 0 }))
       .replace('http:', 'https:').replace('0.0.0.0', '127.0.0.1') };
-  const sources = ['groups', 'location', 'identity', 'media'] as const;
+  const callsUrl = calls ? await address(calls) : undefined;
+  const sources = ['groups', 'location', 'identity', 'media', 'calls'] as const;
   const streams = sources.map(source => new EventStream(process.env.EVENTS_VALKEY_URL!, `${source}.events`, groupFeedName));
   for (const stream of streams) { await stream.ready(); await stream.group(); }
   const publishers = [new ProducerOutbox(groups, 'groups'), new ProducerOutbox(locations, 'location')];
+  const callPublisher = callsPool ? new ProducerOutbox(callsPool, 'calls') : undefined;
   const feeds = streams.map((stream, index) => new GroupFeed(sources[index], stream, replay, realtime, 0));
   let stopped = false; let paused = false;
   let failure: unknown;
@@ -139,6 +184,7 @@ export async function startLocalProviders(options: {
         if (!paused) {
           for (let index = 0; index < publishers.length; index++) await publishers[index].tick(body => streams[index].publish(body));
           await publishPolicy(identityPool, streams[2]);
+          await callPublisher?.tick(body => streams[4].publish(body));
           for (const feed of feeds) await feed.tick();
         }
       } catch (error) { failure = error; }
@@ -166,10 +212,10 @@ export async function startLocalProviders(options: {
     });
     req.once('error', reject); if (init?.body) req.write(init.body instanceof Uint8Array ? init.body : String(init.body)); req.end();
   });
-  const nativeLogin = async (email = randomUUID() + '@example.test') => {
+  const nativeLogin = async (email = randomUUID() + '@example.test', profile = {}) => {
     const session = new MemberSession({ origin: urls.identity, platform: 'mobile', changed: () => {} });
     await session.request(email);
-    await session.verify(email, mailbox.read(email).at(-1)!.code, { displayName: 'Member', dateOfBirth: '2000-01-01', region: 'IN', consentVersion: 'v1' });
+    await session.verify(email, mailbox.read(email).at(-1)!.code, { displayName: 'Member', dateOfBirth: '2000-01-01', region: 'IN', consentVersion: 'v1', ...profile });
     return session;
   };
   const api = async (session: MemberSession, origin: string, path: string, method = 'GET', body?: object, invite?: string, key = randomUUID()) => {
@@ -179,7 +225,7 @@ export async function startLocalProviders(options: {
       body: body ? JSON.stringify(body) : undefined });
     return { status: response.status, body: response.status === 204 ? undefined : await response.json() };
   };
-  return { urls, webOrigin, frontendPort, fixtureHost, membershipPort: membership.port, memberTls: groupTls, tls, adminGrantsFile, identityPool, realtimePool: realtime,
+  return { urls, callsUrl, callsControl, webOrigin, frontendPort, fixtureHost, membershipPort: membership.port, memberTls: groupTls, tls, adminGrantsFile, identityPool, realtimePool: realtime,
     clientTls: { ca: certificate.read('ca.pem'), key: certificate.read('groups-key.pem'), cert: certificate.read('groups.pem') },
     ca: certificate.read('ca.pem'), mailbox, nativeLogin, api, groups, locations, replay, trustedFetch,
     pause(value: boolean) { paused = value; },
@@ -194,6 +240,7 @@ export async function startLocalProviders(options: {
         await close('worker loop', () => loop);
         await close('realtime', () => rt.close());
         await close('location', () => location.close());
+        await close('calls', () => calls?.close());
         await close('groups', () => groupApp.close());
         await close('identity', () => identity.close());
         await close('member', () => member.close());
@@ -203,6 +250,7 @@ export async function startLocalProviders(options: {
         await close('membership RPC', () => membership.server.forceShutdown());
         await close('eligibility RPC', () => eligibility.server.forceShutdown());
         await close('locations pool', () => locations.end());
+        await close('calls pool', () => callsPool?.end());
         await close('realtime pool', () => realtime.end());
         await close('identity pool', () => identityPool.end());
         await close('groups pool', () => groups.end());

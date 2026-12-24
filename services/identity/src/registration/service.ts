@@ -2,6 +2,7 @@
 import { randomUUID } from 'node:crypto';
 import { OtpRules, type OtpIssueResult, type OtpOptions } from '../otp-rules.js';
 import { checkRegistrationAge } from '../registration-age-policy.js';
+import { emailKey } from './email.js';
 import { IdentityError } from './errors.js';
 import type {
   RegistrationOperations,
@@ -23,16 +24,6 @@ export class RegistrationService implements RegistrationOperations {
     this.otp = new OtpRules(secret, options);
   }
 
-  /** Apply the durable account email convention before requesting a transaction. */
-  private emailKey(email: string): string {
-    const trimmed = email.trim();
-    if (!trimmed || trimmed.length > 254 || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(trimmed)) {
-      throw new IdentityError(400, 'INVALID_EMAIL', 'Provide a valid email');
-    }
-    const at = trimmed.lastIndexOf('@');
-    return trimmed.slice(0, at) + trimmed.slice(at).toLowerCase();
-  }
-
   /** Delegate dependency readiness to storage rather than mixing it into business rules. */
   async ready(): Promise<void> {
     await this.repository.ready();
@@ -40,7 +31,7 @@ export class RegistrationService implements RegistrationOperations {
 
   /** Prepare through shared rules and persist inside the lock before returning delivery digits. */
   async issue(email: string): Promise<OtpIssueResult> {
-    const key = this.emailKey(email);
+    const key = emailKey(email);
     return this.repository.transaction(key, async (transaction) => {
       const issued = this.otp.issue(key, await transaction.findChallenge(key));
       if (!issued.issued) return issued;
@@ -65,7 +56,7 @@ export class RegistrationService implements RegistrationOperations {
     profile: RegistrationProfile | undefined,
     session: SessionFactory,
   ): Promise<SessionResponse> {
-    const key = this.emailKey(email);
+    const key = emailKey(email);
     const response = await this.repository.transaction(key, async (transaction) => {
       const now = new Date(this.otp.timestamp());
       if (!Number.isFinite(now.getTime())) throw new Error('Invalid Identity clock');

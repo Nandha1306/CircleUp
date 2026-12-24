@@ -1,6 +1,8 @@
 import { memberMode } from '../../../packages/member-auth/requests.js';
 import { memberAccess } from './member-access.js';
+import { DeletionStore } from './deletions.js';
 import { AlbumStore } from './albums.js';
+import { FolderStore } from './folders.js';
 import { createService } from '../../../packages/server/index.js';
 import { register } from './routes.js';
 import { createMediaPool } from './database.js';
@@ -43,12 +45,13 @@ const membershipPeer = pool && process.env.MEDIA_GROUPS_GRPC_ADDRESS ? new GrpcM
 if (connected && !membershipPeer) throw new Error('Connected Media requires the Groups membership peer');
 const access = connected ? memberAccess(membershipPeer!)
   : { ...demoAccess, ...(membershipPeer ? { membership: membershipPeer.membership.bind(membershipPeer) } : {}) };
-const app = createService('media', (app) => register(app, store && pool && uploads ? { store, uploads, albums: new AlbumStore(pool, objects!), outbox, membershipPeer, policies: new PolicyStore(pool), access } : undefined));
+const app = createService('media', (app) => register(app, store && pool && uploads ? { store, uploads, deletions: new DeletionStore(pool), albums: new AlbumStore(pool, objects!), folders: new FolderStore(pool), outbox, membershipPeer, policies: new PolicyStore(pool), access } : undefined));
 if (store && pool && uploads) {
   pool.on('error', () => app.log.error('Media database connection failed'));
   try {
     await store.ready();
     await uploads.ready();
+    await new DeletionStore(pool).ready();
     await outbox?.ready();
     await membershipPeer?.ready();
   } catch {

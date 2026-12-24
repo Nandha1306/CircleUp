@@ -77,6 +77,15 @@ revocation and membership checks remain the server's responsibility.
 
 ## Navigation handoff
 
+Android Back follows the visible shell route: a group tab returns to group
+overview, a group overview returns to the circles list, and community management
+returns to circles and refreshes them. On the OTP screen, Back returns to email
+only while no request is busy; on the root email screen Android keeps its normal
+Back behavior. These listeners are removed when their route changes. Host
+selection also gates the realtime member and local groups demo flags behind
+`__DEV__`, so a production bundle always proceeds through normal mobile config
+validation and cannot use either alternate host to skip it.
+
 `features/shell/GroupScreen.tsx` exposes `overview`, `photos` and `location`
 render slots. Pavi and the Media owner can supply feature screens using
 `LoginShell`'s `slots` prop without replacing authentication. Defaults are empty
@@ -158,3 +167,13 @@ still clears local tokens and reports that revocation was not confirmed.
 MO-A06 adds the normal Map-slot sharing controls. See [the run guide](features/location/README.md) and [learning lesson](../../learning/mobile/02-android-location-sharing.md). Default-off real GPS, native/deployed acceptance pending.
 
 MO-A05 adds the Photos slot: see [the album guide](../../services/media/album/README.md). Native picker/share/device evidence remains pending.
+
+
+### Onboarding recovery
+
+After a valid code, Identity may request a registration profile or reject the
+birth date under the current age policy. Complete the profile and consent to
+retry the unconsumed challenge. Expired codes can be resent after cooldown.
+Identity owns eligibility and the locked birth date. The current registration
+contract has no student/teacher type. See the [onboarding lesson](../../learning/mobile/05-mobile-onboarding.md)
+for the flow and verification limits.

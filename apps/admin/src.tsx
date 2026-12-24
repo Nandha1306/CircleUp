@@ -7,5 +7,6 @@ createRoot(document.getElementById('root')!).render(<Shell admin pages={{
   Groups: <Editor key="groups" domain="groups"/>,
   Media: <Editor key="media" domain="media"/>,
   Location: <Editor key="location" domain="location"/>,
+  Expenses: <Editor key="expenses" domain="expenses"/>,
   ...(import.meta.env.MODE !== 'desktop-local' && { Audit: <Audit/> }),
 }}/>);

@@ -13,6 +13,7 @@ connecting a peer.
 | location | 8105 | Pavi |
 | media | 8106 | Mohan |
 | notifications | 8107 | Niviya |
+| calls | 8109 | Nandha |
 
 packages/service-inventory.json is the shared port map. The removed central
 policy service leaves a deliberate gap at 8103. Identity, Groups, Location and

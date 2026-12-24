@@ -1,0 +1,215 @@
+import React, { useEffect, useMemo, useState, useSyncExternalStore, type ComponentType } from 'react';
+import type { MemberSessionAccess } from '../member-ui/session';
+import { memberName } from '../member-ui/names';
+import { createExpenseApi } from './api';
+import { ExpenseController } from './controller';
+import { currencyMinor, expenseInput, formatCurrency, type ExpenseDraft } from './form';
+import type { ExpenseMember, Split } from './model';
+
+export type ExpenseControls = {
+  Button: ComponentType<{ label: string; press: () => void; disabled: boolean }>;
+  Field: ComponentType<{ label: string; value: string; change: (value: string) => void }>;
+  Line: ComponentType<{ text: string }>;
+};
+
+export type GroupExpensesProps = ExpenseControls & {
+  origin: string;
+  groupId: string;
+  members: ExpenseMember[];
+  session: MemberSessionAccess;
+};
+
+/** Label a person in expenses and payments; the signed-in member reads as "You". */
+export function expenseMemberName(members: ExpenseMember[], selfId: string, id: string): string {
+  if (id === selfId) return 'You';
+  if (members.some(member => member.userId === id)) return memberName(members, id);
+
+  // Old expenses can name people who left; the short id keeps them apart.
+  return `Past member (${id.slice(0, 4)})`;
+}
+
+/** Format service amounts with the currency's standard precision. */
+export function moneyLabel(currency: string, amount: string): string {
+  return formatCurrency(amount, currency);
+}
+
+function ExpenseForm({ members, selfId, controller, controls, saving, currency }: {
+  members: ExpenseMember[];
+  selfId: string;
+  controller: ExpenseController;
+  controls: ExpenseControls;
+  saving: boolean;
+  currency: string;
+}) {
+  const { Button, Field, Line } = controls;
+  const [draft, setDraft] = useState<ExpenseDraft>(() => ({
+    description: '', payerId: members.some(m => m.userId === selfId) ? selfId : members[0].userId,
+    total: '', mode: 'equal',
+    participants: Object.fromEntries(members.map(m => [m.userId, { selected: true, value: '' }])),
+  }));
+  const [error, setError] = useState('');
+  const name = (id: string) => expenseMemberName(members, selfId, id);
+
+  function participant(id: string, change: { selected?: boolean; value?: string }) {
+    setDraft(old => ({
+      ...old,
+      participants: {
+        ...old.participants,
+        [id]: { ...(old.participants[id] ?? { selected: false, value: '' }), ...change },
+      },
+    }));
+  }
+
+  async function submit() {
+    const currentIds = new Set(members.map(m => m.userId));
+    const current = {
+      ...draft,
+      participants: Object.fromEntries(Object.entries(draft.participants).filter(([id]) => currentIds.has(id))),
+    };
+    const result = expenseInput(current, members, currency);
+    if ('error' in result) {
+      setError(result.error);
+      return;
+    }
+    setError('');
+    if (await controller.create(result.input)) {
+      setDraft(old => ({ ...old, description: '', total: '',
+        participants: Object.fromEntries(Object.entries(old.participants)
+          .map(([id, row]) => [id, { ...row, value: '' }])) }));
+    }
+  }
+
+  return <>
+    <Line text="Add expense" />
+    <Field label="Description" value={draft.description} change={description => setDraft({ ...draft, description })} />
+    <Field label={'Total (' + currency + ')'} value={draft.total} change={total => setDraft({ ...draft, total })} />
+    <Line text={'Payer: ' + name(draft.payerId)} />
+    {members.map(member => <Button key={member.userId} label={'Set payer · ' + name(member.userId)}
+      press={() => setDraft({ ...draft, payerId: member.userId })} disabled={saving || draft.payerId === member.userId} />)}
+    <Line text={'Split: ' + draft.mode} />
+    {(['equal', 'fixed', 'percent'] as Split['mode'][]).map(mode =>
+      <Button key={mode} label={mode} press={() => setDraft({ ...draft, mode })}
+        disabled={saving || draft.mode === mode} />)}
+    {members.map(member => {
+      const row = draft.participants[member.userId] ?? { selected: false, value: '' };
+      return <React.Fragment key={member.userId}>
+        <Button label={(row.selected ? 'Remove · ' : 'Include · ') + name(member.userId)}
+          press={() => participant(member.userId, { selected: !row.selected })} disabled={saving} />
+        {row.selected && draft.mode !== 'equal' &&
+          <Field label={name(member.userId) + (draft.mode === 'fixed' ? ' (' + currency + ')' : ' (%)')}
+            value={row.value} change={value => participant(member.userId, { value })} />}
+      </React.Fragment>;
+    })}
+    {error && <Line text={error} />}
+    <Button label="Save expense" press={() => { void submit(); }} disabled={saving} />
+  </>;
+}
+
+function SettlementForm({ members, selfId, controller, controls, saving, currency }: {
+  members: ExpenseMember[];
+  selfId: string;
+  controller: ExpenseController;
+  controls: ExpenseControls;
+  saving: boolean;
+  currency: string;
+}) {
+  const { Button, Field, Line } = controls;
+  const [recipient, setRecipient] = useState('');
+  const [amount, setAmount] = useState('');
+  const [error, setError] = useState('');
+
+  async function submit() {
+    const amountMinor = currencyMinor(amount, currency);
+    if (!amountMinor || recipient === selfId || !members.some(m => m.userId === recipient)) {
+      setError('Choose a recipient and enter a positive amount in the group currency.');
+      return;
+    }
+    setError('');
+    if (await controller.settle({ toUserId: recipient, amountMinor })) {
+      setAmount('');
+      setRecipient('');
+    }
+  }
+
+  return <>
+    <Line text="Record a payment you made" />
+    <Line text={'Recipient: ' + (recipient ? expenseMemberName(members, selfId, recipient) : 'Choose a member')} />
+    {members.filter(m => m.userId !== selfId).map(m =>
+      <Button key={m.userId} label={'Pay · ' + expenseMemberName(members, selfId, m.userId)}
+        press={() => setRecipient(m.userId)} disabled={saving || recipient === m.userId} />)}
+    <Field label={'Payment (' + currency + ')'} value={amount} change={setAmount} />
+    {error && <Line text={error} />}
+    <Button label="Record payment" press={() => { void submit(); }} disabled={saving} />
+    <Line text="The recipient must confirm the payment before balances change." />
+  </>;
+}
+
+/** Expenses for one signed-in group. The inner key clears drafts when the account or group changes. */
+export function GroupExpenses(props: GroupExpensesProps) {
+  const identity = props.session.identity;
+  if (!identity) return null;
+  return <ExpensePanel key={props.groupId + '/' + identity.userId + '/' + identity.sessionId} {...props} />;
+}
+
+function ExpensePanel(props: GroupExpensesProps) {
+  const { groupId, origin, session, members, Button, Line } = props;
+  const selfId = session.identity?.userId ?? '';
+  const controller = useMemo(() => new ExpenseController(createExpenseApi({ origin, groupId, session })),
+    [origin, groupId, session, selfId]);
+  const state = useSyncExternalStore(controller.subscribe, controller.getState, controller.getState);
+  useEffect(() => {
+    void controller.start();
+    return () => controller.dispose();
+  }, [controller]);
+  const name = (id: string) => expenseMemberName(members, selfId, id);
+  const currency = state.balances?.currency;
+
+  return <>
+    <Line text="Expenses and balances" />
+    <Button label="Refresh expenses" press={() => { void controller.refresh(); }}
+      disabled={state.loading || state.saving} />
+    {state.loading && <Line text="Loading expenses…" />}
+    {state.notice && <Line text={state.notice} />}
+    {currency && state.balances && <>
+      <Line text={'Currency: ' + currency} />
+      <Line text="Net balances" />
+      {state.balances.balances.length === 0 && <Line text="No balances yet." />}
+      {state.balances.balances.map(row => {
+        const negative = row.netMinor.startsWith('-');
+        const zero = row.netMinor === '0';
+        const amount = negative ? row.netMinor.slice(1) : row.netMinor;
+        const status = zero ? 'settled' : negative ? 'owes ' : 'is owed ';
+        return <Line key={row.userId} text={name(row.userId) + ' · ' + status +
+          (zero ? '' : moneyLabel(currency, amount))} />;
+      })}
+      <Line text="Suggested payments" />
+      {state.balances.suggestedPayments.length === 0 && <Line text="No payments suggested." />}
+      {state.balances.suggestedPayments.map((payment, index) =>
+        <Line key={index} text={name(payment.fromUserId) + ' → ' + name(payment.toUserId) + ' · ' +
+          moneyLabel(currency, payment.amountMinor)} />)}
+      <Line text="Payment history" />
+      {state.settlements.length === 0 && <Line text="No payments recorded yet." />}
+      {state.settlements.map(payment => <React.Fragment key={payment.id}>
+        <Line text={name(payment.fromUserId) + ' → ' + name(payment.toUserId) + ' · ' +
+          moneyLabel(currency, payment.amountMinor) + ' · ' + payment.status} />
+        {payment.status === 'pending' && payment.toUserId === selfId &&
+          <Button label="Confirm receipt" press={() => { void controller.confirm(payment.id); }} disabled={state.saving} />}
+      </React.Fragment>)}
+      {state.settlementCursor && <Button label="Load more payments" press={() => { void controller.moreSettlements(); }}
+        disabled={state.loading || state.loadingSettlements} />}
+      <Line text="Recent expenses" />
+      {state.items.length === 0 && <Line text="No expenses yet." />}
+      {state.items.map(item => <React.Fragment key={item.id}>
+        <Line text={item.description + ' · ' + moneyLabel(item.currency, item.totalMinor) + ' · Paid by ' + name(item.payerId)} />
+        {item.shares.map(share => <Line key={share.userId}
+          text={name(share.userId) + ' · ' + moneyLabel(item.currency, share.amountMinor)} />)}
+      </React.Fragment>)}
+      {state.nextCursor && <Button label="Load more expenses" press={() => { void controller.more(); }}
+        disabled={state.loading || state.loadingMore} />}
+      {members.length > 0 && <>
+        <ExpenseForm members={members} selfId={selfId} controller={controller} controls={props} saving={state.saving} currency={currency} />
+        <SettlementForm members={members} selfId={selfId} controller={controller} controls={props} saving={state.saving} currency={currency} />
+      </>}
+    </>}
+  </>;
+}

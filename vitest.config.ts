@@ -11,6 +11,7 @@ export default defineConfig({
       'tests/**/*.test.mjs',
       'services/groups/src/integration.test.ts',
       'services/groups/src/eligibility.test.ts',
+      'services/events/src/*.test.ts',
     ],
   },
 });

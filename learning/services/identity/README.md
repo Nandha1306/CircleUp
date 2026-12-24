@@ -22,6 +22,8 @@ Start with [01 — the complete flow and changes](01-flow-and-changes.md) for th
 | 11 | [NA-A03 design and implementation status](11-outbox-and-deduplication-plan.md) | Explain stable IDs, transactions, receipts and recovery boundaries. |
 | 12 | [NA-A03 producer code and logic](12-outbox-code-and-logic.md) | Trace actual revocation SQL, leases, publication and retries; continue to the linked shared/Realtime guides. |
 | 13 | [Scoped policy and history](13-scoped-policy.md) | Follow policy resolution, version checks and restoration. |
+| 14 | [Teens and parent approval](14-teens-and-parents.md) | Explain the waiting login, consent records and the withdrawal race. |
+| 15 | [Parent-linking screens](15-parent-linking-screens.md) | Trace waiting credentials, parent-link API transport and consent-first UI. |
 
 ## What the course covers
 Continue after lesson 12 to [A06: MFA elevation, live-session RPC and scoped policy integration](../realtime/11-live-revocation-and-tls.md). Its Previous link returns to the preceding shared integration lesson.
@@ -60,6 +62,7 @@ Explanations focus on every meaningful function/block and unfamiliar line; brace
 | How are access JWTs verified? | [sessions/tokens.ts](../../../services/identity/src/sessions/tokens.ts) | 07 |
 | Where are cookie/mobile decisions? | [sessions/transport.ts](../../../services/identity/src/sessions/transport.ts) | 07 |
 | How does Groups ask about join age? | [eligibility/server.ts](../../../services/identity/src/eligibility/server.ts), [service.ts](../../../services/identity/src/eligibility/service.ts) | 08 |
+| Who must wait for a parent, and who approved? | [guardians/rules.ts](../../../services/identity/src/guardians/rules.ts), [guardians/service.ts](../../../services/identity/src/guardians/service.ts) | 14 |
 | How are connections and schema prepared? | [database.ts](../../../services/identity/src/registration/database.ts), [migrate.ts](../../../services/identity/src/registration/migrate.ts) | 06 |
 
 ## How to study one block

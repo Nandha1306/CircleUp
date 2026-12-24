@@ -10,7 +10,10 @@ For a slower introduction, read [how lessons work](HOW-TO-LEARN.md) and the [fun
 | Pending delivery contracts and team decisions | [Decision register](tasks/08-delivery-decisions.md) |
 | Browser sessions, navigation and policies | [Browser](browser/README.md) |
 | Realtime and replay | [Realtime](realtime/README.md) |
+| Group events and RSVP | [Events](events/README.md) |
 | Media upload, processing and albums | [Media](media/README.md) |
+| Expense allocation and ledger creation | [Expenses](expenses/README.md) |
+| Group calls (LiveKit) | [Calls](services/calls/README.md) |
 | Mobile auth and background location | [Mobile](mobile/README.md) |
 | Notifications and delivery | [Notifications](notifications/README.md) |
 | Location lifecycle | [PA-A05](PA-A05-location-policy.md) |

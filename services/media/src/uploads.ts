@@ -73,6 +73,7 @@ export class UploadStore {
       if (receipt.rowCount && (receipt.rows[0].group_id !== group || receipt.rows[0].photo_id !== photo)) {
         throw new MediaError(409, 'IDEMPOTENCY_MISMATCH', 'Key already used for a different photo');
       }
+      if (row.status === 'deleted') throw new MediaError(404, 'PHOTO_NOT_FOUND', 'Photo is unavailable');
       // Authorization and current policy still run before replaying a receipt.
       if (receipt.rowCount) return receipt.rows[0].response as { id: string; status: 'submitted' };
       const response = { id: photo, status: 'submitted' as const };
@@ -100,16 +101,16 @@ export class UploadStore {
   }
 
   async cleanupExpired(groupId?: string) {
-    // Only terminal expired/rejected rows are eligible. Failed deletes keep their marker
+    // Only terminal expired/rejected/deleted rows are eligible. Failed deletes keep their marker
     // for the next sweep; deleting twice is harmless after a lost DB response.
     const rows = await this.pool.query(`SELECT id, object_key, status FROM media.photo_reservations
-      WHERE status IN ('expired','rejected') AND storage_cleanup_pending AND ($1::uuid IS NULL OR group_id = $1)
+      WHERE status IN ('expired','rejected','deleted') AND storage_cleanup_pending AND ($1::uuid IS NULL OR group_id = $1)
       ORDER BY id LIMIT 100`, [groupId ?? null]);
     let failed = false;
     for (const row of rows.rows) {
       try {
         await this.objects.remove(row.object_key);
-        if (row.status === 'rejected') {
+        if (row.status === 'rejected' || row.status === 'deleted') {
           const base = row.object_key.slice(0, -'original'.length);
           await this.objects.remove(base + 'approved');
           await this.objects.remove(base + 'thumbnail');

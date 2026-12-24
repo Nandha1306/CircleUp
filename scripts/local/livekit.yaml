@@ -1,0 +1,13 @@
+# Local development only. Ports are published on 127.0.0.1 by compose.yaml.
+port: 7880
+rtc:
+  tcp_port: 7881
+  udp_port: 7882
+  use_external_ip: false
+room:
+  # A token alone must never create a room; only the Calls service does.
+  auto_create: false
+webhook:
+  # The key name used by app.mts. The address is the relay it starts on this computer.
+  api_key: APIlocal
+  urls: ["http://host.docker.internal:18445"]
