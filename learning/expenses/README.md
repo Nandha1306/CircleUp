@@ -7,7 +7,6 @@ Read these in order.
 3. [Balance engine](03-balance-engine.md)
 4. [Balances and settlements](04-balances-and-settlements.md)
 5. [Stored group currency](05-group-currency-integration.md)
-
 6. [Expense screens](06-expense-screens.md)
-
-8. [Expense policy administration](08-policy-administration.md) (lesson 07 belongs to the separate publisher change)
+7. [Expense event publisher](07-event-publisher.md)
+8. [Expense policy administration](08-policy-administration.md)

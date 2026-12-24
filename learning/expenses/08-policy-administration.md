@@ -1,6 +1,6 @@
 # Expense policy administration
 
-[README](README.md) · [Previous](06-expense-screens.md)
+[README](README.md) · [Previous](07-event-publisher.md)
 
 ## What changed
 

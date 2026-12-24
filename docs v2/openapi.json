@@ -6005,6 +6005,72 @@
         ]
       }
     },
+    "/calls/livekit/webhook": {
+      "post": {
+        "operationId": "receiveLiveKitWebhook",
+        "summary": "Receive a LiveKit room message",
+        "tags": [
+          "Calls"
+        ],
+        "x-upstream-port": 8109,
+        "x-use-cases": [
+          "UC-06"
+        ],
+        "description": "Called only by the LiveKit server. The Authorization header holds a LiveKit-signed token with a hash of the body; member tokens are refused.",
+        "security": [],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/webhook+json": {
+              "schema": {
+                "type": "object",
+                "required": [
+                  "event"
+                ],
+                "properties": {
+                  "event": {
+                    "type": "string"
+                  },
+                  "createdAt": {
+                    "type": "string"
+                  },
+                  "room": {
+                    "type": "object"
+                  },
+                  "participant": {
+                    "type": "object"
+                  }
+                }
+              },
+              "example": {
+                "event": "participant_left",
+                "createdAt": "1798043640",
+                "room": {
+                  "name": "00000000-0000-4000-8000-000000000004"
+                },
+                "participant": {
+                  "identity": "00000000-0000-4000-8000-000000000001"
+                }
+              }
+            }
+          }
+        },
+        "responses": {
+          "204": {
+            "description": "Success with no response body"
+          },
+          "401": {
+            "$ref": "#/components/responses/Error401"
+          },
+          "429": {
+            "$ref": "#/components/responses/Error429"
+          },
+          "503": {
+            "$ref": "#/components/responses/Error503"
+          }
+        }
+      }
+    },
     "/admin/policies/calls": {
       "get": {
         "operationId": "getCallsPolicy",

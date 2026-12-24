@@ -1,6 +1,6 @@
 # Expense screens
 
-[README](README.md) · [Previous](05-group-currency-integration.md) · [Next](08-policy-administration.md) (lesson 07 belongs to the separate publisher change)
+[README](README.md) · [Previous](05-group-currency-integration.md) · [Next](07-event-publisher.md)
 
 ## What changed
 

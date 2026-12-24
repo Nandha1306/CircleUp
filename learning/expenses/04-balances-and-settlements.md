@@ -79,7 +79,8 @@ returns 200 on retries, including retries with a new key. The first
 confirmation updates the row and inserts one `settlement.confirmed` event
 in the outbox before commit. If the insert fails, the status and receipt
 roll back together. Concurrent confirmations wait for the ledger lock and
-then see the confirmed row. Event delivery still needs a publisher.
+then see the confirmed row. The [expense publisher](07-event-publisher.md)
+delivers the stored event to Valkey. Realtime consumption remains separate.
 
 ## Trace the signs
 
@@ -102,7 +103,8 @@ The merged Groups currency response is exercised locally in
 [lesson 05](05-group-currency-integration.md).
 Policy administration is covered in [lesson 08](08-policy-administration.md),
 and browser screens in [lesson 06](06-expense-screens.md). Publisher deployment
-and live gateway/phone acceptance remain separate checkpoints. The migration adds tables without rewriting
+and live gateway/phone acceptance remain separate checkpoints. Local publication
+is covered in [lesson 07](07-event-publisher.md). The migration adds tables without rewriting
 existing expenses. Run migrations before deploying this version.
 
 ## Verified results and handoff

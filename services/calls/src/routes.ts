@@ -8,6 +8,7 @@ import { liveKit, liveKitConfig, type LiveKit } from './livekit.js';
 import { groupsMembership, requireMember, type Membership } from './membership.js';
 import { callPolicyRoutes } from './policies.js';
 import { sweep } from './sweeper.js';
+import { webhookPath, webhookRoute } from './webhooks.js';
 
 const uuid = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
@@ -61,7 +62,8 @@ export function register(app: FastifyInstance, dependencies: CallsDependencies =
   const pool = new pg.Pool({ connectionString, max: 10, connectionTimeoutMillis: 5000 });
   pool.on('error', () => app.log.warn('Calls database unavailable'));
 
-  if (realMembers) installMembers(app);
+  // LiveKit is not a member: the webhook route checks LiveKit's own signature.
+  if (realMembers) installMembers(app, 'preHandler', [webhookPath]);
 
   app.register(cors, {
     origin: [
@@ -202,4 +204,5 @@ export function register(app: FastifyInstance, dependencies: CallsDependencies =
   });
 
   callPolicyRoutes(app, pool);
+  webhookRoute(app, pool, rooms);
 }
