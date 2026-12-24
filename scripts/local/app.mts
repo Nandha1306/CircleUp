@@ -28,6 +28,7 @@ import { ReservationStore } from '../../services/media/src/reservations';
 import { PolicyStore } from '../../services/media/src/policies';
 import { UploadStore } from '../../services/media/src/uploads';
 import { AlbumStore } from '../../services/media/src/albums';
+import { DeletionStore } from '../../services/media/src/deletions';
 import { FilePrivateObjects } from '../../services/media/src/objects';
 import { ImageWorker } from '../../services/media/src/image-worker';
 import { ImageConsumer } from '../../services/media/src/image-consumer';
@@ -126,6 +127,8 @@ const images = new ImageConsumer(mediaPool, events, new ImageWorker(mediaPool, o
 await images.ready();
 const media = createService('media', app => mediaRoutes(app, {
   store: reservations, policies: new PolicyStore(mediaPool), uploads, albums: new AlbumStore(mediaPool, objects),
+  // Without this store, Media answers every delete request with 503.
+  deletions: new DeletionStore(mediaPool),
   access: memberAccess(peer), outbox: dispatcher, membershipPeer: peer,
 }));
 process.env.DATABASE_URL = base + 'circleup_notifications';
@@ -292,7 +295,12 @@ async function close() {
 }
 for (const signal of ['SIGINT', 'SIGTERM'] as const) process.once(signal, () => { void close().then(() => process.exit(0)); });
 
-if (process.env.CU122_ACCEPTANCE === '1') {
+if (process.env.CU032_ACCEPTANCE === '1') {
+  try {
+    const { verifyPhotoDeletion } = await import('../../tests/acceptance/photo-deletion');
+    await verifyPhotoDeletion(providers, gateway.origin);
+  } finally { await close(); }
+} else if (process.env.CU122_ACCEPTANCE === '1') {
   try {
     const { verifyScreens } = await import('../../tests/acceptance/event-screens');
     await verifyScreens(providers, gateway.origin);
