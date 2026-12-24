@@ -6,7 +6,8 @@ Events sometimes needs to start a call for a group. Calls exposes a private
 gRPC method called `StartEventCall` for that request. **gRPC** is a way for
 services to call typed methods over a network; it uses the shared
 [`internal.proto`](../../../docs%20v2/internal.proto) contract. This lesson
-covers the Calls side. Events still needs to call the method in its own merge.
+covers the Calls side. Events now calls the method through its CU-059
+[`startEventCall` HTTP endpoint](../../events/02-event-calls.md).
 
 ## The path
 
@@ -291,13 +292,16 @@ pnpm check
 The web build still reports its existing large LiveKit bundle warning. No
 database migration is needed for this listener; deploying it requires the TLS
 settings above. Keep the listener off until Events has its certificate and
-caller configuration ready.
+caller configuration ready. The caller implementation is now available; each
+deployment still needs the matching Events settings and certificate.
 
-The control method is implemented and its focused tests cover the private
-service boundary and database-backed call start. The Events application has
-not yet been wired to invoke it, so a complete product flow depends on the
-Events merge. Browser acceptance of the ordinary call flow is a separate check
-and does not prove that an event starts a call from the Events screen.
+The control method and Events caller are implemented. Events authorizes the
+signed-in member and verifies that the event belongs to the requested group
+before calling this listener. The public endpoint accepts audio/video mode and
+a retry key, returning `callId` and ISO `expiresAt`; it reuses the prefixed retry
+receipt described above. See [Events lesson 02](../../events/02-event-calls.md)
+for configuration, error translation and gateway/browser verification. The
+CU-122 Start call button, notifications and reminders remain Niviya's work.
 
 Mobile has no call screen yet. This change reuses web ringing; it does not add
 native phone ringing or prove behavior on real microphones, cameras or phones.

@@ -1,6 +1,6 @@
 # 01. From an invitation to one answer per member
 
-Previous [Events index](README.md) / Next [Run the API](../../services/events/README.md)
+Previous [Events index](README.md) / Next [Start an event call](02-event-calls.md)
 
 ## Who is asking?
 

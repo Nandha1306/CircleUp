@@ -1,6 +1,7 @@
 import type { FastifyInstance, FastifyRequest } from 'fastify';
 import type { Pool } from 'pg';
 import type { EventMembership } from './membership.js';
+import type { EventCalls } from './calls.js';
 import { installMembers, memberFor } from '../../../packages/member-auth/requests.js';
 import { EventRepository, type EventInput } from './repository.js';
 import { Ajv } from 'ajv';
@@ -14,10 +15,12 @@ addFormats(ajv);
 const schemas = JSON.parse(readFileSync('docs v2/openapi.json', 'utf8')).components.schemas;
 const validEvent = ajv.compile<EventInput>(schemas.EventInput);
 const validAnswer = ajv.compile<{ choice: 'yes' | 'no' | 'maybe' }>(schemas.Rsvp);
+const validCall = ajv.compile<{ mode: 'audio' | 'video' }>(schemas.CallInput);
 const uuid = /^[0-9a-f]{8}-(?:[0-9a-f]{4}-){3}[0-9a-f]{12}$/i;
 const collection = '/v1/groups/:groupId/events';
 const item = collection + '/:eventId';
 type Peer = Pick<EventMembership, 'membership' | 'ready'>;
+type CallsPeer = Pick<EventCalls, 'start'>;
 type Params = { groupId: string; eventId: string };
 
 export function readiness(pool: Pool, peer: Peer) {
@@ -39,7 +42,13 @@ function validZone(zone: string) {
   } catch { return false; }
 }
 
-export function register(app: FastifyInstance, pool?: Pool, peer?: Peer) {
+/** Register the authenticated Events API and optional private Calls integration. */
+export function register(
+  app: FastifyInstance,
+  pool?: Pool,
+  peer?: Peer,
+  calls?: CallsPeer,
+) {
   // The inventory probe starts services without private adapters. Expose no data routes.
   if (!pool || !peer) {
     app.addHook('onRequest', async (request, reply) => {
@@ -65,6 +74,8 @@ export function register(app: FastifyInstance, pool?: Pool, peer?: Peer) {
       ['unknown_group', [404, 'GROUP_NOT_FOUND']],
       ['not_found', [404, 'EVENT_NOT_FOUND']],
       ['conflict', [409, 'IDEMPOTENCY_CONFLICT']],
+      ['call_already_active', [409, 'CALL_ALREADY_ACTIVE']],
+      ['idempotency_conflict', [409, 'IDEMPOTENCY_CONFLICT']],
     ]);
     const badRequest = error instanceof Error && 'statusCode' in error &&
       typeof error.statusCode === 'number' && error.statusCode >= 400 && error.statusCode < 500;
@@ -113,6 +124,33 @@ export function register(app: FastifyInstance, pool?: Pool, peer?: Peer) {
   app.get(item, async request => {
     const { groupId, eventId } = await authorize(request);
     return repository.get(groupId, eventId);
+  });
+
+  /** Start a call for an event that belongs to this group, as the signed-in member. */
+  app.post(item + '/call', async (request, reply) => {
+    const { groupId, eventId, userId } = await authorize(request);
+    const key = request.headers['idempotency-key'];
+    const input = request.body;
+
+    if (typeof key !== 'string' || key.length < 16 || key.length > 512 ||
+        !validCall(input)) {
+      throw Error('invalid_input');
+    }
+
+    // Calls does not store events, so Events verifies this pair before crossing the service boundary.
+    await repository.get(groupId, eventId);
+
+    if (!calls) throw Error('calls_unavailable');
+
+    const call = await calls.start({
+      groupId,
+      eventId,
+      actorId: userId,
+      idempotencyKey: key,
+      video: input.mode === 'video',
+    });
+
+    return reply.code(201).send(call);
   });
 
   app.put(item + '/rsvp', async request => {

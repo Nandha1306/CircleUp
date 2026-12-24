@@ -14,13 +14,19 @@ export async function verifyEvents(p: Providers, edge: string, service: string) 
     assert.equal((await fetch(docs + path)).status, 200);
   }
   const contract = await (await fetch(docs + '/openapi.json')).json();
-  assert.equal(Object.keys(contract.paths).length, 3);
+  assert.equal(Object.keys(contract.paths).length, 4);
   const original = globalThis.fetch;
-  globalThis.fetch = p.trustedFetch;
+  let cleanupCall: (() => Promise<{ status: number }>) | undefined;
+
+  // Local LiveKit uses HTTP; only the private HTTPS services need the fixture CA.
+  globalThis.fetch = (input, init) => String(input).startsWith('http:')
+    ? original(input, init)
+    : p.trustedFetch(input, init);
   try {
     const owner = await p.nativeLogin();
     const member = await p.nativeLogin();
     const third = await p.nativeLogin();
+    const outsider = await p.nativeLogin();
     const group = await p.api(owner, p.urls.groups, '/v1/groups', 'POST', { name: 'Events acceptance' });
     assert.equal(group.status, 201);
     const base = '/v1/groups/' + group.body.id;
@@ -41,13 +47,52 @@ export async function verifyEvents(p: Providers, edge: string, service: string) 
     const key = randomUUID();
     const create = () => p.api(member, edge, path, 'POST', input, undefined, key);
     const [first, retry] = await Promise.all([create(), create()]);
-    assert.equal(first.status, 201);
-    assert.equal(retry.status, 201);
+    assert.equal(first.status, 201, 'Create event: ' + JSON.stringify(first.body));
+    assert.equal(retry.status, 201, 'Retry event creation: ' + JSON.stringify(retry.body));
     assert.equal(first.body.id, retry.body.id);
     assert.equal(first.body.organizerId, member.identity!.userId);
     assert.equal(first.body.details.startsAt, '2027-01-16T06:30:00.000Z');
     assert.equal(first.body.details.timeZone, input.timeZone);
     assert.deepEqual(first.body.details.reminderMinutes, [15]);
+    const callPath = path + '/' + first.body.id + '/call';
+    const callKey = randomUUID();
+    const startCall = () => p.api(member, edge, callPath, 'POST', { mode: 'audio' }, undefined, callKey);
+    const startedCall = await startCall();
+    const retriedCall = await startCall();
+    assert.equal(startedCall.status, 201, 'Start event call: ' + JSON.stringify(startedCall.body));
+    const activeCallId = startedCall.body.callId;
+
+    cleanupCall = () => p.api(member, edge,
+      `/v1/groups/${group.body.id}/calls/${activeCallId}`, 'DELETE');
+    assert.equal(retriedCall.status, 201, 'Retry event call: ' + JSON.stringify(retriedCall.body));
+    assert.equal(retriedCall.body.callId, startedCall.body.callId);
+    assert.equal((await p.api(outsider, edge, callPath, 'POST', { mode: 'audio' })).status, 403);
+    assert.equal((await p.api(member, edge, callPath, 'POST', { mode: 'screen' })).status, 400);
+    const missingKey = await fetch(edge + callPath, {
+      method: 'POST',
+      headers: { Authorization: 'Bearer ' + await member.access(), 'Content-Type': 'application/json' },
+      body: JSON.stringify({ mode: 'audio' }),
+    });
+    assert.equal(missingKey.status, 400);
+    const active = await p.api(member, edge, `/v1/groups/${group.body.id}/calls/active`);
+    assert.equal(active.status, 200);
+    assert.equal(active.body.id, startedCall.body.callId);
+
+    const otherGroup = await p.api(owner, p.urls.groups, '/v1/groups', 'POST', { name: 'Another events group' });
+    assert.equal(otherGroup.status, 201);
+    for (const session of [member, third]) {
+      const invite = await p.api(owner, p.urls.groups, `/v1/groups/${otherGroup.body.id}/invites`, 'POST',
+        { channel: 'email', email: session.identity!.email });
+      assert.equal(invite.status, 201);
+      assert.equal((await p.api(session, p.urls.groups, '/v1/groups/invites/response',
+        'POST', { decision: 'accept' }, invite.body.link)).status, 204);
+    }
+    const otherEvent = await p.api(owner, edge, `/v1/groups/${otherGroup.body.id}/events`, 'POST', input);
+    assert.equal(otherEvent.status, 201);
+    assert.equal((await p.api(owner, edge, `${base}/events/${otherEvent.body.id}/call`,
+      'POST', { mode: 'audio' })).status, 404);
+    assert.equal((await cleanupCall()).status, 204);
+    cleanupCall = undefined;
     const later = { ...input, startsAt: '2027-01-17T12:00:00Z' };
     assert.equal((await p.api(member, edge, path, 'POST', later, undefined, key)).status, 409);
     assert.equal((await p.api(owner, edge, path, 'POST', later)).status, 201);
@@ -83,6 +128,12 @@ export async function verifyEvents(p: Providers, edge: string, service: string) 
     for (const result of await Promise.all([create(), answer('maybe'), p.api(member, edge, path), p.api(member, edge, item)])) {
       assert.equal(result.status, 403);
     }
-    console.log('CU-058 PASS: probes, Swagger, APISIX, session, membership removal, validation, retries, UTC, pages and RSVP counts');
-  } finally { globalThis.fetch = original; }
+    console.log('CU-059 PASS: event call, retry identity, outsider and cross-group denial, invalid mode, active call; CU-058 event flow');
+  } finally {
+    try {
+      await cleanupCall?.();
+    } finally {
+      globalThis.fetch = original;
+    }
+  }
 }

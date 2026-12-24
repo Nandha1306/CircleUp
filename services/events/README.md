@@ -1,4 +1,4 @@
-# CU-058 Events
+# Events: CU-058 and CU-059 calls
 
 Use Node 24, pnpm and Docker Desktop from the repository root. Run
 `pnpm install --frozen-lockfile` then `pnpm local:up`. Wait for LOCAL_APP_READY.
@@ -62,3 +62,27 @@ Run `node --import tsx services/events/src/server.ts` from the root.
 The gateway compose file covers transport. Use local:up for provisioned peers
 and real login. A 503 warrants checking migration state and private RPC health.
 See the [learning guide](../../learning/events/README.md).
+
+## CU-059 event calls
+
+`POST /v1/groups/{groupId}/events/{eventId}/call` (`startEventCall`) accepts
+`{"mode":"audio"}` or `{"mode":"video"}` and a 16–512 character
+`Idempotency-Key`. It returns 201 with `callId` and ISO `expiresAt`. Retry the
+same event, mode and key for the same result. A current member must have access
+to both the circle and its event. The operation is also available in `/docs`.
+
+Standalone Events optionally reads `EVENTS_CALLS_GRPC_ADDRESS` (for example
+`calls:9109`), `EVENTS_CALLS_CA_FILE` (default `/run/tls/ca.pem`),
+`EVENTS_CALLS_CERT_FILE` (default `/run/tls/cert.pem`) and `EVENTS_CALLS_KEY_FILE`
+(default `/run/tls/key.pem`). Supply the dedicated Events client certificate.
+Calls must set `CALLS_CONTROL_EVENTS_FINGERPRINT` to that certificate's exact
+SHA-256 fingerprint. Keep this private gRPC port off the public gateway.
+The local launcher supplies the address and generated Events certificate.
+
+Without a usable Calls configuration, only this new route returns 503;
+ordinary Events features and readiness remain available. An existing call
+returns 409 `CALL_ALREADY_ACTIVE`; changed retry input returns 409
+`IDEMPOTENCY_CONFLICT`. See [lesson 02](../../learning/events/02-event-calls.md)
+for all replies, shutdown behavior and acceptance commands. There is no new
+database migration. Notify everyone, reminders and the CU-122 screens/button
+remain Niviya's work.
