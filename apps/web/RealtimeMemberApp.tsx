@@ -6,6 +6,7 @@ import { Inbox } from './features/notifications/Inbox';
 import { Park } from './Park';
 import { browserLocationBridge } from './location-bridge';
 import { GroupEvents } from './features/GroupEvents';
+import { GroupPolls } from './features/GroupPolls';
 import { GroupCalls } from './features/GroupCalls';
 import { CallRingingProvider, RingingBar, useCallRinging } from './features/CallRinging';
 import { GroupExpenses } from './features/GroupExpenses';
@@ -87,7 +88,7 @@ function MemberGroups({ session, token }: { session: MemberSession; token: strin
 
   return <Groups {...controls} MapView={Park}
     locationBridge={browserLocationBridge}
-    GroupCard={GroupCard} initial={token} session={session} Calls={GroupCalls} Expenses={GroupExpenses} Events={GroupEvents} openGroup={openGroup}
+    GroupCard={GroupCard} initial={token} session={session} Calls={GroupCalls} Expenses={GroupExpenses} Events={GroupEvents} Polls={GroupPolls} openGroup={openGroup}
     origin={import.meta.env.VITE_GROUPS_ORIGIN ?? ''}
     locationOrigin={import.meta.env.VITE_LOCATION_ORIGIN ?? ''}
     feed={liveFeed()} />;

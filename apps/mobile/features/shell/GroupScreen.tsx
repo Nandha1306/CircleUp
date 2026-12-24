@@ -5,7 +5,7 @@ import { backAction, subscribeBack } from '../auth/backPolicy';
 
 // Shared navigation slots let Groups, Media and Location owners supply screens
 // without replacing the login shell. These defaults contain no protected data.
-export type GroupSlot = 'overview' | 'photos' | 'location' | 'events';
+export type GroupSlot = 'overview' | 'photos' | 'location' | 'events' | 'polls';
 export type GroupSlots = Partial<Record<GroupSlot, (group: Group) => ReactNode>>;
 
 export function GroupScreen({ group, onBack, slots = {} }: { group: Group; onBack: () => void; slots?: GroupSlots }) {
@@ -21,6 +21,7 @@ export function GroupScreen({ group, onBack, slots = {} }: { group: Group; onBac
   }, [onBack, slot]);
   const tabs: GroupSlot[] = ['overview', 'photos', 'location'];
   if (slots.events && group.status === 'active') tabs.push('events');
+  if (slots.polls && group.status === 'active') tabs.push('polls');
   const visible = tabs.includes(slot) ? slot : 'overview';
   return <View style={styles.stack}>
     <Pressable onPress={onBack} accessibilityRole="button" style={styles.back}><Text style={styles.link}>‹ All groups</Text></Pressable>
