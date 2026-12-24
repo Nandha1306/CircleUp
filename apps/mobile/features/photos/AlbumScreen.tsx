@@ -1,11 +1,12 @@
 ﻿import React,{useEffect,useRef,useState} from 'react';
-import {AppState,Platform,Image,Modal,Pressable,StyleSheet,Text,TextInput,View} from 'react-native';
+import {Alert,AppState,Platform,Image,Modal,Pressable,StyleSheet,Text,TextInput,View} from 'react-native';
 import * as ImagePicker from 'expo-image-picker';
 import {File,Paths} from 'expo-file-system';
 import * as Sharing from 'expo-sharing';
 import {maxPhotoBytes,type MediaClient,type Photo} from '../../../../packages/media-client';
 import {photoTimings,enablePhotoTimings} from '../../../../packages/media-client/timing';
 import {useAlbum} from '../../../../packages/media-client/useAlbum';
+import {DeleteConfirmation} from './confirmation';
 
 if (__DEV__ && process.env.EXPO_PUBLIC_MEDIA_TIMING === '1') {
   enablePhotoTimings(Platform.OS === 'ios' ? 'ios' : 'android', 'unrecorded', String(Platform.Version));
@@ -22,12 +23,12 @@ function Preview({photo,client,group,onError}:{photo:Photo;client:MediaClient;gr
 export function AlbumScreen({client,group}:{client:MediaClient;group:string}){
   const [active,setActive]=useState(AppState.currentState==='active');
   const album=useAlbum(client,group,active);
-  const alive=useRef(true),files=useRef(new Set<File>()),downloads=useRef(new AbortController());
+  const alive=useRef(true),files=useRef(new Set<File>()),downloads=useRef(new AbortController()),confirmation=useRef(new DeleteConfirmation());
   const [sharing,setSharing]=useState(false);
-  const [preview,setPreview]=useState<{uri:string;caption:string}>();
+  const [preview,setPreview]=useState<{id:string;uri:string;caption:string}>();
   useEffect(()=>{if(!active||album.error)setPreview(undefined);},[active,album.error]);
-  useEffect(()=>{const subscription=AppState.addEventListener('change',state=>setActive(state==='active'));return()=>subscription.remove();},[]);
-  useEffect(()=>{alive.current=true;downloads.current=new AbortController();return()=>{alive.current=false;downloads.current.abort();for(const file of files.current){void Promise.resolve(file.delete()).catch(()=>{});}files.current.clear();};},[group]);
+  useEffect(()=>{const subscription=AppState.addEventListener('change',state=>{const foreground=state==='active';setActive(foreground);if(!foreground)confirmation.current.cancel();});return()=>subscription.remove();},[]);
+  useEffect(()=>{alive.current=true;downloads.current=new AbortController();confirmation.current.cancel();return()=>{alive.current=false;confirmation.current.cancel();downloads.current.abort();for(const file of files.current){void Promise.resolve(file.delete()).catch(()=>{});}files.current.clear();};},[group,client]);
   // Pause network reads on background, but retain a share-sheet file until
   // its explicit share finishes. Unmount/logout still removes all owned files.
   useEffect(()=>{if(active)downloads.current=new AbortController();else downloads.current.abort();},[active]);
@@ -62,7 +63,11 @@ export function AlbumScreen({client,group}:{client:MediaClient;group:string}){
       album.select(new Blob([blob],{type:asset.mimeType!}));
     }catch(e){if(alive.current)album.fail(e);}
   }
-  async function viewPhoto(photo:Photo){const signal=downloads.current.signal;try{const blob=await client.content(group,photo.id,'download',signal);const uri=await dataUrl(blob);if(!signal.aborted)setPreview({uri,caption:photo.caption||'Shared photo'});}catch(e){if(!signal.aborted)album.fail(e);}}
+  async function viewPhoto(photo:Photo){const signal=downloads.current.signal;try{const blob=await client.content(group,photo.id,'download',signal);const uri=await dataUrl(blob);if(!signal.aborted)setPreview({id:photo.id,uri,caption:photo.caption||'Shared photo'});}catch(e){if(!signal.aborted)album.fail(e);}}
+  function confirmDelete(photo:Photo){const ticket=confirmation.current.open(active&&AppState.currentState==='active');if(ticket===undefined)return;Alert.alert('Delete photo?','Delete this photo from the shared album? You can’t undo this.',[
+    {text:'Cancel',style:'cancel',onPress:()=>confirmation.current.dismiss(ticket)},
+    {text:'Delete photo',style:'destructive',onPress:()=>{if(!alive.current||!confirmation.current.accept(ticket,active&&AppState.currentState==='active'))return;if(preview?.id===photo.id)setPreview(undefined);downloads.current.abort();downloads.current=new AbortController();void album.remove(photo.id);}},
+  ],{cancelable:true,onDismiss:()=>confirmation.current.dismiss(ticket)});}
   async function share(photo:Photo){
     if(sharing)return;setSharing(true);let file:File|undefined;const signal=downloads.current.signal;
     try{
@@ -77,7 +82,7 @@ export function AlbumScreen({client,group}:{client:MediaClient;group:string}){
   }
   return <View style={styles.stack}>
     {photoTimings.enabled && <Pressable accessibilityRole="button" disabled={sharing||!active} onPress={()=>void exportTimings()}><Text style={styles.link}>Export image timing evidence</Text></Pressable>}
-    <Text style={styles.title}>Your shared album</Text><Text style={styles.muted}>Keep your favourite moments together.</Text>
+    <Text style={styles.title}>Your shared album</Text><Text style={styles.muted}>Keep your favourite moments together.</Text><Text style={styles.muted}>Only the uploader or group owner can delete photos.</Text>
     <Pressable accessibilityRole="button" disabled={album.busy} onPress={()=>void pick()} style={styles.button}><Text style={styles.buttonText}>Choose photo</Text></Pressable>
     <Text style={styles.muted}>JPEG, PNG or WebP · up to 12 MiB</Text>
     {album.source&&<View style={styles.card}><Text>{(album.source.size/1_000_000).toFixed(1)} MB selected</Text>
@@ -94,6 +99,7 @@ export function AlbumScreen({client,group}:{client:MediaClient;group:string}){
       <Text>{photo.caption||'A shared moment'}</Text>
       {photo.status==='ready'&&<Pressable accessibilityRole="button" disabled={!active} onPress={()=>void viewPhoto(photo)}><Text style={styles.link}>View photo</Text></Pressable>}
       {photo.status==='ready'&&<Pressable accessibilityRole="button" disabled={sharing||!active} onPress={()=>void share(photo)}><Text style={styles.link}>{sharing?'Preparing…':'Save or share photo'}</Text></Pressable>}
+      <Pressable accessibilityRole="button" disabled={!active||album.deleting} onPress={()=>confirmDelete(photo)}><Text style={styles.link}>{album.deleting?'Deleting…':'Delete photo'}</Text></Pressable>
     </View>)}
     <Modal visible={!!preview} animationType="fade" onRequestClose={()=>setPreview(undefined)}><View style={{flex:1,backgroundColor:'#F5EFE5',padding:24,paddingTop:60}}><Pressable accessibilityRole="button" onPress={()=>setPreview(undefined)}><Text style={styles.link}>Close preview</Text></Pressable>{preview&&<><Image source={{uri:preview.uri}} accessibilityLabel={preview.caption} style={{flex:1,resizeMode:'contain'}}/><Text>{preview.caption}</Text></>}</View></Modal>
     {album.next&&<Pressable accessibilityRole="button" disabled={album.loading} onPress={()=>void album.refresh(album.next)}><Text style={styles.link}>Load more photos</Text></Pressable>}

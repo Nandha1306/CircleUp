@@ -1,6 +1,6 @@
 # 04 · Photo deletion
 
-[Previous: S3 staging](03-s3-staging-iam.md) · [Media learning path](README.md)
+[Previous: S3 staging](03-s3-staging-iam.md) · [Next: album delete controls](05-album-delete-controls.md) · [Media learning path](README.md)
 
 ## Request and permission
 
