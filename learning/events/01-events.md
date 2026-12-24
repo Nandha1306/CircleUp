@@ -61,8 +61,8 @@ by one and maybe rises by one. Locking the event first serializes competing
 writes while the service reads counts and commits. The counts describe stored
 answers. Removing a member blocks future access but does not erase old answers.
 
-Reminder offsets are stored only. Delivery, policy management and announcements
-are later work. See [event screens](03-screens.md). No CU-058 stream message is defined.
+Reminder offsets are stored only. Reminder delivery and policy management remain
+separate. See [event screens](03-screens.md) and the announcement flow below.
 
 ## How the release launcher finds Events
 
@@ -81,3 +81,48 @@ to match the Events port in OpenAPI to this name. A missing name can leave
 the service healthy while its public path returns 404. Run the
 [gateway check](../../services/events/README.md#automated-verification)
 to test both sides.
+
+## Notify the event group
+
+See [how a notification reaches the inbox](../notifications/04-announcements.md)
+for the confirmation, retry and delivery flow.
+
+The announce route accepts only `{"action":"notify"}` for CU-059.
+It checks the authenticated current membership before repository access. The
+repository locks the caller and request key, checks the effective `enabled`
+policy and replays a matching key. Reusing the key for another event returns 409.
+
+For a new request PostgreSQL takes a transaction lock for that group. Other
+servers sending to the same group wait their turn. The next statement counts
+announcements accepted in the preceding 60 seconds, including published rows.
+If Ana sends three and Ben sends two, the next new send in that group gets
+HTTP 429. A retry of Ana's original key still returns 202 without using a slot.
+A different group has its own five slots. Keep outbox rows at least through
+the rolling minute. Migration 003 indexes the group and acceptance time.
+
+On acceptance, the transaction inserts both the idempotency response and an
+outbox JSON document. An outbox is a database table of work waiting to be
+published. Since both writes commit together, a 202 means the request is
+durable even when Valkey is temporarily unavailable. `occurrenceId` is unique
+per accepted announce and lets downstream consumers distinguish requests.
+
+```ts
+const payload = {
+  id: outboxId, type: 'event.announce_requested', version: 1, source: 'events', occurredAt,
+  subject: userId, requestId: randomUUID(),
+  data: { groupId, eventId, occurrenceId },
+};
+```
+
+The publisher API is `EventAnnouncementOutbox.tick(publish)`. It serializes the
+stored payload and passes the exact body string to the callback. It leases up
+to ten rows without holding database locks during network I/O. Failed callbacks
+are retried after five seconds. Publishing is at least once, so consumers must
+deduplicate by envelope or occurrence ID. This Events-owned outbox avoids direct access to a
+Notifications database. It does not prove inbox persistence or external
+provider delivery. Migration 002 stores global, region and organization values,
+and lookup follows the Groups policy order of global, then region, then
+organization. The Groups membership RPC supplies the two scope attributes, so
+Events resolves policy without reading the Groups database. Admin policy
+editing, audit history and policy outbox remain separate work. This task adds
+the persistent gate and storage only.

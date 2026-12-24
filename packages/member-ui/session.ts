@@ -8,6 +8,8 @@ export interface MemberIdentity {
 export interface SessionOptions {
   origin: string;
   platform: 'web' | 'mobile';
+  /** Keep a caller's authenticated transport for the lifetime of its session. */
+  fetch?: typeof fetch;
   changed(): void;
 }
 
@@ -58,7 +60,8 @@ export class MemberSession {
     if (signal?.aborted) controller.abort();
     const timer = setTimeout(cancel, 8000);
     try {
-      const response = await fetch(this.options.origin + '/v1/auth/' + path, {
+      const send = this.options.fetch ?? fetch;
+      const response = await send(this.options.origin + '/v1/auth/' + path, {
         method,
         signal: controller.signal,
         keepalive,

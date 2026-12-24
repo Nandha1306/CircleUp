@@ -37,7 +37,7 @@ describe('Poll routes with verified member sessions', () => {
   let active = true, unavailable = false, member = true;
   const peer = {
     ready: async () => {},
-    membership: vi.fn(async () => ({ active: member, groupFeaturesAvailable: true, role: 'member' })),
+    membership: vi.fn(async () => ({ active: member, groupFeaturesAvailable: true, role: 'member', region: 'IN' })),
   };
 
   beforeAll(async () => {

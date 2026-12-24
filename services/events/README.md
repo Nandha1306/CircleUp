@@ -1,4 +1,4 @@
-# Events: CU-058 and CU-059 calls
+# Events: CU-058 and CU-059 calls and announcements
 
 Use Node 24, pnpm and Docker Desktop from the repository root. Run
 `pnpm install --frozen-lockfile` then `pnpm local:up`. Wait for LOCAL_APP_READY.
@@ -52,7 +52,8 @@ Each run creates and removes only a random test schema.
 
 ## Standalone service
 
-Apply migrations/001_events.sql once to an empty Events database before launch.
+Apply migrations/001_events.sql, migrations/002_polls.sql, migrations/003_announce.sql and
+migrations/004_announcement_group_rate.sql in order once before launch.
 Supply EVENTS_DATABASE_URL, MEMBER_JWT_PUBLIC_KEY_FILE, MEMBER_JWT_ISSUER,
 MEMBER_JWT_AUDIENCE, MEMBER_JWT_KEY_ID, MEMBER_IDENTITY_TARGET and
 MEMBER_IDENTITY_TLS_DIR. Configure EVENTS_GROUPS_GRPC_ADDRESS and
@@ -83,9 +84,50 @@ Without a usable Calls configuration, only this new route returns 503;
 ordinary Events features and readiness remain available. An existing call
 returns 409 `CALL_ALREADY_ACTIVE`; changed retry input returns 409
 `IDEMPOTENCY_CONFLICT`. See [lesson 02](../../learning/events/02-event-calls.md)
-for all replies, shutdown behavior and acceptance commands. There is no new
-database migration. Notify everyone, reminders and the CU-122 screens/button
-remain Niviya's work.
+for all replies, shutdown behavior and acceptance commands. Calls require no
+additional migration. Announcements use the separate outbox described below.
+
+## CU-059 personal check
+
+1. In My circles open **CircleUp demo** and create or open an event.
+   In a second browser profile sign in as another demo member and load the inbox.
+2. Select **Notify everyone** and first try **Cancel notification**. No request
+   should be sent. Repeat and select **Send notification** once. The client
+   sends `{"action":"notify"}` to `POST /v1/groups/{groupId}/events/{eventId}/announce`.
+   A 202 means Events saved the request. If the reply is lost use **Try again**
+   to reuse its key. **Members notified** acknowledges a queued request only.
+   The existing Start call buttons still use the call route.
+3. In the second profile choose **Refresh inbox**. Look for one new Group event announcement.
+   Reload the inbox and check that the entry persists. A new key requests
+   another announcement. The sender should see no new inbox item. On a fresh
+   circle, alternate senders to reach five sends in 60 seconds. A sixth
+   request should show a wait message (429). Use local demo data only.
+4. To exercise mute, removal, expired sessions, a temporary roster failure
+   and Chrome on fresh accounts, stop the interactive app first. Run the
+   following from the repository root in a fresh PowerShell session.
+
+```powershell
+$env:NODE_ENV='test'
+$env:CU058_ACCEPTANCE='1'
+$env:CU059_RETRY='1'
+$env:CU059_BROWSER='1'
+pnpm local:up
+```
+
+Allow at least a minute for pending recovery. The launcher exits after the
+checks. For isolated database tests also set CU059_TEST_URL privately to a
+disposable Notifications database and include tests/announcement-inbox.test.ts
+in the focused Vitest command above.
+
+Only the local launcher wires the publisher and consumer. It uses the demo
+owner's authenticated Groups roster for CircleUp demo and a fixture owner for
+the acceptance group. Other groups have no registered lookup and stay pending.
+Standalone Events persists requests but requires publisher and consumer hosting
+and an approved service roster adapter before deployment. Apply Notifications
+migrations 003 and 004 after 001 and 002 in its own database. Upgrade all
+consumers before enabling updated writers. Review sender-less legacy IDs in
+`announcement_sender_quarantine` before any manual recovery. No external provider runs
+for announcements.
 
 ## CU-074 group polls
 

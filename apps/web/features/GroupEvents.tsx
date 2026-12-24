@@ -47,7 +47,8 @@ export function GroupEvents(props: EventProps) {
       {ui.validation || ui.error || 'You no longer have access to these events.'}
       {!denied && !editing && ui.canRetry && <button className="ev-quiet" disabled={busy} onClick={ui.retry}>Try again</button>}
     </p>}
-    <div role="status">{ui.starting ? `Starting ${ui.starting} call…` : busy ? 'Updating events…' : !denied && !editing && ui.notice}</div>
+    <div role="status">{ui.starting === 'notify' ? 'Sending notification…'
+      : ui.starting ? `Starting ${ui.starting} call…` : busy ? 'Updating events…' : !denied && !editing && ui.notice}</div>
     {!denied && (editing ?
       <form className="ev-form" onSubmit={event => { event.preventDefault(); void ui.submit(); }} noValidate>
         {(['title', 'place', 'date', 'time'] as const).map(key =>
@@ -83,6 +84,16 @@ export function GroupEvents(props: EventProps) {
               })}>Start {mode} call</button>)}</div>
             <small>{calls.inCall ? 'Use the Calls section to manage your call.' : 'Rings the members of this circle.'}</small>
           </fieldset>}
+          <div className="ev-announce">
+            {!ui.confirmingNotify ? <button type="button" disabled={busy} onClick={ui.requestNotify}>
+              Notify everyone
+            </button> : <div role="group" aria-labelledby="ev-notify-heading">
+              <h3 id="ev-notify-heading">Confirm notification</h3>
+              <p>Send an inbox notification to other eligible members of this circle? You won’t receive a copy.</p>
+              <button type="button" disabled={busy} onClick={() => void ui.confirmNotify()}>Send notification</button>
+              <button type="button" className="ev-quiet" disabled={busy} onClick={ui.cancelNotify}>Cancel notification</button>
+            </div>}
+          </div>
         </div> :
         <>
           {!ui.items.length && !busy && !ui.error && <div className="ev-empty">

@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import type { MemberSessionAccess } from '../member-ui/session';
 import { buildInput, type EventItem } from './api';
 import { useEvents } from './useEvents';
@@ -33,6 +33,8 @@ export function useEventScreen(props: EventProps, makeKey: () => string) {
   const [editing, setEditing] = useState(false);
   const [draft, setDraft] = useState(empty);
   const [validation, setValidation] = useState('');
+  const [confirmingNotify, setConfirmingNotify] = useState(false);
+  useEffect(() => setConfirmingNotify(false), [events.detail?.id]);
   function edit(open: boolean) {
     if (events.error) events.back();
     setDraft(empty);
@@ -55,5 +57,17 @@ export function useEventScreen(props: EventProps, makeKey: () => string) {
       setValidation(error instanceof Error ? error.message : 'Check the event details.');
     }
   }
-  return { ...events, editing, edit, draft, change, submit, validation };
+  function requestNotify() {
+    if (!events.busy && !events.denied && events.detail) setConfirmingNotify(true);
+  }
+  function cancelNotify() {
+    if (!events.busy) setConfirmingNotify(false);
+  }
+  function confirmNotify() {
+    if (!confirmingNotify || events.busy) return;
+    setConfirmingNotify(false);
+    void events.notifyEveryone();
+  }
+  return { ...events, editing, edit, draft, change, submit, validation,
+    confirmingNotify, requestNotify, cancelNotify, confirmNotify };
 }

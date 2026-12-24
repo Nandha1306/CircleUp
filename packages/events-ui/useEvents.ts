@@ -48,14 +48,16 @@ export function useEvents({ groupId, session, origin, version, makeKey }: Option
   const pending = useRef(new Map<string, string>());
   const lastVersion = useRef(version);
   const background = useRef<AbortController | undefined>(undefined);
-  const [starting, setStarting] = useState<CallMode>();
+  const [starting, setStarting] = useState<CallMode | 'notify'>();
   const callAttempts = useRef(new Map<string, string>());
+  const notificationAttempts = useRef(new Map<string, string>());
 
   function revoke(status: number) {
     current.current?.abort();
     current.current = undefined;
     pending.current.clear();
     callAttempts.current.clear();
+    notificationAttempts.current.clear();
     setStarting(undefined);
     retry.current = undefined;
     setDenied(true);
@@ -73,7 +75,7 @@ export function useEvents({ groupId, session, origin, version, makeKey }: Option
     work: (signal: AbortSignal) => Promise<T>,
     apply: (result: T) => void,
     retryAction?: () => void,
-    callAttempt?: string,
+    attempt?: { kind: 'call' | 'notify'; id: string },
   ) {
     if (current.current || denied) return false;
     background.current?.abort();
@@ -92,16 +94,21 @@ export function useEvents({ groupId, session, origin, version, makeKey }: Option
       if (controller.signal.aborted) return false;
       retry.current = retryAction;
       const { status, code } = (reason ?? {}) as { status?: number; code?: string };
-      if (callAttempt && status && [400, 404, 409].includes(status)) {
+      if (attempt && status && [400, 404, 409].includes(status)) {
         retry.current = undefined;
-        callAttempts.current.delete(callAttempt);
+        (attempt.kind === 'call' ? callAttempts.current : notificationAttempts.current).delete(attempt.id);
       }
       if (status === 401 || status === 403 || code === 'GROUP_NOT_FOUND') revoke(status ?? 403);
-      else if (callAttempt && status === 400) setError('The call request was rejected. Check the selected mode.');
-      else if (callAttempt && status === 409) setError(code === 'CALL_ALREADY_ACTIVE'
+      else if (attempt?.kind === 'notify' && status === 429) setError('Please wait before notifying this circle again.');
+      else if (attempt?.kind === 'notify' && status === 400) setError('The notification request was rejected.');
+      else if (attempt?.kind === 'notify' && status === 404) setError('This event is no longer available.');
+      else if (attempt?.kind === 'notify' && status === 409) setError('This notification request conflicts with a recent request.');
+      else if (attempt?.kind === 'notify') setError('Could not confirm the notification. Try again to check the same request.');
+      else if (attempt?.kind === 'call' && status === 400) setError('The call request was rejected. Check the selected mode.');
+      else if (attempt?.kind === 'call' && status === 409) setError(code === 'CALL_ALREADY_ACTIVE'
         ? 'A call is already in progress. Use Join in the Calls section.'
         : 'The call request changed. Choose a mode to start a new attempt.');
-      else if (callAttempt && status !== 404) setError('Could not confirm the call. Try again to check the same request.');
+      else if (attempt?.kind === 'call' && status !== 404) setError('Could not confirm the call. Try again to check the same request.');
       else if (status === 400) setError('Check the title, place, date and time.');
       else if (status === 404) setError('This event is no longer available.');
       else if (status === 409) setError('The request changed. Review the event and submit again.');
@@ -207,7 +214,19 @@ export function useEvents({ groupId, session, origin, version, makeKey }: Option
       }
       setNotice('Call request accepted. See the Calls section for its status.');
       join(call.callId);
-    }, () => startCall(mode, join), attempt);
+    }, () => startCall(mode, join), { kind: 'call', id: attempt });
+  }
+
+  async function notifyEveryone() {
+    if (!detail || current.current || denied) return false;
+    const eventId = detail.id;
+    const key = notificationAttempts.current.get(eventId) ?? makeKey();
+    notificationAttempts.current.set(eventId, key);
+    setStarting('notify');
+    return run(signal => api.notify(eventId, key, signal), () => {
+      notificationAttempts.current.delete(eventId);
+      setNotice('Members notified. Your request is queued. Delivery is not confirmed.');
+    }, () => { void notifyEveryone(); }, { kind: 'notify', id: eventId });
   }
 
   function answer(choice: Choice) {
@@ -237,7 +256,7 @@ export function useEvents({ groupId, session, origin, version, makeKey }: Option
 
   return {
     items, detail, busy, error, denied, hasMore: Boolean(cursor), notice, back, open, create, answer,
-    startCall, starting, canRetry: Boolean(retry.current), retry: () => retry.current?.(),
+    startCall, notifyEveryone, starting, canRetry: Boolean(retry.current), retry: () => retry.current?.(),
     refresh: () => { void load(); },
     more: () => { if (cursor) void load(cursor); },
   };

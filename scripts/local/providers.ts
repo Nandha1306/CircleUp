@@ -375,9 +375,12 @@ export async function startLocalProviders(
 
   /** Sign in a test account by reading its code from the local mailbox. */
   const nativeLogin = async (email = randomUUID() + '@example.test', profile = {}) => {
+    // The demo roster owner outlives bootstrap. Its later refresh needs the
+    // same local CA and client certificate even after global fetch is restored.
     const session = new MemberSession({
       origin: urls.identity,
       platform: 'mobile',
+      fetch: trustedFetch,
       changed: () => {},
     });
 
@@ -420,8 +423,14 @@ export async function startLocalProviders(
       body: response.status === 204 ? undefined : await response.json(),
     };
   };
+  // Exercise expiry with the fixture issuer and an otherwise valid session.
+  const expiredAccess = async (session: MemberSession) => {
+    const identity = await sessions.authenticate(await session.access());
+    return new AccessTokens({ ...config, now: () => Date.now() - 3600000 }).issue(identity);
+  };
 
   return {
+    expiredAccess,
     urls,
     callsUrl,
     callsControl,
