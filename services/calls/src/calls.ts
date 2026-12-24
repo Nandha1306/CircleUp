@@ -19,6 +19,9 @@ export interface CallRow {
 /** How long people are rung; the sweeper ends an unanswered call at the same moment. */
 export const RING_SECONDS = 60;
 
+/** How long a person may be missing from the room before the sweeper marks them left. */
+export const ABSENT_SECONDS = 30;
+
 export type EndReason = 'ended_by_user' | 'empty' | 'expired' | 'unanswered';
 
 /** Run work in one database transaction and undo all of it on any error. */
@@ -152,6 +155,18 @@ export async function endInTransaction(
   await queueEvent(db, 'call.ended', call, requestId);
 
   return true;
+}
+
+/** Lock a call that is still live and run one change on it. */
+export function onLiveCall<T>(pool: Pool, callId: string, work: (db: PoolClient, call: CallRow) => Promise<T>) {
+  return transaction(pool, async db => {
+    const call = (await db.query<CallRow>(
+      `SELECT * FROM calls WHERE id=$1 AND status<>'ended' FOR UPDATE`,
+      [callId],
+    )).rows[0];
+
+    return call ? work(db, call) : undefined;
+  });
 }
 
 /** End the call when people had joined it and none of them is still in it. */

@@ -7,3 +7,7 @@ rtc:
 room:
   # A token alone must never create a room; only the Calls service does.
   auto_create: false
+webhook:
+  # The key name used by app.mts. The address is the relay it starts on this computer.
+  api_key: APIlocal
+  urls: ["http://host.docker.internal:18445"]

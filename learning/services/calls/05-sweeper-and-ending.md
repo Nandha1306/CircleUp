@@ -90,7 +90,8 @@ starter or the group owner may end for everyone.
 
 ## Why a sweeper exists
 
-Closing a browser tab sends no "leave". The sweeper runs every 5 seconds.
+A closed tab or a crash may send no "leave". The sweeper runs every 5 seconds.
+[LiveKit webhooks](10-livekit-webhooks.md) can shorten the 30 seconds below.
 
 | Rule | Action |
 | --- | --- |
