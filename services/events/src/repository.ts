@@ -1,0 +1,170 @@
+import { createHash } from 'node:crypto';
+import type { Pool } from 'pg';
+
+export type EventInput = {
+  title: string;
+  startsAt: string;
+  timeZone: string;
+  place: string;
+  reminderMinutes?: number[];
+};
+
+export type Event = {
+  id: string;
+  organizerId: string;
+  details: EventInput;
+  rsvpCounts: { yes: number; no: number; maybe: number };
+};
+
+type EventRow = {
+  id: string;
+  organizer_id: string;
+  title: string;
+  starts_at: string;
+  time_zone: string;
+  place: string;
+  reminder_minutes: number[];
+  yes_count: number | string;
+  no_count: number | string;
+  maybe_count: number | string;
+};
+
+const cursorPattern = /^(\d{4}-\d\d-\d\dT\d\d:\d\d:\d\d\.\d{3,6}Z)\|([0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12})$/i;
+
+function validCursorTime(value: string): boolean {
+  const parsed = new Date(value);
+  return parsed.getUTCFullYear() >= 1 && parsed.toISOString() === value.slice(0, 23) + 'Z';
+}
+
+// Date handles offsets but only retains milliseconds. Preserve the fractional tail.
+function utcStart(value: string) {
+  const fraction = /\.(\d+)/.exec(value)?.[1] ?? '';
+  return new Date(value).toISOString().slice(0, 23) + fraction.slice(3).replace(/0+$/, '') + 'Z';
+}
+
+function encodeEvent(row: EventRow): Event {
+  const startsAt = utcStart(row.starts_at);
+  return {
+    id: row.id,
+    organizerId: row.organizer_id,
+    details: {
+      title: row.title,
+      startsAt,
+      timeZone: row.time_zone,
+      place: row.place,
+      reminderMinutes: row.reminder_minutes,
+    },
+    rsvpCounts: {
+      yes: Number(row.yes_count),
+      no: Number(row.no_count),
+      maybe: Number(row.maybe_count),
+    },
+  };
+}
+
+const selection = `SELECT e.id, e.organizer_id, e.title,
+  to_char(e.starts_at AT TIME ZONE 'UTC', 'YYYY-MM-DD"T"HH24:MI:SS.US"Z"') AS starts_at,
+  e.time_zone, e.place,
+  e.reminder_minutes,
+  count(r.user_id) FILTER (WHERE r.choice = 'yes')::int AS yes_count,
+  count(r.user_id) FILTER (WHERE r.choice = 'no')::int AS no_count,
+  count(r.user_id) FILTER (WHERE r.choice = 'maybe')::int AS maybe_count
+  FROM events e LEFT JOIN event_rsvps r ON r.event_id = e.id`;
+
+export class EventRepository {
+  constructor(private readonly pool: Pool) {}
+
+  async create(groupId: string, userId: string, key: string, input: EventInput): Promise<Event> {
+    if (!key || key.length > 512) throw new Error('invalid_input');
+    const details: EventInput = {
+      title: input.title,
+      startsAt: utcStart(input.startsAt),
+      timeZone: input.timeZone,
+      place: input.place,
+      reminderMinutes: input.reminderMinutes ?? [],
+    };
+    const requestHash = createHash('sha256').update(JSON.stringify({ groupId, details })).digest('hex');
+    const client = await this.pool.connect();
+    try {
+      await client.query('BEGIN');
+      await client.query('SELECT pg_advisory_xact_lock(hashtextextended($1,0))', [`events:create:${userId}:${key}`]);
+      const prior = await client.query<{ request_hash: string; event_id: string; group_id: string }>(
+        `SELECT request_hash, event_id, group_id FROM event_idempotency
+         WHERE organizer_id=$1 AND idempotency_key=$2`,
+        [userId, key],
+      );
+      if (prior.rowCount) {
+        if (prior.rows[0].group_id !== groupId || prior.rows[0].request_hash !== requestHash) throw new Error('conflict');
+        const result = await client.query<EventRow>(`${selection} WHERE e.group_id=$1 AND e.id=$2 GROUP BY e.id`, [groupId, prior.rows[0].event_id]);
+        if (!result.rowCount) throw new Error('not_found');
+        await client.query('COMMIT');
+        return encodeEvent(result.rows[0]);
+      }
+      const inserted = await client.query<{ id: string }>(
+        `INSERT INTO events (group_id, organizer_id, title, starts_at, time_zone, place, reminder_minutes)
+         VALUES ($1,$2,$3,$4,$5,$6,$7) RETURNING id`,
+        [groupId, userId, details.title, details.startsAt.slice(0, -1).slice(0, 26) + 'Z', details.timeZone, details.place, details.reminderMinutes],
+      );
+      await client.query(
+        `INSERT INTO event_idempotency (group_id, organizer_id, idempotency_key, request_hash, event_id)
+         VALUES ($1,$2,$3,$4,$5)`, [groupId, userId, key, requestHash, inserted.rows[0].id],
+      );
+      const result = await client.query<EventRow>(`${selection} WHERE e.group_id=$1 AND e.id=$2 GROUP BY e.id`, [groupId, inserted.rows[0].id]);
+      await client.query('COMMIT');
+      return encodeEvent(result.rows[0]);
+    } catch (error) {
+      await client.query('ROLLBACK');
+      throw error;
+    } finally { client.release(); }
+  }
+
+  async list(groupId: string, limit: number, cursor?: string): Promise<{ items: Event[]; nextCursor?: string }> {
+    if (!Number.isInteger(limit) || limit < 1 || limit > 100) throw new Error('invalid_input');
+    let cursorTime: string | undefined;
+    let cursorId: string | undefined;
+    if (cursor !== undefined) {
+      const match = cursorPattern.exec(cursor);
+      if (!match || !validCursorTime(match[1])) throw new Error('invalid_cursor');
+      cursorTime = match[1]; cursorId = match[2];
+    }
+    const result = await this.pool.query<EventRow>(
+      `${selection} WHERE e.group_id=$1 AND ($2::timestamptz IS NULL OR (e.starts_at,e.id)>($2::timestamptz,$3::uuid))
+       GROUP BY e.id ORDER BY e.starts_at,e.id LIMIT $4`,
+      [groupId, cursorTime ?? null, cursorId ?? null, limit + 1],
+    );
+    const hasMore = result.rows.length > limit;
+    const rows = result.rows.slice(0, limit);
+    const last = rows.at(-1);
+    return {
+      items: rows.map(encodeEvent),
+      ...(hasMore && last ? { nextCursor: `${utcStart(last.starts_at)}|${last.id}` } : {}),
+    };
+  }
+
+  async get(groupId: string, eventId: string): Promise<Event> {
+    const result = await this.pool.query<EventRow>(`${selection} WHERE e.group_id=$1 AND e.id=$2 GROUP BY e.id`, [groupId, eventId]);
+    if (!result.rowCount) throw new Error('not_found');
+    return encodeEvent(result.rows[0]);
+  }
+
+  async rsvp(groupId: string, eventId: string, userId: string, choice: 'yes' | 'no' | 'maybe'): Promise<Event> {
+    if (!['yes', 'no', 'maybe'].includes(choice)) throw new Error('invalid_input');
+    const client = await this.pool.connect();
+    try {
+      await client.query('BEGIN');
+      const event = await client.query('SELECT id FROM events WHERE group_id=$1 AND id=$2 FOR UPDATE', [groupId, eventId]);
+      if (!event.rowCount) throw new Error('not_found');
+      await client.query(
+        `INSERT INTO event_rsvps (event_id,user_id,choice) VALUES ($1,$2,$3)
+         ON CONFLICT (event_id,user_id) DO UPDATE SET choice=EXCLUDED.choice,updated_at=now()`,
+        [eventId, userId, choice],
+      );
+      const result = await client.query<EventRow>(`${selection} WHERE e.group_id=$1 AND e.id=$2 GROUP BY e.id`, [groupId, eventId]);
+      await client.query('COMMIT');
+      return encodeEvent(result.rows[0]);
+    } catch (error) {
+      await client.query('ROLLBACK');
+      throw error;
+    } finally { client.release(); }
+  }
+}
