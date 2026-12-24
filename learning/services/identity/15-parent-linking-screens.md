@@ -1,0 +1,103 @@
+# 15 — Parent-linking screens
+
+[Previous: teens and parent approval](14-teens-and-parents.md) · [Course index](README.md)
+
+CU-113 adds shared controls for teen and parent linking. The web and native screens pass their own `Line`, `Field` and `Button` components; this package owns the flow and calls Identity. The active-family screen can mount `ParentLinking` with `waiting={false}`. `MemberSignIn` mounts it with `waiting={true}` for a teen who must wait.
+
+Source: [shared parent-link controls and client](../../../packages/member-ui/guardians.tsx), [member session](../../../packages/member-ui/session.ts), [shared sign-in](../../../packages/member-ui/SignIn.tsx), [native login controller](../../../apps/mobile/features/auth/controller.ts), and [browser acceptance tests](../../../tests/guardian-browser.test.ts).
+
+| Flow | Before | After |
+|---|---|---|
+| Teen verifies a signup code | No waiting screen explained the limited session | Waiting screen explains approval and offers parent requests |
+| Parent receives a request | API existed without these shared controls | Parent can refresh, acknowledge consent, accept or decline |
+| Parent approves | A fresh waiting credential did not automatically become an active session | Check approval rotates the current session before opening the app |
+| Parent ends a link | Backend operation existed | A second confirmation warns about the child's access |
+
+## Waiting credentials stay limited
+
+`MemberSession.identity` means the session can use ordinary member APIs. A waiting sign-in instead fills `waitingIdentity`. The credentials stay in memory either way, but normal `access()` rejects the waiting state. Parent-link APIs use `guardianAccess()` and logout can still end the login. `refresh()` forces the regular Identity refresh endpoint after the overview reports `ACTIVE`; Identity checks parent approval again and can return an active credential without another email code.
+
+```ts
+private accept(result: { accessToken: string; refreshToken?: string; accountState?: 'ACTIVE' | 'WAITING_FOR_PARENT' }): string {
+  if (result.accountState !== undefined && result.accountState !== 'ACTIVE' && result.accountState !== 'WAITING_FOR_PARENT') {
+    throw new Error('Invalid login response');
+  }
+  const identity = readMemberIdentity(result.accessToken);
+  this.identity = result.accountState === 'WAITING_FOR_PARENT' ? undefined : identity;
+  this.waitingIdentity = result.accountState === 'WAITING_FOR_PARENT' ? identity : undefined;
+  this.token = result.accessToken;
+  this.refreshToken = result.refreshToken ?? this.refreshToken;
+  this.options.changed();
+  return result.accessToken;
+}
+```
+
+The `accountState` field is the server's presentation signal; the app does not attempt to verify or reinterpret JWT audiences. The server still enforces that a waiting token only works for Identity's parent-link, logout and refresh operations. Old responses without `accountState` remain ordinary sessions for compatibility with existing fixtures.
+
+In TypeScript, `private` restricts this method to the session class. The `?` after `accountState` means older responses may omit it; the `|` joins its two allowed string values. Network responses still need the runtime `if` check because TypeScript types disappear when JavaScript runs. The conditional expression `condition ? first : second` puts a waiting teen into `waitingIdentity` and clears normal `identity`. The `??` operator keeps the previous refresh credential only when the new response omits it. For example, `WAITING_FOR_PARENT` fills only the limited identity; a later `ACTIVE` refresh swaps it into normal identity before notifying the screen.
+
+## Transport and stale accounts
+
+`createGuardianApi` receives credentials from the owning login controller. Browser requests use cookies with `credentials: 'include'` and never attach `Authorization`. Native requests use `credentials: 'omit'` and attach a bearer token. Refresh credentials are never stored by this client or put into URLs. `current()` binds asynchronous requests to the session generation, and the API checks it after obtaining credentials and after the response. A 401 only clears the same still-current login; late responses cannot clear a replacement account.
+
+```ts
+const token = await options.access(signal);
+if (options.current && !options.current()) throw new Error('Session changed');
+const response = await fetch(options.origin.replace(/\/$/, '') + '/v1/auth/' + path, {
+  method, signal: controller.signal, cache: 'no-store', redirect: 'error',
+  credentials: options.platform === 'web' ? 'include' : 'omit',
+  headers: {
+    'X-CircleUp-Client': options.platform,
+    ...(body ? { 'Content-Type': 'application/json' } : {}),
+    ...(options.platform === 'mobile' ? { Authorization: `Bearer ${token}` } : {}),
+  }, body: body ? JSON.stringify(body) : undefined,
+});
+```
+
+`await` waits for the owner's credential before making the request. The spread syntax `...(condition ? object : {})` adds headers only when needed: native calls receive the bearer header, while web calls use their existing cookies. The final session-generation check rejects a response if logout or another login happened while the request was pending. The timeout belongs to the request's `AbortController`; its timer and external abort listener are removed in `finally`, whether the request succeeds or fails.
+
+## Teen and parent screens
+
+The waiting screen asks for a parent email and says plainly that no invitation email is sent. It shows pending requests and their expiry, and lets the teen cancel one. It can check again; when the server says `ACTIVE`, it forces refresh and the owner can render normal app access. An approved teen can also cancel a remaining pending request from the active parent-link view, but cannot remove an approved parent.
+
+The parent sees incoming requests and must first activate the consent acknowledgment, then press Accept. Acceptance sends exactly `consentVersion: 'v1'`; decline needs no consent. Ending an active child link requires a second button press after the warning that the child may be signed out. Expired and closed records are omitted by the API, so an empty list says “No open parent requests or links” instead of inventing a declined or expired history.
+
+Both screens cover loading, empty, error and data states. Parents can refresh their list when a new request arrives. The client maps known server error codes to fixed text and never shows an internal response body. A synchronous operation lock prevents double taps before the busy state renders; the backend also makes repeat writes safe. Fetches have an eight-second timeout and support cancellation. Responses must contain valid link IDs, dates and child identity fields before the UI offers a consent prompt.
+
+## Native login owner
+
+The default native app uses `LoginController`, rather than `MemberSession`. Its
+transport preserves `accountState`, and its waiting screen uses the same
+`ParentLinking` controls. Normal `accessToken()` and background location access
+reject waiting credentials. `guardianAccess()` is restricted to the Identity
+client, and `checkParentApproval()` rotates before opening Groups. A numeric
+session epoch invalidates old parent-link clients after logout or a replacement
+login. Tokens stay private to the existing owner.
+
+The active parent controls are in the web Family tab and below the normal native
+community screen. The separate native realtime entry also mounts the same
+controls. Persistence after page refresh and member-name display remain Nandha's
+separate work; this change does not restore or store credentials.
+
+## Verification
+
+`tests/member-waiting-session.test.ts` checks waiting identity separation, normal API denial, approval refresh promotion, denied refresh cleanup and unknown-state rejection. `tests/guardian-ui.test.ts` checks browser cookie transport, native bearer transport, response validation, timeout cancellation and stale-session handling. `tests/mobile-parent-linking.test.ts` verifies that the native controller blocks ordinary feature access while waiting and opens Groups only after approval and refresh.
+
+The focused command below passed **51 tests**, including the existing session and native authentication regression tests and two real browser scenarios:
+
+```powershell
+pnpm exec vitest run tests/guardian-browser.test.ts tests/guardian-ui.test.ts tests/member-waiting-session.test.ts tests/member-session.test.ts tests/mobile-parent-linking.test.ts tests/mobile-auth.test.ts --maxWorkers=1
+```
+
+The browser tests require `CU113_BROWSER_TEST=1` and `CU113_TEST_URL` pointing to `/postgres` on a dedicated loopback PostgreSQL instance. They create `circleup_identity` and remove only the database they created; an existing database causes setup to fail. They use the actual Identity routes, migrations, session tokens and browser cookies over fixture HTTPS. A synthetic in-memory mailbox supplies signup codes. They cover waiting signup, request/cancel, explicit consent, approval refresh, withdrawal, returning to sign-in, decline, expiry and retry. The test-only `QT` region allows ages 13 and above; the application's global minimum age of 18 is unchanged.
+
+The `teen-parent-ui` CI job runs these tests with isolated PostgreSQL and Chromium and uploads `.tmp/cu113-parent-links.png`. Workflow syntax was checked with actionlint. Hosted CI, deployed gateway acceptance, actual email delivery and a physical phone still need verification after publication; local browser evidence does not establish those results.
+
+On 24 December 2026, `pnpm check` passed lint, web/native type checks, contract validation, **442 tests** and production builds, with **149 skipped** infrastructure-dependent tests. This includes the real CU-113 browser scenarios. The existing connected-page logout regression test now waits for the mock request to start before disposing its login, rather than assuming a fixed number of promise turns. Its assertion still verifies that the late private response is rejected. The web build reports a bundle-size warning for the LiveKit chunk; it completes successfully.
+
+## Practice
+
+1. Trace why `guardianAccess()` can refresh a waiting login while `access()` cannot return it to Groups.
+2. What prevents a late 401 from signing out a different account?
+
+Interview question: Why does parent approval trigger session refresh instead of asking the teen to repeat OTP verification?

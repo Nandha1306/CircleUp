@@ -1,0 +1,224 @@
+import React, { useEffect, useRef, useState } from 'react';
+import type { SignInControls } from './SignIn';
+
+export interface GuardianLinkView {
+  id: string;
+  status: 'PENDING' | 'ACTIVE';
+  createdAt: string;
+  expiresAt?: string;
+  email?: string;
+  displayName?: string;
+  child?: { id?: string; displayName: string; email: string };
+}
+export interface GuardianshipOverview {
+  accountState: 'ACTIVE' | 'WAITING_FOR_PARENT';
+  guardians: GuardianLinkView[];
+  requests: GuardianLinkView[];
+  children: GuardianLinkView[];
+}
+export interface GuardianApi {
+  overview(signal?: AbortSignal): Promise<GuardianshipOverview>;
+  request(email: string, signal?: AbortSignal): Promise<void>;
+  decide(id: string, decision: 'accept' | 'decline', consentVersion?: 'v1', signal?: AbortSignal): Promise<void>;
+  end(id: string, signal?: AbortSignal): Promise<void>;
+  checkApproval(signal?: AbortSignal): Promise<GuardianshipOverview>;
+}
+export interface GuardianApiOptions {
+  origin: string;
+  platform: 'web' | 'mobile';
+  access(signal?: AbortSignal): Promise<string>;
+  refresh(signal?: AbortSignal): Promise<void>;
+  current?(): boolean;
+  unauthorized?(): void;
+}
+
+function validOverview(value: unknown): value is GuardianshipOverview {
+  if (!value || typeof value !== 'object' || Array.isArray(value)) return false;
+  const data = value as GuardianshipOverview;
+  const uuid = (id: unknown) => typeof id === 'string' && id.length === 36 &&
+    /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(id);
+  const date = (text: unknown) => typeof text === 'string' && Number.isFinite(Date.parse(text));
+  const email = (text: unknown) => typeof text === 'string' && text.length <= 254 && /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(text);
+  const name = (text: unknown) => typeof text === 'string' && text.trim().length > 0 && text.length <= 80;
+  const link = (item: GuardianLinkView) => Boolean(item && uuid(item.id) &&
+    (item.status === 'PENDING' || item.status === 'ACTIVE') && date(item.createdAt) &&
+    (item.expiresAt === undefined || date(item.expiresAt)));
+  return (data.accountState === 'ACTIVE' || data.accountState === 'WAITING_FOR_PARENT') &&
+    Array.isArray(data.guardians) && data.guardians.every(item => link(item) && email(item.email) &&
+      (item.displayName === undefined || name(item.displayName))) &&
+    Array.isArray(data.requests) && data.requests.every(item => link(item) && item.status === 'PENDING' &&
+      item.child && name(item.child.displayName) && email(item.child.email)) &&
+    Array.isArray(data.children) && data.children.every(item => link(item) && item.status === 'ACTIVE' &&
+      item.child && uuid(item.child.id) && name(item.child.displayName) && email(item.child.email));
+}
+
+const messages: Record<string, string> = {
+  PARENT_NOT_NEEDED: 'An adult account does not need a parent link.', OWN_EMAIL: 'Enter your parent’s email, not your own.',
+  LINK_LIMIT_REACHED: 'You can have at most two parent links or open requests.', TOO_MANY_REQUESTS: 'Try another parent request tomorrow.',
+  ADULT_REQUIRED: 'A parent must be 18 or older.',
+  LINK_CLOSED: 'This request is no longer open. Refresh to see current requests.', PARENT_ONLY: 'Only the parent can end an approved link.',
+  CONSENT_REQUIRED: 'Review and confirm the consent statement before accepting.', LINK_NOT_FOUND: 'This request is no longer available.',
+  INVALID_SESSION: 'Your session ended. Sign in again.',
+};
+function safeError(error: unknown): string {
+  const code = error && typeof error === 'object' && 'code' in error ? String(error.code) : '';
+  return messages[code] ?? (error && typeof error === 'object' && 'status' in error && error.status === 401
+    ? messages.INVALID_SESSION : 'Parent-link request failed. Try again.');
+}
+
+/** Inject the owning session's credentials; the client never stores or persists them. */
+export function createGuardianApi(options: GuardianApiOptions): GuardianApi {
+  async function call(path: string, method = 'GET', body?: object, signal?: AbortSignal) {
+    const token = await options.access(signal);
+    if (options.current && !options.current()) throw new Error('Session changed');
+    const controller = new AbortController();
+    const cancel = () => controller.abort();
+    signal?.addEventListener('abort', cancel, { once: true });
+    if (signal?.aborted) controller.abort();
+    const timer = setTimeout(cancel, 8000);
+    try {
+      if (controller.signal.aborted) throw new Error('Request cancelled');
+      const response = await fetch(options.origin.replace(/\/$/, '') + '/v1/auth/' + path, {
+        method, signal: controller.signal, cache: 'no-store', redirect: 'error',
+        credentials: options.platform === 'web' ? 'include' : 'omit',
+        headers: {
+          'X-CircleUp-Client': options.platform,
+          ...(body ? { 'Content-Type': 'application/json' } : {}),
+          ...(options.platform === 'mobile' ? { Authorization: `Bearer ${token}` } : {}),
+        }, body: body ? JSON.stringify(body) : undefined,
+      });
+      if (!response.ok) {
+        let code: string | undefined;
+        try { const problem = await response.json(); code = problem.code ?? problem.error?.code; } catch { /* Use a stable generic message. */ }
+        if (response.status === 401 && !controller.signal.aborted && (!options.current || options.current())) options.unauthorized?.();
+        throw Object.assign(new Error('Parent-link request failed.'), { status: response.status, code });
+      }
+      const result = response.status === 204 ? undefined : await response.json();
+      if (controller.signal.aborted) throw new Error('Request cancelled');
+      if (options.current && !options.current()) throw new Error('Session changed');
+      return result;
+    } finally {
+      clearTimeout(timer);
+      signal?.removeEventListener('abort', cancel);
+    }
+  }
+  return {
+    overview: async signal => {
+      const result = await call('guardianship', 'GET', undefined, signal);
+      if (!validOverview(result)) throw new Error('Invalid parent-link response');
+      return result;
+    },
+    request: async (email, signal) => { await call('guardian-links', 'POST', { email }, signal); },
+    decide: async (id, decision, consentVersion, signal) => {
+      await call(`guardian-links/${encodeURIComponent(id)}/decision`, 'POST', { decision, ...(consentVersion ? { consentVersion } : {}) }, signal);
+    },
+    end: async (id, signal) => { await call(`guardian-links/${encodeURIComponent(id)}`, 'DELETE', undefined, signal); },
+    checkApproval: async signal => {
+      if (options.current && !options.current()) throw new Error('Session changed');
+      const overview = await call('guardianship', 'GET', undefined, signal);
+      if (!validOverview(overview)) throw new Error('Invalid parent-link response');
+      if (overview.accountState === 'ACTIVE') {
+        if (options.current && !options.current()) throw new Error('Session changed');
+        await options.refresh(signal);
+        if (options.current && !options.current()) throw new Error('Session changed');
+      }
+      return overview;
+    },
+  };
+}
+
+export function ParentLinking({ api, waiting, Line, Field, Button, onActivated }: SignInControls & {
+  api: GuardianApi; waiting: boolean; onActivated?(): void;
+}) {
+  const [data, setData] = useState<GuardianshipOverview>();
+  const [email, setEmail] = useState('');
+  const [busy, setBusy] = useState(false);
+  const [message, setMessage] = useState('');
+  const [confirming, setConfirming] = useState<string>();
+  const [consented, setConsented] = useState<string>();
+  const epoch = useRef(0);
+  const lifecycle = useRef(0);
+  const locked = useRef(false);
+  const activeController = useRef<AbortController | undefined>(undefined);
+  const load = async (signal?: AbortSignal) => {
+    const id = ++epoch.current;
+    try {
+      const result = waiting ? await api.checkApproval(signal) : await api.overview(signal);
+      if (id !== epoch.current || signal?.aborted) return;
+      setData(result);
+      if (result.accountState === 'ACTIVE') onActivated?.();
+    } catch (error) {
+      if (id === epoch.current && !signal?.aborted) {
+        if (error && typeof error === 'object' && 'status' in error && (error.status === 401 || error.status === 403)) setData(undefined);
+        setMessage(safeError(error));
+      }
+    }
+  };
+  useEffect(() => {
+    lifecycle.current++;
+    const controller = new AbortController(); activeController.current = controller; void load(controller.signal);
+    return () => { controller.abort(); activeController.current?.abort(); epoch.current++; lifecycle.current++; };
+  }, [api, waiting]);
+  const run = async (action: (signal: AbortSignal) => Promise<void>) => {
+    if (locked.current) return;
+    locked.current = true;
+    const controller = new AbortController(); activeController.current = controller;
+    const active = lifecycle.current;
+    setBusy(true); setMessage('');
+    try {
+      await action(controller.signal);
+      if (active !== lifecycle.current || controller.signal.aborted) return;
+      await load(controller.signal);
+    }
+    catch (error) {
+      if (active === lifecycle.current && !controller.signal.aborted) {
+        if (error && typeof error === 'object' && 'status' in error && (error.status === 401 || error.status === 403)) setData(undefined);
+        setMessage(safeError(error));
+      }
+    }
+    finally { locked.current = false; if (active === lifecycle.current) setBusy(false); }
+  };
+  if (waiting) return <>
+    <Line text="Parent approval is needed before you can use CircleUp." />
+    {!data && !message && <Line text="Loading parent links…" />}
+    <Line text="No invitation email is sent. Ask your parent to sign in with the email address you enter here." />
+    {data?.guardians.map(item => <React.Fragment key={item.id}>
+      <Line text={`Parent request: ${item.email || 'email saved'} (${item.status})${item.expiresAt ? ` · expires ${item.expiresAt}` : ''}`} />
+      {item.status === 'PENDING' && <Button label="Cancel pending request" disabled={busy} press={() => void run(signal => api.end(item.id, signal))} />}
+    </React.Fragment>)}
+    <Field label="Parent email" value={email} change={setEmail} />
+    <Button label="Save parent request" disabled={busy} press={() => void run(async signal => {
+      await api.request(email, signal);
+      if (!signal.aborted) setMessage('Request saved. Ask your parent to sign in with that email.');
+    })} />
+    <Button label="Check approval" disabled={busy} press={() => void run(async () => {})} />
+    {data?.guardians.length === 0 && <Line text="No open parent requests yet." />}
+    {message && <Line text={message} />}
+  </>;
+  return <>
+    <Line text="Parent links" />
+    <Button label="Refresh parent links" disabled={busy} press={() => void run(async () => {})} />
+    {!data && <Line text={message || 'Loading parent links…'} />}
+    {data && data.guardians.length === 0 && data.requests.length === 0 && data.children.length === 0 && <Line text="No open parent requests or links." />}
+    {data?.requests.map(item => <React.Fragment key={item.id}>
+      <Line text={`Request from ${item.child?.displayName || item.child?.email || 'a teen'}${item.expiresAt ? ` · expires ${item.expiresAt}` : ''}`} />
+      <Line text="By accepting, I confirm I am this teen’s parent or legal guardian and consent to their use of CircleUp under the parent-link policy (v1)." />
+      <Button label={consented === item.id ? 'Consent acknowledged' : 'I agree to this consent statement'} disabled={busy || consented === item.id} press={() => setConsented(item.id)} />
+      {consented === item.id && <Button label="Accept request" disabled={busy} press={() => void run(signal => api.decide(item.id, 'accept', 'v1', signal))} />}
+      <Button label="Decline request" disabled={busy} press={() => void run(signal => api.decide(item.id, 'decline', undefined, signal))} />
+    </React.Fragment>)}
+    {data?.guardians.map(item => <React.Fragment key={item.id}>
+      <Line text={`Parent: ${item.displayName || item.email || 'linked'} (${item.status})`} />
+      {item.status === 'PENDING' && <Button label="Cancel pending request" disabled={busy} press={() => void run(signal => api.end(item.id, signal))} />}
+    </React.Fragment>)}
+    {data?.children.map(item => <React.Fragment key={item.id}>
+      <Line text={`Child: ${item.child?.displayName || item.child?.email || 'linked'} (${item.status})`} />
+      <Line text="Ending this link may sign the child out and require parent approval again." />
+      <Button label={confirming === item.id ? 'Confirm end parent link' : 'End parent link'} disabled={busy} press={() => {
+        if (confirming === item.id) { setConfirming(undefined); void run(signal => api.end(item.id, signal)); }
+        else setConfirming(item.id);
+      }} />
+    </React.Fragment>)}
+    {message && <Line text={message} />}
+  </>;
+}

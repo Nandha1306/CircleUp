@@ -7,7 +7,8 @@ import { Park } from './Park';
 import { GroupCalls } from './features/GroupCalls';
 import { CallRingingProvider, RingingBar, useCallRinging } from './features/CallRinging';
 import { GroupExpenses } from './features/GroupExpenses';
-import React, { useEffect, useState } from 'react';
+import React, { useEffect, useMemo, useState } from 'react';
+import { createGuardianApi, ParentLinking } from '../../packages/member-ui/guardians';
 import { Groups } from '../../packages/groups-ui/Groups';
 import { Family } from '../../packages/groups-ui/Family';
 import './groups.css';
@@ -20,6 +21,18 @@ const controls: SignInControls = {
   Field: ({ label, value, change }) => <label>{label}<input value={value} onChange={event => change(event.target.value)} /></label>,
   Button: ({ label, press, disabled }) => <button disabled={disabled} onClick={press}>{label}</button>,
 };
+
+function MemberParentLinks({ session }: { session: MemberSession }) {
+  const epoch = session.sessionEpoch;
+  const api = useMemo(() => createGuardianApi({
+    origin: import.meta.env.VITE_IDENTITY_ORIGIN ?? '', platform: 'web',
+    access: signal => session.guardianAccess(signal),
+    refresh: async signal => { await session.refresh(signal); },
+    current: () => session.sessionEpoch === epoch && Boolean(session.identity),
+    unauthorized: () => session.dispose(),
+  }), [session, epoch]);
+  return <ParentLinking key={epoch} {...controls} api={api} waiting={false} />;
+}
 const GroupCard = ({ name, memberCount, status, disabled, open }: {
   name: string;
   memberCount: number;
@@ -96,6 +109,7 @@ function MemberWorkspace({ session, token }: { session: MemberSession; token: st
     Groups: <><div className="member-hero"><h2>My circles</h2><p>Every connection starts here.</p></div>{groups}</>,
     Location: <><div className="member-hero"><h2>Live location</h2><p>Share your whereabouts on your terms.</p></div>{groups}</>,
     Family: <><div className="member-hero"><h2>Family</h2><p>See the circles your teens are in and answer their requests.</p></div>
+      <MemberParentLinks session={session} />
       <Family Button={controls.Button} Line={controls.Line} session={session} origin={import.meta.env.VITE_GROUPS_ORIGIN ?? ''} /></>,
     Albums: <MemberAlbums />,
     Inbox: <Inbox />,
