@@ -8,6 +8,7 @@ import type { MemberSessionAccess } from '../member-ui/session';
 import { createWebClient } from '../realtime-client/web';
 import { createNativeClient } from '../realtime-client/native';
 import type { Snapshot } from '../location-ui/model';
+import { memberName, type NamedMember } from '../member-ui/names';
 type Group = {
   id: string;
   name: string;
@@ -15,7 +16,7 @@ type Group = {
   memberCount: number;
   ownerId: string;
 };
-type Member = { userId: string; role: string };
+type Member = NamedMember;
 type Controls = {
   MapView: ComponentType<MapProps>;
   GroupCard?: ComponentType<{
@@ -117,13 +118,14 @@ function Panel({
     invite?: string,
     signal?: AbortSignal,
   ) {
-    if (method === 'GET') {
+    // The cached reader sends no invitation token, so previews use a plain request.
+    if (method === 'GET' && !invite) {
       return snapshots.current.json(origin + '/v1/groups' + path, {
         signal, credentials: 'omit',
         headers: { Authorization: 'Bearer ' + (session ? await session.access(signal) : 'local-' + account) },
       });
     }
-    snapshots.current.clear();
+    if (method !== 'GET') snapshots.current.clear();
     const res = await fetch(origin + '/v1/groups' + path, {
       method,
       signal,
@@ -290,32 +292,36 @@ function Panel({
               {...{ origin, Button, Field, Line }} />
           )}
           {active.status === 'active' && (
-            <Location key={id} {...{ id, account, MapView, Line, Button, session, locationOrigin }}
+            <Location key={id} {...{ id, account, members, MapView, Line, Button, session, locationOrigin }}
               liveMode={Boolean(session && feed)} liveSnapshot={liveSnapshot} />
           )}
           <Line text={active.name + ' · Members'} />
-          {members.map((m) => (
-            <React.Fragment key={m.userId}>
-              <Line text={'User ' + m.userId[0] + ' · ' + m.role} />
-              {owner && m.role === 'member' && (
-                <>
-                  {action(
-                    'Transfer ownership to user ' + m.userId[0],
-                    async () => {
-                      await api('/' + id + '/owner', 'PUT', {
-                        newOwnerId: m.userId,
-                      });
+          {members.map((m) => {
+            const person = memberName(members, m.userId);
+            const self = session?.identity?.userId === m.userId;
+            return (
+              <React.Fragment key={m.userId}>
+                <Line text={(self ? 'You' : person) + ' · ' + m.role} />
+                {owner && m.role === 'member' && (
+                  <>
+                    {action(
+                      'Transfer ownership to ' + person,
+                      async () => {
+                        await api('/' + id + '/owner', 'PUT', {
+                          newOwnerId: m.userId,
+                        });
+                        await refresh();
+                      },
+                    )}
+                    {action('Remove ' + person, async () => {
+                      await api('/' + id + '/members/' + m.userId, 'DELETE');
                       await refresh();
-                    },
-                  )}
-                  {action('Remove user ' + m.userId[0], async () => {
-                    await api('/' + id + '/members/' + m.userId, 'DELETE');
-                    await refresh();
-                  })}
-                </>
-              )}
-            </React.Fragment>
-          ))}
+                    })}
+                  </>
+                )}
+              </React.Fragment>
+            );
+          })}
           {owner ? (
             <>
               <Field
