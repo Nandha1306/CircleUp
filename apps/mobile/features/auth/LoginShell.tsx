@@ -61,8 +61,17 @@ export function LoginShell({ controller, config, slots, community }: {
   }, [controller]);
   useEffect(() => {
     if (state.screen !== 'groups') { setSelectedId(undefined); setCommunityOpen(false); }
-    if (state.screen === 'groups') { setCode(''); setName(''); setBirthDate(''); setConsent(false); }
-  }, [state.screen]);
+    if (state.screen === 'groups' || state.screen === 'waiting') {
+      setCode(''); setName(''); setBirthDate(''); setRegion('IN'); setConsent(false);
+      setEmail(''); setSignup(false);
+    }
+    if (state.screen === 'email' && state.signupRequired) {
+      setSignup(true); setCode(''); setConsent(false);
+    }
+    if (state.screen === 'email' && !state.signupRequired) {
+      setCode(''); setName(''); setBirthDate(''); setRegion('IN'); setConsent(false); setSignup(false);
+    }
+  }, [state.screen, state.signupRequired]);
   const selected = state.groups.find(group => group.id === selectedId);
   useEffect(() => {
     if (selectedId && !selected) setSelectedId(undefined);
@@ -150,16 +159,18 @@ export function LoginShell({ controller, config, slots, community }: {
               : 'Share moments. Stay connected. Start with your email.'}</Text>
             <View style={styles.card}>
               {state.screen === 'email' ? <>
-                <View style={styles.modeRow}>{[false, true].map(mode => <Pressable key={String(mode)} accessibilityRole="button"
+                {!state.signupRequired && <View style={styles.modeRow}>{[false, true].map(mode => <Pressable key={String(mode)} accessibilityRole="button"
                   accessibilityState={{ selected: signup === mode }} disabled={state.busy} onPress={() => setSignup(mode)}
                   style={[styles.mode, signup === mode && styles.modeSelected]}>
                   <Text style={signup === mode ? styles.link : styles.hint}>{mode ? 'Create account' : 'Sign in'}</Text>
-                </Pressable>)}</View>
-                <Field label="Email address" value={email} onChangeText={setEmail} placeholder="you@example.com" editable={!state.busy}
+                </Pressable>)}</View>}
+                <Field label="Email address" value={state.signupRequired ? state.email : email} onChangeText={setEmail}
+                  placeholder="you@example.com" maxLength={254} editable={!state.busy && !state.signupRequired}
                   keyboardType="email-address" autoCapitalize="none" autoCorrect={false} autoComplete="email" />
                 {signup && <>
                   <Field label="Your name" value={name} onChangeText={setName} maxLength={80} editable={!state.busy} autoComplete="name" />
                   <Field label="Date of birth" value={birthDate} onChangeText={setBirthDate} placeholder="YYYY-MM-DD" maxLength={10} editable={!state.busy} />
+                  <Text style={styles.hint}>Your birth date is locked after registration. Identity checks the current age policy.</Text>
                   <Field label="Country code" value={region} onChangeText={value => setRegion(value.toUpperCase())} maxLength={2} editable={!state.busy}
                     placeholder="IN" autoCapitalize="characters" autoCorrect={false} />
                   <Pressable accessibilityRole="checkbox" accessibilityState={{ checked: consent, disabled: state.busy }} disabled={state.busy}
@@ -168,10 +179,15 @@ export function LoginShell({ controller, config, slots, community }: {
                     <Text style={styles.consentText}>I consent to creating my account and using group features.</Text>
                   </Pressable>
                 </>}
-                <Button label={state.busy ? 'Sending code…' : 'Send sign-in code'} disabled={state.busy || (signup && !consent)} onPress={() => {
-                  setCode('');
-                  void controller.requestCode(email, signup ? { displayName: name, dateOfBirth: birthDate, region, consentVersion: config.consentVersion } : undefined);
-                }} />
+                <Button label={state.busy ? 'Please wait…' : state.signupRequired ? 'Create account' : 'Send sign-in code'}
+                  disabled={state.busy || (signup && !consent)} onPress={() => {
+                    setCode('');
+                    const profile = { displayName: name, dateOfBirth: birthDate, region, consentVersion: config.consentVersion };
+                    if (state.signupRequired) void controller.completeRegistration(profile);
+                    else void controller.requestCode(email, signup ? profile : undefined);
+                  }} />
+                {state.signupRequired && <Button secondary label="Use a different email" disabled={state.busy}
+                  onPress={() => controller.editEmail()} />}
                 <Text style={styles.hint}>A code, not another password to remember.</Text>
               </> : <>
                 <Field label="Email code" value={code} onChangeText={value => setCode(value.replace(/\D/g, '').slice(0, 6))} editable={!state.busy}

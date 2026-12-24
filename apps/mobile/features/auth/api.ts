@@ -45,11 +45,19 @@ function session(value: unknown): Session {
 
 // Render fixed, actionable messages instead of untrusted backend detail strings.
 function httpError(status: number, code: string): ApiError {
-  const message = status === 401 ? 'Your code or session has expired. Please sign in again.'
+  const known: Record<string, string> = {
+    PROFILE_REQUIRED: 'Complete your profile and consent to create an account.',
+    INVALID_DATE_OF_BIRTH: 'Enter a valid date of birth in YYYY-MM-DD format.',
+    AGE_OUTSIDE_POLICY: 'This birth date does not meet the current registration age policy. Check the date before continuing.',
+    INVALID_OTP: 'That code is invalid or unavailable. Check it or request a new code.',
+    RESEND_COOLDOWN: 'Please wait before requesting another code.',
+    INVALID_EMAIL: 'Enter a valid email address.',
+  };
+  const message = (Object.hasOwn(known, code) ? known[code] : undefined) ?? (status === 401 ? 'Your code or session has expired. Please sign in again.'
     : status === 403 ? 'This action is not available for your account. Check your details or contact your group owner.'
     : status === 429 ? 'Too many attempts. Wait a little before trying again.'
     : status === 400 ? 'Check the details you entered and try again.'
-    : 'The service is temporarily unavailable. Please try again.';
+    : 'The service is temporarily unavailable. Please try again.');
   return new ApiError(status, code, message);
 }
 
