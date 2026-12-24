@@ -28,7 +28,8 @@ export const places = [
   { label: 'East bridge', latitude: 0.0025, longitude: 0.008 },
 ];
 // Fixed demo park bounds keep a stationary pin in place as people move.
-export function markersFor(data: Snapshot, now: number) {
+/** Turn live shares and pins into map markers, naming people when a lookup is given. */
+export function markersFor(data: Snapshot, now: number, nameFor?: (userId: string) => string) {
   const markers: Marker[] = [];
   function add(p: Position, key: string, label: string, pin: boolean) {
     const x = p.longitude * 10000,
@@ -38,7 +39,7 @@ export function markersFor(data: Snapshot, now: number) {
   for (const s of data.shares)
     if (Date.parse(s.endsAt) > now && s.latestPoint &&
         (!s.latestPointExpiresAt || Date.parse(s.latestPointExpiresAt) > now))
-      add(s.latestPoint, s.id, 'User ' + s.userId[0], false);
+      add(s.latestPoint, s.id, nameFor ? nameFor(s.userId) : 'User ' + s.userId[0], false);
   for (const p of data.pins)
     if (Date.parse(p.expiresAt) > now)
       add(p.position, p.id, p.position.label || 'Pin', true);

@@ -1,6 +1,6 @@
 # 07 — Expense event publisher
 
-[Previous](06-expense-screens.md) · [Index](README.md)
+[Previous](06-expense-screens.md) · [Index](README.md) · [Next](08-policy-administration.md)
 
 ## Before and after
 

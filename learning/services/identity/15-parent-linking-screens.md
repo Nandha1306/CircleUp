@@ -15,7 +15,7 @@ Source: [shared parent-link controls and client](../../../packages/member-ui/gua
 
 ## Waiting credentials stay limited
 
-`MemberSession.identity` means the session can use ordinary member APIs. A waiting sign-in instead fills `waitingIdentity`. The credentials stay in memory either way, but normal `access()` rejects the waiting state. Parent-link APIs use `guardianAccess()` and logout can still end the login. `refresh()` forces the regular Identity refresh endpoint after the overview reports `ACTIVE`; Identity checks parent approval again and can return an active credential without another email code.
+`MemberSession.identity` means the session can use ordinary member APIs. A waiting sign-in instead fills `waitingIdentity`. The credentials stay in memory either way, but normal `access()` rejects the waiting state. Parent-link APIs use `guardianAccess()` and logout can still end the login. Rotation binds its cross-account check to whichever identity is current, including `waitingIdentity`, so an expired waiting login can rotate through Identity. Browser `restore()` skips both active and waiting logins; it only restores when there is no in-memory account. `refresh()` forces the regular Identity refresh endpoint after the overview reports `ACTIVE`; Identity checks parent approval again and can return an active credential without another email code.
 
 ```ts
 private accept(result: { accessToken: string; refreshToken?: string; accountState?: 'ACTIVE' | 'WAITING_FOR_PARENT' }): string {
@@ -76,14 +76,43 @@ login. Tokens stay private to the existing owner.
 
 The active parent controls are in the web Family tab and below the normal native
 community screen. The separate native realtime entry also mounts the same
-controls. Persistence after page refresh and member-name display remain Nandha's
-separate work; this change does not restore or store credentials.
+controls. The latest `release` also contains Nandha's cookie-based session restoration
+and member-name changes. CU-113 preserves them: a waiting teen can reload the page
+and return to the waiting screen without gaining ordinary member access. The
+parent-link client does not create another credential store.
+
+## Integrating the release session changes
+
+GitHub tests the combined PR and `release`. The original branch passed on its
+older base, but the automatic merge combined a new cross-account refresh guard
+with CU-113's waiting identity. Reading `this.identity.userId` then failed for a
+waiting teen. The guard now uses the same identity that owns the current credential:
+
+```ts
+const currentIdentity = this.identity ?? this.waitingIdentity;
+// The fresh-credential return is above this block in credential().
+if (!this.refreshing) {
+  const epoch = this.generation;
+  const userId = currentIdentity?.userId;
+  if (!userId) throw Object.assign(new Error('Sign in first'), { status: 401 });
+```
+
+Here `?.` reads the user ID only when an identity exists. The existing subsequent
+refresh-response check still rejects a different account and clears the current
+login. The browser lock around cookie rotation also stays in place. `restore()`
+returns early for either an active or waiting identity already in memory.
+
+The browser regression test now reloads a waiting teen's page and verifies one
+restoration refresh, followed by no extra refresh for request/cancel/list actions.
+The A05 integration test calls `guardianAccess()` for Identity while waiting,
+checks that ordinary access is denied, then explicitly calls `teen.refresh()`
+after account approval before exercising the separate group-approval flow.
 
 ## Verification
 
 `tests/member-waiting-session.test.ts` checks waiting identity separation, normal API denial, approval refresh promotion, denied refresh cleanup and unknown-state rejection. `tests/guardian-ui.test.ts` checks browser cookie transport, native bearer transport, response validation, timeout cancellation and stale-session handling. `tests/mobile-parent-linking.test.ts` verifies that the native controller blocks ordinary feature access while waiting and opens Groups only after approval and refresh.
 
-The focused command below passed **51 tests**, including the existing session and native authentication regression tests and two real browser scenarios:
+The focused command below includes the existing session and native authentication regression tests and two real browser scenarios. The waiting-session suite also covers expired waiting credential rotation, cross-account rejection and confirms browser restore does not replace an existing waiting login:
 
 ```powershell
 pnpm exec vitest run tests/guardian-browser.test.ts tests/guardian-ui.test.ts tests/member-waiting-session.test.ts tests/member-session.test.ts tests/mobile-parent-linking.test.ts tests/mobile-auth.test.ts --maxWorkers=1
@@ -93,7 +122,11 @@ The browser tests require `CU113_BROWSER_TEST=1` and `CU113_TEST_URL` pointing t
 
 The `teen-parent-ui` CI job runs these tests with isolated PostgreSQL and Chromium and uploads `.tmp/cu113-parent-links.png`. Workflow syntax was checked with actionlint. Hosted CI, deployed gateway acceptance, actual email delivery and a physical phone still need verification after publication; local browser evidence does not establish those results.
 
-On 24 December 2026, `pnpm check` passed lint, web/native type checks, contract validation, **442 tests** and production builds, with **149 skipped** infrastructure-dependent tests. This includes the real CU-113 browser scenarios. The existing connected-page logout regression test now waits for the mock request to start before disposing its login, rather than assuming a fixed number of promise turns. Its assertion still verifies that the late private response is rejected. The web build reports a bundle-size warning for the LiveKit chunk; it completes successfully.
+After integrating `release` commit `6386012` on 24 December 2026, the full local test run passed **477 tests**, with **154 skipped** infrastructure-dependent tests. The real CU-113 browser scenarios ran, including reload of a waiting session. The separately enabled A05/A06 provider run passed **10 tests** with actual PostgreSQL, Valkey, feature providers and browser recovery, including the corrected teen account/group approval flow and withdrawal. The waiting-session suite passed **8 tests**, including cross-account rejection. The existing connected-page logout regression test waits for the mock request to start before disposing its login, rather than assuming a fixed number of promise turns; its assertion still verifies that the late private response is rejected.
+
+The complete `pnpm check` passed lint, web/native type checks, contract validation,
+the test run above and production builds. The LiveKit chunk-size warning remains
+non-failing. Hosted CI must run again on the pushed integration fix before merge.
 
 ## Practice
 

@@ -6276,6 +6276,9 @@
               }
             }
           },
+          "304": {
+            "description": "Authorized policy representation unchanged; no response body."
+          },
           "400": {
             "$ref": "#/components/responses/Error400"
           },
@@ -6366,6 +6369,9 @@
           },
           "409": {
             "$ref": "#/components/responses/Error409"
+          },
+          "412": {
+            "$ref": "#/components/responses/Error412"
           },
           "429": {
             "$ref": "#/components/responses/Error429"

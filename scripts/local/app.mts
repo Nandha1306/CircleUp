@@ -172,7 +172,7 @@ try {
   for (const account of accounts) members.push(await providers.nativeLogin(account.email));
   const owner = members[0];
   writeFileSync(providers.adminGrantsFile, JSON.stringify([{ accountId: owner.identity!.userId, secret: secret.base32,
-    grants: ['identity', 'groups', 'location', 'media', 'calls'].map(domain => ({ domain, type: 'global' })) }]));
+    grants: ['identity', 'groups', 'location', 'media', 'calls', 'expenses'].map(domain => ({ domain, type: 'global' })) }]));
   const listed = await providers.api(owner, urls.groups, '/v1/groups');
   let circle = listed.body.items.find((item: { name: string }) => item.name === 'CircleUp demo');
   if (!circle) circle = (await providers.api(owner, urls.groups, '/v1/groups', 'POST', { name: 'CircleUp demo' })).body;
@@ -230,10 +230,11 @@ try {
 await providers.identityPool.query('DELETE FROM identity.email_challenges WHERE email=ANY($1::text[])', [accounts.map(account => account.email)]);
 providers.mailbox.clear();
 const proxy = { '/v1': { target: gateway.origin, changeOrigin: true, ws: true, agent: new Agent({ ca: providers.ca }) } };
-const web = await createViteServer({ configFile: false, root: 'apps/web', mode: 'member', server: {
+// Vite servers that share one cache overwrite it, and the page then stays blank.
+const web = await createViteServer({ configFile: false, root: 'apps/web', mode: 'member', cacheDir: resolve('node_modules/.vite/local-web'), server: {
   host: '127.0.0.1', port: 5173, strictPort: true, proxy, fs: { allow: [resolve('.')] },
 } });
-const admin = await createViteServer({ configFile: false, root: 'apps/admin', mode: 'desktop-local', server: {
+const admin = await createViteServer({ configFile: false, root: 'apps/admin', mode: 'desktop-local', cacheDir: resolve('node_modules/.vite/local-admin'), server: {
   host: '127.0.0.1', port: 5174, strictPort: true, proxy, fs: { allow: [resolve('.')] },
 } });
 await web.listen(); await admin.listen();

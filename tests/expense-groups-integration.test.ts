@@ -11,6 +11,7 @@ import { EligibilityService } from '../services/identity/src/eligibility/service
 import { startEligibility } from '../services/identity/src/eligibility/server.js';
 import { migrateExpenses } from '../services/expenses/src/migrate.js';
 import { register } from '../services/expenses/src/routes.js';
+import { updatePolicy } from '../services/expenses/src/policies.js';
 import { testCertificates } from './helpers/identity-fixtures.js';
 
 const database = process.env.EXPENSES_TEST_URL ?? process.env.GROUPS_TEST_URL;
@@ -104,6 +105,7 @@ describe.skipIf(!database)('Expenses with the real Groups membership RPC', () =>
   beforeEach(async () => {
     await groups.query("UPDATE group_scoped_policy SET settings=jsonb_set(settings,'{groupMin}','3') WHERE scope='global'");
     await expenses.query('TRUNCATE expense_confirmation_receipts, expense_settlements, expense_event_outbox, expense_shares, expenses, expense_ledgers');
+    await expenses.query('TRUNCATE expense_policy_overrides,expense_policy_audit,expense_policy_receipts');
     await groups.query('DELETE FROM memberships');
     await groups.query('DELETE FROM groups');
     await groups.query(
@@ -173,6 +175,17 @@ describe.skipIf(!database)('Expenses with the real Groups membership RPC', () =>
       { userId: payer.accountId, netMinor: '0' }, { userId: sender.accountId, netMinor: '0' },
     ]);
     expect((await expenses.query('SELECT currency FROM expense_ledgers')).rows).toEqual([{ currency: 'GBP' }]);
+  });
+
+  it('uses the actual Groups region when enforcing scoped expense policy', async () => {
+    await updatePolicy(expenses, { actorId: payer.accountId, key: randomUUID(), requestId: 'policy-rpc-test',
+      input: { scope: { type: 'region', id: 'IN' }, expectedVersion: 'v1',
+        values: { enabled: false }, reason: 'Synthetic regional policy test' } });
+    expect((await call('GET', 'balances')).statusCode).toBe(403);
+    expect((await call('POST', 'expenses', payer, input)).statusCode).toBe(403);
+    await groups.query("UPDATE groups SET region='US' WHERE id=$1", [groupId]);
+    expect((await call('GET', 'balances')).statusCode).toBe(200);
+    expect((await call('POST', 'expenses', payer, input)).statusCode).toBe(201);
   });
 
   it('enforces current membership and group state on subsequent requests', async () => {

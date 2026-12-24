@@ -2,6 +2,7 @@ import { createHash, randomUUID } from 'node:crypto';
 import type pg from 'pg';
 import { ExpenseError } from './errors.js';
 import { normalizedId, type ExpenseInput, type Share } from './split.js';
+import { resolvePolicy, type PolicyContext } from './policies.js';
 
 export type Expense = {
   id: string;
@@ -22,12 +23,8 @@ type ExpenseRow = {
   created_at: Date;
 };
 
-export async function assertEnabled(db: pg.Pool | pg.PoolClient) {
-  const { rows: [policy] } = await db.query(
-    'SELECT enabled FROM expense_policy WHERE singleton FOR SHARE',
-  );
-  if (!policy) throw new ExpenseError(503, 'EXPENSE_POLICY_UNAVAILABLE');
-  if (!policy.enabled) throw new ExpenseError(403, 'EXPENSES_DISABLED');
+export async function assertEnabled(db: pg.PoolClient, context: PolicyContext = {}) {
+  if (!(await resolvePolicy(db, context)).enabled) throw new ExpenseError(403, 'EXPENSES_DISABLED');
 }
 
 export async function lockLedger(client: pg.PoolClient, groupId: string, currency: string) {
@@ -75,6 +72,7 @@ export async function createExpense(
     shares: Share[];
     currency: string;
     requestId: string;
+    policyContext?: PolicyContext;
   },
 ): Promise<Expense> {
   const { groupId, actorId, key, input, shares, currency, requestId } = args;
@@ -83,7 +81,7 @@ export async function createExpense(
   const client = await pool.connect();
   try {
     await client.query('BEGIN');
-    await assertEnabled(client);
+    await assertEnabled(client, args.policyContext);
     await lockLedger(client, groupId, currency);
     const { rows: [existing] } = await client.query<ExpenseRow & { fingerprint: string }>(
       'SELECT * FROM expenses WHERE group_id=$1 AND actor_id=$2 AND idempotency_key=$3',
@@ -141,19 +139,30 @@ function decodeCursor(cursor: string, groupId: string): Cursor {
   }
 }
 
-export async function listExpenses(pool: pg.Pool, groupId: string, limit: number, cursor?: string) {
+export async function listExpenses(
+  pool: pg.Pool, groupId: string, limit: number, cursor?: string, context: PolicyContext = {},
+) {
   const position = cursor === undefined ? undefined : decodeCursor(cursor, groupId);
-  await assertEnabled(pool);
-  const { rows } = await pool.query<ExpenseRow>(
-    `SELECT * FROM expenses WHERE group_id=$1
-      AND ($2::timestamptz IS NULL OR (created_at,id)<($2::timestamptz,$3::uuid))
-      ORDER BY created_at DESC,id DESC LIMIT $4`,
-    [groupId, position?.createdAt ?? null, position?.id ?? null, limit + 1],
-  );
-  const page = rows.slice(0, limit);
-  const last = page.at(-1);
-  const nextCursor = rows.length > limit && last
-    ? Buffer.from(JSON.stringify({ groupId, createdAt: last.created_at.toISOString(), id: last.id })).toString('base64url')
-    : undefined;
-  return { items: await views(pool, page), ...(nextCursor ? { nextCursor } : {}) };
+  const client = await pool.connect();
+  try {
+    await client.query('BEGIN ISOLATION LEVEL REPEATABLE READ');
+    await assertEnabled(client, context);
+    const { rows } = await client.query<ExpenseRow>(
+      `SELECT * FROM expenses WHERE group_id=$1
+        AND ($2::timestamptz IS NULL OR (created_at,id)<($2::timestamptz,$3::uuid))
+        ORDER BY created_at DESC,id DESC LIMIT $4`,
+      [groupId, position?.createdAt ?? null, position?.id ?? null, limit + 1],
+    );
+    const page = rows.slice(0, limit);
+    const last = page.at(-1);
+    const nextCursor = rows.length > limit && last
+      ? Buffer.from(JSON.stringify({ groupId, createdAt: last.created_at.toISOString(), id: last.id })).toString('base64url')
+      : undefined;
+    const result = { items: await views(client, page), ...(nextCursor ? { nextCursor } : {}) };
+    await client.query('COMMIT');
+    return result;
+  } catch (error) {
+    await client.query('ROLLBACK');
+    throw error;
+  } finally { client.release(); }
 }

@@ -65,7 +65,7 @@ describe.skipIf(!database)('expense API with verified member tokens', () => {
     app = Fastify();
     register(app, { pool, membership: async (group, userId) => ({
       active: group === groupId && [owner.accountId, member.accountId].some(id => id === userId),
-      groupFeaturesAvailable: true, role: 1, currency: 'INR',
+      groupFeaturesAvailable: true, role: 1, currency: 'INR', region: 'IN',
     }) });
     await app.ready();
   }, 30_000);

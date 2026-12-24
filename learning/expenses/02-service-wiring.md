@@ -65,10 +65,10 @@ configuration makes the service unavailable. The local integration in
 [lesson 05](05-group-currency-integration.md) exercises the real Groups RPC
 and signed-token verification.
 
-CU-051 balances and settlements now use these routes and migrations. The
-[expense publisher](07-event-publisher.md) delivers outbox rows to Valkey.
-Policy administration remains pending. CU-119 screens are included in release
-through [PR #55](https://github.com/Nandha1306/CircleUp/pull/55).
+CU-051 balances and settlements use these routes and migrations. Policy
+administration is implemented in [lesson 08](08-policy-administration.md),
+and CU-119 screens are covered in [lesson 06](06-expense-screens.md).
+The [expense publisher](07-event-publisher.md) delivers outbox rows to Valkey.
 Routing their contract paths does not establish browser or phone acceptance.
 
 [Previous](01-create-expenses.md) · [Index](README.md) · [Next](03-balance-engine.md)

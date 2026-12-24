@@ -34,6 +34,44 @@ describe('waiting member session', () => {
     expect(session.identity?.email).toBe('teen@example.test');
     expect(JSON.parse(fetch.mock.calls[1][1].body)).toEqual({ refreshToken: 'memory-refresh' });
   });
+  it('rotates an expired waiting credential without losing its account binding', async () => {
+    const expired = { ...credentials('WAITING_FOR_PARENT'), accessToken: 'fixture.' + btoa(JSON.stringify({
+      sub: 'teen-one', sid: 'session-one', email: 'teen@example.test', exp: 1,
+    })) + '.fixture' };
+    const fetch = vi.fn().mockResolvedValueOnce(Response.json(expired))
+      .mockResolvedValueOnce(Response.json(credentials('WAITING_FOR_PARENT')));
+    vi.stubGlobal('fetch', fetch);
+    const session = new MemberSession({ origin: 'https://identity.example', platform: 'mobile', changed() {} });
+    await session.verify('teen@example.test', '123456');
+    expect(await session.guardianAccess()).toBe(credentials('WAITING_FOR_PARENT').accessToken);
+    expect(session.waitingForParent).toBe(true);
+    expect(session.identity).toBeUndefined();
+    expect(fetch).toHaveBeenCalledTimes(2);
+  });
+  it('rejects a waiting-session rotation when the shared cookie changed accounts', async () => {
+    const expired = { ...credentials('WAITING_FOR_PARENT'), accessToken: 'fixture.' + btoa(JSON.stringify({
+      sub: 'teen-one', sid: 'session-one', email: 'teen@example.test', exp: 1,
+    })) + '.fixture' };
+    const otherAccount = { ...credentials('ACTIVE'), accessToken: 'fixture.' + btoa(JSON.stringify({
+      sub: 'someone-else', sid: 'session-two', email: 'other@example.test', exp: Math.floor(Date.now() / 1000) + 300,
+    })) + '.fixture' };
+    vi.stubGlobal('fetch', vi.fn().mockResolvedValueOnce(Response.json(expired))
+      .mockResolvedValueOnce(Response.json(otherAccount)));
+    const session = new MemberSession({ origin: 'https://identity.example', platform: 'web', changed() {} });
+    await session.verify('teen@example.test', '123456');
+    await expect(session.guardianAccess()).rejects.toThrow('Session changed');
+    expect(session.waitingForParent).toBe(false);
+    expect(session.identity).toBeUndefined();
+  });
+  it('does not restore over a waiting browser login', async () => {
+    const fetch = vi.fn().mockResolvedValue(Response.json(credentials('WAITING_FOR_PARENT')));
+    vi.stubGlobal('fetch', fetch);
+    const session = new MemberSession({ origin: 'https://identity.example', platform: 'web', changed() {} });
+    await session.verify('teen@example.test', '123456');
+    await session.restore();
+    expect(fetch).toHaveBeenCalledTimes(1);
+    expect(session.waitingForParent).toBe(true);
+  });
   it('clears waiting state when refresh is denied', async () => {
     vi.stubGlobal('fetch', vi.fn().mockResolvedValueOnce(Response.json(credentials('WAITING_FOR_PARENT')))
       .mockResolvedValueOnce(new Response(null, { status: 401 })));

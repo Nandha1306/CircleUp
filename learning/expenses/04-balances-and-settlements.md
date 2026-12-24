@@ -101,10 +101,10 @@ and currency are supplied by a test seam there.
 
 The merged Groups currency response is exercised locally in
 [lesson 05](05-group-currency-integration.md).
-Policy administration, deployed publisher verification and browser/phone
-acceptance remain pending. Local publication is covered in [lesson 07](07-event-publisher.md);
-CU-119 screens are included in release through [PR #55](https://github.com/Nandha1306/CircleUp/pull/55).
-The migration adds tables without rewriting
+Policy administration is covered in [lesson 08](08-policy-administration.md),
+and browser screens in [lesson 06](06-expense-screens.md). Publisher deployment
+and live gateway/phone acceptance remain separate checkpoints. Local publication
+is covered in [lesson 07](07-event-publisher.md). The migration adds tables without rewriting
 existing expenses. Run migrations before deploying this version.
 
 ## Verified results and handoff

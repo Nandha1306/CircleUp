@@ -14,7 +14,7 @@ import { PostgresEligibilityAccounts } from './eligibility/repository.js';
 import { startEligibility } from './eligibility/server.js';
 import { AdminService } from './admin.js';
 import { ProfileService } from './profile.js';
-import { PostgresProfileRepository } from './profile-repository.js';
+import { PostgresDisplayNames, PostgresProfileRepository } from './profile-repository.js';
 import { IdentityPolicies } from './policies.js';
 import { GuardianRepository } from './guardians/repository.js';
 import { GuardianService } from './guardians/service.js';
@@ -71,6 +71,7 @@ export async function localIdentity(pool: Pool) {
     allowedClientFingerprint: fingerprint,
     sessions,
     guardians,
+    profiles: new PostgresDisplayNames(pool),
     sessionClientFingerprints: process.env.IDENTITY_SESSION_CLIENT_FINGERPRINTS?.split(',').map(value => value.trim()),
   });
 

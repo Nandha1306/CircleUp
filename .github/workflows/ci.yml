@@ -179,6 +179,10 @@ jobs:
         run: pnpm exec vitest run tests/realtime-replay.test.ts tests/realtime-client.test.ts tests/realtime-replay-integration.test.ts --maxWorkers=2
       - name: Install disposable browser runtime
         run: pnpm exec playwright-core install --with-deps chromium
+      - name: Groups screen in a browser
+        env:
+          GROUPS_WEB_TEST: '1'
+        run: pnpm exec vitest run tests/groups-web.test.ts
       - name: Prove actual producer delivery, member login and browser recovery
         env:
           A05_FULL_TEST: '1'

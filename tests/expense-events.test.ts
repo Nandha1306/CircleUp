@@ -13,6 +13,7 @@ import { ProducerOutbox } from '../packages/events/producer.js';
 import { migrateExpenses } from '../services/expenses/src/migrate.js';
 import { createExpense } from '../services/expenses/src/repository.js';
 import { createSettlement, confirmSettlement } from '../services/expenses/src/settlements.js';
+import { updatePolicy } from '../services/expenses/src/policies.js';
 
 const url = process.env.EXPENSES_TEST_URL ?? process.env.GROUPS_TEST_URL;
 const redisUrl = process.env.EXPENSE_EVENTS_VALKEY_URL;
@@ -69,6 +70,9 @@ describe.skipIf(!url || !redisUrl)('expense outbox with PostgreSQL and Valkey', 
 
   beforeEach(async () => {
     await pool.query('TRUNCATE expense_confirmation_receipts,expense_settlements,expense_event_outbox,expense_shares,expenses,expense_ledgers');
+    await pool.query('TRUNCATE expense_policy_overrides,expense_policy_audit,expense_policy_receipts');
+    await pool.query('UPDATE expense_policy SET enabled=true,revision=1');
+    await pool.query("SELECT setval('expense_policy_revision_seq',1,true)");
     await raw.del(streamName);
   });
 
@@ -101,6 +105,28 @@ describe.skipIf(!url || !redisUrl)('expense outbox with PostgreSQL and Valkey', 
   }
 
   const publish = (body: string) => stream.publish(body);
+
+  it('delivers a committed policy change through the real broker without exposing private audit data', async () => {
+    const key = randomUUID();
+    const args = { actorId: payer, key, requestId: 'synthetic-policy-delivery', input: {
+      scope: { type: 'global' as const }, expectedVersion: 'v1', values: { enabled: false },
+      reason: 'Synthetic private admin reason',
+    } };
+    await updatePolicy(pool, args);
+    await updatePolicy(pool, args);
+    expect(await outbox.tick(publish)).toBe(1);
+    expect(await outbox.tick(publish)).toBe(0);
+    const delivered = await entries();
+    expect(delivered).toHaveLength(1);
+    const event = JSON.parse(delivered[0].body);
+    expect(validate(event)).toBe(true);
+    expect(event).toMatchObject({ type: 'policy.changed', source: 'expenses',
+      data: { revision: 2, scope: { type: 'global' } } });
+    expect(Object.keys(event.data).sort()).toEqual(['policyId', 'revision', 'scope']);
+    expect(delivered[0].body).not.toContain(args.input.reason);
+    expect(delivered[0].body).not.toContain(payer);
+    expect((await pool.query('SELECT published_at FROM expense_event_outbox')).rows[0].published_at).toBeTruthy();
+  });
 
   it('publishes only committed expense creation and settlement confirmation with contract-safe metadata', async () => {
     const created = await expense();

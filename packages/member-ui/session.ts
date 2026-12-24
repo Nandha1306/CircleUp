@@ -44,7 +44,14 @@ export class MemberSession {
   constructor(private readonly options: SessionOptions) {}
 
   /** Use Identity's existing web-cookie/mobile-body transport; no credential appears in a URL. */
-  private async call(path: string, body?: object, method = 'POST', token?: string, signal?: AbortSignal) {
+  private async call(
+    path: string,
+    body?: object,
+    method = 'POST',
+    token?: string,
+    signal?: AbortSignal,
+    keepalive = false,
+  ) {
     const controller = new AbortController();
     const cancel = () => controller.abort();
     signal?.addEventListener('abort', cancel, { once: true });
@@ -54,6 +61,7 @@ export class MemberSession {
       const response = await fetch(this.options.origin + '/v1/auth/' + path, {
         method,
         signal: controller.signal,
+        keepalive,
         credentials: this.options.platform === 'web' ? 'include' : 'omit',
         headers: {
           'X-CircleUp-Client': this.options.platform,
@@ -102,6 +110,33 @@ export class MemberSession {
     this.accept(result);
   }
 
+  /** Reopen the login saved in the browser's secure cookie, so a page refresh does not sign the member out. */
+  async restore(): Promise<void> {
+    if (this.options.platform !== 'web' || this.identity || this.waitingIdentity) return;
+
+    const epoch = this.generation;
+    try {
+      const result = await this.rotate();
+      if (epoch === this.generation) this.accept(result);
+    } catch {
+      // Nobody is signed in here, or the network failed. The sign-in form is the right answer to both.
+    }
+  }
+
+  /** Exchange the refresh credential for a new pair. */
+  private async rotate(): Promise<{ accessToken: string; refreshToken?: string }> {
+    if (this.options.platform === 'mobile') {
+      return this.call('session/refresh', { refreshToken: this.refreshToken });
+    }
+
+    // keepalive lets the browser store the new cookie even if the page is refreshed again right now.
+    const send = () => this.call('session/refresh', undefined, 'POST', undefined, undefined, true);
+
+    // Tabs share one cookie, and the server ends the login if a cookie is used twice. Take turns.
+    const locks = globalThis.navigator?.locks;
+    return locks ? await locks.request('circleup-session-refresh', send) : send();
+  }
+
   /** Keep UI identity derived from the same credential; it grants no admin authority. */
   private accept(result: { accessToken: string; refreshToken?: string; accountState?: 'ACTIVE' | 'WAITING_FOR_PARENT' }): string {
     if (result.accountState !== undefined && result.accountState !== 'ACTIVE' && result.accountState !== 'WAITING_FOR_PARENT') {
@@ -144,9 +179,13 @@ export class MemberSession {
     if (!force && currentIdentity && currentIdentity.expiresAt > Date.now() + 30_000) return this.token;
     if (!this.refreshing) {
       const epoch = this.generation;
-      this.refreshing = this.call('session/refresh', this.options.platform === 'mobile' ? { refreshToken: this.refreshToken } : undefined)
+      const userId = currentIdentity?.userId;
+      if (!userId) throw Object.assign(new Error('Sign in first'), { status: 401 });
+      this.refreshing = this.rotate()
         .then(result => {
           if (epoch !== this.generation) throw new Error('Session changed');
+          // Another tab may have signed in as someone else and replaced the shared cookie.
+          if (readMemberIdentity(result.accessToken).userId !== userId) throw new Error('Session changed');
           return this.accept(result);
         })
         .catch(error => {

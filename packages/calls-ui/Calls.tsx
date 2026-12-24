@@ -1,13 +1,11 @@
 import React, { useEffect, useRef, useState, useSyncExternalStore } from 'react';
 import { CallController, type CallState, type Notice } from './controller';
 import { isRinging, type Call, type CallApi, type Participant, type RoomFactory } from './model';
+import { memberName, type NamedMember } from '../member-ui/names';
 import './calls.css';
 
-export interface CallMember {
-  userId: string;
-  role: string;
-  displayName?: string;
-}
+export type CallMember = NamedMember;
+export { memberName };
 
 const messages: Record<Exclude<Notice, ''>, string> = {
   full: 'This call is full. Try again when someone leaves.',
@@ -21,17 +19,6 @@ const messages: Record<Exclude<Notice, ''>, string> = {
   disconnected: 'You were disconnected. Join again to continue.',
   end_denied: 'Only the person who started the call or the circle owner can end it for everyone.',
 };
-
-/** Name a person from the member list without ever showing a raw user id. */
-export function memberName(members: CallMember[], userId: string): string {
-  const index = members.findIndex(member => member.userId === userId);
-  const member = members[index];
-
-  if (!member) return 'Member';
-  if (member.displayName && member.displayName !== userId) return member.displayName;
-
-  return member.role === 'owner' ? 'Circle owner' : `Member ${index + 1}`;
-}
 
 /** Show one participant with their picture, name, and speaking and mute marks. */
 function Tile({ person, name }: { person: Participant; name: string }) {

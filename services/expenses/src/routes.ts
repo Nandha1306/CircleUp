@@ -8,6 +8,7 @@ import { createMembershipClient, type ExpenseMember } from './membership.js';
 import { createExpense, listExpenses } from './repository.js';
 import { confirmSettlement, createSettlement, getBalances, listSettlements, parseSettlement } from './settlements.js';
 import { normalizedId, parseExpense } from './split.js';
+import { expensePolicyRoutes } from './policy-routes.js';
 
 type Dependencies = {
   pool?: pg.Pool;
@@ -32,6 +33,11 @@ function requireMember(member: ExpenseMember) {
   }
   if (typeof member.currency !== 'string' || member.currency.length !== 3 || !/^[A-Z]{3}$/.test(member.currency)) {
     throw new ExpenseError(503, 'GROUP_CURRENCY_UNAVAILABLE');
+  }
+  if (typeof member.region !== 'string' || member.region.length !== 2 || !/^[A-Z]{2}$/.test(member.region) ||
+      (member.organizationId !== undefined && (typeof member.organizationId !== 'string' || member.organizationId.length !== 36 ||
+        !/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(member.organizationId)))) {
+    throw new ExpenseError(503, 'GROUP_POLICY_CONTEXT_UNAVAILABLE');
   }
 }
 
@@ -66,13 +72,14 @@ export function register(app: FastifyInstance, dependencies: Dependencies = {}) 
     }
   });
   if (!verified && !dependencies.authenticate) return;
+  expensePolicyRoutes(app, pool);
   const client = dependencies.membership ? undefined : createMembershipClient();
   const membership = dependencies.membership ?? client!.membership;
   app.addHook('onClose', async () => client?.close());
   app.register(cors, {
     origin: ['http://127.0.0.1:8085', 'http://localhost:5173', 'http://127.0.0.1:5173',
       ...(process.env.MEMBER_WEB_ORIGIN ? [process.env.MEMBER_WEB_ORIGIN] : [])],
-    methods: ['GET', 'POST', 'OPTIONS'],
+    methods: ['GET', 'POST', 'PUT', 'OPTIONS'],
   });
 
   async function caller(request: FastifyRequest) {
@@ -84,7 +91,7 @@ export function register(app: FastifyInstance, dependencies: Dependencies = {}) 
   async function authorize(groupId: string, userId: string) {
     const member = await membership(groupId, userId);
     requireMember(member);
-    return member;
+    return { ...member, organizationId: member.organizationId?.toLowerCase() };
   }
 
   function idempotencyKey(request: FastifyRequest) {
@@ -106,7 +113,7 @@ export function register(app: FastifyInstance, dependencies: Dependencies = {}) 
       noQuery(request);
       const actor = await authorize(groupId, actorId);
       if (!pool) throw new ExpenseError(503, 'EXPENSES_UNAVAILABLE');
-      const result = await getBalances(pool, groupId, actor.currency);
+      const result = await getBalances(pool, groupId, actor.currency, actor);
       return reply.header('Cache-Control', 'no-store').send(result);
     } catch (error) {
       return failure(reply, error);
@@ -126,7 +133,7 @@ export function register(app: FastifyInstance, dependencies: Dependencies = {}) 
         }
         const actor = await authorize(groupId, actorId);
         if (!pool) throw new ExpenseError(503, 'EXPENSES_UNAVAILABLE');
-        const result = await listSettlements(pool, groupId, actor.currency, Number(limit), cursor);
+        const result = await listSettlements(pool, groupId, actor.currency, Number(limit), cursor, actor);
         return reply.header('Cache-Control', 'no-store').send(result);
       } catch (error) {
         return failure(reply, error);
@@ -146,9 +153,12 @@ export function register(app: FastifyInstance, dependencies: Dependencies = {}) 
         const actor = await authorize(groupId, actorId);
         const recipient = await authorize(groupId, input.toUserId);
         if (recipient.currency !== actor.currency) throw new ExpenseError(503, 'GROUP_CURRENCY_UNAVAILABLE');
+        if (recipient.region !== actor.region || recipient.organizationId !== actor.organizationId) {
+          throw new ExpenseError(503, 'GROUP_POLICY_CONTEXT_UNAVAILABLE');
+        }
         if (!pool) throw new ExpenseError(503, 'EXPENSES_UNAVAILABLE');
         const result = await createSettlement(pool, {
-          groupId, actorId, key, input, currency: actor.currency,
+          groupId, actorId, key, input, currency: actor.currency, policyContext: actor,
         });
         return reply.header('Cache-Control', 'no-store').code(201).send(result);
       } catch (error) {
@@ -169,7 +179,7 @@ export function register(app: FastifyInstance, dependencies: Dependencies = {}) 
         const actor = await authorize(groupId, actorId);
         if (!pool) throw new ExpenseError(503, 'EXPENSES_UNAVAILABLE');
         const result = await confirmSettlement(pool, {
-          groupId, actorId, settlementId, key, currency: actor.currency, requestId: request.id,
+          groupId, actorId, settlementId, key, currency: actor.currency, requestId: request.id, policyContext: actor,
         });
         return reply.header('Cache-Control', 'no-store').send(result);
       } catch (error) {
@@ -194,10 +204,13 @@ export function register(app: FastifyInstance, dependencies: Dependencies = {}) 
         if (members.some(member => member.currency !== actor.currency)) {
           throw new ExpenseError(503, 'GROUP_CURRENCY_UNAVAILABLE');
         }
+        if (members.some(member => member.region !== actor.region || member.organizationId !== actor.organizationId)) {
+          throw new ExpenseError(503, 'GROUP_POLICY_CONTEXT_UNAVAILABLE');
+        }
       }
       if (!pool) throw new ExpenseError(503, 'EXPENSES_UNAVAILABLE');
       const expense = await createExpense(pool, {
-        groupId, actorId, key, input, shares, currency: actor.currency, requestId: request.id,
+        groupId, actorId, key, input, shares, currency: actor.currency, requestId: request.id, policyContext: actor,
       });
       return reply.header('Cache-Control', 'no-store').code(201).send(expense);
     } catch (error) {
@@ -216,9 +229,9 @@ export function register(app: FastifyInstance, dependencies: Dependencies = {}) 
             (cursor !== undefined && typeof cursor !== 'string')) {
           throw new ExpenseError(400, 'INVALID_PAGINATION');
         }
-        await authorize(groupId, actorId);
+        const actor = await authorize(groupId, actorId);
         if (!pool) throw new ExpenseError(503, 'EXPENSES_UNAVAILABLE');
-        const result = await listExpenses(pool, groupId, Number(limit), cursor);
+        const result = await listExpenses(pool, groupId, Number(limit), cursor, actor);
         return reply.header('Cache-Control', 'no-store').send(result);
       } catch (error) {
         return failure(reply, error);

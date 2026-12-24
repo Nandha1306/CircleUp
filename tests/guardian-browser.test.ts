@@ -43,6 +43,13 @@ describe.skipIf(!database || process.env.CU113_BROWSER_TEST !== '1')('CU-113 wit
       expect(waiting.accountState).toBe('WAITING_FOR_PARENT');
       expect(waiting.refreshToken).toBeUndefined();
       await teen.getByText('Parent approval is needed before you can use CircleUp.', { exact: true }).waitFor();
+      // The shared sign-in now restores cookies on mount. Reload must restore a
+      // limited waiting session, and parent-link reads must not rotate it again.
+      const signupRefreshes = waitingRefreshes;
+      await teen.reload();
+      await teen.getByText('Parent approval is needed before you can use CircleUp.', { exact: true }).waitFor();
+      expect(waitingRefreshes).toBe(signupRefreshes + 1);
+      const restoredRefreshes = waitingRefreshes;
       expect(await teen.getByRole('heading', { name: 'Member workspace' }).count()).toBe(0);
       await expect(fixture.sessions.authenticate(waiting.accessToken)).rejects.toMatchObject({ status: 403 });
       await expect(new PublicActorVerifier(fixture.keys.configuration).verify(waiting.accessToken)).rejects.toThrow();
@@ -53,7 +60,7 @@ describe.skipIf(!database || process.env.CU113_BROWSER_TEST !== '1')('CU-113 wit
       await teen.getByText('No open parent requests yet.', { exact: true }).waitFor();
       await teen.getByRole('button', { name: 'Save parent request', exact: true }).click();
       await teen.getByRole('button', { name: 'Cancel pending request', exact: true }).waitFor();
-      expect(waitingRefreshes).toBe(0);
+      expect(waitingRefreshes).toBe(restoredRefreshes);
 
       await signup(parent, origin, fixture, parentEmail, 'Parent', '1980-01-01');
       await parent.getByText(/^Request from Mia/).waitFor();
