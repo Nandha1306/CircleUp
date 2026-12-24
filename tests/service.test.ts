@@ -28,8 +28,8 @@ describe.each(names)('%s service', (name) => {
           expect(response.json()).toMatchObject({ status: 503, code: 'EXPENSES_UNAVAILABLE' });
           continue;
         }
-        // Identity and Media require configured providers before reporting readiness.
-        expect(response.statusCode).toBe(['identity', 'media'].includes(name) && url === '/readyz' ? 503 : 200);
+        // Identity, Media and Events require configured providers before reporting readiness.
+        expect(response.statusCode).toBe(['identity', 'media', 'events'].includes(name) && url === '/readyz' ? 503 : 200);
         expect(response.json().service).toBe(name);
       }
       expect((await app.inject('/unknown')).statusCode).toBe(404);

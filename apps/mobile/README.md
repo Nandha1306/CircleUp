@@ -167,3 +167,13 @@ still clears local tokens and reports that revocation was not confirmed.
 MO-A06 adds the normal Map-slot sharing controls. See [the run guide](features/location/README.md) and [learning lesson](../../learning/mobile/02-android-location-sharing.md). Default-off real GPS, native/deployed acceptance pending.
 
 MO-A05 adds the Photos slot: see [the album guide](../../services/media/album/README.md). Native picker/share/device evidence remains pending.
+
+
+### Onboarding recovery
+
+After a valid code, Identity may request a registration profile or reject the
+birth date under the current age policy. Complete the profile and consent to
+retry the unconsumed challenge. Expired codes can be resent after cooldown.
+Identity owns eligibility and the locked birth date. The current registration
+contract has no student/teacher type. See the [onboarding lesson](../../learning/mobile/05-mobile-onboarding.md)
+for the flow and verification limits.

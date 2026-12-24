@@ -2,7 +2,7 @@ import { ApiError, type Group, type MobileApi, type Profile, type Session } from
 
 export interface LoginState {
   screen: 'email' | 'code' | 'waiting' | 'groups'; email: string; busy: boolean; error?: string;
-  groups: Group[]; nextCursor?: string; resendAt: number;
+  groups: Group[]; nextCursor?: string; resendAt: number; signupRequired?: boolean;
 }
 const initial = (): LoginState => ({ screen: 'email', email: '', busy: false, groups: [], resendAt: 0 });
 
@@ -10,7 +10,7 @@ const initial = (): LoginState => ({ screen: 'email', email: '', busy: false, gr
 // validity, required consent and basic fields before making a registration call.
 export function validateProfile(profile: Profile, now: number): Profile {
   const date = new Date(`${profile.dateOfBirth}T00:00:00Z`);
-  if (!profile.displayName.trim() || profile.displayName.trim().length > 80 || !/^\d{4}-\d{2}-\d{2}$/.test(profile.dateOfBirth) ||
+  if (!profile.displayName.trim() || profile.displayName.length > 80 || profile.dateOfBirth.startsWith('0000-') || !/^\d{4}-\d{2}-\d{2}$/.test(profile.dateOfBirth) ||
       !Number.isFinite(date.getTime()) || date.toISOString().slice(0, 10) !== profile.dateOfBirth || date.getTime() > now ||
       !/^[A-Z]{2}$/.test(profile.region) || !profile.consentVersion.trim() || profile.consentVersion.length > 40) {
     throw new ApiError(400, 'INVALID_PROFILE', 'Enter your name, a valid birth date and a two-letter country code.');
@@ -26,6 +26,7 @@ export class LoginController {
   private session?: Session;
   private expiresAt = 0;
   private profile?: Profile;
+  private recoveryCode?: string;
   private revision = 0;
   private guardianEpoch = 0;
   get sessionEpoch(): number { return this.guardianEpoch; }
@@ -65,15 +66,16 @@ export class LoginController {
   async requestCode(email: string, profile?: Profile) {
     if (this.state.busy) return;
     const normalized = email.trim().toLowerCase();
-    if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(normalized)) { this.patch({ error: 'Enter a valid email address.' }); return; }
+    if (normalized.length > 254 || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(normalized)) { this.patch({ error: 'Enter a valid email address.' }); return; }
     try { this.profile = profile ? validateProfile(profile, this.now()) : undefined; }
     catch (error) { this.patch({ error: this.message(error) }); return; }
+    this.recoveryCode = undefined;
     const revision = ++this.revision;
     this.patch({ busy: true, error: undefined });
     try {
       await this.api.requestCode(normalized);
       if (revision !== this.revision) return;
-      this.patch({ screen: 'code', email: normalized, resendAt: this.now() + 30_000 });
+      this.patch({ screen: 'code', email: normalized, signupRequired: false, resendAt: this.now() + 60_000 });
     } catch (error) { if (revision === this.revision) this.patch({ error: this.message(error) }); }
     finally { if (revision === this.revision) this.patch({ busy: false }); }
   }
@@ -86,7 +88,19 @@ export class LoginController {
   editEmail() {
     ++this.revision;
     this.profile = undefined;
-    this.patch({ screen: 'email', busy: false, error: undefined });
+    this.recoveryCode = undefined;
+    this.patch({ screen: 'email', signupRequired: false, busy: false, error: undefined });
+  }
+
+  async completeRegistration(profile: Profile) {
+    if (this.state.busy || !this.state.signupRequired || !this.recoveryCode) return;
+    try { this.profile = validateProfile(profile, this.now()); }
+    catch (error) { this.patch({ error: this.message(error) }); return; }
+    const code = this.recoveryCode;
+    this.recoveryCode = undefined;
+    // Identity leaves the verified challenge unconsumed when registration fails.
+    this.patch({ screen: 'code', signupRequired: false, error: undefined });
+    await this.verify(code);
   }
 
   async verify(code: string) {
@@ -100,14 +114,25 @@ export class LoginController {
       this.guardianEpoch++;
       this.save(session);
       this.profile = undefined;
+      this.recoveryCode = undefined;
       if (session.accountState === 'WAITING_FOR_PARENT') {
         this.patch({ screen: 'waiting', groups: [], nextCursor: undefined, busy: false });
         return;
       }
       this.patch({ screen: 'groups', groups: [], nextCursor: undefined, busy: false });
       await this.loadGroups();
-    } catch (error) { if (revision === this.revision) this.patch({ error: this.message(error) }); }
-    finally { if (revision === this.revision) this.patch({ busy: false }); }
+    } catch (error) {
+      if (revision !== this.revision) return;
+      if (error instanceof ApiError && (
+        (error.status === 400 && ['PROFILE_REQUIRED', 'INVALID_DATE_OF_BIRTH'].includes(error.code)) ||
+        (error.status === 403 && error.code === 'AGE_OUTSIDE_POLICY')
+      )) {
+        this.recoveryCode = code;
+        this.patch({ screen: 'email', signupRequired: true, error: this.message(error) });
+      } else {
+        this.patch({ error: this.message(error) });
+      }
+    } finally { if (revision === this.revision) this.patch({ busy: false }); }
   }
 
   // Retry an authenticated read at most once after refresh. A non-401 error
@@ -246,6 +271,7 @@ export class LoginController {
     this.session = undefined;
     this.expiresAt = 0;
     this.profile = undefined;
+    this.recoveryCode = undefined;
     this.state = { ...initial(), error };
     this.listeners.forEach(listener => listener());
   }

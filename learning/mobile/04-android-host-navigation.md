@@ -1,6 +1,6 @@
 # 04. Android host and Back navigation
 
-[Previous: image performance evidence](03-image-performance-evidence.md) | [Learning index](README.md) | [Next: location lifecycle](06-location-lifecycle.md) | [Mobile setup](../../apps/mobile/README.md)
+[Previous: image performance evidence](03-image-performance-evidence.md) | [Learning index](README.md) | [Next: onboarding recovery](05-mobile-onboarding.md) | [Mobile setup](../../apps/mobile/README.md)
 
 ## What changed
 

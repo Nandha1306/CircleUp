@@ -1,6 +1,6 @@
 # 06. Location lifecycle (CU-117)
 
-[Previous: Android host and Back navigation](04-android-host-navigation.md) | [Learning index](README.md)
+[Previous: onboarding recovery](05-mobile-onboarding.md) | [Learning index](README.md)
 
 ## Before and after
 
@@ -72,3 +72,5 @@ or prove device acceptance. The existing LiveKit chunk-size warning is non-faili
 
 Exercise: open an alert, background the app, then try Continue. Explain why the
 old ticket cannot start a share.
+
+Before publication, release 8d6a151 (including CU-112 and Events API changes) was integrated. The final test run passed 473 tests with 206 opt-in infrastructure tests skipped, and Android export passed again. No native-location merge conflicts occurred.
