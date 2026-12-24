@@ -6,7 +6,10 @@ export interface Profile {
   region: string;
   consentVersion: string;
 }
-export interface Session { accessToken: string; refreshToken?: string; expiresIn: number; tokenType: 'Bearer' }
+export interface Session {
+  accessToken: string; refreshToken?: string; expiresIn: number; tokenType: 'Bearer';
+  accountState?: 'ACTIVE' | 'WAITING_FOR_PARENT';
+}
 export interface Group {
   id: string; name: string; currency: string; status: 'forming' | 'active' | 'disabled'; ownerId: string; memberCount: number;
 }
@@ -31,10 +34,12 @@ function session(value: unknown): Session {
   }
   if (!object(value) || typeof value.accessToken !== 'string' || !value.accessToken.trim() || value.tokenType !== 'Bearer' ||
       !Number.isSafeInteger(value.expiresIn) || Number(value.expiresIn) <= 0 ||
+      (value.accountState !== undefined && value.accountState !== 'ACTIVE' && value.accountState !== 'WAITING_FOR_PARENT') ||
       (value.refreshToken !== undefined && (typeof value.refreshToken !== 'string' || value.refreshToken.length < 16 || value.refreshToken.length > 512))) {
     throw new ApiError(503, 'INVALID_RESPONSE', 'Sign-in is temporarily unavailable. Please try again.');
   }
   return { accessToken: value.accessToken, tokenType: 'Bearer', expiresIn: Number(value.expiresIn),
+    ...(value.accountState === 'WAITING_FOR_PARENT' ? { accountState: 'WAITING_FOR_PARENT' as const } : {}),
     ...(typeof value.refreshToken === 'string' ? { refreshToken: value.refreshToken } : {}) };
 }
 

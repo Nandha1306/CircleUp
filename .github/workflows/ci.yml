@@ -212,6 +212,42 @@ jobs:
           name: a05-member-browser-evidence
           path: .tmp/a05-member-live.png
           if-no-files-found: ignore
+  teen-parent-ui:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    services:
+      postgres:
+        image: postgres:17-alpine
+        env:
+          POSTGRES_DB: postgres
+          POSTGRES_USER: cu113_test
+          POSTGRES_PASSWORD: local-cu113-only
+        ports: ['5432:5432']
+        options: --health-cmd="pg_isready -U cu113_test -d postgres" --health-interval=5s --health-timeout=5s --health-retries=10
+    env:
+      CU113_TEST_URL: postgres://cu113_test:local-cu113-only@127.0.0.1:5432/postgres
+      CU113_BROWSER_TEST: '1'
+      CU113_BROWSER_CHANNEL: chromium
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+          ref: ${{ inputs.pr_number && format('refs/pull/{0}/merge', inputs.pr_number) || github.sha }}
+      - uses: actions/setup-node@v4
+        with:
+          node-version-file: .nvmrc
+      - run: npm install -g pnpm@10.28.2
+      - run: pnpm install --frozen-lockfile
+      - run: pnpm exec playwright-core install --with-deps chromium
+      - name: Prove waiting signup, explicit consent and approval refresh against Identity
+        run: pnpm exec vitest run tests/guardian-browser.test.ts tests/guardian-ui.test.ts tests/member-waiting-session.test.ts tests/member-session.test.ts tests/mobile-parent-linking.test.ts tests/mobile-auth.test.ts --maxWorkers=1
+      - name: Preserve isolated parent-link screen evidence
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: cu113-parent-linking-browser-evidence
+          path: .tmp/cu113-parent-links.png
+          if-no-files-found: ignore
   # Build each service's Docker image in a separate matrix job.
   images:
     runs-on: ubuntu-latest
@@ -238,7 +274,7 @@ jobs:
   gate:
     # Run even if a dependency fails or is skipped so the gate can report failure.
     if: always()
-    needs: [pr-format, checks, identity-db, event-delivery, images, gateway-transport]
+    needs: [pr-format, checks, identity-db, event-delivery, teen-parent-ui, images, gateway-transport]
     runs-on: ubuntu-latest
     steps:
       - name: Require all checks and image builds
@@ -248,5 +284,6 @@ jobs:
           test "${{ needs.checks.result }}" = success
           test "${{ needs.identity-db.result }}" = success
           test "${{ needs.event-delivery.result }}" = success
+          test "${{ needs.teen-parent-ui.result }}" = success
           test "${{ needs.images.result }}" = success
           test "${{ needs.gateway-transport.result }}" = success

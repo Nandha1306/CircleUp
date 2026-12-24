@@ -108,21 +108,25 @@ describe.skipIf(process.env.A05_FULL_TEST !== '1')('A05 actual producer, actor a
     const identity = async (session: typeof teen, path: string, method: string, body?: object) => {
       const response = await env.trustedFetch(env.urls.identity + '/v1/auth/' + path, {
         method,
-        headers: { Authorization: 'Bearer ' + await session.access(), 'X-CircleUp-Client': 'mobile',
+        headers: { Authorization: 'Bearer ' + await session.guardianAccess(), 'X-CircleUp-Client': 'mobile',
           ...(body ? { 'Content-Type': 'application/json' } : {}) },
         body: body ? JSON.stringify(body) : undefined,
       });
       return { status: response.status, body: response.status === 204 ? undefined : await response.json() };
     };
 
-    expect((await join()).status).toBe(401);
+    expect(teen.identity).toBeUndefined();
+    expect(teen.waitingForParent).toBe(true);
+    const teenUserId = teen.waitingIdentity!.userId;
+    await expect(teen.access()).rejects.toMatchObject({ code: 'PARENT_APPROVAL_REQUIRED' });
+    await expect(join()).rejects.toMatchObject({ code: 'PARENT_APPROVAL_REQUIRED' });
     const link = await identity(teen, 'guardian-links', 'POST', { email: parent.identity!.email });
     expect(link.status).toBe(201);
     expect((await identity(parent, `guardian-links/${link.body.id}/decision`, 'POST',
       { decision: 'accept', consentVersion: 'v1' })).status).toBe(204);
+    await teen.refresh();
+    expect(teen.identity?.userId).toBe(teenUserId);
 
-    // Make the session refresh now, as the app does after approval.
-    teen.identity!.expiresAt = 0;
     const members = () => env.api(teen, env.urls.groups, `/v1/groups/${groupId}/members`);
     expect(await join()).toMatchObject({ status: 202, body: { status: 'waiting_for_parent' } });
     expect((await members()).status).toBe(404);

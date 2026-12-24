@@ -1,8 +1,11 @@
-import React, { useEffect, useState, useSyncExternalStore } from 'react';
+import React, { useEffect, useMemo, useState, useSyncExternalStore } from 'react';
 import { ActivityIndicator, AppState, KeyboardAvoidingView, Platform, Pressable, SafeAreaView, ScrollView, StatusBar, StyleSheet, Text, TextInput, View } from 'react-native';
 import { LoginController } from './controller';
 import type { MobileConfig } from './config';
 import { GroupScreen, type GroupSlots } from '../shell/GroupScreen';
+import { ParentLinking } from '../../../../packages/member-ui/guardians';
+import { memberControls } from '../../MemberControls';
+import { controllerGuardianApi } from './parent-links';
 
 function Button({ label, onPress, disabled = false, secondary = false }: {
   label: string; onPress: () => void; disabled?: boolean; secondary?: boolean;
@@ -26,6 +29,9 @@ export function LoginShell({ controller, config, slots, community }: {
   community?: React.ReactNode;
 }) {
   const state = useSyncExternalStore(controller.subscribe, controller.snapshot);
+  const guardianEpoch = controller.sessionEpoch;
+  const guardianApi = useMemo(() => controllerGuardianApi(controller, config.baseUrl),
+    [controller, config.baseUrl, guardianEpoch]);
   const [signup, setSignup] = useState(false);
   const [email, setEmail] = useState('');
   const [code, setCode] = useState('');
@@ -68,7 +74,10 @@ export function LoginShell({ controller, config, slots, community }: {
             <Text style={styles.brand}>circleup.</Text>
             {config.mode === 'mock' && <View style={styles.badge}><Text style={styles.badgeText}>Demo API</Text></View>}
           </View>
-          {state.screen === 'groups' ? <>
+          {state.screen === 'waiting' ? <>
+            <ParentLinking key={guardianEpoch} {...memberControls} api={guardianApi} waiting />
+            <Button secondary label="Sign out" disabled={state.busy} onPress={() => { void controller.logout(); }} />
+          </> : state.screen === 'groups' ? <>
             <View style={styles.topline}><Text style={styles.eyebrow}>YOUR CIRCLE</Text>
               <Pressable accessibilityRole="button" onPress={() => { void controller.logout(); }} style={styles.textAction}>
                 <Text style={styles.link}>Sign out</Text>
