@@ -14,7 +14,9 @@ import {
   type Share,
   type MapProps,
 } from './model';
+import { memberName, type NamedMember } from '../member-ui/names';
 type Props = {
+  members?: NamedMember[];
   account: number;
   id: string;
   MapView: ComponentType<MapProps>;
@@ -31,7 +33,7 @@ type Props = {
 };
 const empty: Snapshot = { shares: [], pins: [] };
 // The parent keys this component by group and account so consent cannot cross sessions.
-export function Location({ account, id, MapView, Line, Button, session, locationOrigin, liveMode, liveSnapshot }: Props) {
+export function Location({ members, account, id, MapView, Line, Button, session, locationOrigin, liveMode, liveSnapshot }: Props) {
   const [data, setData] = useState(empty),
     [visible, foreground] = useState(true),
     [status, setStatus] = useState('Connecting…'),
@@ -165,7 +167,7 @@ export function Location({ account, id, MapView, Line, Button, session, location
     }
     foreground(on);
   }, []);
-  const markers = markersFor(data, clock);
+  const markers = markersFor(data, clock, members?.length ? userId => memberName(members, userId) : undefined);
   return (
     <>
       <Line text="Group map · Simulated locations" />

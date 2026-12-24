@@ -1,4 +1,4 @@
-export type ExpenseMember = { userId: string; role: string };
+export type ExpenseMember = { userId: string; role: string; displayName?: string };
 export type Share = { userId: string; amountMinor: string };
 export type Split =
   | { mode: 'equal'; userIds: string[] }
