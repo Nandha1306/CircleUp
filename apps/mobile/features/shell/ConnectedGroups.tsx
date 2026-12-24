@@ -9,6 +9,7 @@ import { memberControls } from '../../MemberControls';
 import { Park } from '../../Park';
 import { controllerMemberSession } from './member-session';
 import { GroupExpenses } from './GroupExpenses';
+import { GroupCalls } from '../calls/GroupCalls';
 import { ParentLinking } from '../../../../packages/member-ui/guardians';
 import { controllerGuardianApi } from '../auth/parent-links';
 
@@ -31,6 +32,7 @@ export function ConnectedGroups({ controller, baseUrl }: { controller: LoginCont
 
   const origin = baseUrl.replace(/\/v1$/, '');
   return <><Groups Events={GroupEvents} {...memberControls} MapView={Park} session={session} Expenses={GroupExpenses}
+    Calls={GroupCalls}
     origin={origin} locationOrigin={origin}
     feed={{ platform: 'mobile', origin, socketUrl: origin.replace(/^https:/, 'wss:') + '/v1/realtime/socket' }} />
     <ParentLinking key={guardianEpoch} {...memberControls} api={guardianApi} waiting={false} />

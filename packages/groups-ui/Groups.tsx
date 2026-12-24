@@ -44,8 +44,14 @@ type Controls = {
   locationOrigin?: string;
   feed?: { origin: string; socketUrl: string; platform: 'web' | 'mobile' };
   Events?: ComponentType<EventProps>;
-  /** Only real member web apps pass this; demo and mobile screens show no calls. */
-  Calls?: ComponentType<{ groupId: string; members: Member[]; version: number; session: MemberSessionAccess }>;
+  /** Only real member apps on web and mobile pass this; demo screens show no calls. */
+  Calls?: ComponentType<{
+    groupId: string;
+    members: Member[];
+    version: number;
+    session: MemberSessionAccess;
+    origin?: string;
+  }>;
   Expenses?: ComponentType<{
     groupId: string; members: Member[]; session: MemberSessionAccess; origin: string;
     Button: Controls['Button']; Field: Controls['Field']; Line: Controls['Line'];
@@ -291,7 +297,14 @@ function Panel({
         <>
           {/* Keyed by group, so switching circles closes the old call's media. */}
           {Calls && session && active.status === 'active' && (
-            <Calls key={'calls/' + id} groupId={id} members={members} version={updates} session={session} />
+            <Calls
+              key={'calls/' + id}
+              groupId={id}
+              members={members}
+              version={updates}
+              session={session}
+              origin={origin}
+            />
           )}
           {Expenses && session && active.status === 'active' && (
             <Expenses key={'expenses/' + id} groupId={id} members={members} session={session}

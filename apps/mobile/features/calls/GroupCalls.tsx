@@ -1,0 +1,211 @@
+import React, { useEffect, useMemo, useState, useSyncExternalStore } from 'react';
+import { AppState, StyleSheet, Text, View } from 'react-native';
+import { createCallApi } from '../../../../packages/calls-ui/api';
+import { CallController } from '../../../../packages/calls-ui/controller';
+import { messages } from '../../../../packages/calls-ui/messages';
+import { useRinging } from '../../../../packages/calls-ui/useRinging';
+import { memberName, type NamedMember } from '../../../../packages/member-ui/names';
+import type { MemberSessionAccess } from '../../../../packages/member-ui/session';
+import { memberControls } from '../../MemberControls';
+import { CallTile } from './CallTile';
+import { createNativeRoom } from './native-room';
+
+const { Button, Line } = memberControls;
+
+type Props = {
+  groupId: string;
+  members: NamedMember[];
+  version: number;
+  session: MemberSessionAccess;
+  origin?: string;
+};
+
+/** Connect the shared call logic to this phone and this circle. */
+export function GroupCalls({
+  groupId,
+  members,
+  version,
+  session,
+  origin = '',
+}: Props) {
+  const [controller, setController] = useState<CallController>();
+
+  const api = useMemo(
+    () => createCallApi({ origin, groupId, session }),
+    [origin, groupId, session],
+  );
+
+  useEffect(() => {
+    const next = new CallController(api, createNativeRoom);
+    setController(next);
+
+    // The call may have changed while the app was in the background.
+    const listener = AppState.addEventListener('change', state => {
+      if (state === 'active') void next.refresh();
+    });
+
+    return () => {
+      listener.remove();
+      next.dispose();
+    };
+  }, [api]);
+
+  // The version rises with every live update, including call start and end.
+  useEffect(() => {
+    void controller?.refresh();
+  }, [controller, version]);
+
+  if (!controller) return null;
+
+  return (
+    <CallPanel
+      controller={controller}
+      members={members}
+      selfId={session.identity?.userId ?? ''}
+    />
+  );
+}
+
+/** Draw the call state and send button presses to the controller. */
+function CallPanel({
+  controller,
+  members,
+  selfId,
+}: {
+  controller: CallController;
+  members: NamedMember[];
+  selfId: string;
+}) {
+  const state = useSyncExternalStore(controller.subscribe, controller.getState);
+  const { call, phase, notice, busy } = state;
+
+  const ringing = useRinging(call, selfId) && !state.declined;
+  const joined = phase === 'in-call' || phase === 'reconnecting';
+
+  return (
+    <View style={styles.panel}>
+      <Text accessibilityRole="header" style={styles.heading}>Calls</Text>
+
+      {/* An empty string outside <Text> can crash React Native, so compare it. */}
+      {notice !== '' && <Text accessibilityRole="alert">{messages[notice]}</Text>}
+
+      {notice === 'unavailable' && !joined && (
+        <Button
+          label="Try again"
+          disabled={busy}
+          press={() => void controller.refresh()}
+        />
+      )}
+
+      {phase === 'loading' && <Line text="Checking for a call…" />}
+
+      {phase === 'connecting' && (
+        <>
+          <Line text="Connecting…" />
+          <Button
+            label="Cancel"
+            disabled={false}
+            press={() => void controller.leave()}
+          />
+        </>
+      )}
+
+      {phase === 'idle' && !call && (
+        <>
+          <Button
+            label="Start audio call"
+            disabled={busy}
+            press={() => void controller.start('audio')}
+          />
+          <Button
+            label="Start video call"
+            disabled={busy}
+            press={() => void controller.start('video')}
+          />
+        </>
+      )}
+
+      {phase === 'idle' && call && (
+        <>
+          <Line
+            text={ringing
+              ? 'Incoming call from ' + memberName(members, call.startedBy)
+              : 'Call in progress'}
+          />
+
+          <Button
+            label="Join"
+            disabled={busy}
+            press={() => void controller.join()}
+          />
+
+          {ringing && (
+            <Button
+              label="Decline"
+              disabled={busy}
+              press={() => void controller.decline()}
+            />
+          )}
+        </>
+      )}
+
+      {joined && (
+        <>
+          {phase === 'reconnecting' && <Line text="Reconnecting…" />}
+          {call?.status === 'ringing' && <Line text="Ringing your circle…" />}
+
+          {state.micBlocked && (
+            <Line text="Microphone blocked. Allow it in Settings. You can still listen." />
+          )}
+
+          {state.cameraBlocked && (
+            <Line text="Camera blocked. Allow it in Settings." />
+          )}
+
+          {state.participants.map(person => (
+            <CallTile
+              key={person.id}
+              person={person}
+              name={person.id === selfId ? 'You' : memberName(members, person.id)}
+            />
+          ))}
+
+          <Button
+            label={state.micOn ? 'Mute microphone' : 'Unmute microphone'}
+            disabled={false}
+            press={() => void controller.toggleMicrophone()}
+          />
+
+          {call?.mode === 'video' && (
+            <Button
+              label={state.cameraOn ? 'Turn camera off' : 'Turn camera on'}
+              disabled={false}
+              press={() => void controller.toggleCamera()}
+            />
+          )}
+
+          <Button
+            label="Leave call"
+            disabled={false}
+            press={() => void controller.leave()}
+          />
+          <Button
+            label="End for everyone"
+            disabled={busy}
+            press={() => void controller.end()}
+          />
+        </>
+      )}
+    </View>
+  );
+}
+
+const styles = StyleSheet.create({
+  panel: {
+    padding: 16,
+    gap: 12,
+    borderRadius: 18,
+    backgroundColor: '#fffaf2',
+  },
+  heading: { fontSize: 24, fontWeight: '700' },
+});

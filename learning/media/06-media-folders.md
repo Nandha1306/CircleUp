@@ -85,3 +85,5 @@ infrastructure tests were skipped. The separately enabled Media database suite
 is reported above rather than included in that pass count. The LiveKit bundle
 size warning is non-failing. CU-079 screens and deployed acceptance are still
 pending; these backend results do not establish real-phone or AWS acceptance.
+
+Before publication, release cfe3f05 (including native Calls) was integrated. Frozen dependencies were installed from its unchanged lockfile. The integrated test run passed 527 tests with 215 skipped; the separate Media PostgreSQL suite again passed 42 tests with one skipped. Initial missing LiveKit module errors were resolved by installing the already-pinned release dependencies, without changing CU-078 dependencies.
