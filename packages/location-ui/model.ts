@@ -30,26 +30,33 @@ export const places = [
   { label: 'Garden', latitude: 0.0042, longitude: 0.005 },
   { label: 'East bridge', latitude: 0.0025, longitude: 0.008 },
 ];
+
 // Fixed demo park bounds keep a stationary pin in place as people move.
 /** Turn live shares and pins into map markers, naming people when a lookup is given. */
 export function markersFor(data: Snapshot, now: number, nameFor?: (userId: string) => string) {
   const markers: Marker[] = [];
+
+  /** Convert a position to its place on the demo park drawing. */
   function add(p: Position, key: string, label: string, pin: boolean) {
     const x = p.longitude * 10000,
       y = 100 - (p.latitude * 100) / 0.006;
+
     markers.push({ key, label, pin, x, y });
   }
+
   for (const s of data.shares)
-    if (Date.parse(s.endsAt) > now && s.latestPoint &&
-        (!s.latestPointExpiresAt || Date.parse(s.latestPointExpiresAt) > now))
+    if (
+      Date.parse(s.endsAt) > now &&
+      s.latestPoint &&
+      (!s.latestPointExpiresAt || Date.parse(s.latestPointExpiresAt) > now)
+    )
       add(s.latestPoint, s.id, nameFor ? nameFor(s.userId) : 'User ' + s.userId[0], false);
   for (const p of data.pins)
-    if (Date.parse(p.expiresAt) > now)
-      add(p.position, p.id, p.position.label || 'Pin', true);
+    if (Date.parse(p.expiresAt) > now) add(p.position, p.id, p.position.label || 'Pin', true);
   return markers;
 }
-export const inside = (m: Marker) =>
-  m.x >= 0 && m.x <= 100 && m.y >= 0 && m.y <= 100;
+
+export const inside = (m: Marker) => m.x >= 0 && m.x <= 100 && m.y >= 0 && m.y <= 100;
 // Rectangles describe paths, lawns and a canal in the same coordinate frame on both clients.
 export const park = [
   [0, 0, 41, 39, '#d9e7ee'],

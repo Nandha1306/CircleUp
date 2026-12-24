@@ -1,30 +1,77 @@
 import { describe, expect, it, vi } from 'vitest';
-import { ApiError, createMobileApi, type MobileApi, type Session } from '../apps/mobile/features/auth/api';
+import {
+  ApiError,
+  createMobileApi,
+  type MobileApi,
+  type Session,
+} from '../apps/mobile/features/auth/api';
 import { LoginController, validateProfile } from '../apps/mobile/features/auth/controller';
 import { mobileConfig } from '../apps/mobile/features/auth/config';
 
-const group = { id: '00000000-0000-4000-8000-000000000003', name: 'Weekend crew', currency: 'INR',
-  status: 'active' as const, ownerId: '00000000-0000-4000-8000-000000000001', memberCount: 2 };
-const session: Session = { accessToken: 'access-test-only', refreshToken: 'refresh-original-test-only', expiresIn: 900, tokenType: 'Bearer' };
-const profile = { displayName: ' Ana ', dateOfBirth: '2000-01-01', region: 'IN', consentVersion: 'v1' };
-const json = (value: unknown, status = 200) => new Response(JSON.stringify(value), { status, headers: { 'Content-Type': 'application/json' } });
+const group = {
+  id: '00000000-0000-4000-8000-000000000003',
+  name: 'Weekend crew',
+  currency: 'INR',
+  status: 'active' as const,
+  ownerId: '00000000-0000-4000-8000-000000000001',
+  memberCount: 2,
+};
+
+const session: Session = {
+  accessToken: 'access-test-only',
+  refreshToken: 'refresh-original-test-only',
+  expiresIn: 900,
+  tokenType: 'Bearer',
+};
+
+const profile = {
+  displayName: ' Ana ',
+  dateOfBirth: '2000-01-01',
+  region: 'IN',
+  consentVersion: 'v1',
+};
+
+const json = (value: unknown, status = 200) =>
+  new Response(JSON.stringify(value), { status, headers: { 'Content-Type': 'application/json' } });
+
 function setup() {
-  const api: MobileApi = { requestCode: vi.fn().mockResolvedValue(undefined), verify: vi.fn().mockResolvedValue(session),
-    refresh: vi.fn().mockResolvedValue({ ...session, accessToken: 'rotated-access', refreshToken: 'rotated-refresh-test-only' }),
-    groups: vi.fn().mockResolvedValue({ items: [group] }), logout: vi.fn().mockResolvedValue(undefined) };
+  const api: MobileApi = {
+    requestCode: vi.fn().mockResolvedValue(undefined),
+    verify: vi.fn().mockResolvedValue(session),
+    refresh: vi.fn().mockResolvedValue({
+      ...session,
+      accessToken: 'rotated-access',
+      refreshToken: 'rotated-refresh-test-only',
+    }),
+    groups: vi.fn().mockResolvedValue({ items: [group] }),
+    logout: vi.fn().mockResolvedValue(undefined),
+  };
+
   let now = Date.UTC(2026, 11, 19);
-  return { api, controller: new LoginController(api, () => now), advance: (ms: number) => { now += ms; } };
+  return {
+    api,
+    controller: new LoginController(api, () => now),
+    advance: (ms: number) => {
+      now += ms;
+    },
+  };
 }
-async function signIn(controller: LoginController) { await controller.requestCode('ana@example.org'); await controller.verify('123456'); }
+
+async function signIn(controller: LoginController) {
+  await controller.requestCode('ana@example.org');
+  await controller.verify('123456');
+}
 
 describe('Mobile API and configuration', () => {
   it('sends contract-shaped OTP, mobile profile, bearer, refresh and logout requests', async () => {
-    const transport = vi.fn<typeof fetch>()
+    const transport = vi
+      .fn<typeof fetch>()
       .mockResolvedValueOnce(json({ accepted: true }, 202))
       .mockResolvedValueOnce(json(session))
       .mockResolvedValueOnce(json({ items: [group], nextCursor: 'next cursor' }))
       .mockResolvedValueOnce(json({ ...session, refreshToken: 'rotated-refresh-test-only' }))
       .mockResolvedValueOnce(new Response(null, { status: 204 }));
+
     const api = createMobileApi('https://api.example.org/v1', transport);
     await api.requestCode('ana@example.org');
     expect(await api.verify('ana@example.org', '123456', profile)).toEqual(session);
@@ -32,10 +79,18 @@ describe('Mobile API and configuration', () => {
     await api.refresh(session.refreshToken!);
     await api.logout(session.accessToken);
     const calls = transport.mock.calls;
-    for (const [,options] of calls) expect(options!.headers).toMatchObject({'X-CircleUp-Client':'mobile'});
+    for (const [, options] of calls)
+      expect(options!.headers).toMatchObject({ 'X-CircleUp-Client': 'mobile' });
     expect(calls[0][0]).toBe('https://api.example.org/v1/auth/otp/request');
     expect(JSON.parse(calls[0][1]!.body as string)).toEqual({ email: 'ana@example.org' });
-    expect(JSON.parse(calls[1][1]!.body as string)).toEqual({ email: 'ana@example.org', code: '123456', admin: false, profile });
+
+    expect(JSON.parse(calls[1][1]!.body as string)).toEqual({
+      email: 'ana@example.org',
+      code: '123456',
+      admin: false,
+      profile,
+    });
+
     expect(calls[2][0]).toBe('https://api.example.org/v1/groups?limit=20&cursor=page%20%2B2');
     expect(calls[2][1]!.headers).toMatchObject({ Authorization: 'Bearer access-test-only' });
     expect(JSON.parse(calls[3][1]!.body as string)).toEqual({ refreshToken: session.refreshToken });
@@ -44,44 +99,88 @@ describe('Mobile API and configuration', () => {
   });
 
   it('rejects MFA challenges, malformed sessions and failed refresh rotation', async () => {
-    for (const value of [{ challengeId: group.id, method: 'totp' }, { ...session, accessToken: '' }, { ...session, expiresIn: 0 }]) {
-      const api = createMobileApi('https://api.example.org/v1', vi.fn<typeof fetch>().mockResolvedValue(json(value)));
+    for (const value of [
+      { challengeId: group.id, method: 'totp' },
+      { ...session, accessToken: '' },
+      { ...session, expiresIn: 0 },
+    ]) {
+      const api = createMobileApi(
+        'https://api.example.org/v1',
+        vi.fn<typeof fetch>().mockResolvedValue(json(value)),
+      );
+
       await expect(api.verify('ana@example.org', '123456')).rejects.toBeInstanceOf(ApiError);
     }
-    const api = createMobileApi('https://api.example.org/v1', vi.fn<typeof fetch>().mockImplementation(async () => json(session)));
-    await expect(api.refresh(session.refreshToken!)).rejects.toMatchObject({ code: 'INVALID_ROTATION' });
+
+    const api = createMobileApi(
+      'https://api.example.org/v1',
+      vi.fn<typeof fetch>().mockImplementation(async () => json(session)),
+    );
+
+    await expect(api.refresh(session.refreshToken!)).rejects.toMatchObject({
+      code: 'INVALID_ROTATION',
+    });
   });
 
   it('sanitizes server failures and distinguishes offline and throttled requests', async () => {
-    const transport = vi.fn<typeof fetch>()
-      .mockResolvedValueOnce(json({ code: 'RATE_LIMIT', detail: 'private diagnostic content' }, 429))
+    const transport = vi
+      .fn<typeof fetch>()
+      .mockResolvedValueOnce(
+        json({ code: 'RATE_LIMIT', detail: 'private diagnostic content' }, 429),
+      )
       .mockRejectedValueOnce(new Error('private URL and credential'));
+
     const api = createMobileApi('https://api.example.org/v1', transport);
-    await expect(api.requestCode('ana@example.org')).rejects.toMatchObject({ status: 429, message: 'Too many attempts. Wait a little before trying again.' });
-    await expect(api.requestCode('ana@example.org')).rejects.toMatchObject({ code: 'NETWORK_UNAVAILABLE' });
+
+    await expect(api.requestCode('ana@example.org')).rejects.toMatchObject({
+      status: 429,
+      message: 'Too many attempts. Wait a little before trying again.',
+    });
+
+    await expect(api.requestCode('ana@example.org')).rejects.toMatchObject({
+      code: 'NETWORK_UNAVAILABLE',
+    });
   });
 
   it('aborts a stalled network request', async () => {
-    const transport: typeof fetch = (_url, options) => new Promise((_resolve, reject) => {
-      options!.signal!.addEventListener('abort', () => reject(new Error('Aborted')), { once: true });
-    });
-    await expect(createMobileApi('https://api.example.org/v1', transport, 10).requestCode('ana@example.org'))
-      .rejects.toMatchObject({ code: 'NETWORK_UNAVAILABLE' });
+    const transport: typeof fetch = (_url, options) =>
+      new Promise((_resolve, reject) => {
+        options!.signal!.addEventListener('abort', () => reject(new Error('Aborted')), {
+          once: true,
+        });
+      });
+
+    await expect(
+      createMobileApi('https://api.example.org/v1', transport, 10).requestCode('ana@example.org'),
+    ).rejects.toMatchObject({ code: 'NETWORK_UNAVAILABLE' });
   });
 
   it('rejects malformed group responses instead of opening invalid groups', async () => {
-    const api = createMobileApi('https://api.example.org/v1', vi.fn<typeof fetch>().mockResolvedValue(json({ items: [{ ...group, memberCount: -1 }] })));
+    const api = createMobileApi(
+      'https://api.example.org/v1',
+      vi.fn<typeof fetch>().mockResolvedValue(json({ items: [{ ...group, memberCount: -1 }] })),
+    );
+
     await expect(api.groups('test')).rejects.toMatchObject({ code: 'INVALID_RESPONSE' });
   });
 
   it('requires an explicit HTTPS production gateway and restricts mock HTTP to local development', () => {
     expect(mobileConfig(true).baseUrl).toBe('http://127.0.0.1:17880/v1');
     expect(mobileConfig(true, 'http://10.0.2.2:17880/v1', 'mock').mode).toBe('mock');
-    expect(mobileConfig(false, 'https://api.example.org/v1/', 'gateway').baseUrl).toBe('https://api.example.org/v1');
-    for (const [dev, url, mode] of [[false, undefined, 'gateway'], [false, 'http://localhost/v1', 'gateway'],
-      [false, 'https://api.example.org/v1', 'mock'], [true, 'http://192.0.2.1/v1', 'mock'],
-      [true, 'https://user:password@example.org/v1', 'gateway'], [true, 'https://api.example.org/v1?token=test', 'gateway'],
-      [true, 'https://api.example.org/wrong', 'gateway']] as const) {
+
+    expect(mobileConfig(false, 'https://api.example.org/v1/', 'gateway').baseUrl).toBe(
+      'https://api.example.org/v1',
+    );
+
+    for (const [dev, url, mode] of [
+      [false, undefined, 'gateway'],
+      [false, 'http://localhost/v1', 'gateway'],
+      [false, 'https://api.example.org/v1', 'mock'],
+      [true, 'http://192.0.2.1/v1', 'mock'],
+      [true, 'https://user:password@example.org/v1', 'gateway'],
+      [true, 'https://api.example.org/v1?token=test', 'gateway'],
+      [true, 'https://api.example.org/wrong', 'gateway'],
+    ] as const) {
       expect(() => mobileConfig(dev, url, mode)).toThrow();
     }
   });
@@ -93,7 +192,12 @@ describe('Mobile sign-in state and sessions', () => {
     await controller.requestCode(' ANA@example.org ', profile);
     expect(controller.state.screen).toBe('code');
     await controller.verify('123456');
-    expect(api.verify).toHaveBeenCalledWith('ana@example.org', '123456', { ...profile, displayName: 'Ana' });
+
+    expect(api.verify).toHaveBeenCalledWith('ana@example.org', '123456', {
+      ...profile,
+      displayName: 'Ana',
+    });
+
     expect(controller.state).toMatchObject({ screen: 'groups', groups: [group], busy: false });
     expect(JSON.stringify(controller.state)).not.toContain('access-test-only');
     expect(JSON.stringify(controller.state)).not.toContain('refresh-original-test-only');
@@ -127,7 +231,14 @@ describe('Mobile sign-in state and sessions', () => {
   it('ignores duplicate submissions and an old OTP request after changing email', async () => {
     const { api, controller } = setup();
     let complete!: () => void;
-    vi.mocked(api.requestCode).mockImplementation(() => new Promise(resolve => { complete = resolve; }));
+
+    vi.mocked(api.requestCode).mockImplementation(
+      () =>
+        new Promise(resolve => {
+          complete = resolve;
+        }),
+    );
+
     const pending = controller.requestCode('ana@example.org');
     await controller.requestCode('other@example.org');
     expect(api.requestCode).toHaveBeenCalledTimes(1);
@@ -139,7 +250,11 @@ describe('Mobile sign-in state and sessions', () => {
 
   it('refreshes once after an expired bearer, then uses the rotated credentials', async () => {
     const { api, controller } = setup();
-    vi.mocked(api.groups).mockRejectedValueOnce(new ApiError(401, 'EXPIRED', 'Expired')).mockResolvedValue({ items: [group] });
+
+    vi.mocked(api.groups)
+      .mockRejectedValueOnce(new ApiError(401, 'EXPIRED', 'Expired'))
+      .mockResolvedValue({ items: [group] });
+
     await signIn(controller);
     expect(api.refresh).toHaveBeenCalledExactlyOnceWith(session.refreshToken);
     expect(api.groups).toHaveBeenLastCalledWith('rotated-access', undefined);
@@ -191,7 +306,11 @@ describe('Mobile sign-in state and sessions', () => {
 
   it('paginates with the cursor and deduplicates groups', async () => {
     const { api, controller } = setup();
-    vi.mocked(api.groups).mockResolvedValueOnce({ items: [group], nextCursor: 'page-two' }).mockResolvedValueOnce({ items: [group] });
+
+    vi.mocked(api.groups)
+      .mockResolvedValueOnce({ items: [group], nextCursor: 'page-two' })
+      .mockResolvedValueOnce({ items: [group] });
+
     await signIn(controller);
     await controller.loadGroups(true);
     expect(api.groups).toHaveBeenLastCalledWith(session.accessToken, 'page-two');
@@ -202,8 +321,15 @@ describe('Mobile sign-in state and sessions', () => {
   it('clears local access immediately and ignores late group responses after logout', async () => {
     const { api, controller } = setup();
     await signIn(controller);
-    let complete!: (value: { items: typeof group[] }) => void;
-    vi.mocked(api.groups).mockImplementationOnce(() => new Promise(resolve => { complete = resolve; }));
+    let complete!: (value: { items: (typeof group)[] }) => void;
+
+    vi.mocked(api.groups).mockImplementationOnce(
+      () =>
+        new Promise(resolve => {
+          complete = resolve;
+        }),
+    );
+
     const pending = controller.loadGroups();
     vi.mocked(api.logout).mockRejectedValueOnce(new Error('Offline'));
     await controller.logout();
@@ -215,14 +341,20 @@ describe('Mobile sign-in state and sessions', () => {
   });
 });
 
-
 describe('Location credential lifecycle', () => {
   it('shares refresh across group, photo and location callers', async () => {
     const { api, controller, advance } = setup();
     await signIn(controller);
     advance(901000);
     let finish!: (value: Session) => void;
-    vi.mocked(api.refresh).mockImplementationOnce(() => new Promise(resolve => { finish = resolve; }));
+
+    vi.mocked(api.refresh).mockImplementationOnce(
+      () =>
+        new Promise(resolve => {
+          finish = resolve;
+        }),
+    );
+
     const groups = controller.loadGroups();
     const location = controller.locationCredential();
     const photo = controller.accessToken();
@@ -232,37 +364,62 @@ describe('Location credential lifecycle', () => {
     expect(await photo).toBe('shared-access');
     expect(api.refresh).toHaveBeenCalledTimes(1);
   });
+
   it('returns only a bounded access credential and shares token refresh', async () => {
-    const {api, controller, advance} = setup();
+    const { api, controller, advance } = setup();
     await signIn(controller);
     expect(await controller.locationCredential()).not.toHaveProperty('refreshToken');
     advance(601000);
-    const credentials = await Promise.all([controller.locationCredential(), controller.locationCredential()]);
+
+    const credentials = await Promise.all([
+      controller.locationCredential(),
+      controller.locationCredential(),
+    ]);
+
     expect(credentials[0].token).toBe('rotated-access');
     expect(credentials[1]).toEqual(credentials[0]);
     expect(api.refresh).toHaveBeenCalledTimes(1);
   });
+
   it('logout invalidates pending refresh and invokes collection cleanup', async () => {
-    const {api, controller, advance} = setup();
-    await signIn(controller); advance(601000);
+    const { api, controller, advance } = setup();
+    await signIn(controller);
+    advance(601000);
     let complete!: (value: Session) => void;
-    vi.mocked(api.refresh).mockImplementationOnce(() => new Promise(resolve => { complete = resolve; }));
-    const clear = vi.fn(); controller.onSessionCleared(clear);
+
+    vi.mocked(api.refresh).mockImplementationOnce(
+      () =>
+        new Promise(resolve => {
+          complete = resolve;
+        }),
+    );
+
+    const clear = vi.fn();
+    controller.onSessionCleared(clear);
     const pending = controller.locationCredential();
-    const denied = expect(pending).rejects.toMatchObject({status: 401});
-    await controller.logout(); complete(session); await denied;
+    const denied = expect(pending).rejects.toMatchObject({ status: 401 });
+    await controller.logout();
+    complete(session);
+    await denied;
     expect(clear).toHaveBeenCalledTimes(1);
-    await expect(controller.locationCredential()).rejects.toMatchObject({status: 401});
+    await expect(controller.locationCredential()).rejects.toMatchObject({ status: 401 });
   });
 });
 
-describe('Media session bridge',()=>{
+describe('Media session bridge', () => {
   it('shares refresh rotation between group loading and album requests', async () => {
     const { api, controller, advance } = setup();
     await signIn(controller);
     advance(901000);
     let finish!: (value: Session) => void;
-    vi.mocked(api.refresh).mockImplementationOnce(() => new Promise(resolve => { finish = resolve; }));
+
+    vi.mocked(api.refresh).mockImplementationOnce(
+      () =>
+        new Promise(resolve => {
+          finish = resolve;
+        }),
+    );
+
     const groups = controller.loadGroups();
     const token = controller.accessToken();
     finish({ ...session, accessToken: 'combined-access' });
@@ -270,13 +427,38 @@ describe('Media session bridge',()=>{
     expect(await token).toBe('combined-access');
     expect(api.refresh).toHaveBeenCalledTimes(1);
   });
-  it('shares one refresh across concurrent album requests',async()=>{
-    const {api,controller,advance}=setup();await signIn(controller);advance(901000);
-    expect(await Promise.all([controller.accessToken(),controller.accessToken()])).toEqual(['rotated-access','rotated-access']);expect(api.refresh).toHaveBeenCalledTimes(1);
+
+  it('shares one refresh across concurrent album requests', async () => {
+    const { api, controller, advance } = setup();
+    await signIn(controller);
+    advance(901000);
+
+    expect(await Promise.all([controller.accessToken(), controller.accessToken()])).toEqual([
+      'rotated-access',
+      'rotated-access',
+    ]);
+
+    expect(api.refresh).toHaveBeenCalledTimes(1);
   });
-  it('never restores access after logout during a pending refresh',async()=>{
-    const {api,controller,advance}=setup();await signIn(controller);advance(901000);
-    let finish!:(value:Session)=>void;vi.mocked(api.refresh).mockImplementationOnce(()=>new Promise(resolve=>{finish=resolve;}));
-    const pending=controller.accessToken();const rejection=expect(pending).rejects.toMatchObject({status:401});await controller.logout();finish(session);await rejection;expect(controller.state.screen).toBe('email');
+
+  it('never restores access after logout during a pending refresh', async () => {
+    const { api, controller, advance } = setup();
+    await signIn(controller);
+    advance(901000);
+    let finish!: (value: Session) => void;
+
+    vi.mocked(api.refresh).mockImplementationOnce(
+      () =>
+        new Promise(resolve => {
+          finish = resolve;
+        }),
+    );
+
+    const pending = controller.accessToken();
+    const rejection = expect(pending).rejects.toMatchObject({ status: 401 });
+    await controller.logout();
+    finish(session);
+    await rejection;
+    expect(controller.state.screen).toBe('email');
   });
 });
