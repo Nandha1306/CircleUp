@@ -14,6 +14,7 @@ import './groups.css';
 import './member.css';
 import { Workspace, takeInvite } from '../../packages/browser/Workspace';
 import { MemberSignIn, type SignInControls } from '../../packages/member-ui/SignIn';
+import { GuardianRequests } from '../../packages/member-ui/GuardianRequests';
 
 const controls: SignInControls = {
   Line: ({ text }) => <p aria-live="polite">{text}</p>,
@@ -77,6 +78,7 @@ function MemberGroups({ session, token }: { session: MemberSession; token: strin
 
 function MemberWorkspace({ session, token }: { session: MemberSession; token: string }) {
   const [ready, setReady] = useState(false);
+  const [familyVersion, refreshFamily] = useState(0);
 
   useEffect(() => {
     const release = bindMemberSession(session);
@@ -96,7 +98,8 @@ function MemberWorkspace({ session, token }: { session: MemberSession; token: st
     Groups: <><div className="member-hero"><h2>My circles</h2><p>Every connection starts here.</p></div>{groups}</>,
     Location: <><div className="member-hero"><h2>Live location</h2><p>Share your whereabouts on your terms.</p></div>{groups}</>,
     Family: <><div className="member-hero"><h2>Family</h2><p>See the circles your teens are in and answer their requests.</p></div>
-      <Family Button={controls.Button} Line={controls.Line} session={session} origin={import.meta.env.VITE_GROUPS_ORIGIN ?? ''} /></>,
+      <GuardianRequests session={session} Button={controls.Button} Line={controls.Line} changed={() => refreshFamily(value => value + 1)} />
+      <Family key={familyVersion} Button={controls.Button} Line={controls.Line} session={session} origin={import.meta.env.VITE_GROUPS_ORIGIN ?? ''} /></>,
     Albums: <MemberAlbums />,
     Inbox: <Inbox />,
     Profile: <MemberProfile session={session} />,

@@ -2,24 +2,25 @@ import React, { useEffect, useState } from 'react';
 import { Text } from 'react-native';
 import { Groups } from '../../../../packages/groups-ui/Groups';
 import { Family } from '../../../../packages/groups-ui/Family';
-import type { MemberSessionAccess } from '../../../../packages/member-ui/session';
 import type { LoginController } from '../auth/controller';
 import { memberControls } from '../../MemberControls';
 import { Park } from '../../Park';
 import { controllerMemberSession } from './member-session';
 import { GroupExpenses } from './GroupExpenses';
+import { GuardianRequests } from '../../../../packages/member-ui/GuardianRequests';
 
 export function ConnectedGroups({ controller, baseUrl }: { controller: LoginController; baseUrl: string }) {
-  const [session, setSession] = useState<MemberSessionAccess>();
+  const [session, setSession] = useState<Awaited<ReturnType<typeof controllerMemberSession>>>();
+  const [familyVersion, refreshFamily] = useState(0);
   const [failed, setFailed] = useState(false);
 
   useEffect(() => {
     let active = true;
-    void controllerMemberSession(controller)
+    void controllerMemberSession(controller, baseUrl)
       .then(session => { if (active) setSession(session); })
       .catch(() => { if (active) setFailed(true); });
     return () => { active = false; };
-  }, [controller]);
+  }, [controller, baseUrl]);
 
   if (failed) return <Text accessibilityRole="alert">Your session is unavailable. Sign in again.</Text>;
   if (!session) return <Text accessibilityLiveRegion="polite">Opening your circles…</Text>;
@@ -28,5 +29,7 @@ export function ConnectedGroups({ controller, baseUrl }: { controller: LoginCont
   return <><Groups {...memberControls} MapView={Park} session={session} Expenses={GroupExpenses}
     origin={origin} locationOrigin={origin}
     feed={{ platform: 'mobile', origin, socketUrl: origin.replace(/^https:/, 'wss:') + '/v1/realtime/socket' }} />
-    <Family embedded Button={memberControls.Button} Line={memberControls.Line} session={session} origin={origin} /></>;
+    <GuardianRequests Button={memberControls.Button} Line={memberControls.Line} session={session}
+      changed={() => refreshFamily(value => value + 1)} />
+    <Family key={familyVersion} embedded Button={memberControls.Button} Line={memberControls.Line} session={session} origin={origin} /></>;
 }
