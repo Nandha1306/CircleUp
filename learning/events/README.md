@@ -23,3 +23,6 @@ OpenAPI operation to its service by port. The [local launcher](../../scripts/loc
 creates separate circleup_calls and circleup_events databases. It passes the
 actual Calls listener URL from the providers and the Events listener URL to
 APISIX. Local Calls also starts LiveKit, so keep ports 7880 through 7882 free.
+
+5. [Create and vote in group polls](05-polls.md) covers CU-074, its database
+   transactions, safe realtime invalidations and verification.

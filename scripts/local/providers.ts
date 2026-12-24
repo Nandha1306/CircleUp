@@ -170,7 +170,7 @@ export async function startLocalProviders(options: {
     location: await address(location), realtime: (await rt.listen({ host: fixtureHost, port: 0 }))
       .replace('http:', 'https:').replace('0.0.0.0', '127.0.0.1') };
   const callsUrl = calls ? await address(calls) : undefined;
-  const sources = ['groups', 'location', 'identity', 'media', 'calls'] as const;
+  const sources = ['groups', 'location', 'identity', 'media', 'calls', 'events'] as const;
   const streams = sources.map(source => new EventStream(process.env.EVENTS_VALKEY_URL!, `${source}.events`, groupFeedName));
   for (const stream of streams) { await stream.ready(); await stream.group(); }
   const publishers = [new ProducerOutbox(groups, 'groups'), new ProducerOutbox(locations, 'location')];

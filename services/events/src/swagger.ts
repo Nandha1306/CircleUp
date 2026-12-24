@@ -9,7 +9,7 @@ export function registerDocs(app: FastifyInstance) {
   spec.info.title = 'CircleUp Events';
   delete spec.components.parameters.Cursor.example;
   spec.paths = Object.fromEntries(Object.entries(spec.paths).filter(([path]) =>
-    /^\/groups\/\{groupId\}\/events(?:\/\{eventId\}(?:\/(?:rsvp|call))?)?$/.test(path)));
+    /^\/groups\/\{groupId\}\/events(?:\/\{eventId\}(?:\/(?:rsvp|call))?)?$/.test(path) || /^\/groups\/\{groupId\}\/polls(?:\/\{pollId\}(?:\/vote)?)?$/.test(path)));
   app.get('/docs/openapi.json', async () => spec);
   const localRequire = createRequire(import.meta.url);
   for (const file of ['swagger-ui.css', 'swagger-ui-bundle.js']) {

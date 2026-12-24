@@ -1,6 +1,7 @@
 import type { FastifyInstance, FastifyRequest } from 'fastify';
 import type { Pool } from 'pg';
 import type { EventMembership } from './membership.js';
+import { registerPolls } from './poll-routes.js';
 import type { EventCalls } from './calls.js';
 import { installMembers, memberFor } from '../../../packages/member-auth/requests.js';
 import { EventRepository, type EventInput } from './repository.js';
@@ -25,7 +26,7 @@ type Params = { groupId: string; eventId: string };
 
 export function readiness(pool: Pool, peer: Peer) {
   return async () => {
-    await Promise.all([peer.ready(), pool.query('SELECT 1 FROM events, event_rsvps, event_idempotency LIMIT 0')]);
+    await Promise.all([peer.ready(), pool.query('SELECT 1 FROM events, event_rsvps, event_idempotency, group_polls, group_poll_options, group_poll_votes, group_poll_receipts, event_event_outbox LIMIT 0')]);
   };
 }
 
@@ -74,6 +75,10 @@ export function register(
       ['unknown_group', [404, 'GROUP_NOT_FOUND']],
       ['not_found', [404, 'EVENT_NOT_FOUND']],
       ['conflict', [409, 'IDEMPOTENCY_CONFLICT']],
+      ['poll_not_found', [404, 'POLL_NOT_FOUND']],
+      ['poll_option_not_found', [404, 'POLL_OPTION_NOT_FOUND']],
+      ['poll_expired', [409, 'POLL_EXPIRED']],
+      ['poll_conflict', [409, 'IDEMPOTENCY_CONFLICT']],
       ['call_already_active', [409, 'CALL_ALREADY_ACTIVE']],
       ['idempotency_conflict', [409, 'IDEMPOTENCY_CONFLICT']],
     ]);
@@ -98,6 +103,8 @@ export function register(
     }
     return { userId, groupId: groupId.toLowerCase(), eventId };
   }
+
+  registerPolls(app, pool, authorize);
 
   app.post(collection, async (request, reply) => {
     const { groupId, userId } = await authorize(request);
