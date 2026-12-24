@@ -13,6 +13,7 @@ import { webhookRelay } from './webhook-relay';
 import { EventMembership } from '../../services/events/src/membership';
 import { register as eventRoutes, readiness } from '../../services/events/src/routes';
 import { registerDocs } from '../../services/events/src/swagger';
+import { EventCalls } from '../../services/events/src/calls';
 import { localGateway } from './gateway';
 import { localDashboard } from './dashboard';
 import { createService } from '../../packages/server';
@@ -129,9 +130,17 @@ const media = createService('media', app => mediaRoutes(app, {
 }));
 process.env.DATABASE_URL = base + 'circleup_notifications';
 const eventPeer = new EventMembership('localhost:' + providers.membershipPort, providers.memberTls);
+const eventCalls = providers.callsControl ? new EventCalls(providers.callsControl.target, {
+  caPath: join(providers.callsControl.tlsDirectory, 'ca.pem'),
+  certPath: join(providers.callsControl.tlsDirectory, 'cert.pem'),
+  keyPath: join(providers.callsControl.tlsDirectory, 'key.pem'),
+}) : undefined;
 const eventApp = createService('events', app => {
-  app.addHook('onClose', async () => eventPeer.close());
-  eventRoutes(app, eventPool, eventPeer);
+  app.addHook('onClose', async () => {
+    eventPeer.close();
+    eventCalls?.close();
+  });
+  eventRoutes(app, eventPool, eventPeer, eventCalls);
   registerDocs(app);
 }, readiness(eventPool, eventPeer));
 const eventUrl = (await eventApp.listen({ host: providers.fixtureHost, port: 8110 }))
