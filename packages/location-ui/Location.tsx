@@ -1,21 +1,9 @@
-import React, {
-  useCallback,
-  useEffect,
-  useState,
-  useRef,
-  type ComponentType,
-} from 'react';
+import React, { useCallback, useEffect, useState, useRef, type ComponentType } from 'react';
 import type { MemberSessionAccess } from '../member-ui/session';
 import { LiveLocation, type LocationBridgeFactory } from './LiveLocation';
-import {
-  inside,
-  markersFor,
-  places,
-  type Snapshot,
-  type Share,
-  type MapProps,
-} from './model';
+import { inside, markersFor, places, type Snapshot, type Share, type MapProps } from './model';
 import { memberName, type NamedMember } from '../member-ui/names';
+
 type Props = {
   members?: NamedMember[];
   account: number;
@@ -48,7 +36,18 @@ export function Location(props: Props) {
 }
 
 /** Show the simulated park, where every position is a chosen fixture. */
-function DemoLocation({ members, account, id, MapView, Line, Button, session, locationOrigin, liveMode, liveSnapshot }: Props) {
+function DemoLocation({
+  members,
+  account,
+  id,
+  MapView,
+  Line,
+  Button,
+  session,
+  locationOrigin,
+  liveMode,
+  liveSnapshot,
+}: Props) {
   const [data, setData] = useState(empty),
     [visible, foreground] = useState(true),
     [status, setStatus] = useState('Connecting…'),
@@ -57,34 +56,36 @@ function DemoLocation({ members, account, id, MapView, Line, Button, session, lo
     [message, say] = useState(''),
     [place, choose] = useState(0),
     [revision, refresh] = useState(0);
+
   const epoch = useRef(0),
     own = useRef<string | undefined>(undefined);
+
   const [clock, tick] = useState(Date.now());
   const origin = (locationOrigin ?? 'http://127.0.0.1:8105') + '/v1/groups/' + id + '/location';
+
   // A timeout clears stale coordinates even on a connection that hangs.
   async function request(path = '', method = 'GET', body?: object) {
     const controller = new AbortController();
     const timer = setTimeout(() => controller.abort(), 4000);
+
     try {
       const res = await fetch(origin + path, {
         method,
         signal: controller.signal,
         credentials: 'omit',
         headers: {
-          Authorization: 'Bearer ' + (session ? await session.access(controller.signal) : 'local-' + account),
+          Authorization:
+            'Bearer ' + (session ? await session.access(controller.signal) : 'local-' + account),
           ...(body ? { 'Content-Type': 'application/json' } : {}),
           ...(method === 'POST'
             ? {
-                'Idempotency-Key':
-                  'map-' +
-                  Date.now() +
-                  '-' +
-                  Math.random().toString(36).slice(2),
+                'Idempotency-Key': 'map-' + Date.now() + '-' + Math.random().toString(36).slice(2),
               }
             : {}),
         },
         body: body ? JSON.stringify(body) : undefined,
       });
+
       if (!res.ok)
         throw Error(
           res.status === 403
@@ -98,24 +99,31 @@ function DemoLocation({ members, account, id, MapView, Line, Button, session, lo
       clearTimeout(timer);
     }
   }
+
   useEffect(() => {
     if (liveMode) {
       if (liveSnapshot) {
         setData(liveSnapshot);
-        own.current = liveSnapshot.shares.find(share => share.userId === session?.identity?.userId)?.id;
+
+        own.current = liveSnapshot.shares.find(
+          share => share.userId === session?.identity?.userId,
+        )?.id;
+
         setStatus('');
       }
+
       return;
     }
+
     const token = ++epoch.current;
     let timer: ReturnType<typeof setTimeout>;
+
+    /** Load the latest positions, and clear the map if access or the connection is lost. */
     async function read() {
       try {
         const next: Snapshot = await request();
         if (token !== epoch.current) return;
-        own.current = next.shares.find(
-          (s) => s.userId[0] === String(account),
-        )?.id;
+        own.current = next.shares.find(s => s.userId[0] === String(account))?.id;
         setData(next);
         setStatus('');
       } catch (e) {
@@ -124,26 +132,34 @@ function DemoLocation({ members, account, id, MapView, Line, Button, session, lo
         confirm(false);
         setStatus(e instanceof Error ? e.message : 'Map offline');
       }
+
       if (token === epoch.current) timer = setTimeout(read, 2000);
     }
+
     if (visible && !busy) void read();
+
     return () => {
       epoch.current++;
       clearTimeout(timer);
     };
   }, [visible, busy, revision, account, id, liveMode, liveSnapshot, session]);
+
   // Expired coordinates disappear even while the network is silent or disconnected.
   useEffect(() => {
     const timer = setInterval(() => tick(Date.now()), 1000);
     return () => clearInterval(timer);
   }, []);
+
+  /** Run one sharing action and block other actions until it finishes. */
   async function run(action: () => Promise<void>) {
     epoch.current++;
     setBusy(true);
     say('');
     confirm(false);
+
     try {
       await action();
+
       if (liveMode) {
         const next: Snapshot = await request();
         setData(next);
@@ -155,13 +171,16 @@ function DemoLocation({ members, account, id, MapView, Line, Button, session, lo
       say(e instanceof Error ? e.message : 'Request failed');
     } finally {
       setBusy(false);
-      refresh((n) => n + 1);
+      refresh(n => n + 1);
     }
   }
+
   const button = (label: string, action: () => Promise<void>) => (
     <Button label={label} disabled={busy} press={() => void run(action)} />
   );
+
   const pos = places[place];
+
   // Send one simulated point per explicit action. No background GPS collection.
   async function publish(share: string) {
     await request('/shares/' + share + '/point', 'PUT', {
@@ -170,8 +189,10 @@ function DemoLocation({ members, account, id, MapView, Line, Button, session, lo
       sequence: Date.now(),
       capturedAt: new Date().toISOString(),
     });
+
     say('Shared ' + pos.label);
   }
+
   const onVisibility = useCallback((on: boolean) => {
     if (!on) {
       epoch.current++;
@@ -180,34 +201,32 @@ function DemoLocation({ members, account, id, MapView, Line, Button, session, lo
       setStatus('Refreshing…');
       say('');
     }
+
     foreground(on);
   }, []);
-  const markers = markersFor(data, clock, members?.length ? userId => memberName(members, userId) : undefined);
+
+  const markers = markersFor(
+    data,
+    clock,
+    members?.length ? userId => memberName(members, userId) : undefined,
+  );
+
   return (
     <>
       <Line text="Group map · Simulated locations" />
-      <MapView
-        markers={visible ? markers.filter(inside) : []}
-        foreground={onVisibility}
-      />
+      <MapView markers={visible ? markers.filter(inside) : []} foreground={onVisibility} />
       {visible && (
         <>
           <Line
             text={
               status ||
-              (markers.length
-                ? 'Blue · member     Orange · pin'
-                : 'No visible points or pins')
+              (markers.length ? 'Blue · member     Orange · pin' : 'No visible points or pins')
             }
           />
-          {markers.map((m) => (
+          {markers.map(m => (
             <Line
               key={m.key}
-              text={
-                (m.pin ? 'Pin · ' : '') +
-                m.label +
-                (inside(m) ? '' : ' · outside demo park')
-              }
+              text={(m.pin ? 'Pin · ' : '') + m.label + (inside(m) ? '' : ' · outside demo park')}
             />
           ))}
           {message && <Line text={message} />}
@@ -237,31 +256,20 @@ function DemoLocation({ members, account, id, MapView, Line, Button, session, lo
               ) : consent ? (
                 <>
                   <Line
-                    text={
-                      'Share ' +
-                      pos.label +
-                      ' with this group for 60 seconds? No GPS is used.'
-                    }
+                    text={'Share ' + pos.label + ' with this group for 60 seconds? No GPS is used.'}
                   />
                   {button('Confirm sharing', async () => {
                     const share: Share = await request('/shares', 'POST', {
                       durationSeconds: 60,
                     });
+
                     own.current = share.id;
                     await publish(share.id);
                   })}
-                  <Button
-                    label="Cancel"
-                    disabled={busy}
-                    press={() => confirm(false)}
-                  />
+                  <Button label="Cancel" disabled={busy} press={() => confirm(false)} />
                 </>
               ) : (
-                <Button
-                  label="Share demo point"
-                  disabled={busy}
-                  press={() => confirm(true)}
-                />
+                <Button label="Share demo point" disabled={busy} press={() => confirm(true)} />
               )}
               {button('Post group pin at ' + pos.label, async () => {
                 await request('/pins', 'POST', pos);
