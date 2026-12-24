@@ -6,7 +6,7 @@ import type { startLocalProviders } from '../../scripts/local/providers';
 type Providers = Awaited<ReturnType<typeof startLocalProviders>>;
 type Member = Awaited<ReturnType<Providers['nativeLogin']>>;
 
-/** Check photo deletion through the gateway, in a new circle that no demo account uses. */
+/** Check album folders and photo deletion through the gateway, in a new circle that no demo account uses. */
 export async function verifyPhotoDeletion(p: Providers, edge: string) {
   const original = globalThis.fetch;
   globalThis.fetch = p.trustedFetch;
@@ -50,6 +50,8 @@ export async function verifyPhotoDeletion(p: Providers, edge: string) {
 
     assert.ok((await visible(other)).includes(photo));
 
+    await verifyFolders(p, edge, base, owner, other, photo);
+
     // Only the uploader or the circle owner may delete.
     assert.equal((await remove(other, randomUUID())).status, 403);
     assert.ok((await visible(uploader)).includes(photo));
@@ -66,6 +68,45 @@ export async function verifyPhotoDeletion(p: Providers, edge: string) {
   } finally {
     globalThis.fetch = original;
   }
+}
+
+/** Check that the owner can manage folders, a member can only read them, and photos survive. */
+async function verifyFolders(
+  p: Providers, edge: string, base: string, owner: Member, member: Member, photo: string,
+) {
+  const folders = base + '/folders';
+
+  const created = await p.api(owner, edge, folders, 'POST', { name: 'Trip' });
+  assert.equal(created.status, 201);
+  const folder = `${folders}/${created.body.id}`;
+
+  assert.equal((await p.api(member, edge, folders, 'POST', { name: 'Not allowed' })).status, 403);
+  assert.equal((await p.api(member, edge, folder, 'DELETE')).status, 403);
+  assert.equal((await p.api(owner, edge, folder, 'PATCH', { name: 'Summer trip' })).status, 200);
+
+  const move = await p.api(owner, edge, `${base}/photos/${photo}/folder`, 'PUT', { folderId: created.body.id });
+  assert.equal(move.status, 204);
+
+  // Only a processed photo can be a cover, so wait for the image worker.
+  const deadline = Date.now() + 30_000;
+  while ((await p.api(member, edge, `${base}/photos/${photo}`)).body.status !== 'ready') {
+    assert.ok(Date.now() < deadline, 'The photo was not processed in time');
+    await new Promise(resolve => setTimeout(resolve, 500));
+  }
+  assert.equal((await p.api(owner, edge, folder + '/cover', 'PUT', { photoId: photo })).status, 200);
+
+  const seen = await p.api(member, edge, folders);
+  assert.equal(seen.status, 200);
+  assert.equal(seen.body.items[0].name, 'Summer trip');
+  assert.equal(seen.body.items[0].coverPhotoId, photo);
+
+  // Deleting a folder must keep its photos.
+  assert.equal((await p.api(owner, edge, folder, 'DELETE')).status, 204);
+  assert.deepEqual((await p.api(member, edge, folders)).body.items, []);
+  const unfiled = await p.api(member, edge, `${base}/photos?folderId=unfiled`);
+  assert.ok(unfiled.body.items.some((item: { id: string }) => item.id === photo));
+
+  console.log('ALBUM_FOLDERS_OK');
 }
 
 /** Reserve, send and complete one small picture, and return its photo id. */
