@@ -1,3 +1,4 @@
+import { ConnectedEvents } from './features/shell/ConnectedEvents';
 import { ConnectedGroups } from './features/shell/ConnectedGroups';
 import { createNativeSharing } from './features/location/native';
 import { LocationScreen } from './features/location/LocationScreen';
@@ -43,5 +44,8 @@ export default function App() {
   </SafeAreaView>;
   return <LoginShell controller={setup.controller} config={setup.config}
     community={setup.config.mode === 'gateway' ? <ConnectedGroups controller={setup.controller} baseUrl={setup.config.baseUrl} /> : undefined}
-    slots={{location:group=><LocationScreen key={group.id} sharing={setup.sharing} group={group.id} name={group.name}/>,photos:group=><AlbumScreen key={group.id} group={group.id} client={setup.media}/>}} />;
+    slots={{
+      events: setup.config.mode === 'gateway' ? group => <ConnectedEvents key={group.id}
+        controller={setup.controller} origin={new URL(setup.config.baseUrl).origin} group={group} /> : undefined,
+      location:group=><LocationScreen key={group.id} sharing={setup.sharing} group={group.id} name={group.name}/>,photos:group=><AlbumScreen key={group.id} group={group.id} client={setup.media}/>}} />;
 }

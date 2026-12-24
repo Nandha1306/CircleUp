@@ -6,10 +6,14 @@
 2. [Start a circle call from an event](02-event-calls.md) — CU-059 call endpoint,
    private Calls client, retries and acceptance checks.
 
+[03. Event screens and API state](03-screens.md) covers the browser and native clients.
+
 Before CU-058, port 8110 and the four operations existed only in the contract.
 Now the local launcher migrates a dedicated PostgreSQL database, starts Events
 and passes its address to APISIX. Existing Groups and Identity data stay in their services.
 [Run and test the API](../../services/events/README.md).
+
+[04. Try the screens and see browser evidence](04-acceptance.md)
 
 ## Running alongside Calls
 

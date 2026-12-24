@@ -1,3 +1,4 @@
+import type { EventProps } from '../events-ui/screen';
 import { Roster } from './RosterForm';
 import { JoinApprovals } from './JoinApprovals';
 import { Location } from '../location-ui/Location';
@@ -42,6 +43,7 @@ type Controls = {
   session?: MemberSessionAccess;
   locationOrigin?: string;
   feed?: { origin: string; socketUrl: string; platform: 'web' | 'mobile' };
+  Events?: ComponentType<EventProps>;
   /** Only real member web apps pass this; demo and mobile screens show no calls. */
   Calls?: ComponentType<{ groupId: string; members: Member[]; version: number; session: MemberSessionAccess }>;
   Expenses?: ComponentType<{
@@ -59,11 +61,11 @@ export function Groups({
   Field,
   Line,
   initial = '',
-  session, locationOrigin, feed, Calls, Expenses, openGroup,
+  session, locationOrigin, feed, Calls, Events, Expenses, openGroup,
 }: Controls) {
   const [account, switchTo] = useState(1);
   if (session?.identity) return <Panel key={session.identity.userId + '/' + session.identity.sessionId}
-    {...{ account: 0, MapView, GroupCard, origin, Button, Field, Line, initial, session, locationOrigin, feed, Calls, Expenses, openGroup }} />;
+    {...{ account: 0, MapView, GroupCard, origin, Button, Field, Line, initial, session, locationOrigin, feed, Calls, Events, Expenses, openGroup }} />;
   return (
     <>
       <Line text={'Local demo · User ' + account} />
@@ -94,7 +96,7 @@ function Panel({
   Field,
   Line,
   initial,
-  session, locationOrigin, feed, Calls, Expenses, openGroup,
+  session, locationOrigin, feed, Calls, Events, Expenses, openGroup,
 }: Controls & { account: number }) {
   const snapshots = useRef(new ConditionalSnapshots());
   const [groups, setGroups] = useState<Group[]>([]),
@@ -268,6 +270,10 @@ function Panel({
           {action(group.name + ' · ' + group.memberCount + ' · ' + group.status, () => refresh(group.id))}
         </React.Fragment>
       ))}
+      {Events && session && active?.status === 'active' && (
+        <Events key={'events/' + active.id} groupId={active.id} groupName={active.name}
+          session={session} origin={origin} version={updates} />
+      )}
       <Field label="Group name" value={name} change={setName} />
       {action('Create group', async () => {
         const g = await api('', 'POST', { name });
@@ -285,14 +291,14 @@ function Panel({
         <>
           {/* Keyed by group, so switching circles closes the old call's media. */}
           {Calls && session && active.status === 'active' && (
-            <Calls key={id} groupId={id} members={members} version={updates} session={session} />
+            <Calls key={'calls/' + id} groupId={id} members={members} version={updates} session={session} />
           )}
           {Expenses && session && active.status === 'active' && (
-            <Expenses key={id} groupId={id} members={members} session={session}
+            <Expenses key={'expenses/' + id} groupId={id} members={members} session={session}
               {...{ origin, Button, Field, Line }} />
           )}
           {active.status === 'active' && (
-            <Location key={id} {...{ id, account, members, MapView, Line, Button, session, locationOrigin }}
+            <Location key={'location/' + id} {...{ id, account, members, MapView, Line, Button, session, locationOrigin }}
               liveMode={Boolean(session && feed)} liveSnapshot={liveSnapshot} />
           )}
           <Line text={active.name + ' · Members'} />
