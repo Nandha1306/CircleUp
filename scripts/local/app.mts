@@ -171,6 +171,8 @@ const consumer = new RevocationConsumer(new RevocationRepository(providers.realt
 const expensePublisherPool = createExpensePool();
 const expenseEvents = new EventStream(process.env.EVENTS_VALKEY_URL!, 'expenses.events');
 const expensePublisher = new ProducerOutbox(expensePublisherPool, 'expenses');
+const pollEvents = new EventStream(process.env.EVENTS_VALKEY_URL!, 'events.events');
+const pollPublisher = new ProducerOutbox(eventPool, 'events');
 let workerStatus = 'running';
 expensePublisherPool.on('error', () => { workerStatus = 'retrying a dependency'; });
 let stopped = false;
@@ -181,6 +183,8 @@ const worker = (async () => {
       await publisher.tick(); await consumer.tick(); await dispatcher.flush(); await images.tick();
       await expensePublisher.ready(); await expenseEvents.ready();
       await expensePublisher.tick(body => expenseEvents.publish(body));
+      await pollPublisher.ready(); await pollEvents.ready();
+      await pollPublisher.tick(body => pollEvents.publish(body));
       if (++ticks % 100 === 0) { await reservations.expireReservations(); await uploads.cleanupExpired(); }
       workerStatus = 'running';
     } catch { workerStatus = 'retrying a dependency'; }
@@ -283,7 +287,7 @@ let closing = false;
 async function close() {
   if (closing) return; closing = true; stopped = true;
   await worker;
-  expenseEvents.close();
+  expenseEvents.close(); pollEvents.close();
   await expensePublisherPool.end();
   await Promise.all([web.close(), admin.close()]);
   await new Promise<void>(resolve => dashboard.close(() => resolve()));
@@ -295,7 +299,12 @@ async function close() {
 }
 for (const signal of ['SIGINT', 'SIGTERM'] as const) process.once(signal, () => { void close().then(() => process.exit(0)); });
 
-if (process.env.CU032_ACCEPTANCE === '1') {
+if (process.env.CU074_ACCEPTANCE === '1') {
+  try {
+    const { verifyPolls } = await import('../../tests/acceptance/polls-live');
+    await verifyPolls(providers, gateway.origin, eventUrl);
+  } finally { await close(); }
+} else if (process.env.CU032_ACCEPTANCE === '1') {
   try {
     const { verifyPhotoDeletion } = await import('../../tests/acceptance/photo-deletion');
     await verifyPhotoDeletion(providers, gateway.origin);

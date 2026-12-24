@@ -13,10 +13,11 @@ export function groupInvalidation(input: unknown): {
   const serialized = JSON.stringify(input);
   if (typeof serialized !== 'string' || Buffer.byteLength(serialized) > 16_384) throw new Error('INVALID_GROUP_EVENT');
   if (!valid(input)) throw new Error('INVALID_GROUP_EVENT');
-  const event = input as { id: string; type: 'membership.changed' | 'share.stopped' | 'location.changed' | 'call.ringing' | 'call.changed' | 'call.ended'; source: string; data: { groupId: string } };
+  const event = input as { id: string; type: 'membership.changed' | 'share.stopped' | 'location.changed' | 'call.ringing' | 'call.changed' | 'call.ended' | 'poll.created' | 'poll.vote.changed'; source: string; subject: string; data: { groupId: string; pollId?: string } };
   if (event.type === 'membership.changed' && event.source === 'groups' ||
       ['share.stopped', 'location.changed'].includes(event.type) && event.source === 'location' ||
-      ['call.ringing', 'call.changed', 'call.ended'].includes(event.type) && event.source === 'calls') {
+      ['call.ringing', 'call.changed', 'call.ended'].includes(event.type) && event.source === 'calls' ||
+      ['poll.created', 'poll.vote.changed'].includes(event.type) && event.source === 'events' && event.subject === event.data.pollId) {
     const kind = event.type === 'membership.changed' || event.type === 'share.stopped' ? event.type : 'snapshot.changed';
     return { id: event.id.toLowerCase(), groupId: event.data.groupId.toLowerCase(), kind };
   }
