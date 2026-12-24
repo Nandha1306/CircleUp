@@ -16,5 +16,5 @@ COPY --chown=node:node services/calls/migrations ./migrations
 COPY --chown=node:node ["docs v2/internal.proto", "docs v2/internal.proto"]
 COPY --chown=node:node ["docs v2/valkey-events.schema.json", "docs v2/valkey-events.schema.json"]
 USER node
-EXPOSE 8109
+EXPOSE 8109 9109
 CMD ["node", "server.mjs"]

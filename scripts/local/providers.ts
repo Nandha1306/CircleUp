@@ -45,6 +45,18 @@ import { realtimePool, migrateRealtime } from '../../services/realtime/src/event
 import { MemberSession } from '../../packages/member-ui/session.js';
 import { AdminService } from '../../services/identity/src/admin.js';
 
+/** Ask the system for a port that is free right now. */
+function freePort(): Promise<number> {
+  return new Promise((resolve, reject) => {
+    const server = createServer();
+    server.once('error', reject);
+    server.listen(0, '127.0.0.1', () => {
+      const { port } = server.address() as { port: number };
+      server.close(() => resolve(port));
+    });
+  });
+}
+
 /** Share actual feature providers between local development and isolated acceptance; email and certificates are local fixtures. */
 export async function startLocalProviders(options: {
   webOrigin?: string;
@@ -65,10 +77,7 @@ export async function startLocalProviders(options: {
   for (const [file, from] of [['key.pem', 'groups-key.pem'], ['cert.pem', 'groups.pem'], ['ca.pem', 'ca.pem']]) {
     writeFileSync(join(groupTls, file), certificate.read(from));
   }
-  const frontendPort = await new Promise<number>((resolve, reject) => {
-    const server = createServer(); server.once('error', reject);
-    server.listen(0, '127.0.0.1', () => { const port = (server.address() as { port: number }).port; server.close(() => resolve(port)); });
-  });
+  const frontendPort = await freePort();
   const webOrigin = options.webOrigin ?? `https://127.0.0.1:${frontendPort}`;
   setEnvironment('CIRCLEUP_LOCAL', '1'); setEnvironment('CIRCLEUP_LOCAL_TLS_DIR', tls);
   setEnvironment('MEMBER_WEB_ORIGIN', webOrigin);
@@ -119,10 +128,24 @@ export async function startLocalProviders(options: {
   setEnvironment('LOCATION_GROUPS_TLS_DIR', groupTls);
   const location = createService('location', locationRoutes);
   let calls: ReturnType<typeof createService> | undefined;
+  let callsControl: { target: string; tlsDirectory: string } | undefined;
   if (callsEnabled) {
     setEnvironment('CALLS_DATABASE_URL', process.env.CALLS_TEST_URL!);
     setEnvironment('CALLS_GROUPS_TARGET', '127.0.0.1:' + membership.port);
     setEnvironment('CALLS_GROUPS_TLS_DIR', groupTls);
+
+    // Events gets its own certificate, because Calls accepts no other service here.
+    const eventsTls = mkdtempSync(join(tmpdir(), 'circleup-events-'));
+    writeFileSync(join(eventsTls, 'key.pem'), certificate.read('events-key.pem'));
+    writeFileSync(join(eventsTls, 'cert.pem'), certificate.read('events.pem'));
+    writeFileSync(join(eventsTls, 'ca.pem'), certificate.read('ca.pem'));
+
+    const controlPort = await freePort();
+    setEnvironment('CALLS_CONTROL_PORT', String(controlPort));
+    setEnvironment('CALLS_CONTROL_TLS_DIR', tls);
+    setEnvironment('CALLS_CONTROL_EVENTS_FINGERPRINT', certificate.eventsFingerprint);
+    callsControl = { target: 'localhost:' + controlPort, tlsDirectory: eventsTls };
+
     calls = createService('calls', app => callRoutes(app));
   }
   const member = new MembershipClient('localhost:' + membership.port, grpc.credentials.createSsl(
@@ -200,7 +223,7 @@ export async function startLocalProviders(options: {
       body: body ? JSON.stringify(body) : undefined });
     return { status: response.status, body: response.status === 204 ? undefined : await response.json() };
   };
-  return { urls, callsUrl, webOrigin, frontendPort, fixtureHost, membershipPort: membership.port, memberTls: groupTls, tls, adminGrantsFile, identityPool, realtimePool: realtime,
+  return { urls, callsUrl, callsControl, webOrigin, frontendPort, fixtureHost, membershipPort: membership.port, memberTls: groupTls, tls, adminGrantsFile, identityPool, realtimePool: realtime,
     clientTls: { ca: certificate.read('ca.pem'), key: certificate.read('groups-key.pem'), cert: certificate.read('groups.pem') },
     ca: certificate.read('ca.pem'), mailbox, nativeLogin, api, groups, locations, replay, trustedFetch,
     pause(value: boolean) { paused = value; },

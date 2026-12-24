@@ -62,6 +62,8 @@ services:
       LIVEKIT_API_KEY: ${LIVEKIT_API_KEY:-}
       LIVEKIT_API_SECRET: ${LIVEKIT_API_SECRET:-}
       CALLS_SIGNALING_URL: ${CALLS_SIGNALING_URL:-}
+      # Empty keeps the private Events listener (port 9109) off.
+      CALLS_CONTROL_EVENTS_FINGERPRINT: ${CALLS_CONTROL_EVENTS_FINGERPRINT:-}
     networks: [backend]
 networks:
   # A Compose network provides DNS and container connectivity. It is not a

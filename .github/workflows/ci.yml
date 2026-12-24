@@ -165,7 +165,7 @@ jobs:
       - name: Prove call lifecycle, caps and sweeper rules on PostgreSQL
         env:
           CALLS_TEST_URL: postgres://event_test:local-events-only@127.0.0.1:5432/circleup_calls
-        run: pnpm exec vitest run tests/calls-db.test.ts --maxWorkers=1
+        run: pnpm exec vitest run tests/calls-db.test.ts tests/calls-control-db.test.ts --maxWorkers=1
       - name: Prove expense outbox delivery and restart recovery
         env:
           EXPENSES_TEST_URL: postgres://event_test:local-events-only@127.0.0.1:5432/circleup_expenses

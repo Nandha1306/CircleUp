@@ -11,6 +11,7 @@ Previous: [Policy and wiring](06-policy-events-wiring.md) · [Index](README.md) 
 | `tests/calls-livekit.test.ts` | LiveKit | rooms, token accept/refuse, removal |
 | `tests/calls-ui.test.ts` | nothing | screen logic with a fake room and fake API |
 | `tests/calls-web.test.ts` | everything above plus Valkey and Chrome | two real browsers in one call (passed locally, 23 Dec 2026) |
+| `tests/calls-control.test.ts` and `tests/calls-control-db.test.ts` | private gRPC server; database suite also needs PostgreSQL | Events certificate, request validation, membership, idempotency and dependency errors |
 
 Without the variables, the database, LiveKit and browser suites are **skipped**,
 not passed. On 23 Dec 2026 all 14 database tests, the LiveKit test and the
@@ -55,7 +56,8 @@ On Windows Git Bash, prefix `docker run` with `MSYS_NO_PATHCONV=1` and use
 | Sweeper handles 4 calls at once in one process | simple and bounded | passes take longer than 5 s |
 | Local signaling goes straight to LiveKit, not through APISIX | local development | deployment design |
 | No TURN server | everything runs on one computer | real networks (TURN relays media through firewalls) |
-| gRPC `StartEventCall` and mobile not built | out of scope | events/mobile work starts |
+| Events can start a call through private gRPC `StartEventCall` | Events caller integration is pending its merge | wire Events to the configured Calls control address |
+| Mobile call screen is not built | mobile integration is pending | mobile calling work starts |
 | Switching to another tab of the app leaves the call | the circle screen is closed, and media must not stay hidden | a call bar that stays across screens is designed |
 | "Circle owner" or "Member 2" can replace a name | Identity could not be asked for [member names](../../groups/06-real-member-names.md) | names are cached if Identity outages matter |
 | Ringing only while the web app is open | in-app only ([Ringing](09-ringing-and-decline.md)) | push notifications are built |

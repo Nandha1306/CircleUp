@@ -1,6 +1,6 @@
 # 10. LiveKit webhooks
 
-Previous: [Ringing and decline](09-ringing-and-decline.md) · [Index](README.md)
+Previous: [Ringing and decline](09-ringing-and-decline.md) · [Index](README.md) · Next: [Starting calls for events](11-event-calls.md)
 
 Task: CU-034. A **webhook** is a request that another program sends us when
 something happens there. We do not have to keep asking.
@@ -102,7 +102,7 @@ LiveKit fails, the answer is 503, which asks LiveKit to try again.
 [livekit.yaml](../../../scripts/local/livekit.yaml) names the address. LiveKit does
 not trust our test certificate, so [webhook-relay.ts](../../../scripts/local/webhook-relay.ts)
 listens on port 18445 of this computer and passes the message to the gateway.
-Restart the local app (`pnpm local:stop`, `pnpm local:up`) to use it.
+Restart the local app (`pnpm local:down`, `pnpm local:up`) to use it.
 
 A real server needs this in its LiveKit configuration, and no relay:
 
