@@ -1,24 +1,13 @@
 import React, { useEffect, useRef, useState, useSyncExternalStore } from 'react';
-import { CallController, type CallState, type Notice } from './controller';
-import { isRinging, type Call, type CallApi, type Participant, type RoomFactory } from './model';
+import { CallController, type CallState } from './controller';
+import { messages } from './messages';
+import type { CallApi, Participant, RoomFactory } from './model';
+import { useRinging } from './useRinging';
 import { memberName, type NamedMember } from '../member-ui/names';
 import './calls.css';
 
 export type CallMember = NamedMember;
 export { memberName };
-
-const messages: Record<Exclude<Notice, ''>, string> = {
-  full: 'This call is full. Try again when someone leaves.',
-  disabled: 'Calls are turned off for this group.',
-  ended: 'The call ended.',
-  unanswered: 'No one joined the call.',
-  denied: 'You no longer have access to this call.',
-  group_unavailable: 'Calls open when this circle has enough members.',
-  unavailable: 'Calls are unavailable right now.',
-  connect_failed: 'Could not connect to the call. Check your network and join again.',
-  disconnected: 'You were disconnected. Join again to continue.',
-  end_denied: 'Only the person who started the call or the circle owner can end it for everyone.',
-};
 
 /** Show one participant with their picture, name, and speaking and mute marks. */
 function Tile({ person, name }: { person: Participant; name: string }) {
@@ -41,22 +30,6 @@ function Tile({ person, name }: { person: Participant; name: string }) {
       <span>{person.micOn ? (person.speaking ? 'Speaking' : 'Microphone on') : 'Muted'}</span>
     </li>
   );
-}
-
-/** Tell whether this member is being rung, and update when the ring time ends. */
-function useRinging(call: Call | undefined, selfId: string): boolean {
-  const [, update] = useState(0);
-  const ringing = call !== undefined && isRinging(call, selfId);
-  const until = call?.ringsUntil;
-
-  useEffect(() => {
-    if (!ringing || !until) return;
-
-    const timer = setTimeout(() => update(count => count + 1), Date.parse(until) - Date.now() + 50);
-    return () => clearTimeout(timer);
-  }, [ringing, until]);
-
-  return ringing;
 }
 
 /** Pick the sentence that screen readers hear when the call changes. */

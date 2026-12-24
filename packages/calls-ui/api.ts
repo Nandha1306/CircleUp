@@ -14,6 +14,18 @@ function retryKey(): string {
     `call-${Date.now().toString(36)}-${Math.random().toString(36).slice(2)}-${Math.random().toString(36).slice(2)}`;
 }
 
+/** Create a signal that cancels a slow request, and a function that clears its timer. */
+function requestTimeout(milliseconds: number) {
+  // React Native may not have AbortSignal.timeout, so the timer is made by hand.
+  const controller = new AbortController();
+  const timer = setTimeout(() => controller.abort(), milliseconds);
+
+  return {
+    signal: controller.signal,
+    clear: () => clearTimeout(timer),
+  };
+}
+
 /** Talk to the Calls service for one group as the signed-in member. */
 export function createCallApi({ origin, groupId, session, fetch: send }: CallApiOptions): CallApi {
   const base = `${origin}/v1/groups/${groupId}/calls`;
@@ -24,33 +36,48 @@ export function createCallApi({ origin, groupId, session, fetch: send }: CallApi
     method: string,
     extra: { body?: object; key?: string; signal?: AbortSignal; keepalive?: boolean } = {},
   ): Promise<T> {
-    let response: Response;
+    const timeout = requestTimeout(10_000);
+    const signal = extra.signal ?? timeout.signal;
 
     try {
-      response = await (send ?? fetch)(base + path, {
-        method,
-        signal: extra.signal ?? AbortSignal.timeout(10000),
-        credentials: 'omit',
-        cache: 'no-store',
-        keepalive: extra.keepalive,
-        headers: {
-          Authorization: 'Bearer ' + (await session.access()),
-          ...(extra.body ? { 'Content-Type': 'application/json' } : {}),
-          ...(extra.key ? { 'Idempotency-Key': extra.key } : {}),
-        },
-        body: extra.body ? JSON.stringify(extra.body) : undefined,
-      });
-    } catch (error) {
-      const status = (error as { status?: number }).status;
-      throw new CallError(status ?? 503, status === 401 ? 'INVALID_SESSION' : 'DEPENDENCY_UNAVAILABLE');
-    }
+      let response: Response;
 
-    if (!response.ok) {
-      const problem = (await response.json().catch(() => ({}))) as { code?: string };
-      throw new CallError(response.status, problem.code ?? 'REQUEST_FAILED');
-    }
+      try {
+        response = await (send ?? fetch)(base + path, {
+          method,
+          signal,
+          credentials: 'omit',
+          cache: 'no-store',
+          keepalive: extra.keepalive,
+          headers: {
+            Authorization: 'Bearer ' + (await session.access()),
+            ...(extra.body ? { 'Content-Type': 'application/json' } : {}),
+            ...(extra.key ? { 'Idempotency-Key': extra.key } : {}),
+          },
+          body: extra.body ? JSON.stringify(extra.body) : undefined,
+        });
+      } catch (error) {
+        const status = (error as { status?: number }).status;
+        throw new CallError(status ?? 503, status === 401 ? 'INVALID_SESSION' : 'DEPENDENCY_UNAVAILABLE');
+      }
 
-    return (response.status === 204 ? undefined : await response.json()) as T;
+      if (!response.ok) {
+        const problem = (await response.json().catch(() => ({}))) as { code?: string };
+        throw new CallError(response.status, problem.code ?? 'REQUEST_FAILED');
+      }
+
+      if (response.status === 204) return undefined as T;
+
+      try {
+        return (await response.json()) as T;
+      } catch (error) {
+        // The answer can also stall after the headers, while the body is being read.
+        if (signal.aborted) throw new CallError(503, 'DEPENDENCY_UNAVAILABLE');
+        throw error;
+      }
+    } finally {
+      timeout.clear();
+    }
   }
 
   return {
