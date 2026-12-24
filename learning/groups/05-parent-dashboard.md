@@ -1,6 +1,6 @@
 # 05 · The parent dashboard
 
-Previous: [A parent approves a circle](04-parent-approves-a-join.md) · [Index](README.md)
+Previous: [A parent approves a circle](04-parent-approves-a-join.md) · [Index](README.md) · Next: [Real member names](06-real-member-names.md)
 
 Task: APP-US-009, parent dashboard. The tracker gives only a title, so the rules below are our proposal.
 
