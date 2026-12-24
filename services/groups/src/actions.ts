@@ -46,7 +46,7 @@ function uuid(value: unknown) {
   return value.toLowerCase();
 }
 export function registerActions(app: FastifyInstance) {
-  const { eligible, children } = identityClients(app);
+  const { eligible, children, names } = identityClients(app);
   groupPolicyRoutes(app);
   const userId = (request: unknown) => actor(request as FastifyRequest)!.id;
   approvalRoutes(app, { userId, children, eligible });
@@ -58,7 +58,20 @@ export function registerActions(app: FastifyInstance) {
       [id, actor(r)!.id],
     );
     if (!rows.length) fail(404);
-    return { items: rows };
+
+    // Names are looked up only after the membership check, with no transaction held.
+    const found = await names(rows.map(row => row.userId)).catch(() => []);
+    const displayNames = new Map(found.map(account => [account.id, account.displayName]));
+    let missing = false;
+    const items = rows.map(row => {
+      const displayName = displayNames.get(row.userId);
+      if (!displayName) missing = true;
+      // The list must still load without Identity, so the id stays as a placeholder.
+      return { ...row, displayName: displayName || row.displayName };
+    });
+    if (missing) r.log.warn('Member display names unavailable; returning ids');
+
+    return { items };
   });
   for (const [method, path] of [
     ['POST', 'invites'],

@@ -19,7 +19,11 @@ export function MemberSignIn({ origin, platform, Line, Field, Button, children, 
     if (!session.identity) onEnd.current?.();
     render(value => value + 1);
   } }), [origin, platform]);
-  useEffect(() => () => session.dispose(false), [session]);
+  const [restoring, setRestoring] = useState(platform === 'web');
+  useEffect(() => {
+    void session.restore().finally(() => setRestoring(false));
+    return () => session.dispose(false);
+  }, [session]);
   const [email, setEmail] = useState('');
   const [code, setCode] = useState('');
   const [name, setName] = useState('');
@@ -38,6 +42,7 @@ export function MemberSignIn({ origin, platform, Line, Field, Button, children, 
     <Button label="Sign out" disabled={busy} press={() => void run(() => session.logout())} />
     {children(session)}
   </>;
+  if (restoring) return <Line text="Opening your account…" />;
   return <>
     <Line text="Member sign-in · use your delivered email code" />
     <Field label="Email" value={email} change={setEmail} />

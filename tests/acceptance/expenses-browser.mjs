@@ -73,18 +73,18 @@ try {
     if (mode !== 'equal') await click(mode);
     if (mode === 'fixed') {
       await fill('You (GBP)', '5.01');
-      await fill('Member · bbbbbbbb (GBP)', '5.00');
+      await fill('Member 2 (GBP)', '5.00');
     }
     if (mode === 'percent') {
       await fill('You (%)', '33.33');
-      await fill('Member · bbbbbbbb (%)', '66.67');
+      await fill('Member 2 (%)', '66.67');
     }
     await click('Save expense');
     await page.getByText('Browser ' + mode + ' · GBP 10.01 · Paid by You', { exact: true }).waitFor();
     assert.equal(writes.at(-1).input.totalMinor, '1001');
     assert.equal(writes.at(-1).input.split.mode, mode);
   }
-  await click('Pay · Member · bbbbbbbb');
+  await click('Pay · Member 2');
   await fill('Payment (GBP)', '5.00');
   await click('Record payment');
   await page.getByText(/Payment recorded\. The recipient must confirm/).waitFor();

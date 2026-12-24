@@ -9,7 +9,7 @@ import { generateKeyPair, exportSPKI } from 'jose';
 import { ProfileService } from '../../services/identity/src/profile.js';
 import { GuardianRepository } from '../../services/identity/src/guardians/repository.js';
 import { GuardianService } from '../../services/identity/src/guardians/service.js';
-import { PostgresProfileRepository } from '../../services/identity/src/profile-repository.js';
+import { PostgresDisplayNames, PostgresProfileRepository } from '../../services/identity/src/profile-repository.js';
 import pg from 'pg';
 import { createService } from '../../packages/server/index.js';
 import { register as identityRoutes } from '../../services/identity/src/routes.js';
@@ -100,6 +100,7 @@ export async function startLocalProviders(options: {
     host: '127.0.0.1', port: 0, allowedClientFingerprint: certificate.groupsFingerprint,
     sessions,
     guardians,
+    profiles: new PostgresDisplayNames(identityPool),
     credentials: grpc.ServerCredentials.createSsl(certificate.read('ca.pem'), [{ private_key: certificate.read('server-key.pem'), cert_chain: certificate.read('server.pem') }], true),
   });
   setEnvironment('GROUPS_IDENTITY_TARGET', '127.0.0.1:' + eligibility.port);

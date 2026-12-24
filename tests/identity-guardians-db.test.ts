@@ -10,6 +10,7 @@ import { startEligibility } from '../services/identity/src/eligibility/server.js
 import { EligibilityService } from '../services/identity/src/eligibility/service.js';
 import { GuardianRepository } from '../services/identity/src/guardians/repository.js';
 import { GuardianService } from '../services/identity/src/guardians/service.js';
+import { PostgresDisplayNames } from '../services/identity/src/profile-repository.js';
 import { createIdentityPool } from '../services/identity/src/registration/database.js';
 import { migrateIdentity } from '../services/identity/src/registration/migrate.js';
 import { PostgresRegistrationRepository } from '../services/identity/src/registration/repository.js';
@@ -291,6 +292,13 @@ describe.skipIf(process.env.IDENTITY_DB_TEST !== '1')('teen accounts and parent 
     expect(await sessions.refresh(waiting.session.refreshToken!)).not.toHaveProperty('accountState');
     expect(await guardians.isGuardian(parent.id, teen.id)).toBe(false);
     expect((await guardians.overview(parent.id)).children).toEqual([]);
+  });
+
+  it('reads only the id and display name of known accounts', async () => {
+    const adult = await person(adultBirthDate);
+
+    expect(await new PostgresDisplayNames(pool).displayNames([adult.id, randomUUID()]))
+      .toEqual([{ id: adult.id, displayName: 'Person' }]);
   });
 
   it('answers the relationship RPC only for authorized services', async () => {

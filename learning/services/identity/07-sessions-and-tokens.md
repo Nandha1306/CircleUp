@@ -879,6 +879,65 @@ Migration 002 adds sessions and refresh_credentials with account/session foreign
 
 To change access lifetime, update trusted token configuration, tests and this guide. To change family lifetime, update SessionService configuration and expiry tests; cookie duration already derives from remaining lifetime. To introduce key rotation, design an accepted-key set and overlap period explicitly; the current verifier accepts one configured key ID. To change web response/storage behavior, update OpenAPI, transport, clients and tests together.
 
+## Staying signed in after a page refresh
+
+**The problem.** The web app keeps the access token in memory. A page refresh empties that memory, so the member saw the sign-in form again, even though the browser still held a valid refresh cookie for up to 30 days.
+
+**The fix.** When the page opens, [session.ts](../../../packages/member-ui/session.ts) asks Identity to exchange that cookie for a new token:
+
+```ts
+async restore(): Promise<void> {
+  if (this.options.platform !== 'web' || this.identity) return;
+
+  const epoch = this.generation;
+  try {
+    const result = await this.rotate();
+    if (epoch === this.generation) this.accept(result);
+  } catch {
+    // Nobody is signed in here, or the network failed. The sign-in form is the right answer to both.
+  }
+}
+```
+
+Read it step by step:
+
+1. `||` means "or". On mobile there is no browser cookie, and with an `identity` the member is already signed in. In both cases there is nothing to do.
+2. `epoch` remembers which login attempt this is. `dispose()` raises `generation` when the page closes, so a late answer is ignored.
+3. `accept` stores the new token in memory and draws the screen again.
+4. `catch` stays quiet. A visitor who never signed in gets a 401 here, and that is normal. It does not call `changed()`, because that would tell the page a login had *ended* and drop an open invitation link.
+
+JavaScript still cannot read the refresh token. The cookie is `HttpOnly`, so only the browser can send it. We did **not** put a token in `localStorage`, because any injected script could read it there.
+
+### Why tabs must take turns
+
+A refresh token works once. If the server sees the same one twice, it suspects theft and ends the whole login (see `refresh` above). Two tabs opening together would send the same cookie and sign the member out. `rotate` prevents that:
+
+```ts
+const send = () => this.call('session/refresh', undefined, 'POST', undefined, undefined, true);
+
+const locks = globalThis.navigator?.locks;
+return locks ? await locks.request('circleup-session-refresh', send) : send();
+```
+
+- `navigator.locks` is a browser feature shared by all tabs of one site. The second tab waits until the first has its answer and the new cookie is stored.
+- `?.` gives `undefined` instead of an error where the feature does not exist, and then `send()` runs directly.
+- The last `true` turns on `keepalive`. The browser then finishes the request, and stores the new cookie, even if the member refreshes the page again at that moment.
+
+### Another person on the same browser
+
+Tabs share one cookie. Suppose Nandha has tab 1 open and Pavi signs in on tab 2. When tab 1 refreshes its token, the answer belongs to Pavi. `access()` compares the user ids and signs tab 1 out instead of silently turning Nandha's screen into Pavi's.
+
+### Limits and how to extend
+
+- The login still ends 30 days after the code was entered. A page refresh does not extend it.
+- A visitor who is not signed in causes one 401 line in the browser console when the page opens.
+- Very quick repeated refreshes passed in Chrome, but if a used cookie is ever sent twice, the member must sign in again. That is the safe side to fail on. Do not relax the server's replay rule to hide it.
+- The mobile app stores its refresh token separately and does not use `restore`.
+
+**Try it.** Sign in, press F5, and look for `session/refresh` in the Network tab. Then sign out and press F5 again: which status do you get, and why does the page stay on the sign-in form?
+
+**Interview question.** Why keep the refresh token in an `HttpOnly` cookie when `localStorage` would be simpler?
+
 ## Exercises and explain-back questions
 
 1. Trace R1 → R2 → replay R1. Which database write survives the returned 401, and why?

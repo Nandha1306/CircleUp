@@ -9,7 +9,8 @@ type Policy = { revision: string; min_age: number; max_age: number };
 type Candidate = { id: string; age?: number };
 type Eligibility = { eligible?: boolean; policyVersion?: string; parentApprovalRequired?: boolean };
 export type JoinDecision = { eligible: boolean; needsParent: boolean };
-export type Child = { id: string; displayName: string };
+export type Account = { id: string; displayName: string };
+export type Child = Account;
 
 // The server already verified the invite recipient. Only Identity needs the date of birth.
 export function eligibilityService() {
@@ -82,7 +83,36 @@ export function identityChildren(app: FastifyInstance, target: string, credentia
   });
 }
 
-/** Connect the age check and the parent check to Identity, or to fixtures in the local demo. */
+/** Ask Identity for the display names of circle members, at most 200 per request. */
+export function identityNames(app: FastifyInstance, target: string, credentials: grpc.ChannelCredentials) {
+  const Client = grpc.makeGenericClientConstructor(
+    loadSync('docs v2/internal.proto')['circleup.internal.v1.ProfileService'] as grpc.ServiceDefinition,
+    'ProfileService',
+  );
+  const client = new Client(target, credentials);
+  app.addHook('onClose', async () => client.close());
+
+  /** Send one bounded batch of ids. */
+  const batch = (userIds: string[]) => new Promise<Account[]>((resolve, reject) => {
+    client.ListDisplayNames(
+      { userIds },
+      { deadline: Date.now() + 1200 },
+      (error: grpc.ServiceError | null, result?: { accounts?: Account[] }) => {
+        if (error || !result) reject(unavailable());
+        else resolve(result.accounts ?? []);
+      },
+    );
+  });
+
+  return async (userIds: string[]): Promise<Account[]> => {
+    const requests: Promise<Account[]>[] = [];
+    for (let start = 0; start < userIds.length; start += 200)
+      requests.push(batch(userIds.slice(start, start + 200)));
+    return (await Promise.all(requests)).flat();
+  };
+}
+
+/** Connect the age, parent and name lookups to Identity, or to fixtures in the local demo. */
 export function identityClients(app: FastifyInstance) {
   const target = process.env.GROUPS_IDENTITY_TARGET;
   if (
@@ -102,6 +132,8 @@ export function identityClients(app: FastifyInstance) {
         };
       },
       children: async (guardianId: string): Promise<Child[]> => guardianId.startsWith('3') ? [teen] : [],
+      names: async (userIds: string[]): Promise<Account[]> =>
+        userIds.map(id => ({ id, displayName: 'User ' + id[0] })),
     };
   }
   // The incoming gateway certificate is server-only. Use a separate client identity.
@@ -116,5 +148,6 @@ export function identityClients(app: FastifyInstance) {
   return {
     eligible: identityChecker(app, target, credentials, zone),
     children: identityChildren(app, target, credentials),
+    names: identityNames(app, target, credentials),
   };
 }

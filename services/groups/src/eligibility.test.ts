@@ -1,10 +1,12 @@
 import { it, expect, vi } from 'vitest';
 import Fastify from 'fastify';
 import * as grpc from '@grpc/grpc-js';
+import { loadSync } from '@grpc/proto-loader';
 import {
   eligibilityService,
   identityChecker,
   identityClients,
+  identityNames,
 } from './eligibility.js';
 
 it('refuses incomplete Identity configuration even in the demo', async () => {
@@ -69,6 +71,45 @@ it('checks the current age bounds, rejects stale decisions and fails closed on R
     for (let reply = 3; reply <= 5; reply++) await expect(check(user, policy)).rejects.toMatchObject({
       statusCode: 503,
     });
+  } finally {
+    await app.close();
+    server.forceShutdown();
+  }
+});
+
+it('asks Identity for names in batches of 200 and fails when Identity does', async () => {
+  const app = Fastify(),
+    server = new grpc.Server();
+  const sizes: number[] = [];
+  let offline = false;
+  server.addService(
+    loadSync('docs v2/internal.proto')['circleup.internal.v1.ProfileService'] as grpc.ServiceDefinition,
+    {
+      ListDisplayNames(
+        call: grpc.ServerUnaryCall<{ userIds: string[] }, unknown>,
+        done: grpc.sendUnaryData<unknown>,
+      ) {
+        if (offline) return done({ code: grpc.status.UNAVAILABLE, message: 'offline' });
+        sizes.push(call.request.userIds.length);
+        done(null, { accounts: call.request.userIds.map(id => ({ id, displayName: 'Name ' + id })) });
+      },
+    },
+  );
+  try {
+    const port = await new Promise<number>((resolve, reject) =>
+      server.bindAsync(
+        '127.0.0.1:0',
+        grpc.ServerCredentials.createInsecure(),
+        (e, n) => (e ? reject(e) : resolve(n)),
+      ),
+    );
+    const names = identityNames(app, '127.0.0.1:' + port, grpc.credentials.createInsecure());
+    const ids = Array.from({ length: 201 }, (_, i) => String(i));
+
+    expect(await names(ids)).toEqual(ids.map(id => ({ id, displayName: 'Name ' + id })));
+    expect(sizes.sort((a, b) => a - b)).toEqual([1, 200]);
+    offline = true;
+    await expect(names(['1'])).rejects.toMatchObject({ statusCode: 503 });
   } finally {
     await app.close();
     server.forceShutdown();

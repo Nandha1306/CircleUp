@@ -1,5 +1,6 @@
 import React, { useEffect, useMemo, useState, useSyncExternalStore, type ComponentType } from 'react';
 import type { MemberSessionAccess } from '../member-ui/session';
+import { memberName } from '../member-ui/names';
 import { createExpenseApi } from './api';
 import { ExpenseController } from './controller';
 import { currencyMinor, expenseInput, formatCurrency, type ExpenseDraft } from './form';
@@ -18,10 +19,13 @@ export type GroupExpensesProps = ExpenseControls & {
   session: MemberSessionAccess;
 };
 
+/** Label a person in expenses and payments; the signed-in member reads as "You". */
 export function expenseMemberName(members: ExpenseMember[], selfId: string, id: string): string {
   if (id === selfId) return 'You';
-  const member = members.find(row => row.userId === id);
-  return (member?.role === 'owner' ? 'Owner' : 'Member') + ' · ' + id.slice(0, 8);
+  if (members.some(member => member.userId === id)) return memberName(members, id);
+
+  // Old expenses can name people who left; the short id keeps them apart.
+  return `Past member (${id.slice(0, 4)})`;
 }
 
 /** Format service amounts with the currency's standard precision. */
