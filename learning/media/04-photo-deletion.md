@@ -90,5 +90,30 @@ authorization acceptance is established by these local fixtures. The API
 contract is implemented here; delete buttons in web/native album screens are
 outside this backend increment.
 
+## The local app needs the deletion store too
+
+The Media routes receive their stores as an object. `deletions` is optional, so
+TypeScript did not complain when the [local launcher](../../scripts/local/app.mts)
+left it out. The route then answered every delete with 503. The launcher now
+passes the store, as the deployed server already did:
+
+```ts
+// Without this store, Media answers every delete request with 503.
+deletions: new DeletionStore(mediaPool),
+```
+
+`new DeletionStore(mediaPool)` creates the store with the Media database
+connections. Restart the local app after pulling this change.
+
+To check the whole path, stop any running local app, then run this in PowerShell:
+
+```powershell
+$env:NODE_ENV = 'test'; $env:CU032_ACCEPTANCE = '1'; pnpm local:up
+```
+
+The [acceptance check](../../tests/acceptance/photo-deletion.ts) uses a new
+circle. It uploads a photo through the gateway, checks that another member gets
+403, deletes the photo as its uploader and checks that it has left the album.
+
 Try tracing a ready photo through deletion, then explain which quota column
 changes and what happens if object storage is temporarily unavailable.
