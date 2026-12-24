@@ -118,7 +118,7 @@ describe('Mobile sign-in state and sessions', () => {
     expect(controller.state).toMatchObject({ screen: 'code', error: 'Code expired' });
     await controller.resend();
     expect(api.requestCode).toHaveBeenCalledTimes(1);
-    advance(30_001);
+    advance(60_001);
     await controller.resend();
     expect(api.requestCode).toHaveBeenCalledTimes(2);
     expect(controller.state.error).toBeUndefined();
