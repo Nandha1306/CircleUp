@@ -10,6 +10,7 @@ Previous: [Policy and wiring](06-policy-events-wiring.md) · [Index](README.md) 
 | `tests/calls-db.test.ts` | PostgreSQL | lifecycle, access, races, retries, sweeper, policy |
 | `tests/calls-livekit.test.ts` | LiveKit | rooms, token accept/refuse, removal |
 | `tests/calls-ui.test.ts` | nothing | screen logic with a fake room and fake API |
+| `tests/mobile-calls.test.ts` | nothing | phone media room cleanup and the request timeout, with a fake LiveKit |
 | `tests/calls-web.test.ts` | everything above plus Valkey and Chrome | two browser contexts in one call (passed locally, 23 Dec 2026) |
 | `tests/calls-control.test.ts` and `tests/calls-control-db.test.ts` | private gRPC server; database suite also needs PostgreSQL | Events certificate, request validation, membership, idempotency and dependency errors |
 
@@ -25,8 +26,8 @@ On 24 Dec 2026, a separate two-browser check against the local app used fake
 camera and microphone devices. Both browsers received audio and video data,
 mute and unmute worked on each side, leaving removed the remote participant,
 and ending closed the call. This checks the web call path only; it is not a
-phone test. The mobile Android build gate and its Maven DNS blocker are recorded
-in [lesson 12](12-mobile-calls.md).
+phone test. The mobile call screen has its own tests with a faked LiveKit; its
+Android build and real-phone test are pending ([lesson 12](12-mobile-calls.md)).
 
 ```bash
 # Database suite (use a throwaway database)
@@ -64,7 +65,7 @@ On Windows Git Bash, prefix `docker run` with `MSYS_NO_PATHCONV=1` and use
 | Local signaling goes straight to LiveKit, not through APISIX | local development | deployment design |
 | No TURN server | everything runs on one computer | real networks (TURN relays media through firewalls) |
 | Events can start a call through private gRPC `StartEventCall` | Events caller integration is pending its merge | wire Events to the configured Calls control address |
-| Mobile call screen is not built | mobile integration is pending | mobile calling work starts |
+| Mobile calls work only on the open circle screen, and are untried on a real phone | first version; Android build and device test pending | the device test runs; CU-121 adds ringing elsewhere |
 | Switching to another tab of the app leaves the call | the circle screen is closed, and media must not stay hidden | a call bar that stays across screens is designed |
 | "Circle owner" or "Member 2" can replace a name | Identity could not be asked for [member names](../../groups/06-real-member-names.md) | names are cached if Identity outages matter |
 | Ringing only while the web app is open | in-app only ([Ringing](09-ringing-and-decline.md)) | push notifications are built |

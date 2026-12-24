@@ -1,4 +1,4 @@
-# 12. Mobile call screen build gate
+# 12. Mobile call screen
 
 Previous: [Starting calls for events](11-event-calls.md) · [Index](README.md)
 
@@ -6,13 +6,13 @@ Previous: [Starting calls for events](11-event-calls.md) · [Index](README.md)
 
 | Before this work | After this work |
 | --- | --- |
-| Calls worked in the browser; mobile had no LiveKit setup | Mobile has LiveKit dependencies, native plugin configuration and WebRTC registration at app startup |
-| Phone-to-browser media was unverified | A two-browser web media check passed; Android compilation and real-device media remain unverified |
+| Calls worked only in the browser | The circle screen on the phone can start, join, decline, mute, use the camera, leave and end a call |
+| Phone-to-browser media was unverified | Still unverified: the Android build and a real-phone test are both pending |
 
-## Why Android is the first gate
+## Packages and native setup
 
-LiveKit uses native WebRTC code, so Expo Go cannot load it. A development build
-must compile before the phone screen is written. The packages are listed in
+LiveKit uses native WebRTC code, so Expo Go cannot load it. The app needs a
+development build (your own compiled copy of the app). The packages are listed in
 [`apps/mobile/package.json`](../../../apps/mobile/package.json) and were
 installed in this app using Expo SDK 58.1.3 and React Native 0.88.2:
 
@@ -24,9 +24,7 @@ installed in this app using Expo SDK 58.1.3 and React Native 0.88.2:
 | `@livekit/react-native-expo-plugin` | 1.2.0 |
 | `@config-plugins/react-native-webrtc` | 15.0.2 |
 
-These are the versions installed into the SDK 58.1.3 / React Native 0.88.2
-project. Because the Android compiler dependencies could not be downloaded,
-this install does not prove native compatibility.
+Installing them does not prove native compatibility; only an Android build can.
 
 The Expo plugins add native project settings during prebuild. The image picker
 configuration must not set camera and microphone permissions to `false`, which
@@ -80,61 +78,146 @@ Calling `registerGlobals()` installs the native WebRTC runtime classes that
 TypeScript-only types; they are needed when the app creates a room. Without
 this call, the shared client cannot find WebRTC implementations on the phone.
 
-## What was verified
+## From a button press to sound and picture
 
-Dependency installation completed, and `expo prebuild --platform android
---no-install` generated the native Android project. The native project lives in
-`apps/mobile/android/` and is ignored because it can be regenerated from
-`app.json` and the package configuration.
+The phone reuses the web's call logic. Only the media room and the screen are new.
 
-The debug build command was run from `apps/mobile/android/`:
-
-```powershell
-.\gradlew.bat assembleDebug --no-daemon
+```text
+press "Join" (GroupCalls.tsx)
+  -> CallController.join()          shared with the web
+  -> Calls service: POST .../join   returns a LiveKit address and token
+  -> createNativeRoom().connect()   opens phone audio, then the room
+  -> setMicrophone(true), then setCamera(true) for a video call
+  -> room events -> controller state -> the screen draws again
+  -> CallTile -> VideoTrack         draws the camera picture
 ```
 
-The Gradle wrapper downloaded Gradle 9.4.1 and started compiling the Expo
-autolinking plugins. It then stopped before Android app compilation because it
-could not resolve Kotlin compiler artifacts and JavaPoet from Maven Central;
-the environment reported `No such host is known (repo.maven.apache.org)`.
-The Domain Name System (DNS), which translates a hostname like
-`repo.maven.apache.org` into an IP address, could not resolve the host. This is
-not evidence that these package versions are incompatible. Retry the command
-when Maven Central is reachable. The native
-compatibility gate has not passed, so implementation of the media room and
-phone screen is still pending.
+Remote sound needs no component: once the phone subscribes to another person's
+audio, the native WebRTC code plays it.
 
-## Browser call check
+### The shared parts
 
-On 24 Dec 2026, two isolated Chrome contexts joined the same local call with
-fake camera and microphone devices. Both received nonzero audio and video
-bytes. Mute and unmute worked in both directions, leaving removed the remote
-participant, and ending closed the call. This verifies the existing web call
-path only. It does not verify React Native rendering or real phone media.
+The web screen imports CSS, which a phone cannot load. So the sentences and the
+ringing timer moved to
+[`messages.ts`](../../../packages/calls-ui/messages.ts) and
+[`useRinging.ts`](../../../packages/calls-ui/useRinging.ts). The web behaves as
+before. A *hook* is a function whose name starts with `use` and that may keep
+React state; `useRinging` redraws the screen when the ring time ends.
 
-The focused existing call tests passed: 62 tests across the calls UI, Calls
-policy, Events integration and route suites, run with one Vitest worker. Lint,
-TypeScript checks and API contracts also passed during full checks. The
-production server, web and admin builds passed. Two full `pnpm check` attempts
-did not pass because unrelated test suites timed out. The full check is
-therefore not green; see the captured run logs under the ignored
-`.tmp/cu-120-verification/` folder.
+### The request timeout
 
-There was no Android device or emulator connected during this work. Once the
-native build gate passes, build a development client and test a phone and
-browser on the same Wi-Fi network. The phone must be able to reach the LiveKit
-signaling address and media UDP port; `adb reverse` alone does not route the
-media path.
+React Native may not have `AbortSignal.timeout`, so
+[`api.ts`](../../../packages/calls-ui/api.ts) builds the same thing:
 
-## Before continuing
+```ts
+const controller = new AbortController();
+const timer = setTimeout(() => controller.abort(), milliseconds);
+```
 
-1. Retry the Android build and record whether native compilation succeeds.
-2. Only after success, connect the shared `CallController` to a native room and
-   render the phone call screen.
-3. Add room cleanup and timeout tests, then test a real phone against a browser.
-4. Keep push ringing and calls while the app is backgrounded in CU-121.
+An `AbortController` is a remote cancel button: `controller.signal` is given to
+`fetch`, and `abort()` cancels the request. The timer is cleared in `finally`,
+a block that runs after success and after failure. The 10 seconds cover the
+headers and the body, and a cancelled request becomes
+`503 DEPENDENCY_UNAVAILABLE`.
+
+### The media room
+
+[`native-room.ts`](../../../apps/mobile/features/calls/native-room.ts) gives the
+controller the same `CallRoom` shape as `web-room.ts`. Waiting for the network
+or a permission prompt takes time, and the user may leave meanwhile. Each wait
+is therefore followed by a check:
+
+```ts
+const track = await createLocalAudioTrack();
+
+// The user may answer the permission prompt after leaving the call.
+if (closed) {
+  track.stop();
+  return;
+}
+```
+
+A *track* is one stream of sound or picture from a device; `stop()` releases the
+device. Other rules in the same file:
+
+| Situation | What happens | Why |
+| --- | --- | --- |
+| Connecting fails | devices and phone audio are closed, the error is passed on | the controller shows "Could not connect" |
+| Publishing fails | the new track is stopped and forgotten | the next press can try again |
+| Leave is reported twice | the second call reuses the first cleanup | closing must happen once |
+| A new room opens while the old one is still closing | only the newest room may stop the audio session | the phone has one audio session |
+
+`??=` in `closing ??= close();` means "call `close()` only if `closing` is still
+empty".
+
+### The screen
+
+[`GroupCalls.tsx`](../../../apps/mobile/features/calls/GroupCalls.tsx) creates
+the controller for one circle. `useSyncExternalStore` redraws the screen when
+the controller's state changes. It asks the server again when the circle gets a
+live update or the app returns to the front (`AppState` is `active`).
+
+[`CallTile.tsx`](../../../apps/mobile/features/calls/CallTile.tsx) shows one
+person. The room hands it a `VideoHandle`, and the tile gives it a function that
+receives the picture:
+
+```ts
+video.attach(setTrack);
+
+return () => video.detach(setTrack);
+```
+
+The returned function is React's cleanup: it runs when the camera changes or the
+tile disappears. The room reuses one handle per camera, so speaking updates do
+not make the picture flicker.
+
+[`ConnectedGroups.tsx`](../../../apps/mobile/features/shell/ConnectedGroups.tsx)
+passes `Calls={GroupCalls}` to the shared circle screen, which also passes it the
+server `origin`.
+
+## Limits
+
+- Calls work only while the app is open on the circle screen. Calls in the
+  background, ringing outside the circle screen and push ringing belong to CU-121.
+- Leaving the circle screen leaves the call.
+- No speaker or camera switch buttons.
+
+## What was verified
+
+On 24 Dec 2026:
+
+- TypeScript checks (mobile and root) and lint of the changed files passed.
+- [`mobile-calls.test.ts`](../../../tests/mobile-calls.test.ts) and the calls UI
+  and policy tests passed. The mobile tests replace both LiveKit packages with
+  fakes, so they check our logic, not real media. The real-services web test is
+  skipped unless it is switched on.
+- Earlier the same day, two browsers exchanged audio and video in a local call.
+  That checks the web path only.
+
+**Still pending:** an Android build and a real-phone test. An earlier
+`.\gradlew.bat assembleDebug --no-daemon` stopped before compiling the app
+because DNS (the lookup from a hostname to an IP address) could not find
+`repo.maven.apache.org`. That says nothing about package compatibility.
+
+## Trying it on a phone
+
+Build a development client, and put the phone and computer on the same Wi-Fi.
+The phone must reach the LiveKit signaling address and its media UDP port;
+`adb reverse` alone does not carry the media. Then check:
+
+1. Start in the browser, join on the phone, and speak from both sides.
+2. Mute each side, then check both pictures in a video call.
+3. Decline a call on the phone.
+4. Deny the microphone; you should still hear the other person.
+5. Leave on the phone; the browser should show that you left.
+
+If the screen crashes on joining with a WebRTC error, check that `setup` is still
+the first import in `index.ts`.
 
 ## Exercise
 
-Why does the `setup` import appear before `App`? Trace what would happen if a
-screen imported `livekit-client` before `registerGlobals()` ran.
+1. Why does the `setup` import appear before `App`?
+2. In `setCamera`, what would go wrong without the `if (closed)` check?
+
+**Interview question:** how do you stop a microphone staying on when the user
+leaves during the permission prompt?
