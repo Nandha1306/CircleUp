@@ -100,8 +100,9 @@ and currency are supplied by a test seam there.
 
 The merged Groups currency response is exercised locally in
 [lesson 05](05-group-currency-integration.md).
-Policy administration, event publication, browser screens and phone
-acceptance remain pending. The migration adds tables without rewriting
+Policy administration is covered in [lesson 08](08-policy-administration.md),
+and browser screens in [lesson 06](06-expense-screens.md). Publisher deployment
+and live gateway/phone acceptance remain separate checkpoints. The migration adds tables without rewriting
 existing expenses. Run migrations before deploying this version.
 
 ## Verified results and handoff

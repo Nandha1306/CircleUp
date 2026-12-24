@@ -2,7 +2,7 @@ import { useRef, useState } from 'react';
 import { api, feedback, HttpError } from '../../../../packages/browser/api';
 
 type View = {scope:{type:string; id?:string}; version:string; values:Record<string,number|boolean>};
-type Domain = 'identity'|'groups'|'media'|'location';
+type Domain = 'identity'|'groups'|'media'|'location'|'expenses';
 type PolicyHistory = {
   version: number; reason: string; createdAt: string; actorId: string; before: View; after: View;
 };
@@ -122,7 +122,7 @@ export function Editor({domain}:{domain:Domain}) {
         <button disabled={!reason.trim()}>Save policy</button>
       </fieldset>
     </form>}
-    {view && <section>
+    {view && domain !== 'expenses' && <section>
       <button disabled={busy} onClick={() => loadHistory()}>Load policy history</button>
       {history.map(entry => <article key={entry.version}>
         <p>v{entry.version} · {entry.createdAt} · {entry.reason}</p>

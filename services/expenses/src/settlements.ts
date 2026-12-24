@@ -4,6 +4,7 @@ import { BalanceError, calculateBalances, type LedgerExpense, type LedgerSettlem
 import { ExpenseError } from './errors.js';
 import { assertEnabled, lockLedger } from './repository.js';
 import { normalizedId } from './split.js';
+import type { PolicyContext } from './policies.js';
 
 export type Settlement = {
   id: string;
@@ -52,6 +53,7 @@ function checkedCurrency(currency: string) {
 /** Group-bound keyset pages keep a growing payment history bounded. */
 export async function listSettlements(
   pool: pg.Pool, groupId: string, currency: string, limit: number, cursor?: string,
+  context: PolicyContext = {},
 ) {
   checkedCurrency(currency);
   let position: { id: string; createdAt: string } | undefined;
@@ -70,7 +72,7 @@ export async function listSettlements(
   const client = await pool.connect();
   try {
     await client.query('BEGIN ISOLATION LEVEL REPEATABLE READ');
-    await assertEnabled(client);
+    await assertEnabled(client, context);
     const { rows: [ledger] } = await client.query(
       'SELECT currency FROM expense_ledgers WHERE group_id=$1', [groupId],
     );
@@ -97,13 +99,13 @@ export async function listSettlements(
   }
 }
 
-export async function getBalances(pool: pg.Pool, groupId: string, currency: string) {
+export async function getBalances(pool: pg.Pool, groupId: string, currency: string, context: PolicyContext = {}) {
   checkedCurrency(currency);
   const client = await pool.connect();
   try {
     // Every query sees the same committed ledger, including the policy.
     await client.query('BEGIN ISOLATION LEVEL REPEATABLE READ');
-    await assertEnabled(client);
+    await assertEnabled(client, context);
     const { rows: [ledger] } = await client.query(
       'SELECT currency FROM expense_ledgers WHERE group_id=$1', [groupId],
     );
@@ -145,6 +147,7 @@ export async function getBalances(pool: pg.Pool, groupId: string, currency: stri
 
 export async function createSettlement(pool: pg.Pool, args: {
   groupId: string; actorId: string; key: string; input: SettlementInput; currency: string;
+  policyContext?: PolicyContext;
 }): Promise<Settlement> {
   const { groupId, actorId, key, input, currency } = args;
   if (actorId === input.toUserId) throw new ExpenseError(400, 'SELF_SETTLEMENT');
@@ -152,7 +155,7 @@ export async function createSettlement(pool: pg.Pool, args: {
   const client = await pool.connect();
   try {
     await client.query('BEGIN');
-    await assertEnabled(client);
+    await assertEnabled(client, args.policyContext);
     await lockLedger(client, groupId, currency);
     const { rows: [existing] } = await client.query<SettlementRow & { fingerprint: string }>(
       'SELECT * FROM expense_settlements WHERE group_id=$1 AND from_user_id=$2 AND idempotency_key=$3',
@@ -180,12 +183,13 @@ export async function createSettlement(pool: pg.Pool, args: {
 
 export async function confirmSettlement(pool: pg.Pool, args: {
   groupId: string; actorId: string; settlementId: string; key: string; currency: string; requestId: string;
+  policyContext?: PolicyContext;
 }): Promise<Settlement> {
   const { groupId, actorId, settlementId, key, currency, requestId } = args;
   const client = await pool.connect();
   try {
     await client.query('BEGIN');
-    await assertEnabled(client);
+    await assertEnabled(client, args.policyContext);
     // Do not create a ledger for a nonexistent settlement.
     const { rows: [ledger] } = await client.query(
       'SELECT currency FROM expense_ledgers WHERE group_id=$1 FOR UPDATE', [groupId],
