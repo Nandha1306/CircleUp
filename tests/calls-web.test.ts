@@ -110,7 +110,7 @@ describe.skipIf(process.env.CALLS_WEB_TEST !== '1')('Calls web screen with real 
   it('connects two members, carries audio, mutes, leaves and ends; refuses an outsider', async () => {
     const emails = [0, 1, 2].map(() => randomUUID() + '@example.test');
     const [owner, guest, third] = [
-      await env.nativeLogin(emails[0]),
+      await env.nativeLogin(emails[0], { displayName: 'Circle owner' }),
       await env.nativeLogin(emails[1]),
       await env.nativeLogin(emails[2]),
     ];
@@ -174,7 +174,11 @@ describe.skipIf(process.env.CALLS_WEB_TEST !== '1')('Calls web screen with real 
 
     // The bar rings on any page. Declining quiets every tab of that person.
     const otherTab = await second.context().newPage();
-    await signIn(otherTab, emails[1]);
+
+    // This context already has the guest's session cookie, so the new tab restores it.
+    await otherTab.goto(env.webOrigin);
+    await otherTab.getByRole('button', { name: 'My circles', exact: true }).waitFor();
+
     await second.getByRole('button', { name: 'Notifications', exact: true }).click();
     await first.getByRole('button', { name: 'Start audio call' }).click();
     await ringingBar.getByText('Call circle is starting an audio call').waitFor();
