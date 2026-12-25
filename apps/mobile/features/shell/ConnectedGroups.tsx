@@ -9,6 +9,7 @@ import type { MemberSessionAccess } from '../../../../packages/member-ui/session
 import type { LoginController } from '../auth/controller';
 import { memberControls } from '../../MemberControls';
 import { Park } from '../../Park';
+import { openUrl } from '../../openUrl';
 import { controllerMemberSession } from './member-session';
 import { GroupExpenses } from './GroupExpenses';
 import { GroupCalls } from '../calls/GroupCalls';
@@ -56,6 +57,7 @@ export function ConnectedGroups({ controller, baseUrl }: { controller: LoginCont
       session={session}
       Expenses={GroupExpenses}
       Calls={GroupCalls}
+      openUrl={openUrl}
       origin={origin}
       webOrigin={process.env.EXPO_PUBLIC_WEB_ORIGIN}
       locationOrigin={origin}

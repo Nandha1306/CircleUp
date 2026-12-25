@@ -140,6 +140,18 @@ const liveFeed = () => ({
     new URL('/v1/realtime/socket', location.href).href.replace(/^http/, 'ws'),
 });
 
+/** Open WhatsApp links in a new tab and hand mailto or sms links to the device app without leaving this page. */
+function openUrl(url: string) {
+  if (url.startsWith('https://')) {
+    window.open(url, '_blank', 'noopener,noreferrer');
+    return;
+  }
+
+  if (url.startsWith('mailto:') || url.startsWith('sms:')) {
+    location.assign(url);
+  }
+}
+
 /** The circles screen, which also opens the circle of a call that was just answered. */
 function MemberGroups({ session, token }: { session: MemberSession; token: string }) {
   const openGroup = useCallRinging()?.answering?.groupId;
@@ -156,6 +168,7 @@ function MemberGroups({ session, token }: { session: MemberSession; token: strin
     Events={GroupEvents}
     Polls={GroupPolls}
     openGroup={openGroup}
+    openUrl={openUrl}
     origin={import.meta.env.VITE_GROUPS_ORIGIN ?? ''}
     webOrigin={location.origin}
     locationOrigin={import.meta.env.VITE_LOCATION_ORIGIN ?? ''}

@@ -12,6 +12,7 @@ import { createNativeClient } from '../realtime-client/native';
 import type { Snapshot } from '../location-ui/model';
 import { memberName, type NamedMember } from '../member-ui/names';
 import { inviteLink } from './invite-link';
+import { inviteShares, inviteTarget } from './invite-share';
 
 /** A circle as the Groups service lists it. */
 type Group = {
@@ -74,6 +75,8 @@ type Controls = {
   }>;
   /** Open this circle, for example when a call from it is answered on another page. */
   openGroup?: string;
+  /** Opens the member's own email, SMS or WhatsApp app. */
+  openUrl?: (url: string) => void;
 };
 
 /** The circles screen shared by web and mobile; a signed-in member skips the demo user switcher. */
@@ -95,6 +98,7 @@ export function Groups({
   Polls,
   Expenses,
   openGroup,
+  openUrl,
 }: Controls) {
   const [account, switchTo] = useState(1);
 
@@ -121,6 +125,7 @@ export function Groups({
         Polls,
         Expenses,
         openGroup,
+        openUrl,
       }}
     />;
   }
@@ -159,6 +164,7 @@ function Panel({
   Polls,
   Expenses,
   openGroup,
+  openUrl,
 }: Controls & { account: number }) {
   const snapshots = useRef(new ConditionalSnapshots());
   const [groups, setGroups] = useState<Group[]>([]);
@@ -166,6 +172,10 @@ function Panel({
   const [id, select] = useState('');
   const [name, setName] = useState('');
   const [contact, setContact] = useState('');
+  const [inviteShare, setInviteShare] = useState<{
+    groupId: string;
+    links: { label: string; url: string }[];
+  }>();
   const [token, setToken] = useState(initial ?? '');
   const [message, say] = useState('');
   const [busy, setBusy] = useState(false);
@@ -233,6 +243,7 @@ function Panel({
 
   /** Reload the circle list and the members of the chosen circle. */
   async function refresh(next = id) {
+    if (next !== id) setInviteShare(undefined);
     const list: Group[] = (await api()).items;
     setGroups(list);
     const current = list.find((g) => g.id === next);
@@ -508,30 +519,74 @@ function Panel({
           {owner ? (
             <>
               <Field
-                label={session ? 'Email (blank for link)' : 'Email or phone (blank for link)'}
+                label={
+                  session
+                    ? 'Email or phone with country code (blank for link)'
+                    : 'Email or phone (blank for link)'
+                }
                 value={contact}
-                change={setContact}
+                change={value => {
+                  setContact(value);
+                  setInviteShare(undefined);
+                }}
               />
               {action('Create invitation', async () => {
-                const target = contact.trim();
+                setInviteShare(undefined);
 
-                if (session && target && !target.includes('@')) {
-                  throw new Error('Use a verified email address or a link invitation.');
+                if (!session) {
+                  const target = contact.trim();
+
+                  const invite = await api(
+                    '/' + id + '/invites',
+                    'POST',
+                    !target
+                      ? { channel: 'link' }
+                      : target.includes('@')
+                        ? { channel: 'email', email: target }
+                        : { channel: 'phone', phone: target },
+                  );
+
+                  setToken(inviteLink(invite.link, webOrigin));
+                  say('Copy the invitation below before switching users. No message sent.');
+                  return;
                 }
 
-                const invite = await api(
-                  '/' + id + '/invites',
-                  'POST',
-                  !target
-                    ? { channel: 'link' }
-                    : target.includes('@')
-                      ? { channel: 'email', email: target }
-                      : { channel: 'phone', phone: target },
-                );
+                const target = inviteTarget(contact);
 
-                setToken(inviteLink(invite.link, webOrigin));
-                say('Copy the invitation below before switching users. No message sent.');
+                // Members have no verified phone number, so the server could not match one.
+                // Anyone holding that link can use it until it expires.
+                const payload =
+                  target.channel === 'email' ? target : { channel: 'link' as const };
+
+                const invite = await api('/' + id + '/invites', 'POST', payload);
+                const link = inviteLink(invite.link, webOrigin);
+
+                setToken(link);
+
+                if (target.channel === 'link') {
+                  say('Copy the invitation below before switching users. No message sent.');
+                  return;
+                }
+
+                setInviteShare({
+                  groupId: id,
+                  links: inviteShares(target, link, active.name),
+                });
+
+                say(
+                  'Invitation ready. Choose an app below to send it. CircleUp sends nothing itself.',
+                );
               })}
+              {openUrl &&
+                inviteShare?.groupId === id &&
+                inviteShare.links.map(share => (
+                  <Button
+                    key={share.label}
+                    label={share.label}
+                    press={() => openUrl(share.url)}
+                    disabled={busy}
+                  />
+                ))}
             </>
           ) : (
             action('Leave group', async () => {
