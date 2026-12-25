@@ -1,6 +1,6 @@
 # 12. Mobile call screen
 
-Previous: [Starting calls for events](11-event-calls.md) · [Index](README.md)
+Previous: [Starting calls for events](11-event-calls.md) · [Index](README.md) · Next: [One-to-one calls](13-one-to-one-calls.md)
 
 ## Before and after
 

@@ -99,7 +99,9 @@ function validRequest(request: StartEventCallRequest): boolean {
 function rpcError(error: unknown): { code: grpc.status; message: string } {
   const { statusCode, code } = error as { statusCode?: number; code?: string };
 
-  if (code === 'CALL_ALREADY_ACTIVE') return { code: grpc.status.ALREADY_EXISTS, message: code };
+  if (code === 'CALL_ALREADY_ACTIVE' || code === 'CIRCLE_BUSY') {
+    return { code: grpc.status.ALREADY_EXISTS, message: code };
+  }
   if (code === 'IDEMPOTENCY_CONFLICT') return { code: grpc.status.FAILED_PRECONDITION, message: code };
   if (statusCode === 403) return { code: grpc.status.PERMISSION_DENIED, message: code ?? 'FORBIDDEN' };
   if (statusCode === 404) return { code: grpc.status.NOT_FOUND, message: code ?? 'NOT_FOUND' };

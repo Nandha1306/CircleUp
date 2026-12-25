@@ -11,6 +11,8 @@ export interface Call {
   /** This member's own answer. */
   response: 'none' | 'joined' | 'left' | 'declined';
   declinedCount: number;
+  /** Present only for a one-to-one call: the member who was called. */
+  calleeId?: string;
 }
 
 /** True while this member should be rung: not their call, not answered, and still in time. */
@@ -42,7 +44,7 @@ export class CallError extends Error {
 /** The Calls server requests the screens make. */
 export interface CallApi {
   active(signal?: AbortSignal): Promise<Call | undefined>;
-  start(mode: CallMode): Promise<Call>;
+  start(mode: CallMode, calleeId?: string): Promise<Call>;
   join(callId: string): Promise<Grant>;
   decline(callId: string): Promise<void>;
   leave(callId: string, closing?: boolean): Promise<void>;

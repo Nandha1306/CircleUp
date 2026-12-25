@@ -196,6 +196,25 @@ describe.skipIf(process.env.CALLS_WEB_TEST !== '1')('Calls web screen with real 
     await first.getByRole('button', { name: 'End for everyone' }).click();
     await second.getByRole('alert').filter({ hasText: 'The call ended.' }).waitFor();
 
+    // A one-to-one call rings only the chosen person and stays hidden from the rest of the circle.
+    await first.getByLabel('Call one person').selectOption(guest.identity!.userId);
+    await first.getByRole('button', { name: 'Audio call', exact: true }).click();
+    await ringingBar.getByText('a member is calling only you (audio)').waitFor();
+    expect((await env.api(third, env.callsUrl!, path + '/active')).status).toBe(404);
+    expect((await env.api(third, env.callsUrl!, path, 'POST', { mode: 'audio' })).body.code).toBe('CIRCLE_BUSY');
+    await ringingBar.getByRole('button', { name: 'Answer' }).click();
+    await vi.waitFor(async () => expect(await people(first).count()).toBe(2), { timeout: 30_000 });
+
+    for (const page of [first, second]) {
+      const before = await audioBytes(page);
+      await vi.waitFor(async () => expect(await audioBytes(page)).toBeGreaterThan(before), { timeout: 15_000 });
+      expect(await page.getByRole('button', { name: 'End for everyone' }).count()).toBe(0);
+    }
+
+    // Hanging up on one side ends the call for the other side too.
+    await second.getByRole('button', { name: 'Hang up' }).click();
+    await first.getByRole('alert').filter({ hasText: 'The call ended.' }).waitFor();
+
     // The rest needs a LiveKit server that sends its messages to this port.
     const port = Number(process.env.CALLS_WEBHOOK_PORT);
     if (!port) return;

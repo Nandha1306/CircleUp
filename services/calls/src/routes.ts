@@ -97,6 +97,7 @@ export function register(app: FastifyInstance, dependencies: CallsDependencies =
 
     try {
       await pool.query('SELECT id FROM calls LIMIT 0');
+      await pool.query('SELECT callee_id FROM calls LIMIT 0');
       await pool.query('SELECT id FROM call_event_outbox LIMIT 0');
       await pool.query('SELECT call_id FROM call_declines LIMIT 0');
     } catch {
@@ -181,19 +182,43 @@ export function register(app: FastifyInstance, dependencies: CallsDependencies =
   app.post(base, async (request, reply) => {
     reply.header('Cache-Control', 'no-store');
     const { actor, groupId } = await member(request, true);
-    const body = request.body as { mode?: unknown } | undefined;
+    const body = request.body as { mode?: unknown; calleeId?: unknown } | undefined;
+
+    if (!body || typeof body !== 'object' || Array.isArray(body)) {
+      return fail(400, 'INVALID_REQUEST');
+    }
+
+    const keys = Object.keys(body);
 
     if (
-      !body ||
-      Object.keys(body).length !== 1 ||
+      keys.some(key => key !== 'mode' && key !== 'calleeId') ||
       (body.mode !== 'audio' && body.mode !== 'video')
     ) {
       return fail(400, 'INVALID_REQUEST');
     }
 
+    let calleeId: string | undefined;
+
+    if (body.calleeId !== undefined) {
+      if (typeof body.calleeId !== 'string' || !uuid.test(body.calleeId)) {
+        return fail(400, 'INVALID_REQUEST');
+      }
+
+      calleeId = body.calleeId.toLowerCase();
+
+      if (calleeId === actor.userId.toLowerCase()) {
+        return fail(400, 'INVALID_REQUEST');
+      }
+
+      const target = await membership.check(groupId, calleeId);
+
+      if (!target.active) return fail(404, 'UNKNOWN_MEMBER');
+    }
+
     const call = await startCall(pool, rooms, actor, {
       groupId,
       mode: body.mode,
+      calleeId,
       key: retryKey(request),
       requestId: request.id,
     });
@@ -224,7 +249,7 @@ export function register(app: FastifyInstance, dependencies: CallsDependencies =
   app.post(base + '/:callId/decline', async (request, reply) => {
     const { actor, groupId, callId } = await member(request, false);
 
-    await declineCall(pool, actor, { groupId, callId, requestId: request.id });
+    await declineCall(pool, rooms, actor, { groupId, callId, requestId: request.id });
 
     return reply.code(204).send();
   });

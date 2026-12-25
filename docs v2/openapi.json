@@ -3628,7 +3628,7 @@
     "/groups/{groupId}/calls": {
       "post": {
         "operationId": "startCall",
-        "summary": "Start and ring a group call",
+        "summary": "Start and ring a group or one-to-one call",
         "tags": [
           "Calls"
         ],
@@ -10042,6 +10042,11 @@
               "audio",
               "video"
             ]
+          },
+          "calleeId": {
+            "type": "string",
+            "format": "uuid",
+            "description": "When set, calls only this member of the group instead of the whole circle."
           }
         },
         "required": [
@@ -10097,6 +10102,11 @@
           "declinedCount": {
             "type": "integer",
             "minimum": 0
+          },
+          "calleeId": {
+            "type": "string",
+            "format": "uuid",
+            "description": "Present only for a one-to-one call: the member who was called."
           }
         },
         "required": [

@@ -92,8 +92,9 @@ export function createCallApi({ origin, groupId, session, fetch: send }: CallApi
       }
     },
 
-    /** Start a new call in this group. */
-    start: mode => request<Call>('', 'POST', { body: { mode }, key: retryKey() }),
+    /** Start a new group or one-to-one call in this group. */
+    start: (mode, calleeId) =>
+      request<Call>('', 'POST', { body: calleeId ? { mode, calleeId } : { mode }, key: retryKey() }),
 
     /** Ask for a fresh room grant. */
     join: callId => request<Grant>(`/${callId}/join`, 'POST', { key: retryKey() }),
