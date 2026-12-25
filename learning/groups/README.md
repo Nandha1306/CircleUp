@@ -6,5 +6,6 @@
 4. [A parent approves a circle](04-parent-approves-a-join.md)
 5. [The parent dashboard](05-parent-dashboard.md)
 6. [Real member names](06-real-member-names.md)
+7. [Teacher classes and school roster](07-teacher-classes.md)
 
 Read the Groups runtime and LOCAL guides for database setup and sessions.

@@ -5,7 +5,7 @@ import type { MemberProfile, ProfileRepository } from './profile.js';
 const publicColumns = `id, email, display_name AS "displayName", region, true AS "dateOfBirthLocked",
   EXISTS (SELECT 1 FROM identity.teachers t WHERE t.account_id = accounts.id) AS teacher`;
 
-/** Read the only two account fields another service may show to circle members. */
+/** Read the account fields another service may check: public display names and teacher status. */
 export class PostgresDisplayNames {
   constructor(private readonly pool: Pool) {}
 
@@ -17,6 +17,16 @@ export class PostgresDisplayNames {
     );
 
     return result.rows;
+  }
+
+  /** Report whether this account is currently marked as a teacher. */
+  async isTeacher(accountId: string): Promise<boolean> {
+    const result = await this.pool.query<{ teacher: boolean }>(
+      'SELECT EXISTS (SELECT 1 FROM identity.teachers WHERE account_id = $1) AS teacher',
+      [accountId],
+    );
+
+    return result.rows[0]?.teacher === true;
   }
 }
 

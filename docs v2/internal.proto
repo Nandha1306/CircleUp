@@ -22,9 +22,19 @@ service GuardianshipService {
   rpc ListChildren(ListChildrenRequest) returns (Children);
 }
 
-// Public display names for member lists. Never returns email, birth date or region.
+// Public display names and teacher status for Groups. Never returns email, birth date or region.
 service ProfileService {
   rpc ListDisplayNames(ListDisplayNamesRequest) returns (DisplayNames);
+  rpc CheckTeacher(CheckTeacherRequest) returns (TeacherStatus);
+}
+
+message CheckTeacherRequest {
+  string user_id = 1;
+}
+
+message TeacherStatus {
+  // Always sent. Absent means an older Identity, so callers must not assume false.
+  optional bool teacher = 1;
 }
 
 // 1 to 200 ids per request.

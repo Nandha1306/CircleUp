@@ -7,6 +7,7 @@ import {
   identityChecker,
   identityClients,
   identityNames,
+  identityTeacher,
 } from './eligibility.js';
 
 it('refuses incomplete Identity configuration even in the demo', async () => {
@@ -113,5 +114,62 @@ it('asks Identity for names in batches of 200 and fails when Identity does', asy
   } finally {
     await app.close();
     server.forceShutdown();
+  }
+});
+
+it('checks teacher status and refuses missing fields or Identity errors', async () => {
+  const app = Fastify(),
+    server = new grpc.Server();
+  let mode: 'true' | 'false' | 'missing' | 'offline' = 'true';
+  server.addService(
+    loadSync('docs v2/internal.proto')['circleup.internal.v1.ProfileService'] as grpc.ServiceDefinition,
+    {
+      CheckTeacher(
+        _call: grpc.ServerUnaryCall<{ userId: string }, unknown>,
+        done: grpc.sendUnaryData<unknown>,
+      ) {
+        if (mode === 'offline') return done({ code: grpc.status.UNAVAILABLE, message: 'offline' });
+        if (mode === 'missing') return done(null, {});
+        done(null, { teacher: mode === 'true' });
+      },
+    },
+  );
+  try {
+    const port = await new Promise<number>((resolve, reject) =>
+      server.bindAsync(
+        '127.0.0.1:0',
+        grpc.ServerCredentials.createInsecure(),
+        (e, n) => (e ? reject(e) : resolve(n)),
+      ),
+    );
+    const teacher = identityTeacher(app, '127.0.0.1:' + port, grpc.credentials.createInsecure());
+    const userId = '11111111-1111-4111-8111-111111111111';
+
+    expect(await teacher(userId)).toBe(true);
+    mode = 'false';
+    expect(await teacher(userId)).toBe(false);
+    mode = 'missing';
+    await expect(teacher(userId)).rejects.toMatchObject({ statusCode: 503 });
+    mode = 'offline';
+    await expect(teacher(userId)).rejects.toMatchObject({ statusCode: 503 });
+  } finally {
+    await app.close();
+    server.forceShutdown();
+  }
+});
+
+it('marks only demo user 1 as a teacher in local demo mode', async () => {
+  const app = Fastify();
+  try {
+    vi.stubEnv('CIRCLEUP_LOCAL', '1');
+    vi.stubEnv('NODE_ENV', 'test');
+    vi.stubEnv('GROUPS_IDENTITY_TARGET', undefined);
+    const clients = identityClients(app);
+
+    expect(await clients.teacher('11111111-1111-4111-8111-111111111111')).toBe(true);
+    expect(await clients.teacher('22222222-2222-4222-8222-222222222222')).toBe(false);
+  } finally {
+    vi.unstubAllEnvs();
+    await app.close();
   }
 });

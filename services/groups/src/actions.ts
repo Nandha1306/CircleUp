@@ -2,6 +2,7 @@ import { groupPolicyRoutes } from './policies.js';
 import { identityClients } from './eligibility.js';
 import { approvalRoutes, askParent, isWaiting } from './approvals.js';
 import { childRoutes } from './children.js';
+import { classRoutes } from './classes.js';
 import { addMember, bump, fail, joinPolicy, lock, requireSeat, transaction } from './joining.js';
 import type { FastifyInstance, FastifyRequest } from 'fastify';
 import { randomBytes, createHash } from 'node:crypto';
@@ -72,7 +73,7 @@ function uuid(value: unknown) {
 
 /** Register member list, invite, removal, ownership transfer and invite-response routes. */
 export function registerActions(app: FastifyInstance) {
-  const { eligible, children, names } = identityClients(app);
+  const { eligible, children, names, teacher } = identityClients(app);
 
   groupPolicyRoutes(app);
 
@@ -81,6 +82,7 @@ export function registerActions(app: FastifyInstance) {
 
   approvalRoutes(app, { userId, children, eligible });
   childRoutes(app, { userId, children });
+  classRoutes(app, { actor: request => actor(request)!, teacher, names });
 
   app.get(base + '/members', async (r) => {
     const id = uuid((r.params as Record<string, string>).groupId);

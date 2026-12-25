@@ -14,6 +14,7 @@ import React, { useEffect, useMemo, useState } from 'react';
 import { createGuardianApi, ParentLinking } from '../../packages/member-ui/guardians';
 import { Groups } from '../../packages/groups-ui/Groups';
 import { Family } from '../../packages/groups-ui/Family';
+import { Classes } from '../../packages/groups-ui/Classes';
 import './groups.css';
 import './member.css';
 import { Workspace, takeInvite } from '../../packages/browser/Workspace';
@@ -214,6 +215,19 @@ function MemberWorkspace({ session, token }: { session: MemberSession; token: st
               Line={controls.Line}
               session={session}
               origin={import.meta.env.VITE_GROUPS_ORIGIN ?? ''}
+            />
+          </>,
+          Classes: <>
+            <div className="member-hero">
+              <h2>Classes</h2>
+              <p>See who has joined your school classes and who is still waiting.</p>
+            </div>
+            <Classes
+              Button={controls.Button}
+              Line={controls.Line}
+              session={session}
+              origin={import.meta.env.VITE_GROUPS_ORIGIN ?? ''}
+              webOrigin={location.origin}
             />
           </>,
           Albums: <MemberAlbums />,

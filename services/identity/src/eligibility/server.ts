@@ -28,6 +28,7 @@ export interface EligibilityListenerOptions {
   };
   profiles?: {
     displayNames(userIds: string[]): Promise<{ id: string; displayName: string }[]>;
+    isTeacher?(userId: string): Promise<boolean>;
   };
 }
 
@@ -144,6 +145,17 @@ export async function startEligibility(
           })),
         }),
         'Display names unavailable',
+      ),
+
+      // Is this account currently marked as a teacher?
+      CheckTeacher: guarded<{ userId: string }>(
+        request => isId(request.userId),
+        async request => {
+          if (!profiles.isTeacher) throw new Error('Teacher lookup unavailable');
+
+          return { teacher: await profiles.isTeacher(request.userId) };
+        },
+        'Teacher status unavailable',
       ),
     });
   }

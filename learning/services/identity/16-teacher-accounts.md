@@ -195,7 +195,7 @@ The screen shows `"No CircleUp account uses this email."` for `404` and `"A teac
 
 ## Current limits
 
-- The teacher dashboard and classroom features are planned for a later task and are not built yet.
+- School roster classes and the teacher **Classes** screen are documented in [Groups lesson 07](../../groups/07-teacher-classes.md).
 - Authorization uses the existing global `identity` admin grant; there is no separate teacher-manager permission yet.
 - `list()` returns at most 200 teachers without pagination.
 - `emailKey()` trims surrounding whitespace and lowercases the domain part after `@`, keeping the local part before `@` as written.

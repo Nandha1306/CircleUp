@@ -947,7 +947,7 @@
         "x-use-cases": [
           "UC-02"
         ],
-        "description": "Creates the owner membership and email invitations atomically. Recipients must accept under the current joining policy. Email delivery is not performed. The roster is an email list, not a school-role or guardian authorization.",
+        "description": "Creates the owner membership and email invitations atomically. A circle created by a teacher becomes a school class. Recipients must accept under the current joining policy. Email delivery is not performed. The roster is an email list, not a guardian authorization.",
         "requestBody": {
           "required": true,
           "content": {
@@ -1685,6 +1685,131 @@
           },
           "409": {
             "$ref": "#/components/responses/Error409"
+          },
+          "503": {
+            "$ref": "#/components/responses/Error503"
+          }
+        }
+      }
+    },
+    "/groups/classes": {
+      "get": {
+        "operationId": "listClasses",
+        "summary": "List school classes I own and student join progress",
+        "tags": [
+          "Groups"
+        ],
+        "x-upstream-port": 8102,
+        "description": "Only for accounts currently marked as teachers in Identity; everyone else receives 403. Lists active school classes owned by the caller with one status per invited email address. Birth dates, parent links and student user ids are never returned. Responses are no-store.",
+        "responses": {
+          "200": {
+            "description": "School classes owned by the caller",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "additionalProperties": false,
+                  "required": [
+                    "items"
+                  ],
+                  "properties": {
+                    "items": {
+                      "type": "array",
+                      "items": {
+                        "type": "object",
+                        "additionalProperties": false,
+                        "required": [
+                          "id",
+                          "name",
+                          "status",
+                          "memberCount",
+                          "students"
+                        ],
+                        "properties": {
+                          "id": {
+                            "type": "string",
+                            "format": "uuid"
+                          },
+                          "name": {
+                            "type": "string"
+                          },
+                          "status": {
+                            "type": "string",
+                            "enum": [
+                              "forming",
+                              "active",
+                              "disabled"
+                            ]
+                          },
+                          "memberCount": {
+                            "type": "integer",
+                            "minimum": 1
+                          },
+                          "students": {
+                            "type": "array",
+                            "items": {
+                              "type": "object",
+                              "additionalProperties": false,
+                              "required": [
+                                "email",
+                                "status"
+                              ],
+                              "properties": {
+                                "email": {
+                                  "type": "string",
+                                  "format": "email"
+                                },
+                                "displayName": {
+                                  "type": "string"
+                                },
+                                "status": {
+                                  "type": "string",
+                                  "enum": [
+                                    "invited",
+                                    "expired",
+                                    "declined",
+                                    "joined",
+                                    "waiting_for_parent",
+                                    "left"
+                                  ]
+                                }
+                              }
+                            }
+                          }
+                        }
+                      }
+                    }
+                  }
+                },
+                "example": {
+                  "items": [
+                    {
+                      "id": "00000000-0000-4000-8000-000000000003",
+                      "name": "Class A",
+                      "status": "active",
+                      "memberCount": 2,
+                      "students": [
+                        {
+                          "email": "ana@example.org",
+                          "displayName": "Ana",
+                          "status": "joined"
+                        },
+                        {
+                          "email": "bob@example.org",
+                          "status": "invited"
+                        }
+                      ]
+                    }
+                  ]
+                }
+              }
+            }
+          },
+          "401": {
+            "$ref": "#/components/responses/Error401"
+          },
+          "403": {
+            "$ref": "#/components/responses/Error403"
           },
           "503": {
             "$ref": "#/components/responses/Error503"
