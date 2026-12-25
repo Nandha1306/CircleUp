@@ -1,3 +1,5 @@
+import type { ArrivalAlertRequest } from './arrival-consent';
+
 /** A share the server has created. */
 export interface ShareSession {
   id: string;
@@ -9,6 +11,7 @@ export interface Position {
   latitude: number;
   longitude: number;
   timestamp: number;
+  accuracyMeters?: number;
 }
 
 /** The phone features used for sharing. */
@@ -22,7 +25,11 @@ export interface LocationBridge {
 
 /** The server calls used for sharing. */
 export interface ShareApi {
-  start(group: string, seconds: number): Promise<ShareSession>;
+  start(
+    group: string,
+    seconds: number,
+    arrivalAlert?: ArrivalAlertRequest,
+  ): Promise<ShareSession>;
   point(group: string, share: string, point: Position): Promise<void>;
   stop(group: string, share: string): Promise<void>;
 }
@@ -49,10 +56,23 @@ export class SharingController {
   ) {}
 
   /** Ask permission, create the share and send points until it expires. */
-  async start(group: string, seconds: number, background: boolean, consent: boolean) {
+  async start(
+    group: string,
+    seconds: number,
+    background: boolean,
+    consent: boolean,
+    arrivalAlert?: ArrivalAlertRequest,
+  ) {
     if (!this.verifiedGateway) throw new Error('Verified Location integration is not available yet.');
 
-    if (!consent || !Number.isInteger(seconds) || seconds < 60 || seconds > 28800 || !uuid.test(group)) {
+    if (
+      !consent ||
+      !Number.isInteger(seconds) ||
+      seconds < 60 ||
+      seconds > 28800 ||
+      !uuid.test(group) ||
+      (arrivalAlert && (!uuid.test(arrivalAlert.pinId) || arrivalAlert.consent !== true))
+    ) {
       throw new Error('Confirm a group and sharing duration.');
     }
 
@@ -71,7 +91,7 @@ export class SharingController {
       }
 
       if (version !== this.generation) return;
-      const created = await this.api.start(group, seconds);
+      const created = await this.api.start(group, seconds, arrivalAlert);
 
       if (!uuid.test(created.id)) throw new Error('Invalid share response.');
       // Remember a server-created ID before validating lifetime so even an

@@ -17,6 +17,7 @@ type Props = {
   }>;
   session?: MemberSessionAccess;
   locationOrigin?: string;
+  arrivalAlerts?: boolean;
   liveMode?: boolean;
   liveSnapshot?: Snapshot;
   locationBridge?: LocationBridgeFactory;

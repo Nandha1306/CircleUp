@@ -1885,6 +1885,76 @@
           "format": "uuid"
         },
         "type": {
+          "const": "location.arrival"
+        },
+        "version": {
+          "const": 1
+        },
+        "source": {
+          "const": "location"
+        },
+        "occurredAt": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "subject": {
+          "type": "string",
+          "format": "uuid"
+        },
+        "requestId": {
+          "type": "string",
+          "minLength": 1
+        },
+        "data": {
+          "type": "object",
+          "properties": {
+            "groupId": {
+              "type": "string",
+              "format": "uuid"
+            },
+            "shareId": {
+              "type": "string",
+              "format": "uuid"
+            },
+            "alertId": {
+              "type": "string",
+              "format": "uuid"
+            },
+            "arrivedUserId": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          "required": [
+            "groupId",
+            "shareId",
+            "alertId",
+            "arrivedUserId"
+          ],
+          "additionalProperties": false
+        }
+      },
+      "required": [
+        "id",
+        "type",
+        "version",
+        "source",
+        "occurredAt",
+        "subject",
+        "requestId",
+        "data"
+      ],
+      "additionalProperties": false,
+      "description": "location.events -> Notifications handoff metadata only; no coordinates or destination"
+    },
+    {
+      "type": "object",
+      "properties": {
+        "id": {
+          "type": "string",
+          "format": "uuid"
+        },
+        "type": {
           "const": "media.folder.changed"
         },
         "version": {
@@ -2566,6 +2636,21 @@
       "data": {
         "groupId": "00000000-0000-4000-8000-000000000001",
         "pollId": "00000000-0000-4000-8000-000000000002"
+      }
+    },
+    {
+      "id": "00000000-0000-4000-8000-000000000122",
+      "type": "location.arrival",
+      "version": 1,
+      "source": "location",
+      "occurredAt": "2027-01-15T12:00:00Z",
+      "subject": "00000000-0000-4000-8000-000000000122",
+      "requestId": "demo-123",
+      "data": {
+        "groupId": "00000000-0000-4000-8000-000000000123",
+        "shareId": "00000000-0000-4000-8000-000000000124",
+        "alertId": "00000000-0000-4000-8000-000000000122",
+        "arrivedUserId": "00000000-0000-4000-8000-000000000125"
       }
     },
     {

@@ -108,6 +108,21 @@ SHA-256 fingerprints of the authorized Events and Notifications client
 certificates, separated by commas. Provision and rotate these values as
 deployment secrets/configuration; do not commit real fingerprints.
 
+The standalone local TLS test uses the same certificate helper to make a
+temporary CA and Events/Notifications/untrusted client certificates. It starts
+the real gRPC server, verifies malformed and empty allowlists deny access,
+verifies both authorized fingerprints succeed, and verifies an unlisted
+certificate is denied before any database query. The test substitutes a
+synthetic query result so this transport check does not need PostgreSQL:
+
+```powershell
+pnpm exec vitest run tests/groups-membership-mtls.test.ts
+```
+
+These are disposable one-day certificates written under a temporary OS folder
+and deleted by the test. They are not deployment credentials and do not test
+production certificate provisioning.
+
 The PostgreSQL regression checks are in
 [`integration.test.ts`](../../services/groups/src/integration.test.ts). They
 exercise active/left/removed memberships, keyset paging, forming and disabled
@@ -122,6 +137,12 @@ With the disposable database configured, the verified result is one test file
 and one PostgreSQL integration test passing. The test creates a temporary
 database schema and short-lived certificates, then removes both. Without
 `GROUPS_TEST_URL`, Vitest skips this database-backed case.
+
+The local member-list transport and fail-closed fanout tests were also run
+together with
+[`notifications-arrival.test.ts`](../../tests/notifications-arrival.test.ts):
+8 tests passed. The fanout cases use synthetic adapters; they do not prove a
+production Notifications consumer or Identity account-status integration.
 
 The integration test needs PostgreSQL, the repo's migrations, OpenSSL for its
 short-lived test certificates, and installed workspace dependencies.

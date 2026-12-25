@@ -53,6 +53,7 @@ type Controls = {
   session?: MemberSessionAccess;
   locationOrigin?: string;
   locationBridge?: LocationBridgeFactory;
+  arrivalAlerts?: boolean;
   feed?: { origin: string; socketUrl: string; platform: 'web' | 'mobile' };
   Events?: ComponentType<EventProps>;
   Polls?: ComponentType<EventProps>;
@@ -92,6 +93,7 @@ export function Groups({
   session,
   locationOrigin,
   locationBridge,
+  arrivalAlerts,
   feed,
   Calls,
   Events,
@@ -119,6 +121,7 @@ export function Groups({
         session,
         locationOrigin,
         locationBridge,
+        arrivalAlerts,
         feed,
         Calls,
         Events,
@@ -158,6 +161,7 @@ function Panel({
   session,
   locationOrigin,
   locationBridge,
+  arrivalAlerts,
   feed,
   Calls,
   Events,
@@ -486,6 +490,7 @@ function Panel({
             <Location
               key={'location/' + id}
               {...{ id, account, members, MapView, Line, Button, session, locationOrigin, locationBridge }}
+              arrivalAlerts={arrivalAlerts}
               liveMode={Boolean(session && feed)}
               liveSnapshot={liveSnapshot}
             />
