@@ -6,6 +6,9 @@ Next: [Notifications learning path](../../notifications/README.md)
 
 README: [Location learning index](README.md)
 
+**APP-US-024 status: Implemented (local).** Production Notifications wiring and
+device acceptance remain pending.
+
 ## Before and after
 
 Before this change, a timed Location share only sent its latest position to the
@@ -172,6 +175,16 @@ production Location-to-Notifications adapter to check current alert state and
 fan out the outbox event. Identity has no current account-status RPC for an
 arbitrary inbox recipient, so account-suspension checks cannot be safely
 implemented by a permissive callback.
+
+The proposed delivery boundary is recorded in the
+[Location next-phase proposals](../../../docs%20v2/team-tasks/location-next-phase-proposals.md).
+It keeps the existing `location.arrival` schema unchanged and proposes a
+private Location status check plus current Groups and Identity decisions.
+Niviya's approval is required before changing the Notifications consumer or a
+shared interface; Nandha owns the account-status contract and certificate
+review. The current Notifications stream does not subscribe to `location.events`.
+The proposal document records the current local status, the approval gates and
+the Teacher Tracking requirements proposal.
 
 The approved team tasks assign Location work to Pavi and put DevOps work on
 hold. They do not name an individual owner for the production Notifications

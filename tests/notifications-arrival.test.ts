@@ -146,3 +146,35 @@ it('suppresses an event when Groups no longer lists its arriving member as eligi
 
   expect(isCurrent).not.toHaveBeenCalled();
 });
+
+it('fails closed when Groups or live eligibility dependencies are unavailable', async () => {
+  const recipient = '00000000-0000-4000-8000-000000000126';
+  const insertInbox = vi.fn(async () => true);
+
+  await expect(
+    fanoutArrivalEvent(event, {
+      listEligibleGroupMembers: async () => {
+        throw new Error('Groups unavailable');
+      },
+      isCurrent: async () => true,
+      isMuted: async () => false,
+      insertInbox,
+    }),
+  ).rejects.toThrow('Groups unavailable');
+  expect(insertInbox).not.toHaveBeenCalled();
+
+  const isCurrent = vi
+    .fn()
+    .mockResolvedValueOnce(true)
+    .mockRejectedValueOnce(new Error('Eligibility unavailable'));
+
+  await expect(
+    fanoutArrivalEvent(event, {
+      listEligibleGroupMembers: async () => [event.data.arrivedUserId, recipient],
+      isCurrent,
+      isMuted: async () => false,
+      insertInbox,
+    }),
+  ).rejects.toThrow('Eligibility unavailable');
+  expect(insertInbox).not.toHaveBeenCalled();
+});
