@@ -18,6 +18,7 @@ import { PostgresDisplayNames, PostgresProfileRepository } from './profile-repos
 import { IdentityPolicies } from './policies.js';
 import { GuardianRepository } from './guardians/repository.js';
 import { GuardianService } from './guardians/service.js';
+import { TeacherService } from './teachers.js';
 
 /** Compose the guarded local providers; production email delivery remains a separate integration. */
 export async function localIdentity(pool: Pool) {
@@ -98,6 +99,7 @@ export async function localIdentity(pool: Pool) {
     registration,
     sessions,
     guardians,
+    teachers: new TeacherService(pool),
     webOrigin,
     adminWebOrigin,
     delivery,

@@ -30,6 +30,7 @@ export async function migrateIdentity(pool: Pool): Promise<void> {
       '004_admin_mfa.sql',
       '005_scoped_policy.sql',
       '006_guardian_links.sql',
+      '007_teachers.sql',
     ];
 
     for (const [index, file] of migrations.entries()) {

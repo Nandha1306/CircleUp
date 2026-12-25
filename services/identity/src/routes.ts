@@ -24,6 +24,7 @@ import type { ProfileService } from './profile.js';
 import type { GuardianService } from './guardians/service.js';
 import { registerGuardians } from './guardians/routes.js';
 import { parseScope, parseUpdate, type IdentityPolicies } from './policies.js';
+import type { TeacherService } from './teachers.js';
 import { policyMatch } from '../../../packages/server/policy-http.js';
 
 /** Services the routes need; missing ones make their routes answer 503. */
@@ -38,6 +39,7 @@ export interface IdentityDependencies {
   profile?: ProfileService;
   guardians?: GuardianService;
   policies?: IdentityPolicies;
+  teachers?: TeacherService;
 }
 
 /** Check unknown keys before Fastify's default validator can strip them from the body. */
@@ -57,7 +59,12 @@ export function register(app: FastifyInstance, dependencies?: IdentityDependenci
   app.register(cookie);
 
   app.addHook('onRequest', async (request, reply) => {
-    if (request.url.startsWith('/v1/auth/')) reply.header('Cache-Control', 'no-store');
+    if (
+      request.url.startsWith('/v1/auth/') ||
+      request.url.split('?')[0] === '/v1/admin/teachers'
+    ) {
+      reply.header('Cache-Control', 'no-store');
+    }
   });
 
   if (dependencies?.sessions) {
@@ -86,20 +93,81 @@ export function register(app: FastifyInstance, dependencies?: IdentityDependenci
     ? new RequestEmailOtp(dependencies.registration, dependencies.delivery)
     : undefined;
 
-  /** Require an admin who may manage this scope. */
-  async function policyAdmin(request: FastifyRequest, scope: import('./policies.js').Scope) {
-    if (!dependencies?.admin || !dependencies.policies) {
-      throw new IdentityError(503, 'DEPENDENCY_UNAVAILABLE', 'Identity policies unavailable');
-    }
-
+  /** Read and check the bearer token from an admin request. */
+  function adminToken(request: FastifyRequest): string {
     const token = /^Bearer ([^\s]+)$/.exec(request.headers.authorization ?? '')?.[1];
 
     if (!token || token.length > 8192) {
       throw new IdentityError(401, 'ADMIN_REQUIRED', 'Admin access required');
     }
 
-    return dependencies.admin.authorize(token, scope);
+    return token;
   }
+
+  /** Require an admin who may manage this scope. */
+  async function policyAdmin(request: FastifyRequest, scope: import('./policies.js').Scope) {
+    if (!dependencies?.admin || !dependencies.policies) {
+      throw new IdentityError(503, 'DEPENDENCY_UNAVAILABLE', 'Identity policies unavailable');
+    }
+
+    return dependencies.admin.authorize(adminToken(request), scope);
+  }
+
+  /** Require a global Identity admin and the teacher service. */
+  async function teacherAdmin(request: FastifyRequest) {
+    if (!dependencies?.admin || !dependencies.teachers) {
+      throw new IdentityError(503, 'DEPENDENCY_UNAVAILABLE', 'Teachers unavailable');
+    }
+
+    const adminId = await dependencies.admin.authorize(adminToken(request), { type: 'global' });
+
+    return { adminId, teachers: dependencies.teachers };
+  }
+
+  // List accounts currently marked as teachers.
+  app.get('/v1/admin/teachers', async request => {
+    const { teachers } = await teacherAdmin(request);
+
+    return { items: await teachers.list() };
+  });
+
+  // Grant or remove teacher status for one adult account.
+  app.put<{ Body: { email: string; teacher: boolean } }>(
+    '/v1/admin/teachers',
+    {
+      preValidation: async request => {
+        assertProperties(request.body, ['email', 'teacher']);
+
+        const body = request.body as Record<string, unknown> | null | undefined;
+
+        // Fastify coerces strings like "true" to booleans by default; require a real boolean.
+        if (
+          body &&
+          typeof body === 'object' &&
+          !Array.isArray(body) &&
+          typeof body.teacher !== 'boolean'
+        ) {
+          throw new IdentityError(400, 'INVALID_REQUEST', 'teacher must be a boolean');
+        }
+      },
+      schema: {
+        body: {
+          type: 'object',
+          required: ['email', 'teacher'],
+          additionalProperties: false,
+          properties: {
+            email: { type: 'string', minLength: 3, maxLength: 254 },
+            teacher: { type: 'boolean' },
+          },
+        },
+      },
+    },
+    async request => {
+      const { adminId, teachers } = await teacherAdmin(request);
+
+      return teachers.set(adminId, request.body.email, request.body.teacher, request.id);
+    },
+  );
 
   /** Read the policy scope from the query string. */
   function policyScope(request: FastifyRequest) {

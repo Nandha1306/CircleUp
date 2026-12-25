@@ -7,6 +7,7 @@ export interface MemberProfile {
   displayName: string;
   region: string;
   dateOfBirthLocked: true;
+  teacher: boolean;
 }
 
 /** Storage used by the profile service. */
