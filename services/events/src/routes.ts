@@ -28,7 +28,7 @@ type Params = { groupId: string; eventId: string };
 
 export function readiness(pool: Pool, peer: Peer) {
   return async () => {
-    await Promise.all([peer.ready(), pool.query('SELECT 1 FROM events, event_rsvps, event_idempotency, events_policy, event_announce_idempotency, event_announce_outbox, group_polls, group_poll_options, group_poll_votes, group_poll_receipts, event_event_outbox, poll_closure_deployment LIMIT 0')]);
+    await Promise.all([peer.ready(), pool.query('SELECT 1 FROM events, event_rsvps, event_idempotency, events_policy, event_announce_idempotency, event_announce_outbox, event_reminder_schedule, group_polls, group_poll_options, group_poll_votes, group_poll_receipts, event_event_outbox, poll_closure_deployment LIMIT 0')]);
   };
 }
 

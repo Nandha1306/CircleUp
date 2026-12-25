@@ -20,19 +20,23 @@ export interface EventItem {
   rsvpCounts: Record<Choice, number>;
 }
 
+export const defaultReminderMinutes = [60] as const;
+
 export interface EventInput {
   title: string;
   place: string;
   startsAt: string;
   timeZone: string;
+  reminderMinutes?: number[];
 }
 
 /** Check the event form and turn its local date and time into one exact UTC instant. */
-export function buildInput({ title, place, date, time }: {
+export function buildInput({ title, place, date, time, reminderMinutes = [...defaultReminderMinutes] }: {
   title: string;
   place: string;
   date: string;
   time: string;
+  reminderMinutes?: number[];
 }): EventInput {
   // PostgreSQL text cannot store the \0 character, so it is refused here.
   if (!title.trim() || title.length > 120 || title.includes('\0')) {
@@ -81,6 +85,7 @@ export function buildInput({ title, place, date, time }: {
     place: place.trim(),
     startsAt: starts.toISOString(),
     timeZone: Intl.DateTimeFormat().resolvedOptions().timeZone,
+    reminderMinutes: [...reminderMinutes],
   };
 }
 

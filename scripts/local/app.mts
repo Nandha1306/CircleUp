@@ -318,7 +318,7 @@ const inbox = new AnnouncementConsumer(process.env.EVENTS_VALKEY_URL!, async gro
   const result = await providers.api(session, urls.groups, '/v1/groups/' + groupId + '/members');
   if (result.status !== 200) throw Error('Groups roster unavailable');
   return result.body.items.map((member: { userId: string }) => member.userId);
-});
+}, data => announcementOutbox.canDeliverReminder(data));
 let rosterReady = false;
 let workerStatus = 'running';
 
@@ -350,6 +350,7 @@ const worker = (async () => {
         await uploads.cleanupExpired();
       }
 
+      await announcementOutbox.scheduleReminders();
       await announcementOutbox.tick(async body => {
         await announcements.ready();
         await announcements.publish(body);

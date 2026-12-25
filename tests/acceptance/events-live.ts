@@ -137,15 +137,15 @@ export async function verifyEvents(p: Providers, edge: string, service: string,
     const notify = { action: 'notify' };
     const requestKey = randomUUID();
     const send = () => p.api(member, edge, announce, 'POST', notify, undefined, requestKey);
-    const inboxCount = async (session: typeof owner, groupId = group.body.id) => {
+    const inboxCount = async (session: typeof owner, kind = 'event.announce_requested') => {
       const result = await p.api(session, edge, '/v1/notifications');
       assert.equal(result.status, 200);
       return result.body.items.filter((n: { groupId: string; kind: string }) =>
-        n.groupId === groupId && n.kind === 'event.announce_requested').length;
+        n.groupId === group.body.id && n.kind === kind).length;
     };
-    async function waitForCount(session: typeof owner, expected: number) {
+    async function waitForCount(session: typeof owner, expected: number, kind = 'event.announce_requested') {
       for (let i = 0; i < 320; i++) {
-        if (await inboxCount(session) === expected) return;
+        if (await inboxCount(session, kind) === expected) return;
         await new Promise(resolve => setTimeout(resolve, 250));
       }
       assert.fail('Inbox did not reach expected count ' + expected);
@@ -199,6 +199,28 @@ export async function verifyEvents(p: Providers, edge: string, service: string,
     } finally {
       await p.groups.query('UPDATE groups SET is_disabled=false WHERE id=$1', [group.body.id]);
     }
+    const reminder = 'event.reminder_due';
+    // Keep both deadlines in the future so this check is independent of overdue policy.
+    const startsAt = new Date(Date.now() + 68_000).toISOString();
+    const scheduled = await p.api(owner, edge, path, 'POST', {
+      ...input, startsAt, reminderMinutes: [1, 0, 1],
+    });
+    assert.equal(scheduled.status, 201);
+    assert.equal(await inboxCount(owner, reminder), 0);
+    await waitForCount(owner, 1, reminder);
+    assert.ok(Date.now() >= Date.parse(startsAt) - 60_000);
+    assert.ok(Date.now() < Date.parse(startsAt));
+    assert.equal(await inboxCount(fourth, reminder), 1);
+    outage = process.env.CU059_RETRY === '1';
+    // Start the retry window at the deadline. Valkey reclaims a failed entry after 60 seconds.
+    await new Promise(resolve => setTimeout(resolve, Math.max(0, Date.parse(startsAt) - Date.now())));
+    await waitForCount(owner, 2, reminder);
+    assert.equal(outage, false);
+    assert.ok(Date.now() >= Date.parse(startsAt));
+    assert.equal(await inboxCount(fourth, reminder), 2);
+    assert.equal(await inboxCount(member, reminder), 0);
+    assert.equal(await inboxCount(third, reminder), 0);
+    console.log('CU-142 PASS APISIX two offsets, duplicate offset, removal and mute');
     if (process.env.CU059_BROWSER === '1') {
       const { chromium } = await import('playwright-core');
       const browser = await chromium.launch({ channel: 'chrome' });
@@ -224,6 +246,8 @@ export async function verifyEvents(p: Providers, edge: string, service: string,
         await click('Load inbox');
         await page.getByRole('heading', { name: 'Group event announcement' }).nth(1).waitFor();
         console.log('CU-059 PASS Chrome signed-in recipient saw both announcements');
+        await page.getByRole('heading', { name: 'Group event reminder' }).nth(1).waitFor();
+        console.log('CU-142 PASS Chrome signed-in recipient saw both reminders');
       } finally { await browser.close(); }
     }
 
