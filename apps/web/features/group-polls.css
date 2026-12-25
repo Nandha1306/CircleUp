@@ -1,0 +1,17 @@
+.circle-polls { background: #fffaf2; color: #181818; border: 1px solid #d8c7ad; border-radius: 20px; padding: 20px; display: grid; gap: 14px; min-width: 0; overflow-wrap: anywhere; }
+.circle-polls h2, .circle-polls p { margin: 0; }
+.poll-top, .poll-actions, .poll-option-field, .poll-result { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; }
+.poll-top, .poll-result { justify-content: space-between; }
+.poll-circle, .poll-badge { color: #38533f; font-weight: 600; }
+.circle-polls button { cursor: pointer; border: 1px solid #b3a38b; border-radius: 10px; background: white; color: #181818; padding: 10px 14px; min-height: 44px; font: inherit; }
+.circle-polls button:disabled { opacity: .6; cursor: default; }
+.circle-polls button:focus-visible, .circle-polls input:focus-visible { outline: 2px solid #38533f; outline-offset: 2px; }
+.poll-form, .poll-form label, .poll-detail, .poll-detail fieldset, .poll-confirm { display: grid; gap: 10px; }
+.poll-form { max-width: 540px; }
+.poll-form input { padding: 10px; border: 1px solid #b3a38b; border-radius: 8px; min-height: 40px; font: inherit; }
+.poll-option-field label { flex: 1; }
+.poll-detail fieldset { border: 1px solid #d8c7ad; border-radius: 12px; padding: 12px; }
+.circle-polls .poll-row { text-align: left; display: grid; gap: 4px; }
+.poll-row span, .poll-empty { color: #756f66; }
+.poll-error { color: #8d2922; }
+.poll-confirm, .poll-empty { background: #f1e8db; padding: 14px; border-radius: 12px; }

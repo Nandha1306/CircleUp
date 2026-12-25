@@ -1,6 +1,6 @@
 # 06. Close polls and update live views
 
-Previous: [Create and vote](05-polls.md) · [Index](README.md)
+Previous: [Create and vote](05-polls.md) · [Index](README.md) · Next: [Poll screens](07-poll-screens.md)
 
 CU-075 adds final poll results and live updates. The approved rules are in
 [the decision record](../../docs%20v2/team-tasks/approved-demo-decisions.md).
