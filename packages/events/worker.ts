@@ -15,20 +15,32 @@ export async function runWorker(
 ): Promise<void> {
   const stop = new AbortController();
   const shutdown = () => stop.abort();
+
   process.once('SIGINT', shutdown);
   process.once('SIGTERM', shutdown);
   let lastStatus = '';
+
   try {
     while (!stop.signal.aborted) {
       try {
         await initialize();
         const processed = await tick();
-        if (lastStatus !== 'healthy' || processed > 0) console.log(JSON.stringify({ status: 'healthy', processed }));
+
+        if (lastStatus !== 'healthy' || processed > 0) {
+          console.log(JSON.stringify({ status: 'healthy', processed }));
+        }
+
         lastStatus = 'healthy';
       } catch {
-        if (lastStatus !== 'retrying') console.error(JSON.stringify({ status: 'retrying', code: 'EVENT_WORKER_UNAVAILABLE' }));
+        if (lastStatus !== 'retrying') {
+          console.error(
+            JSON.stringify({ status: 'retrying', code: 'EVENT_WORKER_UNAVAILABLE' })
+          );
+        }
+
         lastStatus = 'retrying';
       }
+
       await delay(500, undefined, { signal: stop.signal }).catch(() => {});
     }
   } finally {
