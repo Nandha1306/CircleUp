@@ -61,8 +61,16 @@ by one and maybe rises by one. Locking the event first serializes competing
 writes while the service reads counts and commits. The counts describe stored
 answers. Removing a member blocks future access but does not erase old answers.
 
-Reminder offsets are stored only. Reminder delivery and policy management remain
-separate. See [event screens](03-screens.md) and the announcement flow below.
+The shared create screen offers independent reminder checkboxes for one hour,
+15 minutes, one minute, and at the start. A new form selects one hour by default;
+the organizer can deselect it and leave the reminder list empty.
+In [screen.ts](../../packages/events-ui/screen.ts), `reminderMinutes` is a
+number array: toggling an option adds its offset or removes it. Removing the final
+choice produces `[]`. `buildInput`
+copies that array into the request, so selecting 15 minutes and at the start
+sends `[15, 0]`. Zero is a real offset and must not be filtered out as false.
+Web uses checkboxes and mobile uses selected/select buttons for the same shared
+state. See [scheduled delivery and restart handling](02-reminders.md). See [event screens](03-screens.md) and the announcement flow below.
 
 ## How the release launcher finds Events
 

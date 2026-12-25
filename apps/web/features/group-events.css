@@ -41,7 +41,10 @@
 .ev-counts { font-size: 13px; color: #38533f; font-weight: 600; }
 .circle-events .ev-form, .circle-events .ev-detail { display: grid; grid-template-columns: repeat(2, minmax(0,1fr)); gap: 16px; }
 .circle-events .ev-form label { min-width: 0; margin: 0; font-weight: 600; }
+.circle-events .ev-reminders { min-width: 0; grid-column: 1/-1; display: flex; gap: 12px; flex-wrap: wrap; border: 0; padding: 0; }
+.circle-events .ev-reminders label { display: inline-flex; align-items: center; gap: 6px; font-weight: 400; }
 .member-app .circle-events .ev-form input { min-width: 0; max-width: 100%; height: 48px; font-weight: 400; }
+.member-app .circle-events .ev-reminders input[type="checkbox"] { width: 18px; height: 18px; margin: 0; accent-color: #38533f; }
 .ev-form .ev-submit { grid-column: 1/-1; color: #62594d; font-size: 14px; }
 .ev-form .ev-submit button { font-size: 16px; }
 .ev-detail .ev-meta { display: grid; gap: 12px; align-content: center; }

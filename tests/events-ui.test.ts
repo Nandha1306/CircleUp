@@ -1,6 +1,7 @@
 import { describe, expect, it, vi } from 'vitest';
 import { combinePages, refreshPages } from '../packages/events-ui/useEvents';
-import { buildInput, createEventApi, type EventItem } from '../packages/events-ui/api';
+import { buildInput, defaultReminderMinutes, createEventApi, type EventItem } from '../packages/events-ui/api';
+import { toggleReminderSelection } from '../packages/events-ui/screen';
 
 const event: EventItem = {
   id: 'e1',
@@ -74,6 +75,20 @@ describe('events UI API', () => {
     expect(() => buildInput({ title: 'x', place: 'p', date: '2027-02-30', time: '12:00' })).toThrow(
       /valid local date/,
     );
+  });
+
+  it('defaults the form to one hour, permits deselecting all reminders, and keeps every offset', () => {
+    const draft = { title: 'Walk', place: 'Park', date: '2027-01-16', time: '12:00' };
+
+    expect(defaultReminderMinutes).toEqual([60]);
+    expect(buildInput(draft).reminderMinutes).toEqual([60]);
+    expect(buildInput({ ...draft, reminderMinutes: [] }).reminderMinutes).toEqual([]);
+    expect(buildInput({ ...draft, reminderMinutes: [...defaultReminderMinutes] }).reminderMinutes)
+      .toEqual([60]);
+    expect(toggleReminderSelection([...defaultReminderMinutes], 60)).toEqual([]);
+    expect(buildInput({ ...draft, reminderMinutes: [15, 1, 0] }).reminderMinutes).toEqual([
+      15, 1, 0,
+    ]);
   });
 
   it('sends signed list, detail, create and RSVP requests to the group route', async () => {
