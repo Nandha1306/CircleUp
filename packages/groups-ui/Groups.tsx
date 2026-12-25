@@ -11,6 +11,8 @@ import { createWebClient } from '../realtime-client/web';
 import { createNativeClient } from '../realtime-client/native';
 import type { Snapshot } from '../location-ui/model';
 import { memberName, type NamedMember } from '../member-ui/names';
+
+/** A circle as the Groups service lists it. */
 type Group = {
   id: string;
   name: string;
@@ -18,7 +20,10 @@ type Group = {
   memberCount: number;
   ownerId: string;
 };
+
 type Member = NamedMember;
+
+/** What each platform passes in: its own controls plus the optional feature panels. */
 type Controls = {
   MapView: ComponentType<MapProps>;
   GroupCard?: ComponentType<{
@@ -56,12 +61,19 @@ type Controls = {
     origin?: string;
   }>;
   Expenses?: ComponentType<{
-    groupId: string; members: Member[]; session: MemberSessionAccess; origin: string;
-    Button: Controls['Button']; Field: Controls['Field']; Line: Controls['Line'];
+    groupId: string;
+    members: Member[];
+    session: MemberSessionAccess;
+    origin: string;
+    Button: Controls['Button'];
+    Field: Controls['Field'];
+    Line: Controls['Line'];
   }>;
   /** Open this circle, for example when a call from it is answered on another page. */
   openGroup?: string;
 };
+
+/** The circles screen shared by web and mobile; a signed-in member skips the demo user switcher. */
 export function Groups({
   MapView,
   GroupCard,
@@ -70,11 +82,44 @@ export function Groups({
   Field,
   Line,
   initial = '',
-  session, locationOrigin, locationBridge, feed, Calls, Events, Polls, Expenses, openGroup,
+  session,
+  locationOrigin,
+  locationBridge,
+  feed,
+  Calls,
+  Events,
+  Polls,
+  Expenses,
+  openGroup,
 }: Controls) {
   const [account, switchTo] = useState(1);
-  if (session?.identity) return <Panel key={session.identity.userId + '/' + session.identity.sessionId}
-    {...{ account: 0, MapView, GroupCard, origin, Button, Field, Line, initial, session, locationOrigin, locationBridge, feed, Calls, Events, Polls, Expenses, openGroup }} />;
+
+  if (session?.identity) {
+    // A new key per login, so nothing from the previous member stays on screen.
+    return <Panel
+      key={session.identity.userId + '/' + session.identity.sessionId}
+      {...{
+        account: 0,
+        MapView,
+        GroupCard,
+        origin,
+        Button,
+        Field,
+        Line,
+        initial,
+        session,
+        locationOrigin,
+        locationBridge,
+        feed,
+        Calls,
+        Events,
+        Polls,
+        Expenses,
+        openGroup,
+      }}
+    />;
+  }
+
   return (
     <>
       <Line text={'Local demo · User ' + account} />
@@ -82,20 +127,14 @@ export function Groups({
       {[1, 2, 3]
         .filter((n) => n !== account)
         .map((n) => (
-          <Button
-            key={n}
-            label={'Switch to user ' + n}
-            press={() => switchTo(n)}
-            disabled={false}
-          />
+          <Button key={n} label={'Switch to user ' + n} press={() => switchTo(n)} disabled={false} />
         ))}
-      <Panel
-        key={account}
-        {...{ account, MapView, GroupCard, origin, Button, Field, Line, initial }}
-      />
+      <Panel key={account} {...{ account, MapView, GroupCard, origin, Button, Field, Line, initial }} />
     </>
   );
 }
+
+/** One user's circles: list, create, open, invite, members and the feature panels of the open circle. */
 function Panel({
   account,
   MapView,
@@ -105,38 +144,51 @@ function Panel({
   Field,
   Line,
   initial,
-  session, locationOrigin, locationBridge, feed, Calls, Events, Polls, Expenses, openGroup,
+  session,
+  locationOrigin,
+  locationBridge,
+  feed,
+  Calls,
+  Events,
+  Polls,
+  Expenses,
+  openGroup,
 }: Controls & { account: number }) {
   const snapshots = useRef(new ConditionalSnapshots());
-  const [groups, setGroups] = useState<Group[]>([]),
-    [members, setMembers] = useState<Member[]>([]);
-  const [id, select] = useState(''),
-    [name, setName] = useState(''),
-    [contact, setContact] = useState(''),
-    [token, setToken] = useState(initial ?? ''),
-    [message, say] = useState(''),
-    [busy, setBusy] = useState(false);
+  const [groups, setGroups] = useState<Group[]>([]);
+  const [members, setMembers] = useState<Member[]>([]);
+  const [id, select] = useState('');
+  const [name, setName] = useState('');
+  const [contact, setContact] = useState('');
+  const [token, setToken] = useState(initial ?? '');
+  const [message, say] = useState('');
+  const [busy, setBusy] = useState(false);
   const active = groups.find((g) => g.id === id);
-  const owner = session?.identity ? active?.ownerId === session.identity.userId : active?.ownerId.startsWith(String(account));
+
+  const owner = session?.identity
+    ? active?.ownerId === session.identity.userId
+    : active?.ownerId.startsWith(String(account));
+
   const [liveSnapshot, setLiveSnapshot] = useState<Snapshot>();
   const [connection, setConnection] = useState('');
   const [updates, setUpdates] = useState(0);
   const [refreshes, setRefreshes] = useState(0);
-  async function api(
-    path = '',
-    method = 'GET',
-    body?: object,
-    invite?: string,
-    signal?: AbortSignal,
-  ) {
+
+  /** Call the Groups API as this user, turning error statuses into readable messages. */
+  async function api(path = '', method = 'GET', body?: object, invite?: string, signal?: AbortSignal) {
     // The cached reader sends no invitation token, so previews use a plain request.
     if (method === 'GET' && !invite) {
       return snapshots.current.json(origin + '/v1/groups' + path, {
-        signal, credentials: 'omit',
-        headers: { Authorization: 'Bearer ' + (session ? await session.access(signal) : 'local-' + account) },
+        signal,
+        credentials: 'omit',
+        headers: {
+          Authorization: 'Bearer ' + (session ? await session.access(signal) : 'local-' + account),
+        },
       });
     }
+
     if (method !== 'GET') snapshots.current.clear();
+
     const res = await fetch(origin + '/v1/groups' + path, {
       method,
       signal,
@@ -145,40 +197,50 @@ function Panel({
         Authorization: 'Bearer ' + (session ? await session.access(signal) : 'local-' + account),
         ...(body ? { 'Content-Type': 'application/json' } : {}),
         ...(invite ? { 'Invite-Token': invite.split('#').pop()!.trim() } : {}),
-        ...(method === 'GET'
-          ? {}
-          : { 'Idempotency-Key': account + '-' + Date.now() + '-groups' }),
+        ...(method === 'GET' ? {} : { 'Idempotency-Key': account + '-' + Date.now() + '-groups' }),
       },
       body: body ? JSON.stringify(body) : undefined,
     });
-    if (!res.ok)
-      throw Object.assign(new Error(
-        (
-          {
-            403: invite
-              ? session
-                ? 'Sign in with the invited email address. Joining also requires age eligibility.'
-                : 'Check the invited email or phone and switch to the matching demo user. Joining also requires age eligibility.'
-              : 'This action requires permission.',
-            503: 'Service unavailable. Please try again shortly.',
-            404: 'Group or invite unavailable.',
-            409: 'Group full, invite used or ownership change required.',
-          } as Record<number, string>
-        )[res.status] ?? 'Check the details and try again.',
-      ), { status: res.status });
+
+    if (!res.ok) {
+      throw Object.assign(
+        new Error(
+          (
+            {
+              403: invite
+                ? session
+                  ? 'Sign in with the invited email address. Joining also requires age eligibility.'
+                  : 'Check the invited email or phone and switch to the matching demo user. Joining also requires age eligibility.'
+                : 'This action requires permission.',
+              503: 'Service unavailable. Please try again shortly.',
+              404: 'Group or invite unavailable.',
+              409: 'Group full, invite used or ownership change required.',
+            } as Record<number, string>
+          )[res.status] ?? 'Check the details and try again.',
+        ),
+        { status: res.status },
+      );
+    }
+
     if (res.status !== 204) return res.json();
   }
+
+  /** Reload the circle list and the members of the chosen circle. */
   async function refresh(next = id) {
     const list: Group[] = (await api()).items;
     setGroups(list);
     const current = list.find((g) => g.id === next);
+
     setMembers(current ? (await api('/' + next + '/members')).items : []);
     select(current ? next : '');
     setRefreshes(count => count + 1);
   }
+
+  /** Run one action with the busy indicator, showing its error message. */
   async function run(fn: () => Promise<void>) {
     setBusy(true);
     say('');
+
     try {
       await fn();
     } catch (e) {
@@ -187,105 +249,185 @@ function Panel({
       setBusy(false);
     }
   }
+
   useEffect(() => {
     void run(() => refresh(openGroup));
   }, []);
+
   // Wait for the first list, so the slower of two loads cannot close the circle again.
   useEffect(() => {
     if (refreshes && openGroup && openGroup !== id) void run(() => refresh(openGroup));
   }, [openGroup, refreshes > 0]);
+
   // One group feed refreshes membership and Location together using the same verified actor.
   useEffect(() => {
     if (!session?.identity || !feed || active?.status !== 'active') return;
     let alive = true;
     const make = feed.platform === 'web' ? createWebClient : createNativeClient;
+
     const client = make({
       actorKey: session.identity.userId + '/' + session.identity.sessionId,
-      apiOrigin: feed.origin, socketUrl: feed.socketUrl, token: signal => session.access(signal),
+      apiOrigin: feed.origin,
+      socketUrl: feed.socketUrl,
+      token: signal => session.access(signal),
       snapshot: async (groupId, signal) => {
         const [current, members, locations] = await Promise.all([
           api('/' + groupId, 'GET', undefined, undefined, signal),
           api('/' + groupId + '/members', 'GET', undefined, undefined, signal),
-          snapshots.current.json<Snapshot>((locationOrigin ?? 'http://127.0.0.1:8105') + '/v1/groups/' + groupId + '/location', {
-            signal, credentials: 'omit', headers: { Authorization: 'Bearer ' + await session.access(signal) },
-          }).catch(error => {
-            if (error.status === 403) return { shares: [], pins: [] };
-            throw error;
-          }),
+          snapshots.current
+            .json<Snapshot>(
+              (locationOrigin ?? 'http://127.0.0.1:8105') + '/v1/groups/' + groupId + '/location',
+              {
+                signal,
+                credentials: 'omit',
+                headers: { Authorization: 'Bearer ' + await session.access(signal) },
+              },
+            )
+            .catch(error => {
+              if (error.status === 403) return { shares: [], pins: [] };
+              throw error;
+            }),
         ]);
+
         return { current, members, locations };
       },
       apply: (_groupId, value) => {
         if (!alive) return;
         const data = value as { current: Group; members: { items: Member[] }; locations: Snapshot };
+
         setGroups(previous => previous.map(group => group.id === data.current.id ? data.current : group));
-        setMembers(data.members.items); setLiveSnapshot(data.locations);
+        setMembers(data.members.items);
+        setLiveSnapshot(data.locations);
         setUpdates(count => count + 1);
       },
       clear: () => {
         if (!alive) return;
-        setMembers([]); setLiveSnapshot(undefined); select('');
+        setMembers([]);
+        setLiveSnapshot(undefined);
+        select('');
         setGroups(previous => previous.filter(group => group.id !== id));
       },
       state: state => {
-        if (alive) setConnection(state === 'live' ? 'Live updates connected' : state === 'denied' ? 'Group access changed' : 'Refreshing live updates…');
+        if (alive) {
+          setConnection(
+            state === 'live'
+              ? 'Live updates connected'
+              : state === 'denied'
+                ? 'Group access changed'
+                : 'Refreshing live updates…',
+          );
+        }
       },
     });
-    client.subscribe(id); client.connect();
-    return () => { alive = false; client.close(); };
+
+    client.subscribe(id);
+
+    // Leaving the circle or signing out closes the live connection.
+    client.connect();
+
+    return () => {
+      alive = false;
+      client.close();
+    };
   }, [session, feed?.origin, feed?.socketUrl, feed?.platform, locationOrigin, id, active?.status]);
+
   // Forming groups cannot subscribe until the owner's minimum size is reached.
   useEffect(() => {
     if (!session || active?.status !== 'forming') return;
     const controller = new AbortController();
     let reading = false;
+
     // Status discovery may finish after a group switch; never commit that obsolete response.
     const discover = async () => {
       if (reading) return;
       reading = true;
+
       try {
         const list: Group[] = (await api('', 'GET', undefined, undefined, controller.signal)).items;
         if (!controller.signal.aborted) setGroups(list);
-      } catch { /* Keep the last forming status while its provider is unavailable. */ }
-      finally { reading = false; }
+      } catch {
+        /* Keep the last forming status while its provider is unavailable. */
+      } finally {
+        reading = false;
+      }
     };
-    const timer = setInterval(() => { void discover(); }, 3000);
-    return () => { controller.abort(); clearInterval(timer); };
+
+    const timer = setInterval(() => {
+      void discover();
+    }, 3000);
+
+    return () => {
+      controller.abort();
+      clearInterval(timer);
+    };
   }, [session, id, active?.status]);
+
+  /** A button that runs the given action through the busy and error handling. */
   const action = (label: string, fn: () => Promise<void>) => (
     <Button disabled={busy} label={label} press={() => void run(fn)} />
   );
+
+  /** Accept or decline the invitation whose token is entered. */
   const respond = (decision: string) => async () => {
     const answer = await api('/invites/response', 'POST', { decision }, token);
     setToken('');
     await refresh();
-    if (answer?.status === 'waiting_for_parent') say('Your parent must approve this circle before you join.');
-    else say(decision === 'accept' ? 'Joined group' : 'Invitation declined');
+
+    if (answer?.status === 'waiting_for_parent') {
+      say('Your parent must approve this circle before you join.');
+    } else {
+      say(decision === 'accept' ? 'Joined group' : 'Invitation declined');
+    }
   };
+
   return (
     <>
       <Line text={busy ? 'Working…' : message || 'My groups'} />
       {session && connection && <Line text={connection} />}
       {refreshes > 0 && (
-        <JoinApprovals Button={Button} Line={Line} version={refreshes}
+        <JoinApprovals
+          Button={Button}
+          Line={Line}
+          version={refreshes}
           load={() => api('/join-approvals')}
-          decide={(approvalId, decision) => api('/join-approvals/' + approvalId, 'POST', { decision })} />
+          decide={(approvalId, decision) => api('/join-approvals/' + approvalId, 'POST', { decision })}
+        />
       )}
-      {groups.map((group) => GroupCard ? (
-        <GroupCard key={group.id} name={group.name} memberCount={group.memberCount}
-          status={group.status} disabled={busy} open={() => void run(() => refresh(group.id))} />
-      ) : (
-        <React.Fragment key={group.id}>
-          {action(group.name + ' · ' + group.memberCount + ' · ' + group.status, () => refresh(group.id))}
-        </React.Fragment>
-      ))}
+      {groups.map((group) =>
+        GroupCard ? (
+          <GroupCard
+            key={group.id}
+            name={group.name}
+            memberCount={group.memberCount}
+            status={group.status}
+            disabled={busy}
+            open={() => void run(() => refresh(group.id))}
+          />
+        ) : (
+          <React.Fragment key={group.id}>
+            {action(group.name + ' · ' + group.memberCount + ' · ' + group.status, () => refresh(group.id))}
+          </React.Fragment>
+        ),
+      )}
       {Events && session && active?.status === 'active' && (
-        <Events key={'events/' + active.id} groupId={active.id} groupName={active.name}
-          session={session} origin={origin} version={updates} />
+        <Events
+          key={'events/' + active.id}
+          groupId={active.id}
+          groupName={active.name}
+          session={session}
+          origin={origin}
+          version={updates}
+        />
       )}
       {Polls && session && active?.status === 'active' && (
-        <Polls key={'polls/' + active.id} groupId={active.id} groupName={active.name}
-          session={session} origin={origin} version={updates} />
+        <Polls
+          key={'polls/' + active.id}
+          groupId={active.id}
+          groupName={active.name}
+          session={session}
+          origin={origin}
+          version={updates}
+        />
       )}
       <Field label="Group name" value={name} change={setName} />
       {action('Create group', async () => {
@@ -314,8 +456,13 @@ function Panel({
             />
           )}
           {Expenses && session && active.status === 'active' && (
-            <Expenses key={'expenses/' + id} groupId={id} members={members} session={session}
-              {...{ origin, Button, Field, Line }} />
+            <Expenses
+              key={'expenses/' + id}
+              groupId={id}
+              members={members}
+              session={session}
+              {...{ origin, Button, Field, Line }}
+            />
           )}
           {active.status === 'active' && (
             <Location
@@ -329,20 +476,19 @@ function Panel({
           {members.map((m) => {
             const person = memberName(members, m.userId);
             const self = session?.identity?.userId === m.userId;
+
             return (
               <React.Fragment key={m.userId}>
                 <Line text={(self ? 'You' : person) + ' · ' + m.role} />
                 {owner && m.role === 'member' && (
                   <>
-                    {action(
-                      'Transfer ownership to ' + person,
-                      async () => {
-                        await api('/' + id + '/owner', 'PUT', {
-                          newOwnerId: m.userId,
-                        });
-                        await refresh();
-                      },
-                    )}
+                    {action('Transfer ownership to ' + person, async () => {
+                      await api('/' + id + '/owner', 'PUT', {
+                        newOwnerId: m.userId,
+                      });
+
+                      await refresh();
+                    })}
                     {action('Remove ' + person, async () => {
                       await api('/' + id + '/members/' + m.userId, 'DELETE');
                       await refresh();
@@ -361,7 +507,11 @@ function Panel({
               />
               {action('Create invitation', async () => {
                 const target = contact.trim();
-                if (session && target && !target.includes('@')) throw new Error('Use a verified email address or a link invitation.');
+
+                if (session && target && !target.includes('@')) {
+                  throw new Error('Use a verified email address or a link invitation.');
+                }
+
                 const invite = await api(
                   '/' + id + '/invites',
                   'POST',
@@ -371,10 +521,9 @@ function Panel({
                       ? { channel: 'email', email: target }
                       : { channel: 'phone', phone: target },
                 );
+
                 setToken(invite.link);
-                say(
-                  'Copy the invitation below before switching users. No message sent.',
-                );
+                say('Copy the invitation below before switching users. No message sent.');
               })}
             </>
           ) : (
@@ -389,11 +538,7 @@ function Panel({
       {token && (
         <>
           {action('Preview invitation', async () =>
-            say(
-              'Invitation to ' +
-                (await api('/invites/preview', 'GET', undefined, token))
-                  .groupName,
-            ),
+            say('Invitation to ' + (await api('/invites/preview', 'GET', undefined, token)).groupName),
           )}
           {action('Accept', respond('accept'))}
           {action('Decline', respond('decline'))}

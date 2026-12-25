@@ -14,28 +14,62 @@ import { GroupCalls } from '../calls/GroupCalls';
 import { ParentLinking } from '../../../../packages/member-ui/guardians';
 import { controllerGuardianApi } from '../auth/parent-links';
 
+/** The circles area for a signed-in member, with parent links and the family list below it. */
 export function ConnectedGroups({ controller, baseUrl }: { controller: LoginController; baseUrl: string }) {
   const [session, setSession] = useState<MemberSessionAccess>();
   const [failed, setFailed] = useState(false);
   const guardianEpoch = controller.sessionEpoch;
-  const guardianApi = useMemo(() => controllerGuardianApi(controller, baseUrl), [controller, baseUrl, guardianEpoch]);
+
+  const guardianApi = useMemo(
+    () => controllerGuardianApi(controller, baseUrl),
+    [controller, baseUrl, guardianEpoch],
+  );
 
   useEffect(() => {
     let active = true;
+
     void controllerMemberSession(controller)
-      .then(session => { if (active) setSession(session); })
-      .catch(() => { if (active) setFailed(true); });
-    return () => { active = false; };
+      .then(session => {
+        if (active) setSession(session);
+      })
+      .catch(() => {
+        if (active) setFailed(true);
+      });
+
+    return () => {
+      active = false;
+    };
   }, [controller]);
 
   if (failed) return <Text accessibilityRole="alert">Your session is unavailable. Sign in again.</Text>;
   if (!session) return <Text accessibilityLiveRegion="polite">Opening your circles…</Text>;
 
   const origin = baseUrl.replace(/\/v1$/, '');
-  return <><Groups Events={GroupEvents} Polls={GroupPolls} {...memberControls} MapView={Park} session={session} Expenses={GroupExpenses}
-    Calls={GroupCalls}
-    origin={origin} locationOrigin={origin}
-    feed={{ platform: 'mobile', origin, socketUrl: origin.replace(/^https:/, 'wss:') + '/v1/realtime/socket' }} />
+
+  return <>
+    <Groups
+      Events={GroupEvents}
+      Polls={GroupPolls}
+      {...memberControls}
+      MapView={Park}
+      session={session}
+      Expenses={GroupExpenses}
+      Calls={GroupCalls}
+      origin={origin}
+      locationOrigin={origin}
+      feed={{
+        platform: 'mobile',
+        origin,
+        socketUrl: origin.replace(/^https:/, 'wss:') + '/v1/realtime/socket',
+      }}
+    />
     <ParentLinking key={guardianEpoch} {...memberControls} api={guardianApi} waiting={false} />
-    <Family embedded Button={memberControls.Button} Line={memberControls.Line} session={session} origin={origin} /></>;
+    <Family
+      embedded
+      Button={memberControls.Button}
+      Line={memberControls.Line}
+      session={session}
+      origin={origin}
+    />
+  </>;
 }

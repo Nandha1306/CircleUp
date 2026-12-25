@@ -3,6 +3,7 @@ import type { MemberSessionAccess } from '../member-ui/session';
 import { buildInput, type EventItem } from './api';
 import { useEvents } from './useEvents';
 
+/** What the web and mobile events screens receive from the group page. */
 export type EventProps = {
   session: MemberSessionAccess;
   groupId: string;
@@ -16,39 +17,57 @@ export const labels = { yes: 'Yes', no: 'No', maybe: 'Maybe' };
 export const fields = { title: 'Event title', place: 'Place', date: 'Date', time: 'Start time' };
 const empty = { title: '', place: '', date: '', time: '' };
 
+/** The event start in the viewer's own language and time zone. */
 export function when(event: EventItem) {
   return new Date(event.details.startsAt).toLocaleString(undefined, {
-    weekday: 'short', day: 'numeric', month: 'short', year: 'numeric',
-    hour: 'numeric', minute: '2-digit', timeZoneName: 'short',
+    weekday: 'short',
+    day: 'numeric',
+    month: 'short',
+    year: 'numeric',
+    hour: 'numeric',
+    minute: '2-digit',
+    timeZoneName: 'short',
   });
 }
 
+/** One-line summary of the RSVP counts, such as "Yes 2 · No 0 · Maybe 1". */
 export function counts(event: EventItem) {
   return choices.map(choice => labels[choice] + ' ' + event.rsvpCounts[choice]).join(' · ');
 }
 
 // The draft stays on this keyed screen. Switching circle or session discards it.
+/** Screen state shared by web and mobile: the events data plus the new-event form. */
 export function useEventScreen(props: EventProps, makeKey: () => string) {
   const events = useEvents({ ...props, makeKey });
   const [editing, setEditing] = useState(false);
   const [draft, setDraft] = useState(empty);
   const [validation, setValidation] = useState('');
   const [confirmingNotify, setConfirmingNotify] = useState(false);
+
+  // A confirmation belongs to one event, so opening another event cancels it.
   useEffect(() => setConfirmingNotify(false), [events.detail?.id]);
+
+  /** Open or close the new-event form with an empty draft. */
   function edit(open: boolean) {
     if (events.error) events.back();
     setDraft(empty);
     setValidation('');
     setEditing(open);
   }
+
+  /** Update one form field and clear the old validation message. */
   function change(field: keyof typeof empty, value: string) {
     setValidation('');
     setDraft(previous => ({ ...previous, [field]: value }));
   }
+
+  /** Validate the draft and create the event; the form closes only if the save worked. */
   async function submit() {
     if (events.busy) return;
+
     try {
       const input = buildInput(draft);
+
       if (await events.create(input)) {
         setDraft(empty);
         setEditing(false);
@@ -57,17 +76,35 @@ export function useEventScreen(props: EventProps, makeKey: () => string) {
       setValidation(error instanceof Error ? error.message : 'Check the event details.');
     }
   }
+
+  /** Ask for confirmation before notifying the circle. */
   function requestNotify() {
     if (!events.busy && !events.denied && events.detail) setConfirmingNotify(true);
   }
+
+  /** Close the confirmation without sending anything. */
   function cancelNotify() {
     if (!events.busy) setConfirmingNotify(false);
   }
+
+  /** Send the confirmed notification. */
   function confirmNotify() {
     if (!confirmingNotify || events.busy) return;
     setConfirmingNotify(false);
     void events.notifyEveryone();
   }
-  return { ...events, editing, edit, draft, change, submit, validation,
-    confirmingNotify, requestNotify, cancelNotify, confirmNotify };
+
+  return {
+    ...events,
+    editing,
+    edit,
+    draft,
+    change,
+    submit,
+    validation,
+    confirmingNotify,
+    requestNotify,
+    cancelNotify,
+    confirmNotify,
+  };
 }
