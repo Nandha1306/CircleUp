@@ -1,4 +1,4 @@
-import React, { useEffect, useRef, useState, useSyncExternalStore } from 'react';
+import React, { useEffect, useId, useRef, useState, useSyncExternalStore } from 'react';
 import { CallController, type CallState } from './controller';
 import { messages } from './messages';
 import type { CallApi, Participant, RoomFactory } from './model';
@@ -132,6 +132,12 @@ function CallPanel({
   const { call, phase, notice, busy } = state;
   const ringing = useRinging(call, selfId) && !state.declined;
   const joined = phase === 'in-call' || phase === 'reconnecting';
+  const selectId = useId();
+  const [picked, setPicked] = useState('');
+  const others = members.filter(person => person.userId !== selfId);
+  // Treat a person who left the member list as no longer chosen.
+  const calleeId = others.some(person => person.userId === picked) ? picked : '';
+  const direct = Boolean(call?.calleeId);
 
   return (
     <article className="call-panel" aria-label="Calls">
@@ -156,20 +162,51 @@ function CallPanel({
       )}
 
       {phase === 'idle' && !call && (
-        <div className="call-actions">
-          <button type="button" disabled={busy} onClick={() => void controller.start('audio')}>
-            Start audio call
-          </button>
-          <button type="button" disabled={busy} onClick={() => void controller.start('video')}>
-            Start video call
-          </button>
-        </div>
+        <>
+          <div className="call-actions">
+            <button type="button" disabled={busy} onClick={() => void controller.start('audio')}>
+              Start audio call
+            </button>
+            <button type="button" disabled={busy} onClick={() => void controller.start('video')}>
+              Start video call
+            </button>
+          </div>
+          {others.length > 0 && (
+            <div className="call-actions">
+              <label htmlFor={selectId}>Call one person</label>
+              <select id={selectId} value={calleeId} onChange={event => setPicked(event.target.value)}>
+                <option value="">Choose a member…</option>
+                {others.map(person => (
+                  <option key={person.userId} value={person.userId}>
+                    {memberName(members, person.userId)}
+                  </option>
+                ))}
+              </select>
+              <button
+                type="button"
+                disabled={busy || !calleeId}
+                onClick={() => void controller.start('audio', calleeId)}
+              >
+                Audio call
+              </button>
+              <button
+                type="button"
+                disabled={busy || !calleeId}
+                onClick={() => void controller.start('video', calleeId)}
+              >
+                Video call
+              </button>
+            </div>
+          )}
+        </>
       )}
 
       {phase === 'idle' && call && (
         <div className={state.declined ? 'call-actions' : 'call-banner'}>
           <p>
-            <strong>{ringing ? 'Incoming call' : 'Call in progress'}</strong>
+            <strong>
+              {ringing ? (direct ? 'Incoming one-to-one call' : 'Incoming call') : 'Call in progress'}
+            </strong>
             {' · ' + call.mode}
             {ringing && ' · from ' + memberName(members, call.startedBy)}
           </p>
@@ -200,8 +237,12 @@ function CallPanel({
       {joined && (
         <>
           {phase === 'reconnecting' && <p>Reconnecting…</p>}
-          {call?.status === 'ringing' && <p>Ringing your circle…</p>}
-          {!!call?.declinedCount && (
+          {call?.status === 'ringing' && (
+            <p>
+              {call.calleeId ? `Ringing ${memberName(members, call.calleeId)}…` : 'Ringing your circle…'}
+            </p>
+          )}
+          {!direct && !!call?.declinedCount && (
             <p>
               {call.declinedCount === 1 ? '1 person declined.' : `${call.declinedCount} people declined.`}
             </p>
@@ -234,11 +275,13 @@ function CallPanel({
               </button>
             )}
             <button type="button" onClick={() => void controller.leave()}>
-              Leave call
+              {direct ? 'Hang up' : 'Leave call'}
             </button>
-            <button type="button" disabled={busy} onClick={() => void controller.end()}>
-              End for everyone
-            </button>
+            {!direct && (
+              <button type="button" disabled={busy} onClick={() => void controller.end()}>
+                End for everyone
+              </button>
+            )}
           </div>
         </>
       )}

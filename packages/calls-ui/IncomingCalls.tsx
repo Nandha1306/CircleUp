@@ -26,7 +26,11 @@ export function IncomingCalls({
         <div className="call-banner" key={item.call.id}>
           <p>
             <strong>{item.circle.name}</strong>
-            {item.call.mode === 'video' ? ' is starting a video call' : ' is starting an audio call'}
+            {item.call.calleeId
+              ? `: a member is calling only you (${item.call.mode})`
+              : item.call.mode === 'video'
+                ? ' is starting a video call'
+                : ' is starting an audio call'}
             {inCall && '. Answering leaves your current call.'}
           </p>
           <button type="button" onClick={() => answer(item)}>

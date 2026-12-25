@@ -92,6 +92,57 @@ describe('Call controller', () => {
     expect(controller.getState().phase).toBe('in-call');
   });
 
+  it('passes calleeId when starting a one-to-one call', async () => {
+    const { controller, api } = setup({
+      start: vi.fn(async (_mode, calleeId) => ({ ...live, calleeId })),
+    });
+
+    await controller.start('audio', 'ben');
+
+    expect(api.start).toHaveBeenCalledWith('audio', 'ben');
+    expect(api.join).toHaveBeenCalledWith('c1');
+    expect(controller.getState().call?.calleeId).toBe('ben');
+  });
+
+  it('never auto-joins a live group call when a one-to-one start loses the race', async () => {
+    const { controller, server, api } = setup({
+      start: vi.fn(async () => { throw new CallError(409, 'CALL_ALREADY_ACTIVE'); }),
+    });
+    server({ ...live, mode: 'audio' });
+
+    await controller.start('audio', 'ben');
+
+    expect(api.join).not.toHaveBeenCalled();
+    expect(controller.getState()).toMatchObject({ phase: 'idle', call: { ...live, mode: 'audio' }, notice: 'busy' });
+  });
+
+  it('never auto-joins a live one-to-one call when a group start loses the race', async () => {
+    const direct: Call = { ...live, mode: 'audio', calleeId: 'ben' };
+    const { controller, server, api } = setup({
+      start: vi.fn(async () => { throw new CallError(409, 'CALL_ALREADY_ACTIVE'); }),
+    });
+    server(direct);
+
+    await controller.start('audio');
+
+    expect(api.join).not.toHaveBeenCalled();
+    expect(controller.getState()).toMatchObject({ phase: 'idle', call: direct, notice: 'busy' });
+  });
+
+  it.each([
+    ['CIRCLE_BUSY', 409, 'busy'],
+    ['UNKNOWN_MEMBER', 404, 'member_gone'],
+  ])('explains a refused start: %s', async (code, status, notice) => {
+    const { controller, api } = setup({
+      start: vi.fn(async () => { throw new CallError(status, code); }),
+    });
+
+    await controller.start('audio', 'ben');
+
+    expect(api.join).not.toHaveBeenCalled();
+    expect(controller.getState()).toMatchObject({ phase: 'idle', notice, busy: false });
+  });
+
   it.each([
     ['CALL_FULL', 409, 'full'],
     ['CALL_ENDED', 409, 'ended'],
@@ -419,6 +470,16 @@ describe('Call API and labels', () => {
         Authorization: 'Bearer member-token',
         'Idempotency-Key': expect.stringMatching(/^.{16,}$/),
       }),
+    }));
+
+    await expect(api.start('audio')).rejects.toMatchObject({ status: 409, code: 'CALL_FULL' });
+    expect(send).toHaveBeenLastCalledWith('https://api.test/v1/groups/g1/calls', expect.objectContaining({
+      body: JSON.stringify({ mode: 'audio' }),
+    }));
+
+    await expect(api.start('video', 'ben')).rejects.toMatchObject({ status: 409, code: 'CALL_FULL' });
+    expect(send).toHaveBeenLastCalledWith('https://api.test/v1/groups/g1/calls', expect.objectContaining({
+      body: JSON.stringify({ mode: 'video', calleeId: 'ben' }),
     }));
   });
 

@@ -23,7 +23,9 @@ export type Notice =
   | 'unavailable'
   | 'connect_failed'
   | 'disconnected'
-  | 'end_denied';
+  | 'end_denied'
+  | 'busy'
+  | 'member_gone';
 
 /** Everything the call screen draws. */
 export interface CallState {
@@ -60,6 +62,8 @@ function noticeOf(error: unknown): Notice {
   if (code === 'CALL_ENDED' || code === 'UNKNOWN_CALL') return 'ended';
   if (code === 'CALLS_DISABLED') return 'disabled';
   if (code === 'GROUP_UNAVAILABLE') return 'group_unavailable';
+  if (code === 'CIRCLE_BUSY') return 'busy';
+  if (code === 'UNKNOWN_MEMBER') return 'member_gone';
   if (status === 401 || status === 403) return 'denied';
 
   return 'unavailable';
@@ -184,23 +188,25 @@ export class CallController {
     await this.join();
   }
 
-  /** Start a call and join it; if someone else was faster, join theirs. */
-  async start(mode: CallMode): Promise<void> {
+  /** Start a call and join it; auto-join an existing call only when both are group calls. */
+  async start(mode: CallMode, calleeId?: string): Promise<void> {
     if (this.disposed || this.state.busy || this.joinedId) return;
 
     const attempt = ++this.attempt;
 
     this.set({ busy: true, phase: 'connecting', notice: '' });
     let call: Call | undefined;
+    let alreadyActive = false;
 
     try {
-      call = await this.api.start(mode);
+      call = await this.api.start(mode, calleeId);
     } catch (error) {
       if (!(error instanceof CallError) || error.code !== 'CALL_ALREADY_ACTIVE') {
         if (attempt === this.attempt) this.set({ busy: false, phase: 'idle', notice: noticeOf(error) });
         return;
       }
 
+      alreadyActive = true;
       call = await this.api.active().catch(() => undefined);
     }
 
@@ -208,6 +214,12 @@ export class CallController {
 
     if (!call) {
       this.set({ busy: false, phase: 'idle', notice: 'unavailable' });
+      return;
+    }
+
+    // Never open the microphone into a different kind of call than the user asked for.
+    if (alreadyActive && (calleeId !== undefined || call.calleeId !== undefined)) {
+      this.set({ busy: false, phase: 'idle', call, notice: 'busy' });
       return;
     }
 
