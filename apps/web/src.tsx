@@ -20,6 +20,7 @@ function GroupDemo({ token }: { token: string }) {
       MapView={Park}
       initial={token}
       origin="http://127.0.0.1:8102"
+      webOrigin={location.origin}
       Line={({ text }) => <p aria-live="polite">{text}</p>}
       Field={({ label, value, change }) => (
         <label>
