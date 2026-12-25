@@ -34,3 +34,5 @@ APISIX. Local Calls also starts LiveKit, so keep ports 7880 through 7882 free.
    final snapshots, automatic closure and the inbox dependency.
 7. [Poll screens](07-poll-screens.md) covers CU-123 and uses the poll closure from lesson 06.
 8. [Create an event from a winner](08-event-from-winner.md) covers CU-060 and the editable draft.
+
+[Event reminders](02-reminders.md) explains how scheduled times reach the inbox.

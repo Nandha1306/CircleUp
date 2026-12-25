@@ -177,6 +177,13 @@ export class EventRepository {
       );
 
       await client.query(
+        `INSERT INTO event_reminder_schedule(event_id,reminder_minutes,group_id,due_at)
+         SELECT e.id,reminder.minutes,e.group_id,e.starts_at - reminder.minutes * interval '1 minute'
+         FROM events e CROSS JOIN unnest(e.reminder_minutes) AS reminder(minutes)
+         WHERE e.id=$1 ON CONFLICT (event_id,reminder_minutes) DO NOTHING`,
+        [inserted.rows[0].id],
+      );
+      await client.query(
         `INSERT INTO event_idempotency (group_id, organizer_id, idempotency_key, request_hash, event_id)
          VALUES ($1,$2,$3,$4,$5)`,
         [groupId, userId, key, requestHash, inserted.rows[0].id],

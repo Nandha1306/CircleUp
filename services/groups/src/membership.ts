@@ -1,7 +1,65 @@
 import * as grpc from '@grpc/grpc-js';
 import { loadSync } from '@grpc/proto-loader';
+import { X509Certificate } from 'node:crypto';
 import { readFileSync } from 'node:fs';
 import { getPool } from './db.js';
+
+const uuidPattern = /^[0-9a-f]{8}-(?:[0-9a-f]{4}-){3}[0-9a-f]{12}$/i;
+const fingerprintPattern = /^(?:[0-9a-f]{2}:){31}[0-9a-f]{2}$/i;
+const maxMemberPageSize = 200;
+
+function allowedMemberListFingerprints() {
+  const configured = process.env.GROUPS_MEMBERSHIP_MEMBER_LIST_CLIENT_FINGERPRINTS;
+  if (!configured?.trim()) return new Set<string>();
+
+  const fingerprints = configured.split(',').map(value => value.trim());
+  if (fingerprints.some(value => !fingerprintPattern.test(value))) {
+    throw new Error('Invalid member-list client certificate fingerprint configuration');
+  }
+
+  return new Set(fingerprints.map(value => value.replaceAll(':', '').toUpperCase()));
+}
+
+function peerFingerprint(call: grpc.ServerUnaryCall<unknown, unknown>) {
+  try {
+    const raw = call.getAuthContext().sslPeerCertificate?.raw;
+    return raw
+      ? new X509Certificate(raw).fingerprint256.replaceAll(':', '').toUpperCase()
+      : null;
+  } catch {
+    return null;
+  }
+}
+
+function decodePageToken(token: string, groupId: string): string | null | undefined {
+  if (!token) return null;
+  if (token.length > 256 || !/^[A-Za-z0-9_-]+$/.test(token)) return undefined;
+
+  try {
+    const decoded = Buffer.from(token, 'base64url').toString('utf8');
+    if (Buffer.from(decoded).toString('base64url') !== token) return undefined;
+
+    const match = /^v1:([0-9a-f-]{36}):([0-9a-f-]{36})$/i.exec(decoded);
+    if (
+      !match ||
+      !uuidPattern.test(match[1]) ||
+      !uuidPattern.test(match[2]) ||
+      match[1].toLowerCase() !== groupId.toLowerCase()
+    ) {
+      return undefined;
+    }
+
+    return match[2].toLowerCase();
+  } catch {
+    return undefined;
+  }
+}
+
+function encodePageToken(groupId: string, afterUserId: string) {
+  return Buffer.from(
+    `v1:${groupId.toLowerCase()}:${afterUserId.toLowerCase()}`,
+  ).toString('base64url');
+}
 
 /** Load the gRPC service definition that other services use to call Groups. */
 export function membershipService() {
@@ -10,9 +68,10 @@ export function membershipService() {
   return definition['circleup.internal.v1.MembershipService'] as grpc.ServiceDefinition;
 }
 
-/** Start the private gRPC server that answers "is this user in this group, and with what role?". */
+/** Start the private gRPC server for membership checks and eligible member pages. */
 export async function startMembership(port = 9102) {
   const server = new grpc.Server();
+  const allowedFingerprints = allowedMemberListFingerprints();
 
   server.addService(membershipService(), {
     CheckMembership: async (
@@ -47,6 +106,108 @@ export async function startMembership(port = 9102) {
         done({
           code: grpc.status.UNAVAILABLE,
           message: 'Membership unavailable',
+        });
+      }
+    },
+    ListEligibleGroupMembers: async (
+      call: grpc.ServerUnaryCall<
+        { groupId: string; pageSize: number; pageToken: string },
+        unknown
+      >,
+      done: grpc.sendUnaryData<unknown>,
+    ) => {
+      const fingerprint = peerFingerprint(call);
+      if (!fingerprint) {
+        return done({
+          code: grpc.status.UNAUTHENTICATED,
+          message: 'Client certificate required',
+        });
+      }
+      if (!allowedFingerprints.has(fingerprint)) {
+        return done({
+          code: grpc.status.PERMISSION_DENIED,
+          message: 'Workload is not authorized',
+        });
+      }
+
+      const { groupId, pageSize, pageToken } = call.request;
+      if (
+        typeof groupId !== 'string' ||
+        !uuidPattern.test(groupId) ||
+        !Number.isInteger(pageSize) ||
+        pageSize < 1 ||
+        pageSize > maxMemberPageSize ||
+        typeof pageToken !== 'string'
+      ) {
+        return done({
+          code: grpc.status.INVALID_ARGUMENT,
+          message: 'Invalid member-list arguments',
+        });
+      }
+
+      const afterUserId = decodePageToken(pageToken, groupId);
+      if (afterUserId === undefined) {
+        return done({
+          code: grpc.status.INVALID_ARGUMENT,
+          message: 'Invalid continuation token',
+        });
+      }
+
+      try {
+        const { rows } = await getPool().query(
+          `WITH eligible_group AS (
+             SELECT g.id,
+                    NOT g.is_disabled
+                      AND (SELECT count(*) FROM memberships
+                           WHERE group_id=g.id AND status='active')
+                          >= (p.settings->>'groupMin')::int AS eligible
+             FROM groups g
+             CROSS JOIN LATERAL group_effective_policy(g.region,g.organization_id::text) p
+             WHERE g.id=$1::uuid
+           )
+           SELECT eligible_group.eligible, page.user_id::text AS "userId"
+           FROM eligible_group
+           LEFT JOIN LATERAL (
+             SELECT m.user_id
+             FROM memberships m
+             WHERE m.group_id=eligible_group.id
+               AND m.status='active'
+               AND eligible_group.eligible
+               AND ($2::uuid IS NULL OR m.user_id>$2::uuid)
+             ORDER BY m.user_id
+             LIMIT $3::int
+           ) page ON true
+           ORDER BY page.user_id NULLS LAST`,
+          [groupId, afterUserId, pageSize + 1],
+        );
+
+        if (rows.length === 0) {
+          return done({
+            code: grpc.status.NOT_FOUND,
+            message: 'Unknown group',
+          });
+        }
+
+        if (!rows[0].eligible) {
+          return done(null, { userIds: [], nextPageToken: '' });
+        }
+
+        const userIds = rows
+          .map((row: { userId: string | null }) => row.userId)
+          .filter((userId: string | null): userId is string => userId !== null);
+        const hasNextPage = userIds.length > pageSize;
+        const pageUserIds = hasNextPage ? userIds.slice(0, pageSize) : userIds;
+
+        done(null, {
+          userIds: pageUserIds,
+          nextPageToken: hasNextPage
+            ? encodePageToken(groupId, pageUserIds[pageUserIds.length - 1])
+            : '',
+        });
+      } catch {
+        done({
+          code: grpc.status.UNAVAILABLE,
+          message: 'Member list unavailable',
         });
       }
     },

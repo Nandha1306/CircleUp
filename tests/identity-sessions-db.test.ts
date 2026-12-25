@@ -116,6 +116,7 @@ describe.skipIf(process.env.IDENTITY_DB_TEST !== '1')(
         { version: 5 },
         { version: 6 },
         { version: 7 },
+        { version: 8 },
       ]);
     });
 

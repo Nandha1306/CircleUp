@@ -7,6 +7,15 @@ Membership RPC uses validated client certificates from `/run/tls` in deployment.
 `key.pem` and `cert.pem`. Setting it also enables mTLS in local mode; without it,
 explicit non-production `CIRCLEUP_LOCAL=1` permits the existing loopback fixture.
 
+`ListEligibleGroupMembers` additionally requires the explicit
+`GROUPS_MEMBERSHIP_MEMBER_LIST_CLIENT_FINGERPRINTS` allowlist. Set it to the
+comma-separated, colon-separated SHA-256 fingerprints of the authorized Events
+and Notifications client certificates. A missing allowlist denies this method
+to all callers; malformed entries prevent the RPC server from starting.
+`CheckMembership` retains its existing access behavior. See the
+[member-list RPC lesson](../../learning/groups/09-eligible-member-list-rpc.md)
+for its input validation, group eligibility and pagination contract.
+
 For real member mode copy config.example.env into ignored .env.groups.local and replace
 database placeholders locally. MEMBER_JWT_* must match Identity's public token configuration.
 This enables verified member routes, rejects local fixture tokens and does not grant admin access.

@@ -4,6 +4,7 @@ import {
   counts,
   fields,
   labels,
+  reminderChoices,
   useEventScreen,
   when,
   type EventProps,
@@ -125,6 +126,17 @@ export function GroupEvents(props: EventProps) {
             maxLength={key === 'title' ? 120 : key === 'place' ? 200 : undefined}
           />
         </label>)}
+        <fieldset className="ev-reminders" disabled={busy}>
+          <legend>Reminders</legend>
+          {reminderChoices.map(option => <label key={option.minutes}>
+            <input
+              type="checkbox"
+              checked={ui.reminderMinutes.includes(option.minutes)}
+              onChange={() => ui.toggleReminder(option.minutes)}
+            />
+            {option.label}
+          </label>)}
+        </fieldset>
         <div className="ev-submit">
           <span>Local time · {Intl.DateTimeFormat().resolvedOptions().timeZone}</span>
           <button type="submit" disabled={busy}>

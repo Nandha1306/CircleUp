@@ -72,7 +72,7 @@ another transaction wait for this poll. The server verifies the closed winner
 under that lock, then replays a matching receipt if one already exists. A new
 creation checks for an existing linked event before inserting the event and
 receipt in one transaction.
-[Migration 005](../../services/events/migrations/005_poll_event.sql) adds the
+[Migration 006](../../services/events/migrations/006_poll_event.sql) adds the
 nullable foreign key and unique index. Existing ordinary events keep their
 previous request hashes and defaults.
 
@@ -87,7 +87,8 @@ For database tests set EVENTS_DB_TEST=1 and EVENTS_TEST_URL privately to a
 disposable PostgreSQL database. Run `node tests/acceptance/winner-event-browser.mjs`
 with Chrome installed for the synthetic desktop and phone-width screen checks.
 Native device acceptance needs a physical device. The reminder value is saved
-as part of the event; reminder delivery remains Niviya's separate Events work.
+as part of the event and uses Niviya's existing reminder schedule and delivery
+flow from CU-142; CU-060 does not introduce a second reminder worker.
 
 The real local gateway/browser scenario runs with `CU060_ACCEPTANCE=1` and
 `NODE_ENV=test` before `pnpm local:up`. It uses disposable synthetic accounts,
@@ -131,9 +132,9 @@ which already contains CU-075 and CU-123. Verification passed:
   `circleup-events:cu060` built successfully. Test services were stopped
   afterward. A bundle export does not establish physical-phone acceptance.
 
-Apply all existing Events migrations through 004, then
-`005_poll_event.sql`, before starting this Events code. The local launcher
-does this automatically. Migration 005 preserves ordinary event rows; retain
+Apply all existing Events migrations through 005 (including CU-142 reminders), then
+`006_poll_event.sql`, before starting this Events code. The local launcher
+does this automatically. Migration 006 preserves ordinary event rows; retain
 the source link and unique index during rollback so the one-event rule stays
 enforced. Physical-phone/staging acceptance and Niviya's peer review remain
 pending. No CU-060 commit, push or PR is claimed by this verification record.

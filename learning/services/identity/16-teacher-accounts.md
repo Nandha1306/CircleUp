@@ -1,6 +1,6 @@
 # 16 — Teacher accounts
 
-[Previous: parent-linking screens](15-parent-linking-screens.md) · [Course index](README.md)
+[Previous: parent-linking screens](15-parent-linking-screens.md) · [Next: user access and suspension](17-admin-users.md) · [Course index](README.md)
 
 APP-US-005 (first part) lets a global Identity administrator mark an adult CircleUp account as a teacher by email, and undo it. Each member's own profile now reports `teacher: true` or `false`. No member can grant teacher status to themselves.
 
@@ -209,4 +209,4 @@ Interview questions:
 1. Why do we lock the `identity.accounts` row with `FOR UPDATE` before checking `identity.teachers` and writing `identity.teacher_changes`?
 2. Why does `PUT /v1/admin/teachers` check `typeof body.teacher !== 'boolean'` inside `preValidation` instead of relying only on Fastify's JSON schema?
 
-[Previous: parent-linking screens](15-parent-linking-screens.md) · [Course index](README.md)
+[Previous: parent-linking screens](15-parent-linking-screens.md) · [Next: user access and suspension](17-admin-users.md) · [Course index](README.md)
