@@ -8,6 +8,7 @@ export interface ExportedExpense {
   total: string;
   currency: string;
   createdAt: string;
+  deletedAt: string | null;
   paidByMe: boolean;
   createdByMe: boolean;
   myShare: string | null;
@@ -40,6 +41,7 @@ export async function memberExport(db: Pool, userId: string): Promise<ExpensesEx
     total: string;
     currency: string;
     createdAt: Date;
+    deletedAt: Date | null;
     paidByMe: boolean;
     createdByMe: boolean;
     myShare: string | null;
@@ -51,6 +53,7 @@ export async function memberExport(db: Pool, userId: string): Promise<ExpensesEx
       e.total_minor AS total,
       e.currency,
       e.created_at AS "createdAt",
+      e.deleted_at AS "deletedAt",
       (e.payer_id = $1) AS "paidByMe",
       (e.actor_id = $1) AS "createdByMe",
       s.amount_minor AS "myShare"
@@ -95,6 +98,7 @@ export async function memberExport(db: Pool, userId: string): Promise<ExpensesEx
       total: row.total,
       currency: row.currency,
       createdAt: row.createdAt.toISOString(),
+      deletedAt: row.deletedAt ? row.deletedAt.toISOString() : null,
       paidByMe: row.paidByMe,
       createdByMe: row.createdByMe,
       myShare: row.myShare,
