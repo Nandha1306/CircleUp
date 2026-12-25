@@ -1,6 +1,13 @@
-import { ExpenseRequestError, type Balances, type Expense, type ExpenseApi, type ExpenseInput,
-  type SettlementInput } from './model';
+import {
+  ExpenseRequestError,
+  type Balances,
+  type Expense,
+  type ExpenseApi,
+  type ExpenseInput,
+  type SettlementInput,
+} from './model';
 
+/** Everything the expenses screen draws. */
 export type ExpenseState = {
   balances?: Balances;
   items: Expense[];
@@ -14,29 +21,54 @@ export type ExpenseState = {
   notice: string;
 };
 
+/** A unique key for one write, with a fallback where randomUUID is unavailable. */
 function retryKey(): string {
   return globalThis.crypto?.randomUUID?.() ??
-    'expense-' + Date.now().toString(36) + '-' + Math.random().toString(36).slice(2) +
-    '-' + Math.random().toString(36).slice(2);
+    'expense-' +
+      Date.now().toString(36) +
+      '-' +
+      Math.random().toString(36).slice(2) +
+      '-' +
+      Math.random().toString(36).slice(2);
 }
 
 /** Own requests for one group. Disposing invalidates even responses from transports that ignore abort. */
 export class ExpenseController {
-  private state: ExpenseState = { items: [], settlements: [], loadingSettlements: false, loading: false, loadingMore: false, saving: false, notice: '' };
+  private state: ExpenseState = {
+    items: [],
+    settlements: [],
+    loadingSettlements: false,
+    loading: false,
+    loadingMore: false,
+    saving: false,
+    notice: '',
+  };
+
   private listeners = new Set<() => void>();
   private lifetime = new AbortController();
   private readVersion = 0;
   private pending = new Map<string, string>();
   private writing = false;
 
-  constructor(private readonly api: ExpenseApi, private readonly newKey: () => string = retryKey) {}
+  /** Takes the server calls; the retry-key maker can be replaced in tests. */
+  constructor(
+    private readonly api: ExpenseApi,
+    private readonly newKey: () => string = retryKey,
+  ) {}
 
+  /** Current state, read by React. */
   getState = (): ExpenseState => this.state;
+
+  /** Let React be told about changes; returns the unsubscribe function. */
   subscribe = (listener: () => void): (() => void) => {
     this.listeners.add(listener);
-    return () => { this.listeners.delete(listener); };
+
+    return () => {
+      this.listeners.delete(listener);
+    };
   };
 
+  /** Merge the changes into the state and notify the screen. */
   private update(patch: Partial<ExpenseState>) {
     this.state = { ...this.state, ...patch };
     for (const listener of this.listeners) listener();
@@ -48,124 +80,214 @@ export class ExpenseController {
     return this.refresh();
   }
 
+  /** Cancel everything and forget all data when the screen closes. */
   dispose() {
     this.lifetime.abort();
     this.readVersion++;
     this.pending.clear();
     this.writing = false;
-    this.state = { items: [], settlements: [], loadingSettlements: false, loading: false, loadingMore: false, saving: false, notice: '' };
+
+    this.state = {
+      items: [],
+      settlements: [],
+      loadingSettlements: false,
+      loading: false,
+      loadingMore: false,
+      saving: false,
+      notice: '',
+    };
   }
 
+  /** On 401 or 403, wipe the data and explain why; true when that happened. */
   private accessDenied(error: unknown): boolean {
-    if (!(error instanceof ExpenseRequestError) || (error.status !== 401 && error.status !== 403)) return false;
+    if (!(error instanceof ExpenseRequestError) || (error.status !== 401 && error.status !== 403)) {
+      return false;
+    }
+
     this.readVersion++;
+
     this.update({
-      balances: undefined, items: [], nextCursor: undefined, settlements: [], settlementCursor: undefined,
-      loading: false, loadingMore: false, loadingSettlements: false,
-      notice: error.status === 401 ? 'Your session has expired. Sign in again.' : 'You no longer have access to these expenses.',
+      balances: undefined,
+      items: [],
+      nextCursor: undefined,
+      settlements: [],
+      settlementCursor: undefined,
+      loading: false,
+      loadingMore: false,
+      loadingSettlements: false,
+      notice:
+        error.status === 401
+          ? 'Your session has expired. Sign in again.'
+          : 'You no longer have access to these expenses.',
     });
+
     return true;
   }
 
+  /** Reload balances, expenses and payments together. */
   async refresh() {
     const signal = this.lifetime.signal;
     if (signal.aborted) return;
     const version = ++this.readVersion;
+
     this.update({ loading: true, loadingMore: false, loadingSettlements: false, notice: '' });
+
     try {
       const [balances, page, settlements] = await Promise.all([
-        this.api.balances(signal), this.api.list(undefined, signal), this.api.settlements(undefined, signal),
+        this.api.balances(signal),
+        this.api.list(undefined, signal),
+        this.api.settlements(undefined, signal),
       ]);
+
       if (signal.aborted || version !== this.readVersion) return;
       if (!/^[A-Z]{3}$/.test(balances.currency)) throw new Error('Invalid currency');
-      this.update({ balances, items: page.items, nextCursor: page.nextCursor,
-        settlements: settlements.items, settlementCursor: settlements.nextCursor, loading: false });
+
+      this.update({
+        balances,
+        items: page.items,
+        nextCursor: page.nextCursor,
+        settlements: settlements.items,
+        settlementCursor: settlements.nextCursor,
+        loading: false,
+      });
     } catch (error) {
       if (signal.aborted || version !== this.readVersion || this.accessDenied(error)) return;
-      this.update({ balances: undefined, items: [], nextCursor: undefined, settlements: [],
-        settlementCursor: undefined, loading: false,
-        notice: 'Expenses are unavailable. Try refreshing.' });
+
+      this.update({
+        balances: undefined,
+        items: [],
+        nextCursor: undefined,
+        settlements: [],
+        settlementCursor: undefined,
+        loading: false,
+        notice: 'Expenses are unavailable. Try refreshing.',
+      });
     }
   }
 
+  /** Load the next page of expenses. */
   async more() {
     const { nextCursor, loading, loadingMore } = this.state;
     const signal = this.lifetime.signal;
+
     if (!nextCursor || loading || loadingMore || signal.aborted) return;
     const version = this.readVersion;
+
     this.update({ loadingMore: true, notice: '' });
+
     try {
       const page = await this.api.list(nextCursor, signal);
       if (signal.aborted || version !== this.readVersion) return;
       const seen = new Set(this.state.items.map(item => item.id));
-      this.update({ items: [...this.state.items, ...page.items.filter(item => !seen.has(item.id))],
-        nextCursor: page.nextCursor, loadingMore: false });
+
+      this.update({
+        items: [...this.state.items, ...page.items.filter(item => !seen.has(item.id))],
+        nextCursor: page.nextCursor,
+        loadingMore: false,
+      });
     } catch (error) {
       if (signal.aborted || version !== this.readVersion || this.accessDenied(error)) return;
       this.update({ loadingMore: false, notice: 'Could not load more expenses. Try again.' });
     }
   }
 
+  /** Load the next page of payments. */
   async moreSettlements() {
     const { settlementCursor, loading, loadingSettlements } = this.state;
     const signal = this.lifetime.signal;
+
     if (!settlementCursor || loading || loadingSettlements || signal.aborted) return;
     const version = this.readVersion;
+
     this.update({ loadingSettlements: true, notice: '' });
+
     try {
       const page = await this.api.settlements(settlementCursor, signal);
       if (signal.aborted || version !== this.readVersion) return;
       const seen = new Set(this.state.settlements.map(item => item.id));
-      this.update({ settlements: [...this.state.settlements, ...page.items.filter(item => !seen.has(item.id))],
-        settlementCursor: page.nextCursor, loadingSettlements: false });
+
+      this.update({
+        settlements: [...this.state.settlements, ...page.items.filter(item => !seen.has(item.id))],
+        settlementCursor: page.nextCursor,
+        loadingSettlements: false,
+      });
     } catch (error) {
       if (signal.aborted || version !== this.readVersion || this.accessDenied(error)) return;
       this.update({ loadingSettlements: false, notice: 'Could not load more payments. Try again.' });
     }
   }
 
+  /** Confirm a received payment. */
   confirm(id: string) {
     return this.write('confirmation', { id }, (key, signal) => this.api.confirm(id, key, signal));
   }
 
+  /** Save a new expense. */
   create(input: ExpenseInput) {
     return this.write('expense', input, (key, signal) => this.api.create(input, key, signal));
   }
 
+  /** Record a payment. */
   settle(input: SettlementInput) {
     return this.write('settlement', input, (key, signal) => this.api.settle(input, key, signal));
   }
 
+  /** Do one write at a time, reusing its key on retry so it is never applied twice. */
   private async write(
-    kind: 'expense' | 'settlement' | 'confirmation', input: object,
+    kind: 'expense' | 'settlement' | 'confirmation',
+    input: object,
     send: (key: string, signal: AbortSignal) => Promise<unknown>,
   ): Promise<boolean> {
     const signal = this.lifetime.signal;
     if (this.writing || signal.aborted || !this.state.balances) return false;
     const fingerprint = kind + JSON.stringify(input);
     const key = this.pending.get(fingerprint) ?? this.newKey();
+
     this.pending.set(fingerprint, key);
     this.writing = true;
     this.update({ saving: true, notice: '' });
+
     try {
       await send(key, signal);
       if (signal.aborted) return false;
       this.pending.delete(fingerprint);
       await this.refresh();
       if (signal.aborted) return false;
-      const message = kind === 'expense' ? 'Expense saved.' : kind === 'confirmation'
-        ? 'Payment confirmed.' : 'Payment recorded. The recipient must confirm it before balances change.';
-      this.update({ notice: this.state.balances ? message :
-        message + ' Refresh failed. Try refreshing to see current balances.' });
+
+      const message =
+        kind === 'expense'
+          ? 'Expense saved.'
+          : kind === 'confirmation'
+            ? 'Payment confirmed.'
+            : 'Payment recorded. The recipient must confirm it before balances change.';
+
+      this.update({
+        notice: this.state.balances
+          ? message
+          : message + ' Refresh failed. Try refreshing to see current balances.',
+      });
+
       return true;
     } catch (error) {
       if (signal.aborted) return false;
       if (this.accessDenied(error)) return false;
-      const definitive = error instanceof ExpenseRequestError &&
-        error.status >= 400 && error.status < 500 && error.status !== 408 && error.status !== 429;
+
+      // A plain 4xx means the server refused, so a later try is a new request.
+      const definitive =
+        error instanceof ExpenseRequestError &&
+        error.status >= 400 &&
+        error.status < 500 &&
+        error.status !== 408 &&
+        error.status !== 429;
+
       if (definitive) this.pending.delete(fingerprint);
-      this.update({ notice: definitive ? 'Request rejected. Check the details and try again.' :
-        'The result is uncertain. Retry the same details to safely check the request.' });
+
+      this.update({
+        notice: definitive
+          ? 'Request rejected. Check the details and try again.'
+          : 'The result is uncertain. Retry the same details to safely check the request.',
+      });
+
       return false;
     } finally {
       if (!signal.aborted) {
