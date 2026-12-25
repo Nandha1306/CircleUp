@@ -1,6 +1,7 @@
 import { createHash } from 'node:crypto';
 import { jwtVerify, SignJWT } from 'jose';
 
+/** What a client needs to join a room: server address, token and expiry. */
 export interface RoomGrant {
   signalingUrl: string;
   token: string;
@@ -28,6 +29,7 @@ export interface LiveKit {
   readWebhook(body: Buffer, authorization?: string): Promise<RoomEvent | undefined>;
 }
 
+/** Settings for reaching the LiveKit server. */
 export interface LiveKitConfig {
   apiUrl: string;
   apiKey: string;
@@ -35,8 +37,10 @@ export interface LiveKitConfig {
   signalingUrl: string;
 }
 
+// A join token works for one minute only.
 const JOIN_SECONDS = 60;
 
+/** The parts of a LiveKit API reply that are used here. */
 type TwirpResult = { code?: string; participants?: { identity: string }[] };
 
 /** Read the LiveKit settings and stop startup if any is missing or unsafe. */
@@ -90,6 +94,7 @@ export function webhookReader({ apiKey, apiSecret }: Pick<LiveKitConfig, 'apiKey
         room?: { name?: string };
         participant?: { identity?: string; disconnectReason?: string };
       };
+
       const at = new Date(Number(event.createdAt) * 1000);
 
       if (typeof event.event !== 'string' || Number.isNaN(at.getTime())) return undefined;
@@ -114,6 +119,7 @@ export function liveKit(config: LiveKitConfig, timeoutMs = 3000): LiveKit {
   /** Sign a LiveKit token that carries only the given video permissions. */
   function sign(video: object, seconds: number, subject?: string): Promise<string> {
     const now = Math.floor(Date.now() / 1000);
+
     const token = new SignJWT({ video })
       .setProtectedHeader({ alg: 'HS256' })
       .setIssuer(config.apiKey)
@@ -136,6 +142,7 @@ export function liveKit(config: LiveKitConfig, timeoutMs = 3000): LiveKit {
       body: JSON.stringify(body),
       signal: AbortSignal.timeout(timeoutMs),
     });
+
     const result = (await response.json().catch(() => ({}))) as TwirpResult;
 
     // A missing room or participant already is the state that was asked for.
@@ -150,12 +157,16 @@ export function liveKit(config: LiveKitConfig, timeoutMs = 3000): LiveKit {
 
     /** Create the room up front, because the server never creates rooms on join. */
     async createRoom(room, maxParticipants) {
-      await twirp('CreateRoom', { roomCreate: true }, {
-        name: room,
-        max_participants: maxParticipants,
-        empty_timeout: 90,
-        departure_timeout: 60,
-      });
+      await twirp(
+        'CreateRoom',
+        { roomCreate: true },
+        {
+          name: room,
+          max_participants: maxParticipants,
+          empty_timeout: 90,
+          departure_timeout: 60,
+        },
+      );
     },
 
     /** Delete the room and disconnect everyone in it. */

@@ -14,6 +14,7 @@ export function startRingtone(): () => void {
     const start = context.currentTime + delay;
     const sound = context.createOscillator();
     const volume = context.createGain();
+
     sound.frequency.value = pitch;
     volume.gain.setValueAtTime(0, start);
     volume.gain.linearRampToValueAtTime(0.15, start + 0.05);
