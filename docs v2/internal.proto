@@ -6,6 +6,7 @@ package circleup.internal.v1;
 // verified actor context where required using validated service credentials.
 service MembershipService {
   rpc CheckMembership(CheckMembershipRequest) returns (Membership);
+  rpc ListEligibleGroupMembers(ListEligibleGroupMembersRequest) returns (ListEligibleGroupMembersResponse);
 }
 
 service EligibilityService {
@@ -102,6 +103,19 @@ message Membership {
   string region = 5;
   optional string organization_id = 6;
   string currency = 7;
+}
+
+// page_size is 1 to 200. An empty page_token starts the first page.
+message ListEligibleGroupMembersRequest {
+  string group_id = 1;
+  uint32 page_size = 2;
+  string page_token = 3;
+}
+
+// user_ids contains current active members only; pass next_page_token unchanged.
+message ListEligibleGroupMembersResponse {
+  repeated string user_ids = 1;
+  string next_page_token = 2;
 }
 
 message CheckJoinEligibilityRequest {
