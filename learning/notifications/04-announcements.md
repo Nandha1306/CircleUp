@@ -34,10 +34,18 @@ The function arrives as a parameter. Its TypeScript return type
 `Promise<string[]>` means it will eventually supply a list of user IDs.
 `await` pauses this operation until Groups answers. The local launcher uses
 the existing member-only roster with an authenticated demo session. No
-credentials or recipient list travel in the announcement. A production
-lookup depends on Pavi's ListEligibleGroupMembers RPC. Only the Events and
-Notifications workloads should have access. It must return paginated current
-members of active groups. A failed lookup leaves the entry pending.
+credentials or recipient list travel in the announcement. Groups now implements
+[`ListEligibleGroupMembers`](../groups/09-eligible-member-list-rpc.md), which
+returns paginated active member IDs only when the group is enabled and meets
+its effective minimum-size policy. A disabled or forming group returns an
+empty page. The RPC allowlist must contain only the configured Events and
+Notifications client-certificate fingerprints.
+
+The production consumer is not yet wired to this RPC: its `currentMembers`
+dependency and production certificate/configuration still need integration.
+The local launcher continues to use the existing member-only HTTP roster
+fixture; it does not call the new RPC. A failed production lookup leaves the
+announcement entry pending.
 
 ```sql
 INSERT INTO announcement_receipts(envelope_id,group_id,event_id,occurrence_id)
