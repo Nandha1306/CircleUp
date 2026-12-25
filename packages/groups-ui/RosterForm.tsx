@@ -1,5 +1,6 @@
 import React, { useState, type ComponentType } from 'react';
 import { rosterEmails } from './roster';
+import { inviteLink } from './invite-link';
 
 /** The new circle plus one private invitation link per email. */
 type Created = {
@@ -12,12 +13,13 @@ type Props = {
   Button: ComponentType<{ label: string; press: () => void; disabled: boolean }>;
   Field: ComponentType<{ label: string; value: string; change: (value: string) => void }>;
   Line: ComponentType<{ text: string }>;
+  webOrigin?: string;
   create: (name: string, roster: string) => Promise<Created>;
   selected: (id: string) => Promise<void>;
 };
 
 /** Preview explicit recipients before issuing recipient-bound invitations. */
-export function Roster({ Button, Field, Line, create, selected }: Props) {
+export function Roster({ Button, Field, Line, webOrigin, create, selected }: Props) {
   const [name, setName] = useState('');
   const [text, setText] = useState('');
   const [preview, setPreview] = useState<string[]>([]);
@@ -59,7 +61,7 @@ export function Roster({ Button, Field, Line, create, selected }: Props) {
             }
           />
           {created.invitations.map(invite => (
-            <Line key={invite.email} text={invite.email + ' — ' + invite.link} />
+            <Line key={invite.email} text={invite.email + ' — ' + inviteLink(invite.link, webOrigin)} />
           ))}
         </>
       ) : (
