@@ -5,6 +5,7 @@ import { enqueueRevocation } from '../events/repository.js';
 import type { GuardianFacts } from '../guardians/rules.js';
 import type { RefreshRecord, SessionRecord, SessionWriter } from './types.js';
 
+/** A refresh credential with its login, both read under lock. */
 interface LockedRefresh {
   session: SessionRecord;
   refresh: RefreshRecord;
@@ -13,7 +14,7 @@ interface LockedRefresh {
 /** SQL operations on the connection owned by the surrounding transaction. */
 export class SessionQueries implements SessionWriter {
   /** Reuse a reserved connection so registration and session writes commit together. */
-  constructor(private readonly client: PoolClient) { }
+  constructor(private readonly client: PoolClient) {}
 
   /** Insert one login family and its initial protected refresh generation. */
   async createSession(session: SessionRecord, refresh: RefreshRecord): Promise<void> {
@@ -22,6 +23,7 @@ export class SessionQueries implements SessionWriter {
       'INSERT INTO identity.sessions(id,account_id,expires_at) VALUES($1,$2,$3)',
       [session.id, session.accountId, session.expiresAt],
     );
+
     // Await the second insert: a failure must propagate to the surrounding rollback.
     await this.addRefresh(refresh);
   }
@@ -35,13 +37,17 @@ export class SessionQueries implements SessionWriter {
 
   /** Read the birth date and whether any parent link is approved right now. */
   async guardianFacts(accountId: string): Promise<GuardianFacts> {
-    const facts = (await this.client.query<GuardianFacts>(
-      `SELECT a.date_of_birth::text AS "dateOfBirth",EXISTS(
+    const facts = (
+      await this.client.query<GuardianFacts>(
+        `SELECT a.date_of_birth::text AS "dateOfBirth",EXISTS(
          SELECT 1 FROM identity.guardian_links l WHERE l.child_id=a.id AND l.status='ACTIVE'
        ) AS "hasGuardian" FROM identity.accounts a WHERE a.id=$1`,
-      [accountId],
-    )).rows[0];
+        [accountId],
+      )
+    ).rows[0];
+
     if (!facts) throw new Error('Session account is missing');
+
     return facts;
   }
 
@@ -58,35 +64,39 @@ export class SessionQueries implements SessionWriter {
   async lockRefresh(digest: string): Promise<LockedRefresh | undefined> {
     // JOIN finds the owning account/family. AS maps SQL names to TypeScript field names.
     // FOR UPDATE OF s serializes every refresh generation belonging to this family.
-    const session = (await this.client.query<SessionRecord>(
-      `SELECT s.id,s.account_id AS "accountId",a.email,
+    const session = (
+      await this.client.query<SessionRecord>(
+        `SELECT s.id,s.account_id AS "accountId",a.email,
               s.expires_at AS "expiresAt",s.revoked_at AS "revokedAt"
        FROM identity.sessions s
        JOIN identity.refresh_credentials r ON r.session_id=s.id
        JOIN identity.accounts a ON a.id=s.account_id
        WHERE r.digest=$1 FOR UPDATE OF s`,
-      [digest],
-    )).rows[0];
+        [digest],
+      )
+    ).rows[0];
 
     // rows[0] is absent for an unknown digest; do not create a session for it.
     if (!session) return undefined;
 
     // A separate statement sees the winning request's used_at under READ COMMITTED.
-    const refresh = (await this.client.query<RefreshRecord>(
-      `SELECT digest,session_id AS "sessionId",expires_at AS "expiresAt",used_at AS "usedAt"
+    const refresh = (
+      await this.client.query<RefreshRecord>(
+        `SELECT digest,session_id AS "sessionId",expires_at AS "expiresAt",used_at AS "usedAt"
        FROM identity.refresh_credentials WHERE digest=$1`,
-      [digest],
-    )).rows[0];
+        [digest],
+      )
+    ).rows[0];
 
     return refresh ? { session, refresh } : undefined;
   }
 
   /** Mark a generation used while the family lock prevents concurrent rotation. */
   async useRefresh(digest: string, now: Date): Promise<void> {
-    await this.client.query(
-      'UPDATE identity.refresh_credentials SET used_at=$2 WHERE digest=$1',
-      [digest, now],
-    );
+    await this.client.query('UPDATE identity.refresh_credentials SET used_at=$2 WHERE digest=$1', [
+      digest,
+      now,
+    ]);
   }
 
   /** Persist revocation for this login only; unrelated device sessions remain active. */
@@ -97,13 +107,18 @@ export class SessionQueries implements SessionWriter {
        RETURNING account_id AS "accountId"`,
       [sessionId, now],
     );
+
     const account = changed.rows[0];
     if (!account) return;
 
     await enqueueRevocation(this.client, {
       id: randomUUID(),
-      type: 'account.revoked', version: 1, source: 'identity',
-      occurredAt: now.toISOString(), subject: account.accountId, requestId,
+      type: 'account.revoked',
+      version: 1,
+      source: 'identity',
+      occurredAt: now.toISOString(),
+      subject: account.accountId,
+      requestId,
       data: { userId: account.accountId, sessionId },
     });
   }
@@ -112,7 +127,7 @@ export class SessionQueries implements SessionWriter {
 /** Own connection acquisition and transaction lifecycle; session decisions live in SessionService. */
 export class SessionRepository {
   /** Reuse Identity's pool rather than creating another database owner. */
-  constructor(private readonly pool: Pool) { }
+  constructor(private readonly pool: Pool) {}
 
   /** Fail readiness if the session migration has not been applied. */
   async ready(): Promise<void> {
@@ -125,13 +140,15 @@ export class SessionRepository {
 
   /** Read current family state so a valid JWT signature cannot bypass logout/replay revocation. */
   async find(sessionId: string): Promise<SessionRecord | undefined> {
-    return (await this.pool.query<SessionRecord>(
-      `SELECT s.id,s.account_id AS "accountId",a.email,
+    return (
+      await this.pool.query<SessionRecord>(
+        `SELECT s.id,s.account_id AS "accountId",a.email,
               s.expires_at AS "expiresAt",s.revoked_at AS "revokedAt"
        FROM identity.sessions s JOIN identity.accounts a ON a.id=s.account_id
        WHERE s.id=$1`,
-      [sessionId],
-    )).rows[0];
+        [sessionId],
+      )
+    ).rows[0];
   }
 
   /** Commit callback outcomes, roll back thrown failures and always release the connection. */
@@ -143,7 +160,9 @@ export class SessionRepository {
       await client.query('BEGIN');
       // work is supplied by the service; returning from it commits, throwing rolls back.
       const result = await work(new SessionQueries(client));
+
       await client.query('COMMIT');
+
       return result;
     } catch (error) {
       await client.query('ROLLBACK');

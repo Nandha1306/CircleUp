@@ -1,5 +1,6 @@
 import { getPool } from '../db.js';
 
+/** One notification as the API returns it. */
 export interface Notification {
   id: string;
   kind: string;
@@ -9,16 +10,19 @@ export interface Notification {
   groupId?: string;
 }
 
+/** One page of notifications. */
 export interface NotificationPage {
   items: Notification[];
   nextCursor?: string;
 }
 
+/** Position of the last item already shown. */
 export interface NotificationCursor {
   createdAt: string;
   id: string;
 }
 
+/** One row as the database returns it. */
 interface NotificationRow {
   id: string;
   kind: string;
@@ -28,6 +32,7 @@ interface NotificationRow {
   group_id: string | null;
 }
 
+/** Return a user's notifications, newest first, one page at a time. */
 export async function listNotifications(
   userId: string,
   limit = 25,

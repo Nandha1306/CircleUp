@@ -27,4 +27,6 @@ APISIX. Local Calls also starts LiveKit, so keep ports 7880 through 7882 free.
 5. [Create and vote in group polls](05-polls.md) covers CU-074, its database
    transactions, safe realtime invalidations and verification.
 
-7. [Poll screens](07-poll-screens.md) covers CU-123 and its dependency on poll closure.
+6. [Close polls and update live views](06-poll-closing.md) covers CU-075,
+   final snapshots, automatic closure and the inbox dependency.
+7. [Poll screens](07-poll-screens.md) covers CU-123 and uses the poll closure from lesson 06.

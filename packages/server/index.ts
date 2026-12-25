@@ -4,10 +4,11 @@ import { join } from 'node:path';
 import { createServer as httpServer } from 'node:http';
 import { createServer as httpsServer } from 'node:https';
 
+/** Build a Fastify app with health checks and the right HTTP or mTLS listener. */
 export function createService(
   name: string,
   register: (app: FastifyInstance) => void,
-  readinessCheck?: () => Promise<void>
+  readinessCheck?: () => Promise<void>,
 ) {
   const local = process.env.CIRCLEUP_LOCAL === '1';
 
@@ -16,36 +17,54 @@ export function createService(
   }
 
   const app = Fastify({
+    // Outside local mode every caller must present a certificate signed by our CA (mTLS).
     serverFactory(handler) {
       if (local) {
         const directory = process.env.CIRCLEUP_LOCAL_TLS_DIR;
-        return directory ? httpsServer({ key: readFileSync(join(directory, 'key.pem')),
-          cert: readFileSync(join(directory, 'cert.pem')),
-          ...(process.env.CIRCLEUP_LOCAL_MTLS === '1' ? {
-            ca: readFileSync(join(directory, 'ca.pem')), requestCert: true, rejectUnauthorized: true,
-          } : {}),
-        }, handler) : httpServer(handler);
+
+        return directory
+          ? httpsServer(
+              {
+                key: readFileSync(join(directory, 'key.pem')),
+                cert: readFileSync(join(directory, 'cert.pem')),
+                ...(process.env.CIRCLEUP_LOCAL_MTLS === '1'
+                  ? {
+                      ca: readFileSync(join(directory, 'ca.pem')),
+                      requestCert: true,
+                      rejectUnauthorized: true,
+                    }
+                  : {}),
+              },
+              handler,
+            )
+          : httpServer(handler);
       }
 
-      return httpsServer({
-        key: readFileSync('/run/tls/key.pem'),
-        cert: readFileSync('/run/tls/cert.pem'),
-        ca: readFileSync('/run/tls/ca.pem'),
-        requestCert: true,
-        rejectUnauthorized: true,
-      }, handler);
-    },
-    logger: process.env.NODE_ENV === 'test'
-      ? false
-      : {
-          redact: [
-            'req.headers.authorization',
-            'req.headers.cookie',
-            'req.headers["upload-token"]',
-          ],
+      return httpsServer(
+        {
+          key: readFileSync('/run/tls/key.pem'),
+          cert: readFileSync('/run/tls/cert.pem'),
+          ca: readFileSync('/run/tls/ca.pem'),
+          requestCert: true,
+          rejectUnauthorized: true,
         },
+        handler,
+      );
+    },
+    logger:
+      process.env.NODE_ENV === 'test'
+        ? false
+        : {
+            // Keep tokens and cookies out of the logs.
+            redact: [
+              'req.headers.authorization',
+              'req.headers.cookie',
+              'req.headers["upload-token"]',
+            ],
+          },
   });
 
+  // healthz: the process is up. readyz: its dependencies work too.
   app.get('/healthz', () => ({
     service: name,
     status: 'ok',
@@ -72,20 +91,20 @@ export function createService(
   });
 
   register(app);
+
   return app;
 }
 
+/** Listen on the port and close cleanly on Ctrl+C or container stop. */
 export async function start(
   name: string,
   port: number,
   register: (app: FastifyInstance) => void,
-  readinessCheck?: () => Promise<void>
+  readinessCheck?: () => Promise<void>,
 ) {
   const app = createService(name, register, readinessCheck);
 
-  const host = process.env.CIRCLEUP_LOCAL === '1'
-    ? '127.0.0.1'
-    : '0.0.0.0';
+  const host = process.env.CIRCLEUP_LOCAL === '1' ? '127.0.0.1' : '0.0.0.0';
 
   await app.listen({ port, host });
 

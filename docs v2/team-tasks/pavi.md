@@ -6,6 +6,12 @@ Hi Pavi, here is the plan to finish CircleUp for the demo on 28 December.
 
 **Your area:** groups, location and the real map.
 
+Follow [the approved demo decisions](approved-demo-decisions.md) where these
+older allocations differ. You own the member-list RPC required by CU-075
+inbox notifications and review CU-123. Confirm radius, accuracy and consent
+before building arrival alerts or teacher tracking. Help the first-priority
+two-phone app/location/call test on 25 December morning.
+
 **Tonight (23 Dec)**
 - APP-US-019: fix the group size limit bug in roster creation.
 - Start CU-116: the real map and real browser location. Help Mohan with map access (CU-134).

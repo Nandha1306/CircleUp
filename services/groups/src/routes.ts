@@ -3,29 +3,30 @@ import type { FastifyInstance } from 'fastify';
 import { installSnapshotValidators } from '../../../packages/server/policy-http.js';
 import cors from '@fastify/cors';
 
-import {
-  createGroup,
-  listGroups,
-  getGroupById,
-} from './repositories/group.repository.js';
+import { createGroup, listGroups, getGroupById } from './repositories/group.repository.js';
 
 import { checkDatabaseConnection, getPool } from './db.js';
 import { actor, registerActions } from './actions.js';
 import { installMembers, memberMode } from '../../../packages/member-auth/requests.js';
 import { producerEnabled } from '../../../packages/events/producer.js';
+
+/** Body of the create-group request. */
 interface CreateGroupBody {
   name: string;
   currency?: string;
 }
 
+/** URL parameters of a single-group request. */
 interface GroupParams {
   groupId: string;
 }
 
+/** Register the Groups HTTP API. */
 export function register(app: FastifyInstance) {
   installSnapshotValidators(app);
   const realMembers = memberMode();
   if (realMembers) installMembers(app);
+
   app.addHook('onRequest', async (request, reply) => {
     if (request.routeOptions.url === '/readyz') {
       try {
@@ -36,12 +37,15 @@ export function register(app: FastifyInstance) {
       }
     }
   });
+
   // Enable deployed APIs only with real member verification; retain isolated local fixtures.
   if (
-    !realMembers && (process.env.CIRCLEUP_LOCAL !== '1' || process.env.NODE_ENV === 'production')
+    !realMembers &&
+    (process.env.CIRCLEUP_LOCAL !== '1' || process.env.NODE_ENV === 'production')
   ) {
     return;
   }
+
   app.register(cors, {
     origin: [
       'http://127.0.0.1:8085',
@@ -53,15 +57,15 @@ export function register(app: FastifyInstance) {
     exposedHeaders: ['ETag'],
   });
 
+  // Every /v1 request needs a caller.
   app.addHook('preHandler', async (request, reply) => {
-    if (
-      request.url.startsWith('/v1/') &&
-      request.method !== 'OPTIONS' &&
-      !actor(request)
-    )
+    if (request.url.startsWith('/v1/') && request.method !== 'OPTIONS' && !actor(request)) {
       return reply.code(401).send();
+    }
   });
+
   registerActions(app);
+
   app.post<{ Body: { name: string; roster: string } }>(
     '/v1/groups/roster',
     {
@@ -78,9 +82,13 @@ export function register(app: FastifyInstance) {
       },
     },
     async (request, reply) => {
-      if (!request.body.name.trim()) return reply.code(400).send({ message: 'Group name cannot be empty' });
+      if (!request.body.name.trim()) {
+        return reply.code(400).send({ message: 'Group name cannot be empty' });
+      }
+
       const user = actor(request)!;
       const result = await createRosterGroup(request.body.name, request.body.roster, user);
+
       return reply.header('Cache-Control', 'no-store').code(201).send(result);
     },
   );
@@ -117,12 +125,7 @@ export function register(app: FastifyInstance) {
         });
       }
 
-      const group = await createGroup(
-        name.trim(),
-        currency,
-        actor(request)!.id,
-        'IN',
-      );
+      const group = await createGroup(name.trim(), currency, actor(request)!.id, 'IN');
 
       return reply.code(201).send(group);
     },
@@ -130,9 +133,7 @@ export function register(app: FastifyInstance) {
 
   // 2. List Groups
   app.get('/v1/groups', async (request, reply) => {
-    const groups = await listGroups(
-      actor(request)!.id,
-    );
+    const groups = await listGroups(actor(request)!.id);
 
     return reply.code(200).send(groups);
   });
@@ -157,10 +158,7 @@ export function register(app: FastifyInstance) {
     async (request, reply) => {
       const { groupId } = request.params;
 
-      const group = await getGroupById(
-        groupId,
-        actor(request)!.id,
-      );
+      const group = await getGroupById(groupId, actor(request)!.id);
 
       if (!group) {
         return reply.code(404).send({

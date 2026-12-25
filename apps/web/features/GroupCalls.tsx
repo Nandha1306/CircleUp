@@ -6,13 +6,19 @@ import { useCallRinging } from './CallRinging';
 import type { MemberSessionAccess } from '../../../packages/member-ui/session';
 
 /** Connect the shared call screen to this web app's session and service address. */
-export function GroupCalls({ groupId, members, version, session }: {
+export function GroupCalls({
+  groupId,
+  members,
+  version,
+  session,
+}: {
   groupId: string;
   members: CallMember[];
   version: number;
   session: MemberSessionAccess;
 }) {
   const calls = useCallRinging();
+
   const api = useMemo(
     () => createCallApi({ origin: import.meta.env.VITE_CALLS_ORIGIN ?? '', groupId, session }),
     [groupId, session],

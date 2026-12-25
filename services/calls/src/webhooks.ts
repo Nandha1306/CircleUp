@@ -45,15 +45,22 @@ async function finished(pool: Pool, callId: string): Promise<void> {
 }
 
 /** Apply one verified message; the same message twice, or out of order, does no harm. */
-export async function applyRoomEvent(pool: Pool, liveKit: LiveKit, event: RoomEvent): Promise<void> {
+export async function applyRoomEvent(
+  pool: Pool,
+  liveKit: LiveKit,
+  event: RoomEvent,
+): Promise<void> {
   const { type, room, userId, reason, at } = event;
 
   if (!uuid.test(room)) return;
   if (type === 'room_finished') return finished(pool, room);
   if (!userId || !uuid.test(userId)) return;
   if (type === 'participant_joined') return joined(pool, liveKit, room, userId);
+
   // A lost connection keeps the sweeper's full waiting time.
-  if (type === 'participant_left' && reason === 'CLIENT_INITIATED') return left(pool, room, userId, at);
+  if (type === 'participant_left' && reason === 'CLIENT_INITIATED') {
+    return left(pool, room, userId, at);
+  }
 }
 
 /** Receive LiveKit's messages. LiveKit has no member token; its signature is the proof. */
@@ -61,8 +68,14 @@ export function webhookRoute(app: FastifyInstance, pool: Pool, liveKit: LiveKit)
   app.register(async scope => {
     // The signature covers the exact bytes, so the body must not be parsed first.
     scope.removeAllContentTypeParsers();
-    scope.addContentTypeParser('application/webhook+json', { parseAs: 'buffer' },
-      (_request, body, done) => { done(null, body); });
+
+    scope.addContentTypeParser(
+      'application/webhook+json',
+      { parseAs: 'buffer' },
+      (_request, body, done) => {
+        done(null, body);
+      },
+    );
 
     scope.post(webhookPath, { bodyLimit: 65_536 }, async (request, reply) => {
       const event = Buffer.isBuffer(request.body)

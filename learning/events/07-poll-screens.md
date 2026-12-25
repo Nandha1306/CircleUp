@@ -1,12 +1,11 @@
 # 07. Poll screens
 
-Previous: [Create and vote in group polls](05-polls.md) · [Index](README.md)
+Previous: [Close polls and update live views](06-poll-closing.md) · [Index](README.md)
 
 CU-123 adds poll screens to the member web and mobile apps. The screens use the
-create, list, detail and vote APIs from lesson 05. Closing requires
-[PR 83](https://github.com/Nandha1306/CircleUp/pull/83), which supplies the close
-route and final result fields. This screen branch does not include that
-backend change. Until it is available, closing can return an unavailable error.
+create, list, detail and vote APIs from lesson 05. Closing uses
+the close route and final result fields from
+[lesson 06](06-poll-closing.md).
 
 ## Before and after
 
@@ -124,8 +123,8 @@ phone widths. It covers loading, empty and error states, creation, retry,
 voting, confirmation, final results, pagination and access changes. A browser
 fixture also rejects session access after a poll loads to check that its
 details disappear. A browser
-width check does not verify a physical phone. Gateway integration also needs
-the closing backend from PR 83.
+width check does not verify a physical phone. It does not exercise the closing
+backend through the gateway either.
 
 Rendered component fixtures with synthetic data:
 
@@ -155,8 +154,8 @@ On `feat/cu-123-poll-screens`, created from release `61467e3`:
   the alternate host's Events origin and credential-denial corrections. This verifies a JavaScript
   bundle, not an installable Android application or physical-device behavior.
 
-Full UI integration with the closing backend still requires PR 83 to be
-merged and available through the gateway. Physical-phone acceptance and
+The closing backend (PR 83) is merged, but the screens have not yet been tested
+against it through the gateway. Physical-phone acceptance and
 Pavi's CU-123 review remain pending. Pavi's member-list RPC is a dependency
 of CU-075 inbox delivery, not of these poll screens. No backend or contract
 changes are included in this branch.

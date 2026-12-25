@@ -1,5 +1,9 @@
 import type { FastifyRequest } from 'fastify';
-import { adminFor, memberFor, requirePolicyAdmin } from '../../../packages/member-auth/requests.js';
+import {
+  adminFor,
+  memberFor,
+  requirePolicyAdmin
+} from '../../../packages/member-auth/requests.js';
 import type { MediaAccess, Membership } from './access.js';
 import { MediaError } from './errors.js';
 
@@ -18,6 +22,7 @@ export function memberAccess(peer: {
       if (!request || adminFor(request)?.userId !== userId) {
         throw new MediaError(403, 'ADMIN_REQUIRED', 'Scoped administrator required');
       }
+
       try {
         requirePolicyAdmin(request, 'media', scope);
       } catch {

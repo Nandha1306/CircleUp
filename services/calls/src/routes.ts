@@ -2,7 +2,15 @@ import type { FastifyInstance, FastifyRequest } from 'fastify';
 import cors from '@fastify/cors';
 import pg from 'pg';
 import { installMembers, memberFor, memberMode } from '../../../packages/member-auth/requests.js';
-import { activeCall, declineCall, endCall, joinCall, leaveCall, startCall, type Actor } from './calls.js';
+import {
+  activeCall,
+  declineCall,
+  endCall,
+  joinCall,
+  leaveCall,
+  startCall,
+  type Actor,
+} from './calls.js';
 import { controlConfig, eventCallStarter, startControl } from './control.js';
 import { fail } from './errors.js';
 import { liveKit, liveKitConfig, type LiveKit } from './livekit.js';
@@ -13,6 +21,7 @@ import { webhookPath, webhookRoute } from './webhooks.js';
 
 const uuid = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
+/** Parts that tests may replace. */
 export interface CallsDependencies {
   liveKit?: LiveKit;
   membership?: Membership;
@@ -34,7 +43,9 @@ function userOf(request: FastifyRequest): string {
 function retryKey(request: FastifyRequest): string {
   const key = request.headers['idempotency-key'];
 
-  if (typeof key !== 'string' || key.length < 16 || key.length > 512) return fail(400, 'INVALID_RETRY_KEY');
+  if (typeof key !== 'string' || key.length < 16 || key.length > 512) {
+    return fail(400, 'INVALID_RETRY_KEY');
+  }
 
   return key;
 }
@@ -44,7 +55,9 @@ export function register(app: FastifyInstance, dependencies: CallsDependencies =
   const realMembers = memberMode();
 
   // Without a real verifier the service exposes nothing outside local development.
-  if (!realMembers && (process.env.CIRCLEUP_LOCAL !== '1' || process.env.NODE_ENV === 'production')) return;
+  if (!realMembers && (process.env.CIRCLEUP_LOCAL !== '1' || process.env.NODE_ENV === 'production')) {
+    return;
+  }
 
   const connectionString = process.env.CALLS_DATABASE_URL;
 
@@ -55,6 +68,7 @@ export function register(app: FastifyInstance, dependencies: CallsDependencies =
         return reply.code(503).send({ service: 'calls', status: 'unavailable' });
       }
     });
+
     return;
   }
 
@@ -62,6 +76,7 @@ export function register(app: FastifyInstance, dependencies: CallsDependencies =
   const membership = dependencies.membership ?? groupsMembership();
   const control = controlConfig();
   const pool = new pg.Pool({ connectionString, max: 10, connectionTimeoutMillis: 5000 });
+
   pool.on('error', () => app.log.warn('Calls database unavailable'));
 
   // LiveKit is not a member: the webhook route checks LiveKit's own signature.
@@ -96,20 +111,25 @@ export function register(app: FastifyInstance, dependencies: CallsDependencies =
 
     if (status === 503) request.log.warn('Calls request could not be completed');
 
-    return reply.code(status).type('application/problem+json').send({
-      type: `urn:circleup:error:${status}`,
-      status,
-      code: status === 503 ? 'DEPENDENCY_UNAVAILABLE' : code ?? 'INVALID_REQUEST',
-      title: 'Call request failed',
-      requestId: request.id,
-    });
+    return reply
+      .code(status)
+      .type('application/problem+json')
+      .send({
+        type: `urn:circleup:error:${status}`,
+        status,
+        code: status === 503 ? 'DEPENDENCY_UNAVAILABLE' : code ?? 'INVALID_REQUEST',
+        title: 'Call request failed',
+        requestId: request.id,
+      });
   });
 
   let controlServer: Awaited<ReturnType<typeof startControl>> | undefined;
 
   // Share this service's database, LiveKit and Groups connections with the private listener.
   app.addHook('onReady', async () => {
-    if (control) controlServer = await startControl(eventCallStarter(pool, rooms, membership), control);
+    if (control) {
+      controlServer = await startControl(eventCallStarter(pool, rooms, membership), control);
+    }
   });
 
   let timer: NodeJS.Timeout | undefined;
@@ -123,8 +143,11 @@ export function register(app: FastifyInstance, dependencies: CallsDependencies =
       // Skip a tick while the previous pass is still working.
       running ??= sweep(pool, rooms, membership)
         .catch(() => app.log.warn('Call sweeper will retry'))
-        .finally(() => { running = undefined; });
+        .finally(() => {
+          running = undefined;
+        });
     }, sweepMs);
+
     timer.unref();
   });
 
@@ -141,7 +164,9 @@ export function register(app: FastifyInstance, dependencies: CallsDependencies =
     const userId = userOf(request);
     const { groupId, callId } = request.params as { groupId: string; callId?: string };
 
-    if (!uuid.test(groupId) || (callId !== undefined && !uuid.test(callId))) return fail(400, 'INVALID_ID');
+    if (!uuid.test(groupId) || (callId !== undefined && !uuid.test(callId))) {
+      return fail(400, 'INVALID_ID');
+    }
 
     const actor: Actor = {
       userId,
@@ -158,7 +183,11 @@ export function register(app: FastifyInstance, dependencies: CallsDependencies =
     const { actor, groupId } = await member(request, true);
     const body = request.body as { mode?: unknown } | undefined;
 
-    if (!body || Object.keys(body).length !== 1 || (body.mode !== 'audio' && body.mode !== 'video')) {
+    if (
+      !body ||
+      Object.keys(body).length !== 1 ||
+      (body.mode !== 'audio' && body.mode !== 'video')
+    ) {
       return fail(400, 'INVALID_REQUEST');
     }
 
@@ -194,6 +223,7 @@ export function register(app: FastifyInstance, dependencies: CallsDependencies =
 
   app.post(base + '/:callId/decline', async (request, reply) => {
     const { actor, groupId, callId } = await member(request, false);
+
     await declineCall(pool, actor, { groupId, callId, requestId: request.id });
 
     return reply.code(204).send();
@@ -201,6 +231,7 @@ export function register(app: FastifyInstance, dependencies: CallsDependencies =
 
   app.delete(base + '/:callId/participation', async (request, reply) => {
     const { actor, groupId, callId } = await member(request, false);
+
     await leaveCall(pool, rooms, actor, { groupId, callId, requestId: request.id });
 
     return reply.code(204).send();
@@ -208,6 +239,7 @@ export function register(app: FastifyInstance, dependencies: CallsDependencies =
 
   app.delete(base + '/:callId', async (request, reply) => {
     const { actor, groupId, callId } = await member(request, false);
+
     await endCall(pool, rooms, actor, { groupId, callId, requestId: request.id });
 
     return reply.code(204).send();

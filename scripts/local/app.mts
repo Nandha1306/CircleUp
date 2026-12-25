@@ -39,6 +39,7 @@ import { OutboxRepository } from '../../services/identity/src/events/repository'
 import { OutboxPublisher } from '../../services/identity/src/events/publisher';
 import { RevocationRepository } from '../../services/realtime/src/events/repository';
 import { RevocationConsumer } from '../../services/realtime/src/events/consumer';
+import { closeDuePolls } from '../../services/events/src/poll-closing';
 import { ProducerOutbox } from '../../packages/events/producer';
 
 if (process.env.NODE_ENV === 'production') throw new Error('Local app cannot start in production');
@@ -318,6 +319,7 @@ const worker = (async () => {
       await expensePublisher.ready();
       await expenseEvents.ready();
       await expensePublisher.tick(body => expenseEvents.publish(body));
+      await closeDuePolls(eventPool);
       await pollPublisher.ready();
       await pollEvents.ready();
       await pollPublisher.tick(body => pollEvents.publish(body));
@@ -634,7 +636,14 @@ for (const signal of ['SIGINT', 'SIGTERM'] as const)
     void close().then(() => process.exit(0));
   });
 
-if (process.env.CU074_ACCEPTANCE === '1') {
+if (process.env.CU075_ACCEPTANCE === '1') {
+  try {
+    const { verifyPollClosing } = await import('../../tests/acceptance/poll-closing-live');
+    await verifyPollClosing(providers, gateway.origin, eventUrl, eventPool);
+  } finally {
+    await close();
+  }
+} else if (process.env.CU074_ACCEPTANCE === '1') {
   try {
     const { verifyPolls } = await import('../../tests/acceptance/polls-live');
     await verifyPolls(providers, gateway.origin, eventUrl);

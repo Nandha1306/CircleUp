@@ -5,16 +5,26 @@ import { createRealtime } from './app.js';
 async function main(): Promise<void> {
   const dependencies = await configuredDependencies();
   let app;
+
   try {
     await dependencies.ready();
     const local = process.env.CIRCLEUP_LOCAL === '1';
+
     app = createRealtime(dependencies, local);
     await app.listen({ port: 8104, host: local ? '127.0.0.1' : '0.0.0.0' });
-    for (const signal of ['SIGINT', 'SIGTERM']) process.once(signal, () => void app!.close());
+
+    for (const signal of ['SIGINT', 'SIGTERM']) {
+      process.once(signal, () => void app!.close());
+    }
+
     console.log('Realtime listening on port 8104');
   } catch (error) {
-    if (app) await app.close();
-    else await dependencies.close();
+    if (app) {
+      await app.close();
+    } else {
+      await dependencies.close();
+    }
+
     throw error;
   }
 }

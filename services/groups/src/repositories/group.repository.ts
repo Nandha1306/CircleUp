@@ -2,73 +2,69 @@ import { getPool } from '../db.js';
 import { queueGroupChange } from '../../../../packages/events/producer.js';
 
 // Create a new group and assign the creator as owner
-export async function createGroup(
-    name: string,
-    currency: string,
-    userId: string,
-    region: string
-) {
-    // Obtain a database connection from the pool
-    const client = await getPool().connect();
+/** Create a group, make the creator its owner and queue the change event. */
+export async function createGroup(name: string, currency: string, userId: string, region: string) {
+  // Obtain a database connection from the pool
+  const client = await getPool().connect();
 
-    try {
-        // Start a database transaction
-        await client.query('BEGIN');
-        await client.query("SELECT pg_advisory_xact_lock_shared(hashtext('groups:scoped-policy'))");
+  try {
+    // Start a database transaction
+    await client.query('BEGIN');
+    await client.query("SELECT pg_advisory_xact_lock_shared(hashtext('groups:scoped-policy'))");
 
-        // Insert the group and return its details
-        const result = await client.query(
-            `INSERT INTO groups (name, currency, region)
+    // Insert the group and return its details
+    const result = await client.query(
+      `INSERT INTO groups (name, currency, region)
              VALUES ($1, $2, $3)
              RETURNING id, name, currency, region, organization_id`,
-            [name, currency, region]
-        );
+      [name, currency, region],
+    );
 
-        // Get the newly created group
-        const group = result.rows[0];
-        const { rows: [policy] } = await client.query(
-          "SELECT (settings->>'groupMin')::int AS min_size FROM group_effective_policy($1,$2)",
-          [group.region, group.organization_id],
-        );
+    // Get the newly created group
+    const group = result.rows[0];
 
-        // Add the creator as the group owner
-        await client.query(
-            `INSERT INTO memberships (group_id, user_id, role)
+    const {
+      rows: [policy],
+    } = await client.query(
+      "SELECT (settings->>'groupMin')::int AS min_size FROM group_effective_policy($1,$2)",
+      [group.region, group.organization_id],
+    );
+
+    // Add the creator as the group owner
+    await client.query(
+      `INSERT INTO memberships (group_id, user_id, role)
              VALUES ($1, $2, 'owner')`,
-            [group.id, userId]
-        );
+      [group.id, userId],
+    );
 
-        await queueGroupChange(client, 'groups', group.id, { userId, action: 'joined', revision: 1 });
-        // Save the transaction changes
-        await client.query('COMMIT');
+    await queueGroupChange(client, 'groups', group.id, { userId, action: 'joined', revision: 1 });
+    // Save the transaction changes
+    await client.query('COMMIT');
 
-        // Return the created group with its initial status
-        return {
-            id: group.id,
-            name: group.name,
-            currency: group.currency,
-            status: policy.min_size <= 1 ? 'active' : 'forming',
-            ownerId: userId,
-            memberCount: 1
-        };
-
-    } catch (error) {
-        // Undo the transaction if an error occurs
-        await client.query('ROLLBACK');
-        throw error;
-
-    } finally {
-        // Release the database connection back to the pool
-        client.release();
-    }
+    // Return the created group with its initial status
+    return {
+      id: group.id,
+      name: group.name,
+      currency: group.currency,
+      status: policy.min_size <= 1 ? 'active' : 'forming',
+      ownerId: userId,
+      memberCount: 1,
+    };
+  } catch (error) {
+    // Undo the transaction if an error occurs
+    await client.query('ROLLBACK');
+    throw error;
+  } finally {
+    // Release the database connection back to the pool
+    client.release();
+  }
 }
 
 // Retrieve all groups where the user is an active member
-export async function listGroups(
-    userId: string
-) {
-    const result = await getPool().query(
-        `SELECT
+/** Every group where the user is an active member. */
+export async function listGroups(userId: string) {
+  const result = await getPool().query(
+    `SELECT
             g.id,
             g.name,
             g.currency,
@@ -109,22 +105,20 @@ export async function listGroups(
         -- Group membership records and sort by newest group
         GROUP BY g.id, owner.user_id
         ORDER BY g.created_at DESC`,
-        [userId]
-    );
+    [userId],
+  );
 
-    // Return the list of matching groups
-    return {
-        items: result.rows
-    };
+  // Return the list of matching groups
+  return {
+    items: result.rows,
+  };
 }
 
 // Retrieve a specific group by its ID
-export async function getGroupById(
-    groupId: string,
-    userId: string
-) {
-    const result = await getPool().query(
-        `SELECT
+/** One group, or null if the user is not an active member of it. */
+export async function getGroupById(groupId: string, userId: string) {
+  const result = await getPool().query(
+    `SELECT
             g.id,
             g.name,
             g.currency,
@@ -167,9 +161,9 @@ export async function getGroupById(
 
         -- Combine membership records into a single group result
         GROUP BY g.id, owner.user_id`,
-        [groupId, userId]
-    );
+    [groupId, userId],
+  );
 
-    // Return the matching group or null if not found
-    return result.rows[0] ?? null;
+  // Return the matching group or null if not found
+  return result.rows[0] ?? null;
 }

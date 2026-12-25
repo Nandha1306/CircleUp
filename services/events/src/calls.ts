@@ -2,6 +2,7 @@ import * as grpc from '@grpc/grpc-js';
 import { loadSync } from '@grpc/proto-loader';
 import { readFileSync } from 'node:fs';
 
+/** Fields of the StartEventCall request. */
 type Request = {
   groupId: string;
   eventId: string;
@@ -10,6 +11,7 @@ type Request = {
   video: boolean;
 };
 
+/** Calls' reply; the 64-bit time arrives as an object with toString(). */
 type Reply = { callId: string; expiresAtUnixMs: { toString(): string } };
 type Tls = { caPath: string; certPath: string; keyPath: string };
 
@@ -22,9 +24,14 @@ export class EventCalls {
   constructor(address: string, tls: Tls) {
     if (!/^[a-zA-Z0-9.-]+:\d+$/.test(address)) throw Error('Invalid Calls address');
 
-    this.client = new grpc.Client(address, grpc.credentials.createSsl(
-      readFileSync(tls.caPath), readFileSync(tls.keyPath), readFileSync(tls.certPath),
-    ));
+    this.client = new grpc.Client(
+      address,
+      grpc.credentials.createSsl(
+        readFileSync(tls.caPath),
+        readFileSync(tls.keyPath),
+        readFileSync(tls.certPath),
+      ),
+    );
 
     const service = loadSync('docs v2/internal.proto', { enums: String, defaults: true })[
       'circleup.internal.v1.CallControlService'
@@ -44,11 +51,20 @@ export class EventCalls {
         { deadline: Date.now() + 1500 },
         (error, result) => {
           if (error) {
-            if (error.code === grpc.status.ALREADY_EXISTS) return reject(Error('call_already_active'));
-            if (error.code === grpc.status.FAILED_PRECONDITION) return reject(Error('idempotency_conflict'));
-            if (error.code === grpc.status.PERMISSION_DENIED) {
-              return reject(Error(error.details === 'SERVICE_NOT_ALLOWED' ? 'calls_misconfigured' : 'denied'));
+            if (error.code === grpc.status.ALREADY_EXISTS) {
+              return reject(Error('call_already_active'));
             }
+
+            if (error.code === grpc.status.FAILED_PRECONDITION) {
+              return reject(Error('idempotency_conflict'));
+            }
+
+            if (error.code === grpc.status.PERMISSION_DENIED) {
+              return reject(
+                Error(error.details === 'SERVICE_NOT_ALLOWED' ? 'calls_misconfigured' : 'denied'),
+              );
+            }
+
             if (error.code === grpc.status.NOT_FOUND) return reject(Error('unknown_group'));
 
             return reject(Error('calls_unavailable'));
