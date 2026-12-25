@@ -93,8 +93,9 @@ Cache-Control: no-store because invitation links are sensitive.
 
 ## Limitations and remaining acceptance
 
-This is the roster invitation foundation for APP-US-019. Teacher roles, school
-authorization, student/guardian identity and consent criteria require agreement.
+Now: a roster created by a teacher becomes a school class tracked on the **Classes** screen; see [07 · Teacher classes and school roster](07-teacher-classes.md). The roster still is not a guardian authorization.
+
+This is the roster invitation foundation for APP-US-019. Student/guardian identity and consent criteria remain separate.
 No recipients gain membership or location access merely by appearing in a roster.
 Real notification delivery and physical-device acceptance remain separate work.
 
