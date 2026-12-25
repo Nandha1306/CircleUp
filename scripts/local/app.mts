@@ -387,21 +387,29 @@ try {
   const members = [];
   for (const account of accounts) members.push(await providers.nativeLogin(account.email));
   const owner = members[0];
-
   writeFileSync(
     providers.adminGrantsFile,
     JSON.stringify([
       {
         accountId: owner.identity!.userId,
         secret: secret.base32,
-        grants: ['identity', 'groups', 'location', 'media', 'calls', 'expenses'].map(domain => ({
+        grants: [
+          'identity',
+          'groups',
+          'location',
+          'media',
+          'calls',
+          'expenses',
+          ...(process.env.NODE_ENV === 'test' && process.env.ADMIN_USERS_DEMO === '1'
+            ? ['users.read', 'users.moderate']
+            : []),
+        ].map(domain => ({
           domain,
           type: 'global',
         })),
       },
     ]),
   );
-
   const listed = await providers.api(owner, urls.groups, '/v1/groups');
   let circle = listed.body.items.find((item: { name: string }) => item.name === 'CircleUp demo');
   if (!circle)
@@ -705,6 +713,14 @@ if (process.env.CU075_ACCEPTANCE === '1') {
   try {
     const { verifyEvents } = await import('../../tests/acceptance/events-live');
     await verifyEvents(providers, gateway.origin, eventUrl, rosterSessions);
+  } finally {
+    await close();
+  }
+}
+if (process.env.NODE_ENV === 'test' && process.env.ADMIN_USERS_ACCEPTANCE === '1') {
+  try {
+    const { verifyAdminUsers } = await import('../../tests/acceptance/admin-users-live');
+    await verifyAdminUsers(providers, gateway.origin);
   } finally {
     await close();
   }

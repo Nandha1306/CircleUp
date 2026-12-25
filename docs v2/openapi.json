@@ -5816,7 +5816,7 @@
         "tags": [
           "Administration"
         ],
-        "x-upstream-port": 8111,
+        "x-upstream-port": 8101,
         "x-use-cases": [
           "UC-08"
         ],
@@ -5881,7 +5881,7 @@
         "tags": [
           "Administration"
         ],
-        "x-upstream-port": 8111,
+        "x-upstream-port": 8101,
         "x-use-cases": [
           "UC-08"
         ],

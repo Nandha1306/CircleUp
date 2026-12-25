@@ -256,7 +256,8 @@ export async function startLocalProviders(
     process.env.CU032_ACCEPTANCE === '1' ||
     process.env.CU058_ACCEPTANCE === '1' ||
     process.env.A06_GATEWAY_TEST === '1' ||
-    process.env.RELEASE_GATEWAY_TEST === '1';
+    process.env.RELEASE_GATEWAY_TEST === '1' ||
+    (process.env.NODE_ENV === 'test' && process.env.ADMIN_USERS_ACCEPTANCE === '1');
 
   const fixtureHost =
     gatewayFixture && process.env.CIRCLEUP_LOCAL_MTLS === '1' && process.platform !== 'win32'
@@ -277,7 +278,6 @@ export async function startLocalProviders(
       .replace('http:', 'https:')
       .replace('0.0.0.0', '127.0.0.1'),
   };
-
   const callsUrl = calls ? await address(calls) : undefined;
   const sources = ['groups', 'location', 'identity', 'media', 'calls', 'events'] as const;
 

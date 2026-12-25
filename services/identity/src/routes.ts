@@ -64,7 +64,8 @@ export function register(app: FastifyInstance, dependencies?: IdentityDependenci
   app.addHook('onRequest', async (request, reply) => {
     if (
       request.url.startsWith('/v1/auth/') ||
-      request.url.split('?')[0] === '/v1/admin/teachers'
+      request.url.split('?')[0] === '/v1/admin/teachers' ||
+      request.url.startsWith('/v1/admin/users')
     ) {
       reply.header('Cache-Control', 'no-store');
     }
@@ -106,6 +107,28 @@ export function register(app: FastifyInstance, dependencies?: IdentityDependenci
 
     return token;
   }
+
+  app.get('/v1/admin/users', async request => {
+    if (!dependencies?.admin) {
+      throw new IdentityError(503, 'DEPENDENCY_UNAVAILABLE', 'Admin access unavailable');
+    }
+
+    return dependencies.admin.listUsers(adminToken(request), request.query);
+  });
+
+  app.post<{ Params: { userId: string } }>('/v1/admin/users/:userId/moderation', async request => {
+    if (!dependencies?.admin) {
+      throw new IdentityError(503, 'DEPENDENCY_UNAVAILABLE', 'Admin access unavailable');
+    }
+
+    return dependencies.admin.moderateUser(
+      adminToken(request),
+      request.params.userId,
+      request.headers['idempotency-key'],
+      request.body,
+      request.id,
+    );
+  });
 
   /** Require an admin who may manage this scope. */
   async function policyAdmin(request: FastifyRequest, scope: import('./policies.js').Scope) {
