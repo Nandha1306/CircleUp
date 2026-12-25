@@ -11805,6 +11805,11 @@
           "groupId": {
             "type": "string",
             "format": "uuid"
+          },
+          "pollId": {
+            "type": "string",
+            "format": "uuid",
+            "description": "Present with groupId for an in-app poll closure target."
           }
         },
         "required": [

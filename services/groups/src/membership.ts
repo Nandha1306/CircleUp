@@ -31,7 +31,7 @@ function peerFingerprint(call: grpc.ServerUnaryCall<unknown, unknown>) {
   }
 }
 
-function decodePageToken(token: string, groupId: string): string | null | undefined {
+function decodePageToken(token: string, groupId: string, includeForming: boolean): string | null | undefined {
   if (!token) return null;
   if (token.length > 256 || !/^[A-Za-z0-9_-]+$/.test(token)) return undefined;
 
@@ -39,25 +39,26 @@ function decodePageToken(token: string, groupId: string): string | null | undefi
     const decoded = Buffer.from(token, 'base64url').toString('utf8');
     if (Buffer.from(decoded).toString('base64url') !== token) return undefined;
 
-    const match = /^v1:([0-9a-f-]{36}):([0-9a-f-]{36})$/i.exec(decoded);
+    const match = /^(v1|v2):([0-9a-f-]{36}):([0-9a-f-]{36})$/i.exec(decoded);
     if (
       !match ||
-      !uuidPattern.test(match[1]) ||
       !uuidPattern.test(match[2]) ||
-      match[1].toLowerCase() !== groupId.toLowerCase()
+      !uuidPattern.test(match[3]) ||
+      match[2].toLowerCase() !== groupId.toLowerCase() ||
+      (match[1].toLowerCase() === 'v2') !== includeForming
     ) {
       return undefined;
     }
 
-    return match[2].toLowerCase();
+    return match[3].toLowerCase();
   } catch {
     return undefined;
   }
 }
 
-function encodePageToken(groupId: string, afterUserId: string) {
+function encodePageToken(groupId: string, afterUserId: string, includeForming: boolean) {
   return Buffer.from(
-    `v1:${groupId.toLowerCase()}:${afterUserId.toLowerCase()}`,
+    `${includeForming ? 'v2' : 'v1'}:${groupId.toLowerCase()}:${afterUserId.toLowerCase()}`,
   ).toString('base64url');
 }
 
@@ -111,7 +112,7 @@ export async function startMembership(port = 9102) {
     },
     ListEligibleGroupMembers: async (
       call: grpc.ServerUnaryCall<
-        { groupId: string; pageSize: number; pageToken: string },
+        { groupId: string; pageSize: number; pageToken: string; includeForming: boolean },
         unknown
       >,
       done: grpc.sendUnaryData<unknown>,
@@ -130,7 +131,7 @@ export async function startMembership(port = 9102) {
         });
       }
 
-      const { groupId, pageSize, pageToken } = call.request;
+      const { groupId, pageSize, pageToken, includeForming = false } = call.request;
       if (
         typeof groupId !== 'string' ||
         !uuidPattern.test(groupId) ||
@@ -145,7 +146,7 @@ export async function startMembership(port = 9102) {
         });
       }
 
-      const afterUserId = decodePageToken(pageToken, groupId);
+      const afterUserId = decodePageToken(pageToken, groupId, includeForming);
       if (afterUserId === undefined) {
         return done({
           code: grpc.status.INVALID_ARGUMENT,
@@ -158,9 +159,9 @@ export async function startMembership(port = 9102) {
           `WITH eligible_group AS (
              SELECT g.id,
                     NOT g.is_disabled
-                      AND (SELECT count(*) FROM memberships
+                      AND ($4::boolean OR (SELECT count(*) FROM memberships
                            WHERE group_id=g.id AND status='active')
-                          >= (p.settings->>'groupMin')::int AS eligible
+                          >= (p.settings->>'groupMin')::int) AS eligible
              FROM groups g
              CROSS JOIN LATERAL group_effective_policy(g.region,g.organization_id::text) p
              WHERE g.id=$1::uuid
@@ -178,7 +179,7 @@ export async function startMembership(port = 9102) {
              LIMIT $3::int
            ) page ON true
            ORDER BY page.user_id NULLS LAST`,
-          [groupId, afterUserId, pageSize + 1],
+          [groupId, afterUserId, pageSize + 1, includeForming],
         );
 
         if (rows.length === 0) {
@@ -201,7 +202,7 @@ export async function startMembership(port = 9102) {
         done(null, {
           userIds: pageUserIds,
           nextPageToken: hasNextPage
-            ? encodePageToken(groupId, pageUserIds[pageUserIds.length - 1])
+            ? encodePageToken(groupId, pageUserIds[pageUserIds.length - 1], includeForming)
             : '',
         });
       } catch {

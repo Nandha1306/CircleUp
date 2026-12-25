@@ -10,14 +10,14 @@ import { GroupPolls } from './features/GroupPolls';
 import { GroupCalls } from './features/GroupCalls';
 import { CallRingingProvider, RingingBar, useCallRinging } from './features/CallRinging';
 import { GroupExpenses } from './features/GroupExpenses';
-import React, { useEffect, useMemo, useState } from 'react';
+import React, { useContext, useEffect, useMemo, useState } from 'react';
 import { createGuardianApi, ParentLinking } from '../../packages/member-ui/guardians';
 import { Groups } from '../../packages/groups-ui/Groups';
 import { Family } from '../../packages/groups-ui/Family';
 import { Classes } from '../../packages/groups-ui/Classes';
 import './groups.css';
 import './member.css';
-import { Workspace, takeInvite } from '../../packages/browser/Workspace';
+import { Workspace, WorkspacePollTarget, takeInvite } from '../../packages/browser/Workspace';
 import { MemberSignIn, type SignInControls } from '../../packages/member-ui/SignIn';
 
 /** The web versions of the text, input and button that the shared screens expect. */
@@ -155,6 +155,7 @@ function openUrl(url: string) {
 /** The circles screen, which also opens the circle of a call that was just answered. */
 function MemberGroups({ session, token }: { session: MemberSession; token: string }) {
   const openGroup = useCallRinging()?.answering?.groupId;
+  const openPoll = useContext(WorkspacePollTarget);
 
   return <Groups
     {...controls}
@@ -168,6 +169,7 @@ function MemberGroups({ session, token }: { session: MemberSession; token: strin
     Events={GroupEvents}
     Polls={GroupPolls}
     openGroup={openGroup}
+    openPoll={openPoll}
     openUrl={openUrl}
     origin={import.meta.env.VITE_GROUPS_ORIGIN ?? ''}
     webOrigin={location.origin}

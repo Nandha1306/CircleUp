@@ -729,3 +729,24 @@ The mailbox requires explicit NODE_ENV=test or both NODE_ENV=development and CIR
 
 See [the walkthrough](../../learning/notifications/03-inbox-clients.md).
 No provider subscription or outgoing message is needed for inbox checks.
+
+## Standalone poll inbox worker
+
+The HTTP server (`server.mjs`) does not start the poll closure consumer. Run
+`services/notifications/src/poll-inbox-worker.ts` as its own process:
+
+- Local: `pnpm notifications:polls`
+- Docker: `node poll-inbox-worker.mjs`
+
+Required environment variables:
+
+- `DATABASE_URL` — Notifications PostgreSQL connection string (with migration `005_poll_inbox.sql` applied)
+- `EVENTS_VALKEY_URL` — Valkey stream URL (`rediss://` in production)
+- `GROUPS_MEMBERSHIP_ADDRESS` — Groups gRPC `host:port`
+- `GROUPS_MEMBERSHIP_TLS_DIR` — directory containing `ca.pem`, `cert.pem`, and `key.pem`
+
+The worker uses mutual TLS to call `MembershipService.ListEligibleGroupMembers`
+with `include_forming: true`, so the Notifications client certificate SHA-256
+fingerprint must be allowlisted in Groups via
+`GROUPS_MEMBERSHIP_MEMBER_LIST_CLIENT_FINGERPRINTS`. See
+[lesson 05](../../learning/notifications/05-poll-inbox.md).

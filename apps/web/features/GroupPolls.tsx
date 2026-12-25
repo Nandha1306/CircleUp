@@ -37,7 +37,7 @@ function PollPanel(props: PollProps) {
         {ui.editing ? <button onClick={() => ui.edit(false)} disabled={ui.busy}>Cancel</button>
           : ui.selected ? <button onClick={ui.back} disabled={ui.busy}>Back to polls</button>
           : <><button onClick={ui.refresh} disabled={ui.loading || ui.busy}>Refresh polls</button>
-            <button onClick={() => ui.edit(true)} disabled={ui.busy}>New poll</button></>}
+            {!props.readOnly && <button onClick={() => ui.edit(true)} disabled={ui.busy}>New poll</button>}</>}
       </div>}
     </div>
     {ui.error && <div role="alert" className="poll-error">{ui.error}

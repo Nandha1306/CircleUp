@@ -323,7 +323,10 @@ export function createMobileApi(
           typeof notice.createdAt !== 'string' ||
           !Number.isFinite(Date.parse(notice.createdAt)) ||
           (notice.groupId !== undefined &&
-            (typeof notice.groupId !== 'string' || !uuid.test(notice.groupId)))
+            (typeof notice.groupId !== 'string' || !uuid.test(notice.groupId))) ||
+          (notice.pollId !== undefined &&
+            (typeof notice.pollId !== 'string' || !uuid.test(notice.pollId) ||
+              typeof notice.groupId !== 'string' || !uuid.test(notice.groupId)))
         ) {
           throw invalid();
         }
@@ -335,6 +338,7 @@ export function createMobileApi(
           read: notice.read,
           createdAt: notice.createdAt,
           ...(typeof notice.groupId === 'string' ? { groupId: notice.groupId } : {}),
+          ...(typeof notice.pollId === 'string' ? { pollId: notice.pollId } : {}),
         };
       });
 

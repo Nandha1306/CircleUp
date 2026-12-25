@@ -110,6 +110,8 @@ message ListEligibleGroupMembersRequest {
   string group_id = 1;
   uint32 page_size = 2;
   string page_token = 3;
+  // Only trusted inbox callers opt in; still requires an enabled group.
+  bool include_forming = 4;
 }
 
 // user_ids contains current active members only; pass next_page_token unchanged.

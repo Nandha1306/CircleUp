@@ -29,10 +29,19 @@ The flow is:
 
 ## Contract and access check
 
-The proto request has `group_id`, `page_size` and `page_token`; the response
-has only `user_ids` and `next_page_token`. Page sizes must be from 1 to 200.
-The token is a base64url-encoded, versioned cursor bound to its group. Clients
-should treat it as opaque and pass it back unchanged.
+The proto request has `group_id`, `page_size`, `page_token` and optional
+`include_forming`; the response has only `user_ids` and `next_page_token`.
+Page sizes must be from 1 to 200. `include_forming` defaults to `false`,
+preserving existing callers that require the group to meet `groupMin`. Only
+trusted inbox callers (such as Notifications' poll closure consumer) send
+`include_forming: true` so active members of a non-disabled forming circle
+still receive closed-poll notifications. Disabled circles remain excluded in
+both modes, and only `status='active'` memberships are returned.
+
+The token is a base64url-encoded, versioned cursor bound to its group **and**
+mode: `v1:<groupId>:<userId>` for normal mode and `v2:<groupId>:<userId>` for
+`include_forming` mode. A token from one mode cannot be replayed in the other.
+Clients should treat it as opaque and pass it back unchanged.
 
 The service parses each configured certificate fingerprint before it starts:
 

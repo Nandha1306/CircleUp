@@ -7,7 +7,21 @@ import type { LoginController } from '../auth/controller';
 import { GroupPolls } from '../GroupPolls';
 import { controllerMemberSession } from './member-session';
 
-export function ConnectedPolls({ controller, origin, group }: { controller: LoginController; origin: string; group: Group }) {
+export function ConnectedPolls({
+  controller,
+  origin,
+  group,
+  initialPollId,
+  initialPollRequest,
+  readOnly,
+}: {
+  controller: LoginController;
+  origin: string;
+  group: Group;
+  initialPollId?: string;
+  initialPollRequest?: number;
+  readOnly?: boolean;
+}) {
   const [session, setSession] = useState<MemberSessionAccess>();
   const [denied, setDenied] = useState(false);
   const [version, setVersion] = useState(0);
@@ -32,5 +46,14 @@ export function ConnectedPolls({ controller, origin, group }: { controller: Logi
   }, [controller, group.id, origin]);
   if (denied) return <Text accessibilityRole="alert">Circle access changed. Return to your circles.</Text>;
   if (!session) return <Text accessibilityLiveRegion="polite">Opening polls…</Text>;
-  return <GroupPolls groupName={group.name} groupId={group.id} session={session} origin={origin} version={version} />;
+  return <GroupPolls
+    groupName={group.name}
+    groupId={group.id}
+    session={session}
+    origin={origin}
+    version={version}
+    initialPollId={initialPollId}
+    initialPollRequest={initialPollRequest}
+    readOnly={readOnly}
+  />;
 }
