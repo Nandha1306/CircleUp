@@ -137,4 +137,26 @@ Apply all existing Events migrations through 005 (including CU-142 reminders), t
 does this automatically. Migration 006 preserves ordinary event rows; retain
 the source link and unique index during rollback so the one-event rule stays
 enforced. Physical-phone/staging acceptance and Niviya's peer review remain
-pending. No CU-060 commit, push or PR is claimed by this verification record.
+pending.
+
+### Final verification after release integration
+
+CU-060 was committed as `1bc8d5f`, then release `080ca11` was integrated in
+`2cd2d4b`. This preserves CU-142's existing reminder scheduling and updates
+the poll-link migration to 006 so it follows `005_reminders.sql`.
+
+Final checks on Node 24.24.0 passed:
+
+- `pnpm check`: 662 tests passed, 264 skipped; lint, web/native TypeScript,
+  101 API paths and 28 event examples, server compilation and web/admin
+  production builds passed. Optional skipped suites remain unverified here.
+- Focused PostgreSQL, route and form checks: 24 passed. In addition to
+  one-event concurrency and rollback, a linked event creates one reminder
+  schedule even after retry, and an explicit empty reminder creates none.
+  A failed receipt rolls back both the event and reminder schedule.
+- The real local gateway and browser journey passed again against the
+  merged code. Android bundle export and the Events image build also passed.
+  Disposable test services were stopped afterward.
+
+No remaining code dependency was found. Physical-phone/staging acceptance,
+CI and Niviya's peer review remain pending before full acceptance.
