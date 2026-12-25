@@ -33,7 +33,7 @@ export class GroupFeed {
         if (Buffer.byteLength(entry.body) > 16_384) throw new Error('Oversized group event');
         const event = JSON.parse(entry.body);
         if (event.source !== this.source) throw new Error('Wrong producer');
-        if (this.source === 'events' && !['poll.created', 'poll.vote.changed'].includes(event.type)) {
+        if (this.source === 'events' && !['poll.created', 'poll.vote.changed', 'poll.closed'].includes(event.type)) {
           // Existing Events business messages belong to other consumers.
           validateEventEnvelope(event);
           unrelated = true;

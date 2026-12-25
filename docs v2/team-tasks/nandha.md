@@ -6,6 +6,11 @@ Hi Nandha, here is the plan to finish CircleUp for the demo on 28 December.
 
 **Your area:** calls, gateway and identity.
 
+Follow [the approved demo decisions](approved-demo-decisions.md) where these
+older allocations differ. The one-to-one/reconnect work is yours; decide the
+call demo on 25 December at noon. Write the remaining family/school/export/
+deletion/retention rules before those stories start. S3/DevOps stay on hold.
+
 **Tonight (23 Dec)**
 - CU-033: run LiveKit locally and build the start and join call API.
 - Help the others when a new service does not get its gateway routes.

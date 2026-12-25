@@ -4,7 +4,13 @@ Use the original [public master Tracker](https://docs.google.com/spreadsheets/d/
 
 For the current owner split, daily targets and coding agent prompts (23 to 28 December 2026), use [Team tasks](team-tasks/README.md).
 
-Stage A targets 21 December 2026. Stage B targets 4 January 2027 provisionally, correcting the supplied year that predates Stage A. Review the capacity and pending acceptance decisions at kickoff.
+[Nandha's approved demo decisions](team-tasks/approved-demo-decisions.md)
+define the current CU-075/123/060 and expense rules, two-phone priority,
+reviewers, and the S3/DevOps hold. They supersede conflicting older estimates.
+
+The earlier Stage A estimate was 21 December and the provisional Stage B
+estimate was 4 January. The approved current delivery order targets the
+28 December 2026 demo; use the decision record rather than those old estimates.
 
 Use [Architecture and Delivery Plan](CircleUp%20-%20Microservices%20Architecture%20and%20Delivery%20Plan.pdf), [Stage A Build Plan](CircleUp%20-%20Stage%20A%20Build%20Plan.pdf), [Stage A Excel tracker](CircleUp%20-%20Stage%20A%20-%20Team%20and%20DevOps.xlsx) and [interactive flows](CircleUp%20-%20Flows.html).
 

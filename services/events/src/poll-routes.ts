@@ -13,7 +13,8 @@ const validInput = ajv.compile<PollInput>(schemas.PollInput);
 const validVote = ajv.compile<PollVote>(schemas.PollVote);
 const uuid = /^[0-9a-f]{8}-(?:[0-9a-f]{4}-){3}[0-9a-f]{12}$/i;
 const collection = '/v1/groups/:groupId/polls';
-type Authorize = (request: FastifyRequest) => Promise<{ groupId: string; userId: string }>;
+type Authorize = (request: FastifyRequest, closing?: boolean) =>
+  Promise<{ groupId: string; userId: string; role: string }>;
 
 function keyFor(request: FastifyRequest): string {
   const key = request.headers['idempotency-key'];
@@ -58,6 +59,17 @@ export function registerPolls(app: FastifyInstance, pool: Pool, authorize: Autho
   app.get(collection + '/:pollId', async request => {
     const { groupId, userId } = await authorize(request);
     return repository.get(groupId, pollFor(request), userId);
+  });
+
+  app.post(collection + '/:pollId/close', async request => {
+    const { groupId, userId, role } = await authorize(request, true);
+    const pollId = pollFor(request);
+    const key = keyFor(request);
+    const body = request.body;
+    if (Object.keys(request.query as object).length ||
+        (body !== undefined && (body === null || typeof body !== 'object' ||
+          Array.isArray(body) || Object.keys(body).length))) throw Error('invalid_input');
+    return repository.close(groupId, pollId, userId, role, key);
   });
 
   app.put(collection + '/:pollId/vote', async request => {

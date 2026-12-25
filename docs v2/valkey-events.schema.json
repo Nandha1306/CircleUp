@@ -2107,6 +2107,105 @@
       ],
       "additionalProperties": false,
       "description": "events.events -> Realtime snapshot invalidation"
+    },
+    {
+      "type": "object",
+      "properties": {
+        "id": {
+          "type": "string",
+          "format": "uuid"
+        },
+        "type": {
+          "const": "poll.closed"
+        },
+        "version": {
+          "const": 1
+        },
+        "source": {
+          "const": "events"
+        },
+        "occurredAt": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "subject": {
+          "type": "string",
+          "format": "uuid"
+        },
+        "requestId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 200
+        },
+        "data": {
+          "type": "object",
+          "properties": {
+            "groupId": {
+              "type": "string",
+              "format": "uuid"
+            },
+            "pollId": {
+              "type": "string",
+              "format": "uuid"
+            },
+            "closedAt": {
+              "type": "string",
+              "format": "date-time"
+            },
+            "result": {
+              "type": "string",
+              "enum": [
+                "winner",
+                "tie",
+                "no_votes"
+              ]
+            },
+            "winnerOptionId": {
+              "anyOf": [
+                {
+                  "type": "string",
+                  "format": "uuid"
+                },
+                {
+                  "type": "null"
+                }
+              ]
+            },
+            "closedBy": {
+              "anyOf": [
+                {
+                  "type": "string",
+                  "format": "uuid"
+                },
+                {
+                  "type": "null"
+                }
+              ]
+            }
+          },
+          "required": [
+            "groupId",
+            "pollId",
+            "closedAt",
+            "result",
+            "winnerOptionId",
+            "closedBy"
+          ],
+          "additionalProperties": false
+        }
+      },
+      "required": [
+        "id",
+        "type",
+        "version",
+        "source",
+        "occurredAt",
+        "subject",
+        "requestId",
+        "data"
+      ],
+      "additionalProperties": false,
+      "description": "events.events -> Realtime snapshot invalidation and future inbox delivery"
     }
   ],
   "examples": [
@@ -2467,6 +2566,23 @@
       "data": {
         "groupId": "00000000-0000-4000-8000-000000000001",
         "pollId": "00000000-0000-4000-8000-000000000002"
+      }
+    },
+    {
+      "id": "00000000-0000-4000-8000-000000000104",
+      "type": "poll.closed",
+      "version": 1,
+      "source": "events",
+      "occurredAt": "2027-01-15T12:00:00Z",
+      "subject": "00000000-0000-4000-8000-000000000001",
+      "requestId": "demo-closed",
+      "data": {
+        "groupId": "00000000-0000-4000-8000-000000000002",
+        "pollId": "00000000-0000-4000-8000-000000000001",
+        "closedAt": "2027-01-15T12:00:00Z",
+        "result": "winner",
+        "winnerOptionId": "00000000-0000-4000-8000-000000000003",
+        "closedBy": null
       }
     }
   ]
