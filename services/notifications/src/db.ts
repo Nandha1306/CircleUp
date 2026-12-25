@@ -4,6 +4,7 @@ const { Pool } = pg;
 
 let pool: pg.Pool | undefined;
 
+/** Create the shared PostgreSQL pool on first use. */
 export function getPool(): pg.Pool {
   if (!pool) {
     const connectionString = process.env.DATABASE_URL;
@@ -28,6 +29,7 @@ export function getPool(): pg.Pool {
   return pool;
 }
 
+/** Fail readiness if the notification tables are missing. */
 export async function checkDatabaseReady(): Promise<void> {
   // PostgreSQL resolves each table and column without reading customer rows.
   await getPool().query(`
@@ -36,6 +38,7 @@ export async function checkDatabaseReady(): Promise<void> {
          notification_delivery j LIMIT 0`);
 }
 
+/** Close the pool on shutdown. */
 export async function closePool(): Promise<void> {
   if (pool) {
     await pool.end();
