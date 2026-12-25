@@ -25,7 +25,8 @@ export function actor(r: FastifyRequest) {
 
     return {
       id: member.userId,
-      email: member.email,
+      // Invitations store email recipients in lower case, so match the same case here.
+      email: member.email.toLowerCase(),
       phone: undefined,
       age: undefined,
       admin: false,
