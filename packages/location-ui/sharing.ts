@@ -9,6 +9,7 @@ export interface Position {
   latitude: number;
   longitude: number;
   timestamp: number;
+  accuracyMeters?: number;
 }
 
 /** The device features used for sharing. */
@@ -22,7 +23,11 @@ export interface LocationBridge {
 
 /** The server calls used for sharing. */
 export interface ShareApi {
-  start(group: string, seconds: number): Promise<ShareSession>;
+  start(
+    group: string,
+    seconds: number,
+    arrivalAlert?: { pinId: string; consent: true },
+  ): Promise<ShareSession>;
   point(group: string, share: string, point: Position): Promise<void>;
   stop(group: string, share: string): Promise<void>;
 }
@@ -49,7 +54,13 @@ export class SharingController {
   ) {}
 
   /** Ask permission, create the share and send points until it expires. */
-  async start(group: string, seconds: number, background: boolean, consent: boolean) {
+  async start(
+    group: string,
+    seconds: number,
+    background: boolean,
+    consent: boolean,
+    arrivalAlert?: { pinId: string; consent: true },
+  ) {
     if (!this.verifiedGateway) throw new Error('Verified Location integration is not available yet.');
 
     if (!consent || !Number.isInteger(seconds) || seconds < 60 || seconds > 28800 || !uuid.test(group)) {
@@ -71,7 +82,7 @@ export class SharingController {
       }
 
       if (version !== this.generation) return;
-      const created = await this.api.start(group, seconds);
+      const created = await this.api.start(group, seconds, arrivalAlert);
 
       if (!uuid.test(created.id)) throw new Error('Invalid share response.');
       // Remember a server-created ID before validating lifetime so even an
@@ -138,6 +149,8 @@ export class SharingController {
         },
         Math.max(0, end - this.now()),
       );
+
+      return created;
     } catch (error) {
       if (version === this.generation) await this.stop();
       throw error;

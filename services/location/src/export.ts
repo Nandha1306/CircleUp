@@ -20,6 +20,16 @@ export interface LocationExport {
   shares: { id: string; circleId: string; endsAt: string; stopped: boolean }[];
   currentPoints: { shareId: string; position: ExportedPointPosition; expiresAt: string }[];
   pins: { id: string; circleId: string; position: ExportedPinPosition; expiresAt: string }[];
+  arrivalAlerts: {
+    shareId: string;
+    circleId: string;
+    pinId: string;
+    destination: ExportedPinPosition;
+    destinationLabel: string;
+    consentedAt: string;
+    reachedAt?: string;
+    revokedAt?: string;
+  }[];
 }
 
 /** Pick only coordinate, time and accuracy fields from a stored point jsonb object. */
@@ -109,6 +119,31 @@ export async function memberExport(db: Pool, userId: string): Promise<LocationEx
     [userId],
   );
 
+  const alertsResult = await db.query<{
+    shareId: string;
+    circleId: string;
+    pinId: string;
+    destination: unknown;
+    destinationLabel: string;
+    consentedAt: Date;
+    reachedAt: Date | null;
+    revokedAt: Date | null;
+  }>(
+    `SELECT
+      share_id AS "shareId",
+      group_id AS "circleId",
+      pin_id AS "pinId",
+      destination,
+      destination_label AS "destinationLabel",
+      consented_at AS "consentedAt",
+      reached_at AS "reachedAt",
+      revoked_at AS "revokedAt"
+    FROM location_arrival_alerts
+    WHERE owner_id=$1
+    ORDER BY consented_at DESC,share_id DESC`,
+    [userId],
+  );
+
   return {
     shares: sharesResult.rows.map(row => ({
       id: row.id,
@@ -126,6 +161,16 @@ export async function memberExport(db: Pool, userId: string): Promise<LocationEx
       circleId: row.circleId,
       position: pickPin(row.position),
       expiresAt: row.expiresAt.toISOString(),
+    })),
+    arrivalAlerts: alertsResult.rows.map(row => ({
+      shareId: row.shareId,
+      circleId: row.circleId,
+      pinId: row.pinId,
+      destination: pickPin(row.destination),
+      destinationLabel: row.destinationLabel,
+      consentedAt: row.consentedAt.toISOString(),
+      ...(row.reachedAt ? { reachedAt: row.reachedAt.toISOString() } : {}),
+      ...(row.revokedAt ? { revokedAt: row.revokedAt.toISOString() } : {}),
     })),
   };
 }

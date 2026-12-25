@@ -13,6 +13,10 @@ import {
   savePrefs,
 } from '../../services/notifications/src/repositories/writes.ts';
 import { receive, processOne, localMailbox } from '../../services/notifications/src/delivery.ts';
+import {
+  fanoutArrivalEvent,
+  insertArrivalInboxNotification,
+} from '../../services/notifications/src/arrival.ts';
 
 const require = createRequire(new URL('../../.tmp/ni-acceptance/package.json', import.meta.url));
 const { PGlite } = require('@electric-sql/pglite');
@@ -35,6 +39,8 @@ try {
 
   await assert.rejects(checkDatabaseReady(), /notification_delivery/);
   await db.exec(readFileSync('services/notifications/migrations/002_delivery.sql', 'utf8'));
+  await assert.rejects(checkDatabaseReady(), /event_id/);
+  await db.exec(readFileSync('services/notifications/migrations/005_arrival_event_id.sql', 'utf8'));
   await checkDatabaseReady();
 
   const a = crypto.randomUUID(),
@@ -67,6 +73,110 @@ try {
 
   assert.equal((await db.query('SELECT token FROM notification_devices')).rows[0].token, null);
   console.log('pagination, read ownership, preferences and device ownership passed');
+
+  const arrivalGroup = crypto.randomUUID();
+  const arrivedUser = crypto.randomUUID();
+  const activeRecipient = crypto.randomUUID();
+  const mutedRecipient = crypto.randomUUID();
+  const revokedRecipient = crypto.randomUUID();
+  const suspendedRecipient = crypto.randomUUID();
+  const arrivalEvent = {
+    id: crypto.randomUUID(),
+    type: 'location.arrival',
+    version: 1,
+    source: 'location',
+    occurredAt: new Date().toISOString(),
+    subject: crypto.randomUUID(),
+    requestId: 'pglite-arrival-fixture',
+    data: {
+      groupId: arrivalGroup,
+      shareId: crypto.randomUUID(),
+      alertId: '',
+      arrivedUserId: arrivedUser,
+    },
+  };
+  arrivalEvent.data.alertId = arrivalEvent.subject;
+  await db.query(
+    'INSERT INTO notification_preferences(user_id,muted_group_ids) VALUES($1,$2)',
+    [mutedRecipient, [arrivalGroup]],
+  );
+
+  const arrivalAdapters = () => {
+    const checks = new Map();
+
+    return {
+      listEligibleGroupMembers: async groupId => {
+        assert.equal(groupId, arrivalGroup);
+        return [
+          arrivedUser,
+          activeRecipient,
+          mutedRecipient,
+          revokedRecipient,
+          suspendedRecipient,
+          activeRecipient,
+        ];
+      },
+      isCurrent: async (_event, recipientId) => {
+        const count = (checks.get(recipientId) ?? 0) + 1;
+        checks.set(recipientId, count);
+
+        if (recipientId === arrivedUser) return true;
+        if (recipientId === revokedRecipient) return count === 1;
+        // This fixture stands in for a live account-status check. Production still
+        // needs an Identity adapter; Groups membership alone cannot establish this.
+        if (recipientId === suspendedRecipient) return false;
+        return recipientId === activeRecipient || recipientId === mutedRecipient;
+      },
+      isMuted: async (groupId, recipientId) => {
+        const result = await db.query(
+          'SELECT $1::uuid=ANY(muted_group_ids) AS muted FROM notification_preferences WHERE user_id=$2',
+          [groupId, recipientId],
+        );
+        return result.rows[0]?.muted === true;
+      },
+      insertInbox: async (recipientId, event) =>
+        insertArrivalInboxNotification(recipientId, event),
+      checks,
+    };
+  };
+
+  const firstArrivalAdapters = arrivalAdapters();
+  assert.equal(await fanoutArrivalEvent(arrivalEvent, firstArrivalAdapters), 1);
+  assert.equal(firstArrivalAdapters.checks.get(revokedRecipient), 2);
+  assert.equal(firstArrivalAdapters.checks.get(suspendedRecipient), 1);
+
+  const arrivalRows = () =>
+    db.query(
+      'SELECT event_id,user_id,kind,group_id FROM notifications WHERE event_id=$1',
+      [arrivalEvent.id],
+    );
+  assert.deepEqual((await arrivalRows()).rows, [
+    {
+      event_id: arrivalEvent.id,
+      user_id: activeRecipient,
+      kind: 'location_arrival',
+      group_id: arrivalGroup,
+    },
+  ]);
+  assert.equal(
+    (
+      await db.query('SELECT 1 FROM notification_delivery WHERE event_id=$1', [
+        arrivalEvent.id,
+      ])
+    ).rowCount,
+    0,
+  );
+
+  // The SQL mute guard remains effective even if a stale fanout adapter says "not muted".
+  assert.equal(await insertArrivalInboxNotification(mutedRecipient, arrivalEvent), false);
+  assert.equal((await arrivalRows()).rowCount, 1);
+
+  const replayAdapters = arrivalAdapters();
+  assert.equal(await fanoutArrivalEvent(arrivalEvent, replayAdapters), 0);
+  assert.equal((await arrivalRows()).rowCount, 1);
+  console.log(
+    'arrival fanout, inbox-only idempotency, mute and live-eligibility suppression passed (synthetic account-status adapter; production Identity integration pending)',
+  );
 
   const event = {
     id,

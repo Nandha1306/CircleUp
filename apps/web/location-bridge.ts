@@ -87,6 +87,7 @@ export function browserLocationBridge(onFailure: (message: string) => void): Loc
             latitude: position.coords.latitude,
             longitude: position.coords.longitude,
             timestamp: position.timestamp,
+            accuracyMeters: position.coords.accuracy,
           };
 
           void onPoint(point)
@@ -192,6 +193,7 @@ export function browserLocationBridge(onFailure: (message: string) => void): Loc
             latitude: position.coords.latitude,
             longitude: position.coords.longitude,
             timestamp: position.timestamp,
+            accuracyMeters: position.coords.accuracy,
           };
 
           void Promise.resolve()

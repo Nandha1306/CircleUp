@@ -160,6 +160,7 @@ function MemberGroups({ session, token }: { session: MemberSession; token: strin
     {...controls}
     MapView={Park}
     locationBridge={browserLocationBridge}
+    arrivalAlerts
     GroupCard={GroupCard}
     initial={token}
     session={session}
