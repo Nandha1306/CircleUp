@@ -5,6 +5,7 @@ const email = {
   maxLength: 254,
 };
 
+// Body of "send me a sign-in code".
 export const requestOtpSchema = {
   body: {
     type: 'object',
@@ -14,6 +15,7 @@ export const requestOtpSchema = {
   },
 };
 
+// Body of "check my code"; profile is only needed for a new account.
 export const verifyOtpSchema = {
   body: {
     type: 'object',
@@ -38,6 +40,7 @@ export const verifyOtpSchema = {
   },
 };
 
+// Body of "refresh my session"; web clients send the cookie instead.
 export const refreshSchema = {
   body: {
     type: 'object',

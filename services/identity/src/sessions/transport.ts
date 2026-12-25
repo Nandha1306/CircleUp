@@ -7,6 +7,8 @@ export type SessionClient = 'web' | 'mobile';
 
 const accessCookie = 'circleup_access';
 const refreshCookie = 'circleup_refresh';
+
+// Shared cookie protections.
 const cookieOptions = {
   // HTTPS-only delivery; HttpOnly prevents JavaScript from reading the cookie itself.
   secure: true,
@@ -14,6 +16,7 @@ const cookieOptions = {
   // Keep the literal type for the cookie plugin; Origin/custom-header checks also protect requests.
   sameSite: 'strict' as const,
 };
+
 const accessPath = '/v1';
 const refreshPath = '/v1/auth/session';
 
@@ -27,7 +30,9 @@ export function sessionClient(
   const origin = request.headers.origin;
   const hasCookies = request.cookies[accessCookie] || request.cookies[refreshCookie];
 
-  const trustedBrowser = origin === webOrigin || Boolean(adminWebOrigin && origin === adminWebOrigin);
+  const trustedBrowser =
+    origin === webOrigin || Boolean(adminWebOrigin && origin === adminWebOrigin);
+
   if (client === 'web' && trustedBrowser) return 'web';
   // Browser cookies cannot be relabeled as mobile to bypass the trusted-Origin requirement.
   if (client === 'mobile' && !origin && !hasCookies) return 'mobile';
@@ -52,9 +57,11 @@ export function sendSession(
     tokenType: result.tokenType,
     ...(result.accountState ? { accountState: result.accountState } : {}),
   };
+
   if (client === 'mobile') {
     return { ...publicResult, refreshToken: result.refreshToken };
   }
+
   if (!result.refreshToken) throw new Error('Refresh credential missing');
 
   reply.setCookie(accessCookie, result.accessToken, {
@@ -62,6 +69,7 @@ export function sendSession(
     path: accessPath,
     maxAge: result.expiresIn,
   });
+
   // Rotation uses the remaining absolute lifetime instead of renewing a 30-day cookie indefinitely.
   reply.setCookie(refreshCookie, result.refreshToken, {
     ...cookieOptions,
@@ -87,6 +95,7 @@ export function refreshCredential(
   const token = client === 'web' ? request.cookies[refreshCookie] : body?.refreshToken;
 
   if (!token) throw new IdentityError(401, 'INVALID_SESSION', 'Session is invalid or unavailable');
+
   return token;
 }
 
@@ -99,11 +108,13 @@ export function accessCredential(request: FastifyRequest, client: SessionClient)
   }
 
   // The regular expression requires one Bearer credential; capture group [1] extracts its token.
-  const token = client === 'web'
-    ? request.cookies[accessCookie]
-    : /^Bearer ([^\s]+)$/.exec(authorization ?? '')?.[1];
+  const token =
+    client === 'web'
+      ? request.cookies[accessCookie]
+      : /^Bearer ([^\s]+)$/.exec(authorization ?? '')?.[1];
 
   if (!token) throw new IdentityError(401, 'INVALID_SESSION', 'Session is invalid or unavailable');
+
   return token;
 }
 

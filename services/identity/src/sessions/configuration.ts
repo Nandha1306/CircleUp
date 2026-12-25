@@ -19,10 +19,13 @@ export async function configuredTokens(): Promise<AccessTokens> {
   const tokens = new AccessTokens({ privateKey, publicKey, issuer, audience, keyId });
 
   // A startup round trip proves these files describe a matching key pair.
-  await tokens.verify(await tokens.issue({
-    accountId: '00000000-0000-4000-8000-000000000001',
-    sessionId: '00000000-0000-4000-8000-000000000002',
-    email: 'startup-check@example.test',
-  }));
+  await tokens.verify(
+    await tokens.issue({
+      accountId: '00000000-0000-4000-8000-000000000001',
+      sessionId: '00000000-0000-4000-8000-000000000002',
+      email: 'startup-check@example.test',
+    }),
+  );
+
   return tokens;
 }

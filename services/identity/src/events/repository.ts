@@ -2,6 +2,7 @@ import { randomUUID } from 'node:crypto';
 import type { Pool, PoolClient } from 'pg';
 import { revocationEvent, type RevocationEvent } from '../../../../packages/events/contract.js';
 
+/** One event leased to this publisher. */
 export interface OutboxClaim {
   id: string;
   payload: RevocationEvent;
@@ -12,10 +13,12 @@ export interface OutboxClaim {
 /** Queue an immutable event on the caller's connection, never on a second transaction. */
 export async function enqueueRevocation(client: PoolClient, event: RevocationEvent): Promise<void> {
   revocationEvent(event);
-  await client.query(
-    'INSERT INTO identity.event_outbox(id,session_id,payload) VALUES($1,$2,$3)',
-    [event.id, event.data.sessionId, event],
-  );
+
+  await client.query('INSERT INTO identity.event_outbox(id,session_id,payload) VALUES($1,$2,$3)', [
+    event.id,
+    event.data.sessionId,
+    event,
+  ]);
 }
 
 /** Use database-clock leases to coordinate independent publisher processes. */
@@ -33,9 +36,12 @@ export class OutboxRepository {
     if (!Number.isInteger(limit) || limit < 1 || limit > 100 || leaseMs < 1000) {
       throw new Error('Invalid outbox claim configuration');
     }
+
     const token = randomUUID();
-    return (await this.pool.query<OutboxClaim>(
-      `WITH due AS (
+
+    return (
+      await this.pool.query<OutboxClaim>(
+        `WITH due AS (
         SELECT id FROM identity.event_outbox
         WHERE published_at IS NULL AND next_attempt_at <= clock_timestamp()
           AND (lease_until IS NULL OR lease_until <= clock_timestamp())
@@ -45,8 +51,9 @@ export class OutboxRepository {
         lease_until=clock_timestamp()+($3 * interval '1 millisecond'),attempts=attempts+1
       FROM due WHERE o.id=due.id
       RETURNING o.id,o.payload,o.lease_token AS "leaseToken",o.attempts`,
-      [limit, token, leaseMs],
-    )).rows;
+        [limit, token, leaseMs],
+      )
+    ).rows;
   }
 
   /** Fence completion by token so a stale worker cannot acknowledge a newer worker's lease. */
@@ -61,6 +68,7 @@ export class OutboxRepository {
   /** Preserve the original envelope and retry with capped exponential backoff after ambiguous outcomes. */
   async retry(claim: OutboxClaim): Promise<void> {
     const delayMs = Math.min(60_000, 250 * 2 ** Math.min(claim.attempts, 8));
+
     await this.pool.query(
       `UPDATE identity.event_outbox SET lease_token=NULL,lease_until=NULL,
          next_attempt_at=clock_timestamp()+($3 * interval '1 millisecond'),

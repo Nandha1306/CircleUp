@@ -9,20 +9,28 @@ async function main(): Promise<void> {
   if (!process.env.EVENTS_VALKEY_URL) throw new Error('Event transport configuration missing');
   const stream = new EventStream(process.env.EVENTS_VALKEY_URL);
   const pool = createIdentityPool();
+
   pool.on('error', () => console.error('Identity publisher database unavailable'));
   const repository = new OutboxRepository(pool);
   const publisher = new OutboxPublisher(repository, stream);
-  await runWorker(async () => {
-    await repository.ready();
-    await stream.ready();
-  }, async () => {
-    const count = await publisher.tick();
-    await publishPolicy(pool, stream);
-    return count;
-  }, async () => {
-    stream.close();
-    await pool.end();
-  });
+
+  await runWorker(
+    async () => {
+      await repository.ready();
+      await stream.ready();
+    },
+    async () => {
+      const count = await publisher.tick();
+
+      await publishPolicy(pool, stream);
+
+      return count;
+    },
+    async () => {
+      stream.close();
+      await pool.end();
+    },
+  );
 }
 
 void main().catch(() => {
