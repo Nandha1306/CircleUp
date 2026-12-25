@@ -8,6 +8,7 @@ function setup() {
   const profile = {
     id: 'authenticated-account', email: 'ana@example.test',
     displayName: 'Ana', region: 'IN', dateOfBirthLocked: true as const,
+    teacher: false,
   };
   const repository = {
     find: vi.fn().mockResolvedValue(profile),

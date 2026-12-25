@@ -1,6 +1,6 @@
 # 15 — Parent-linking screens
 
-[Previous: teens and parent approval](14-teens-and-parents.md) · [Course index](README.md)
+[Previous: teens and parent approval](14-teens-and-parents.md) · [Course index](README.md) · [Next: teacher accounts](16-teacher-accounts.md)
 
 CU-113 adds shared controls for teen and parent linking. The web and native screens pass their own `Line`, `Field` and `Button` components; this package owns the flow and calls Identity. The active-family screen can mount `ParentLinking` with `waiting={false}`. `MemberSignIn` mounts it with `waiting={true}` for a teen who must wait.
 

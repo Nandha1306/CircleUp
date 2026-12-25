@@ -22,6 +22,7 @@ export interface MemberProfile {
   displayName: string;
   region: string;
   dateOfBirthLocked: true;
+  teacher: boolean;
 }
 
 /** Public labels are decoded for presentation only; every API independently verifies the credential. */

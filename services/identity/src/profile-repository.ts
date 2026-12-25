@@ -2,7 +2,8 @@ import type { Pool } from 'pg';
 import type { MemberProfile, ProfileRepository } from './profile.js';
 
 // Never select DOB or consent metadata into a public profile response.
-const publicColumns = `id, email, display_name AS "displayName", region, true AS "dateOfBirthLocked"`;
+const publicColumns = `id, email, display_name AS "displayName", region, true AS "dateOfBirthLocked",
+  EXISTS (SELECT 1 FROM identity.teachers t WHERE t.account_id = accounts.id) AS teacher`;
 
 /** Read the only two account fields another service may show to circle members. */
 export class PostgresDisplayNames {

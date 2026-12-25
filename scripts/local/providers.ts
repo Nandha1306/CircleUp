@@ -51,6 +51,7 @@ import { GroupFeed, groupFeedName } from '../../services/realtime/src/group-feed
 import { realtimePool, migrateRealtime } from '../../services/realtime/src/events/database.js';
 import { MemberSession } from '../../packages/member-ui/session.js';
 import { AdminService } from '../../services/identity/src/admin.js';
+import { TeacherService } from '../../services/identity/src/teachers.js';
 
 /** Ask the system for a port that is free right now. */
 function freePort(): Promise<number> {
@@ -181,6 +182,7 @@ export async function startLocalProviders(
       profile: new ProfileService(new PostgresProfileRepository(identityPool)),
       sessions,
       guardians,
+      teachers: new TeacherService(identityPool),
       webOrigin,
       adminWebOrigin: options.adminWebOrigin,
       admin: new AdminService(identityPool, sessions, tokens, adminGrantsFile),

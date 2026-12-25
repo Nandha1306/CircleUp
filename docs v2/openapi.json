@@ -5489,6 +5489,185 @@
         ]
       }
     },
+    "/admin/teachers": {
+      "get": {
+        "operationId": "listTeachers",
+        "summary": "List accounts marked as teachers",
+        "tags": [
+          "Identity"
+        ],
+        "x-upstream-port": 8101,
+        "security": [
+          {
+            "adminBearer": []
+          }
+        ],
+        "description": "Requires an elevated admin token with a global Identity grant. Returns up to 200 current teachers ordered by displayName, then id. Responses are no-store.",
+        "responses": {
+          "200": {
+            "description": "Current teachers",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "additionalProperties": false,
+                  "required": [
+                    "items"
+                  ],
+                  "properties": {
+                    "items": {
+                      "type": "array",
+                      "items": {
+                        "type": "object",
+                        "additionalProperties": false,
+                        "required": [
+                          "id",
+                          "email",
+                          "displayName"
+                        ],
+                        "properties": {
+                          "id": {
+                            "type": "string",
+                            "format": "uuid"
+                          },
+                          "email": {
+                            "type": "string",
+                            "format": "email"
+                          },
+                          "displayName": {
+                            "type": "string"
+                          }
+                        }
+                      }
+                    }
+                  }
+                },
+                "example": {
+                  "items": [
+                    {
+                      "id": "00000000-0000-4000-8000-000000000001",
+                      "email": "ana@example.org",
+                      "displayName": "Ana"
+                    }
+                  ]
+                }
+              }
+            }
+          },
+          "401": {
+            "$ref": "#/components/responses/Error401"
+          },
+          "403": {
+            "$ref": "#/components/responses/Error403"
+          },
+          "503": {
+            "$ref": "#/components/responses/Error503"
+          }
+        }
+      },
+      "put": {
+        "operationId": "setTeacher",
+        "summary": "Grant or remove teacher status for an adult account",
+        "tags": [
+          "Identity"
+        ],
+        "x-upstream-port": 8101,
+        "security": [
+          {
+            "adminBearer": []
+          }
+        ],
+        "description": "Requires an elevated admin token with a global Identity grant. Normalises the email before lookup. Granting requires the account to be 18 or older; removing is allowed at any age. Repeating the same state adds no audit row. Responses are no-store.",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "additionalProperties": false,
+                "required": [
+                  "email",
+                  "teacher"
+                ],
+                "properties": {
+                  "email": {
+                    "type": "string",
+                    "minLength": 3,
+                    "maxLength": 254
+                  },
+                  "teacher": {
+                    "type": "boolean"
+                  }
+                }
+              },
+              "example": {
+                "email": "ana@example.org",
+                "teacher": true
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Updated teacher status",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "additionalProperties": false,
+                  "required": [
+                    "id",
+                    "email",
+                    "displayName",
+                    "teacher"
+                  ],
+                  "properties": {
+                    "id": {
+                      "type": "string",
+                      "format": "uuid"
+                    },
+                    "email": {
+                      "type": "string",
+                      "format": "email"
+                    },
+                    "displayName": {
+                      "type": "string"
+                    },
+                    "teacher": {
+                      "type": "boolean"
+                    }
+                  }
+                },
+                "example": {
+                  "id": "00000000-0000-4000-8000-000000000001",
+                  "email": "ana@example.org",
+                  "displayName": "Ana",
+                  "teacher": true
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/Error400"
+          },
+          "401": {
+            "$ref": "#/components/responses/Error401"
+          },
+          "403": {
+            "$ref": "#/components/responses/Error403"
+          },
+          "404": {
+            "$ref": "#/components/responses/Error404"
+          },
+          "409": {
+            "$ref": "#/components/responses/Error409"
+          },
+          "503": {
+            "$ref": "#/components/responses/Error503"
+          }
+        }
+      }
+    },
     "/admin/policies/groups": {
       "get": {
         "operationId": "getGroupsPolicy",
@@ -8692,7 +8871,8 @@
           "email",
           "displayName",
           "region",
-          "dateOfBirthLocked"
+          "dateOfBirthLocked",
+          "teacher"
         ],
         "properties": {
           "id": {
@@ -8717,6 +8897,9 @@
             "enum": [
               true
             ]
+          },
+          "teacher": {
+            "type": "boolean"
           }
         }
       },
@@ -11789,7 +11972,8 @@
               "email": "ana@example.org",
               "displayName": "Ana",
               "region": "IN",
-              "dateOfBirthLocked": true
+              "dateOfBirthLocked": true,
+              "teacher": false
             }
           }
         }
