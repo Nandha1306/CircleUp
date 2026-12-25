@@ -12,11 +12,12 @@ section with meaningful details. HTML guidance comments are ignored by validatio
 Unfilled placeholders such as TODO, TBD and "fill this in" fail validation.
 
 Include a `Story:` field with a tracker ID such as MK-03 or the current Stage A
-IDs NA-A01, PA-A01, MO-A01 and NI-A01, or current CU tracker IDs such as
-CU-050 and CU-119 (the CU prefix requires exactly three digits). For repository work
-outside a feature story, use `Story: Maintenance: <reason>`. Name the peer reviewer
-using `Reviewer: @handle`. Do not claim that a partial story is complete or add
-an issue-closing reference unless the issue is fully resolved.
+IDs NA-A01, PA-A01, MO-A01 and NI-A01, current CU tracker IDs such as CU-050
+and CU-119, or APP user stories such as APP-US-024 (numeric suffixes require
+exactly three digits). For repository work outside a feature story, use
+`Story: Maintenance: <reason>`. Name the peer reviewer using `Reviewer: @handle`.
+Do not claim that a partial story is complete or add an issue-closing reference
+unless the issue is fully resolved.
 
 Keep the four Review checkboxes in the template. They may remain unchecked:
 format validation checks disclosure, not completion. Explain failed or pending
