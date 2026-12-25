@@ -15,17 +15,19 @@ export function childRoutes(
     const children = await options.children(options.userId(request));
 
     return {
-      items: await Promise.all(children.map(async child => ({
-        ...child,
-        // Pick fields one by one, so the parent never receives another member's id.
-        groups: (await listGroups(child.id)).items.map(group => ({
-          id: group.id,
-          name: group.name,
-          status: group.status,
-          memberCount: group.memberCount,
-          role: group.ownerId === child.id ? 'owner' : 'member',
+      items: await Promise.all(
+        children.map(async child => ({
+          ...child,
+          // Pick fields one by one, so the parent never receives another member's id.
+          groups: (await listGroups(child.id)).items.map(group => ({
+            id: group.id,
+            name: group.name,
+            status: group.status,
+            memberCount: group.memberCount,
+            role: group.ownerId === child.id ? 'owner' : 'member',
+          })),
         })),
-      }))),
+      ),
     };
   });
 
@@ -50,10 +52,14 @@ export function childRoutes(
 
       await transaction(async db => {
         const group = await lock(db, request.params.groupId);
-        const { rows: [membership] } = await db.query<{ role: string; status: string }>(
+
+        const {
+          rows: [membership],
+        } = await db.query<{ role: string; status: string }>(
           'SELECT role,status FROM memberships WHERE group_id=$1 AND user_id=$2',
           [group.id, childId],
         );
+
         if (!membership) fail(404);
         // A repeated request finds the work already done.
         if (membership.status !== 'active') return;
@@ -64,8 +70,10 @@ export function childRoutes(
           "UPDATE memberships SET status='removed',updated_at=now() WHERE group_id=$1 AND user_id=$2",
           [group.id, childId],
         );
+
         await bump(db, group.id, childId, 'removed');
       });
+
       return reply.code(204).send();
     },
   );

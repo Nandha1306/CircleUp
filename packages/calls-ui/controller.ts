@@ -8,8 +8,10 @@ import {
   type RoomFactory,
 } from './model';
 
+/** What the call area is doing now. */
 export type Phase = 'loading' | 'idle' | 'connecting' | 'in-call' | 'reconnecting';
 
+/** Which message, if any, to show about the call. */
 export type Notice =
   | ''
   | 'full'
@@ -23,6 +25,7 @@ export type Notice =
   | 'disconnected'
   | 'end_denied';
 
+/** Everything the call screen draws. */
 export interface CallState {
   phase: Phase;
   /** The group's live call, whether or not this user is in it. */
@@ -38,6 +41,7 @@ export interface CallState {
   notice: Notice;
 }
 
+// Media state while not in a call.
 const notJoined = {
   participants: [] as Participant[],
   micOn: false,
@@ -77,7 +81,10 @@ export class CallController {
   private readonly switching = new Set<string>();
 
   /** Receive the server calls and a factory for media rooms. */
-  constructor(private readonly api: CallApi, private readonly createRoom: RoomFactory) {}
+  constructor(
+    private readonly api: CallApi,
+    private readonly createRoom: RoomFactory,
+  ) {}
 
   /** Return the current state; the object changes identity on every update. */
   getState = (): CallState => this.state;
@@ -85,7 +92,10 @@ export class CallController {
   /** Listen for state changes and return the matching unsubscribe function. */
   subscribe = (listener: () => void) => {
     this.listeners.add(listener);
-    return () => { this.listeners.delete(listener); };
+
+    return () => {
+      this.listeners.delete(listener);
+    };
   };
 
   /** Merge a change into the state and tell the listeners. */
@@ -93,8 +103,10 @@ export class CallController {
     if (this.disposed) return;
 
     const next = { ...this.state, ...change };
-    next.declined = next.call !== undefined
-      && (next.call.id === this.declinedId || next.call.response === 'declined');
+
+    next.declined =
+      next.call !== undefined && (next.call.id === this.declinedId || next.call.response === 'declined');
+
     this.state = next;
     this.listeners.forEach(listener => listener());
   }
@@ -121,6 +133,7 @@ export class CallController {
       } else {
         this.set({ phase: this.state.phase === 'loading' ? 'idle' : this.state.phase, notice });
       }
+
       return;
     }
 
@@ -149,6 +162,7 @@ export class CallController {
     if (this.disposed || this.state.busy || this.joinedId) return;
 
     const attempt = ++this.attempt;
+
     this.set({ busy: true, phase: 'connecting', notice: '' });
     let call: Call | undefined;
     let notice: Notice = 'ended';
@@ -175,6 +189,7 @@ export class CallController {
     if (this.disposed || this.state.busy || this.joinedId) return;
 
     const attempt = ++this.attempt;
+
     this.set({ busy: true, phase: 'connecting', notice: '' });
     let call: Call | undefined;
 
@@ -209,6 +224,7 @@ export class CallController {
     const attempt = ++this.attempt;
     /** True when the user left, or the screen closed, while we were waiting. */
     const stale = () => attempt !== this.attempt || this.disposed;
+
     this.set({ busy: true, phase: 'connecting', notice: '' });
     let room: CallRoom | undefined;
 
@@ -219,12 +235,21 @@ export class CallController {
       if (stale()) return this.abandon(call.id);
 
       room = await this.createRoom({
-        changed: () => { if (!stale()) this.sync(); },
-        reconnecting: () => { if (!stale()) this.set({ phase: 'reconnecting' }); },
-        reconnected: () => { if (!stale()) this.set({ phase: 'in-call' }); },
+        changed: () => {
+          if (!stale()) this.sync();
+        },
+        reconnecting: () => {
+          if (!stale()) this.set({ phase: 'reconnecting' });
+        },
+        reconnected: () => {
+          if (!stale()) this.set({ phase: 'in-call' });
+        },
         // A failed connect also reports this; the catch below handles that case.
-        disconnected: () => { if (!stale() && this.joinedId) void this.lost(); },
+        disconnected: () => {
+          if (!stale() && this.joinedId) void this.lost();
+        },
       });
+
       if (stale()) return this.abandon(call.id, room);
 
       this.room = room;
@@ -237,13 +262,16 @@ export class CallController {
       await room?.disconnect().catch(() => {});
       // A CallError means the server refused; anything else is the media connection.
       const notice = error instanceof CallError ? noticeOf(error) : 'connect_failed';
+
       if (!(error instanceof CallError)) await this.api.leave(call.id).catch(() => {});
+
       this.set({
         busy: false,
         phase: 'idle',
         notice,
         call: notice === 'ended' ? undefined : call,
       });
+
       return;
     }
 
@@ -281,11 +309,17 @@ export class CallController {
       await (device === 'microphone' ? room.setMicrophone(on) : room.setCamera(on));
       if (room !== this.room) return;
 
-      this.set(device === 'microphone' ? { micOn: on, micBlocked: false } : { cameraOn: on, cameraBlocked: false });
+      this.set(
+        device === 'microphone' ? { micOn: on, micBlocked: false } : { cameraOn: on, cameraBlocked: false },
+      );
     } catch {
       if (room !== this.room) return;
 
-      this.set(device === 'microphone' ? { micOn: false, micBlocked: true } : { cameraOn: false, cameraBlocked: true });
+      this.set(
+        device === 'microphone'
+          ? { micOn: false, micBlocked: true }
+          : { cameraOn: false, cameraBlocked: true },
+      );
     } finally {
       this.switching.delete(device);
     }
@@ -324,11 +358,13 @@ export class CallController {
   private async drop(change: Partial<CallState>, tellServer: boolean, closing = false): Promise<void> {
     const room = this.room;
     const callId = this.joinedId;
+
     this.attempt++;
     this.room = undefined;
     this.joinedId = undefined;
     this.set({ ...notJoined, phase: 'idle', busy: false, ...change });
     const disconnected = room?.disconnect().catch(() => {});
+
     // A closing page may not wait, so the leave request is sent immediately.
     if (tellServer && callId) await this.api.leave(callId, closing).catch(() => {});
     await disconnected;
@@ -340,6 +376,7 @@ export class CallController {
     await this.drop({ notice: 'disconnected' }, false);
     const attempt = this.attempt;
     const call = await this.api.active().catch(() => this.state.call);
+
     // The user may already have joined again while we were asking.
     if (attempt !== this.attempt) return;
 

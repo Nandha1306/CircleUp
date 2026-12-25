@@ -1,7 +1,9 @@
 import pg from 'pg';
 
+/** Connection pool for the Expenses database, with timeouts so a stuck query cannot hang. */
 export function createExpensePool(connectionString = process.env.EXPENSES_DATABASE_URL) {
   if (!connectionString) throw new Error('EXPENSES_DATABASE_URL is required');
+
   return new pg.Pool({
     connectionString,
     max: 10,
@@ -11,6 +13,7 @@ export function createExpensePool(connectionString = process.env.EXPENSES_DATABA
   });
 }
 
+/** Readiness check: fail if any expected table is missing. */
 export async function checkExpenseDatabase(pool: pg.Pool) {
   const { rows } = await pool.query(
     `SELECT enabled FROM expense_policy WHERE singleton
@@ -25,5 +28,6 @@ export async function checkExpenseDatabase(pool: pg.Pool) {
       AND to_regclass('expense_policy_receipts') IS NOT NULL
       AND to_regclass('expense_policy_revision_seq') IS NOT NULL`,
   );
+
   if (!rows.length) throw new Error('Expense schema unavailable');
 }

@@ -25,6 +25,7 @@ export class AccessTokens {
   readonly lifetimeSeconds: number;
   private readonly now: () => number;
 
+  /** Check an admin token with the same rules other services use. */
   verifyAdmin(token: string) {
     return new PublicAdminVerifier(this.configuration).verify(token);
   }
@@ -34,8 +35,13 @@ export class AccessTokens {
     this.lifetimeSeconds = configuration.lifetimeSeconds ?? 900;
     this.now = configuration.now ?? Date.now;
 
-    if (!configuration.issuer || !configuration.audience || !configuration.keyId ||
-      !Number.isSafeInteger(this.lifetimeSeconds) || this.lifetimeSeconds <= 0) {
+    if (
+      !configuration.issuer ||
+      !configuration.audience ||
+      !configuration.keyId ||
+      !Number.isSafeInteger(this.lifetimeSeconds) ||
+      this.lifetimeSeconds <= 0
+    ) {
       throw new Error('Invalid access-token configuration');
     }
   }
@@ -50,30 +56,39 @@ export class AccessTokens {
 
     // sid identifies the login family; sub below identifies the account.
     return new SignJWT({
-      sid: identity.sessionId,
-      email: identity.email,
-      email_verified: true,
-    })
-      // The library signs this header too: algorithm, token purpose and configured key label.
-      .setProtectedHeader({ alg: 'ES256', typ: waiting ? 'waiting+jwt' : 'at+jwt', kid: this.configuration.keyId })
-      .setIssuer(this.configuration.issuer)
-      .setAudience(this.configuration.audience + (waiting ? ':waiting' : ''))
-      .setSubject(identity.accountId)
-      // jti gives this individual access token its own identifier; it is not the family ID.
-      .setJti(randomUUID())
-      .setIssuedAt(issuedAt)
-      .setExpirationTime(issuedAt + this.lifetimeSeconds)
-      .sign(this.configuration.privateKey);
+        sid: identity.sessionId,
+        email: identity.email,
+        email_verified: true,
+      })
+        // The library signs this header too: algorithm, token purpose and configured key label.
+        .setProtectedHeader({
+          alg: 'ES256',
+          typ: waiting ? 'waiting+jwt' : 'at+jwt',
+          kid: this.configuration.keyId,
+        })
+        .setIssuer(this.configuration.issuer)
+        .setAudience(this.configuration.audience + (waiting ? ':waiting' : ''))
+        .setSubject(identity.accountId)
+        // jti gives this individual access token its own identifier; it is not the family ID.
+        .setJti(randomUUID())
+        .setIssuedAt(issuedAt)
+        .setExpirationTime(issuedAt + this.lifetimeSeconds)
+        .sign(this.configuration.privateKey);
   }
 
-  /** Verify signature, purpose and trusted claims before exposing an identity to application code. */
+  /** Issue the 5-minute admin token; grants list what this admin may manage. */
   async issueAdmin(identity: AccessIdentity, grants: PolicyGrant[]): Promise<string> {
     const issuedAt = Math.floor(this.now() / 1000);
+
     return new SignJWT({ sid: identity.sessionId, grants, amr: ['otp', 'totp'] })
       .setProtectedHeader({ alg: 'ES256', typ: 'admin+jwt', kid: this.configuration.keyId })
-      .setIssuer(this.configuration.issuer).setAudience(this.configuration.audience + ':admin')
-      .setSubject(identity.accountId).setJti(randomUUID()).setIssuedAt(issuedAt)
-      .setExpirationTime(issuedAt + 300).sign(this.configuration.privateKey);
+      .setIssuer(this.configuration.issuer)
+      .setAudience(this.configuration.audience + ':admin')
+      .setSubject(identity.accountId)
+      .setJti(randomUUID())
+      .setIssuedAt(issuedAt)
+      .setExpirationTime(issuedAt + 300)
+      .sign(this.configuration.privateKey);
   }
 
   /** Verify signature, purpose and trusted claims before exposing an identity to application code. */
@@ -90,15 +105,24 @@ export class AccessTokens {
     });
 
     // Presence checks above do not establish every field's type or our business meaning.
-    if (protectedHeader.kid !== this.configuration.keyId ||
-      typeof payload.sub !== 'string' || !payload.sub ||
-      typeof payload.sid !== 'string' || !payload.sid ||
-      !uuid.test(payload.sub) || !uuid.test(payload.sid) ||
-      typeof payload.email !== 'string' || !payload.email ||
+    if (
+      protectedHeader.kid !== this.configuration.keyId ||
+      typeof payload.sub !== 'string' ||
+      !payload.sub ||
+      typeof payload.sid !== 'string' ||
+      !payload.sid ||
+      !uuid.test(payload.sub) ||
+      !uuid.test(payload.sid) ||
+      typeof payload.email !== 'string' ||
+      !payload.email ||
       payload.email_verified !== true ||
-      typeof payload.jti !== 'string' || !payload.jti ||
-      typeof payload.iat !== 'number' || typeof payload.exp !== 'number' ||
-      payload.iat > Math.floor(this.now() / 1000) || payload.exp <= payload.iat) {
+      typeof payload.jti !== 'string' ||
+      !payload.jti ||
+      typeof payload.iat !== 'number' ||
+      typeof payload.exp !== 'number' ||
+      payload.iat > Math.floor(this.now() / 1000) ||
+      payload.exp <= payload.iat
+    ) {
       throw new Error('Invalid access-token claims');
     }
 

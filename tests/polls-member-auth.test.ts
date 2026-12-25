@@ -30,14 +30,15 @@ describe('Poll routes with verified member sessions', () => {
     { method: 'GET' as const, path: '' },
     { method: 'GET' as const, path: '/' + pollId },
     { method: 'PUT' as const, path: '/' + pollId + '/vote', payload: { optionId } },
+    { method: 'POST' as const, path: '/' + pollId + '/close' },
   ];
   let app: ReturnType<typeof Fastify>;
   let identity: Awaited<ReturnType<typeof startEligibility>>;
   let tokens: AccessTokens;
-  let active = true, unavailable = false, member = true;
+  let active = true, unavailable = false, member = true, features = true, role = 'member';
   const peer = {
     ready: async () => {},
-    membership: vi.fn(async () => ({ active: member, groupFeaturesAvailable: true, role: 'member', region: 'IN' })),
+    membership: vi.fn(async () => ({ active: member, groupFeaturesAvailable: features, role, region: 'IN' })),
   };
 
   beforeAll(async () => {
@@ -74,11 +75,12 @@ describe('Poll routes with verified member sessions', () => {
   }, 30_000);
 
   beforeEach(() => {
-    active = true; unavailable = false; member = true; peer.membership.mockClear();
+    active = true; unavailable = false; member = true; features = true; role = 'member'; peer.membership.mockClear();
     vi.spyOn(PollRepository.prototype, 'create').mockResolvedValue(result);
     vi.spyOn(PollRepository.prototype, 'get').mockResolvedValue(result);
     vi.spyOn(PollRepository.prototype, 'list').mockResolvedValue({ items: [result] });
     vi.spyOn(PollRepository.prototype, 'vote').mockResolvedValue(result);
+    vi.spyOn(PollRepository.prototype, 'close').mockResolvedValue(result);
   });
   afterEach(() => { vi.restoreAllMocks(); });
   afterAll(async () => {
@@ -126,4 +128,39 @@ describe('Poll routes with verified member sessions', () => {
     expect(response.body).not.toContain('Synthetic private dependency details');
     expect(peer.membership).not.toHaveBeenCalled();
   });
+  it('checks current membership and role for closing, including forming groups', async () => {
+    const headers = { authorization: 'Bearer ' + await tokens.issue(person), 'idempotency-key': randomUUID(),
+      'x-user-id': randomUUID() };
+    const url = `/v1/groups/${groupId}/polls/${pollId}/close`;
+    features = false;
+    role = 'owner';
+    expect((await app.inject({ method: 'POST', url, headers })).statusCode).toBe(200);
+    expect(PollRepository.prototype.close).toHaveBeenCalledWith(
+      groupId, pollId, person.accountId, 'owner', headers['idempotency-key'],
+    );
+    member = false;
+    expect((await app.inject({ method: 'POST', url, headers })).statusCode).toBe(403);
+    expect((await app.inject({ method: 'POST', url: `/v1/groups/${groupId}/polls`, headers, payload: input })).statusCode).toBe(403);
+    expect(PollRepository.prototype.close).toHaveBeenCalledTimes(1);
+    member = true;
+    role = 'invalid';
+    expect((await app.inject({ method: 'POST', url, headers })).statusCode).toBe(403);
+  });
+
+  it('rejects close input and missing or invalid keys without calling storage', async () => {
+    const authorization = 'Bearer ' + await tokens.issue(person);
+    const url = `/v1/groups/${groupId}/polls/${pollId}/close`;
+    for (const key of [undefined, 'short', 'x'.repeat(513)]) {
+      expect((await app.inject({ method: 'POST', url, headers: {
+        authorization, ...(key ? { 'idempotency-key': key } : {}),
+      } })).statusCode).toBe(400);
+    }
+    const headers = { authorization, 'idempotency-key': randomUUID() };
+    for (const payload of [{ actorId: randomUUID() }, [], 'wrong']) {
+      expect((await app.inject({ method: 'POST', url, headers, payload })).statusCode).toBe(400);
+    }
+    expect((await app.inject({ method: 'POST', url: url + '?winner=spoof', headers })).statusCode).toBe(400);
+    expect(PollRepository.prototype.close).not.toHaveBeenCalled();
+  });
+
 });

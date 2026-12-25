@@ -1,5 +1,6 @@
 import { checkRegistrationAge } from '../registration-age-policy.js';
 
+// Under this age an approved parent is required.
 export const ADULT_AGE = 18;
 
 /** Facts that decide whether an account may use the app; the birth date never leaves Identity. */

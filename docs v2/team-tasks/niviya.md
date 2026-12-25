@@ -6,6 +6,13 @@ Hi Niviya, here is the plan to finish CircleUp for the demo on 28 December.
 
 **Your area:** events first, then notifications and admin moderation, plus acceptance testing.
 
+Follow [the approved demo decisions](approved-demo-decisions.md) where these
+older allocations differ. Review Mohan's CU-075 and CU-060. You own Events
+announcements/reminders/recommended places, Admin users/groups/reports and
+CU-107 design/accessibility. Do not start event edit/cancel. Poll inbox
+delivery depends on Pavi's member-list RPC; CU-075 first builds closing/live
+updates. No email/push is required for poll closing.
+
 **Tonight (23 Dec)**
 - CU-058: events database, with create, list and RSVP API.
 - Create the free email and Firebase accounts. Keep the keys private.

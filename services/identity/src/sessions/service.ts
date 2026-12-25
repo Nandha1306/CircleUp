@@ -66,11 +66,15 @@ export class SessionService implements SessionOperations {
     facts: GuardianFacts,
   ): Promise<SessionCredentials> {
     const waiting = waitsForParent(facts, this.now());
-    const accessToken = await this.tokens.issue({
-      accountId: session.accountId,
-      sessionId: session.id,
-      email: session.email,
-    }, waiting);
+
+    const accessToken = await this.tokens.issue(
+      {
+        accountId: session.accountId,
+        sessionId: session.id,
+        email: session.email,
+      },
+      waiting,
+    );
 
     return {
       accessToken,
@@ -92,11 +96,18 @@ export class SessionService implements SessionOperations {
       expiresAt: new Date(this.now() + this.lifetimeMs),
       revokedAt: null,
     };
+
     const refresh = this.generation(session);
+
     // Prepare the signed result first; a signing failure must not leave committed session rows.
-    const response = await this.response(session, refresh.token, await writer.lockGuardianFacts(account.id));
+    const response = await this.response(
+      session,
+      refresh.token,
+      await writer.lockGuardianFacts(account.id),
+    );
 
     await writer.createSession(session, refresh.record);
+
     return response;
   }
 
@@ -123,24 +134,37 @@ export class SessionService implements SessionOperations {
       if (session.expiresAt <= now || refresh.expiresAt <= now) return undefined;
 
       const next = this.generation(session);
+
       // Rechecked on every refresh: a parent's approval or an 18th birthday opens the app here.
-      const response = await this.response(session, next.token, await queries.guardianFacts(session.accountId));
+      const response = await this.response(
+        session,
+        next.token,
+        await queries.guardianFacts(session.accountId),
+      );
 
       // Both writes commit together. An error restores the old generation to its prior state.
       await queries.useRefresh(refresh.digest, now);
       await queries.addRefresh(next.record);
+
       return response;
     });
 
     // Throw outside the callback so replay cannot roll back its own revocation.
     if (!result) throw unauthorized();
+
     return result;
   }
 
   /** Answer trusted workload requests without exposing account/session records. */
   async active(userId: string, sessionId: string): Promise<boolean> {
     const session = await this.repository.find(sessionId);
-    return Boolean(session && session.accountId === userId && !session.revokedAt && session.expiresAt.getTime() > this.now());
+
+    return Boolean(
+      session &&
+      session.accountId === userId &&
+      !session.revokedAt &&
+      session.expiresAt.getTime() > this.now(),
+    );
   }
 
   /** Combine library verification with live session state for immediate Identity-side revocation. */
@@ -148,16 +172,26 @@ export class SessionService implements SessionOperations {
     const identity = await this.tokens.verify(token).catch(async () => {
       // Name the real reason for a waiting teen, so the app can show the parent screen.
       await this.authenticateWaiting(token);
-      throw new IdentityError(403, 'PARENT_APPROVAL_REQUIRED', 'A parent must approve this account first');
+
+      throw new IdentityError(
+        403,
+        'PARENT_APPROVAL_REQUIRED',
+        'A parent must approve this account first',
+      );
     });
+
     return this.liveIdentity(identity);
   }
 
   /** Accept a normal login or a waiting teen's login; used only for sign-out and parent links. */
   async authenticateWaiting(token: string): Promise<AccessIdentity> {
-    const identity = await this.tokens.verify(token)
+    const identity = await this.tokens
+      .verify(token)
       .catch(() => this.tokens.verify(token, true))
-      .catch(() => { throw unauthorized(); });
+      .catch(() => {
+        throw unauthorized();
+      });
+
     return this.liveIdentity(identity);
   }
 
@@ -167,8 +201,13 @@ export class SessionService implements SessionOperations {
     const session = await this.repository.find(identity.sessionId);
 
     // Bind token identity back to the stored account as well as checking deadline/revocation.
-    if (!session || session.revokedAt || session.expiresAt.getTime() <= this.now() ||
-      session.accountId !== identity.accountId || session.email !== identity.email) {
+    if (
+      !session ||
+      session.revokedAt ||
+      session.expiresAt.getTime() <= this.now() ||
+      session.accountId !== identity.accountId ||
+      session.email !== identity.email
+    ) {
       throw unauthorized();
     }
 

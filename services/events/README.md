@@ -52,8 +52,9 @@ Each run creates and removes only a random test schema.
 
 ## Standalone service
 
-Apply migrations/001_events.sql, migrations/002_polls.sql, migrations/003_announce.sql and
-migrations/004_announcement_group_rate.sql in order once before launch.
+Apply migrations/001_events.sql, migrations/002_polls.sql, migrations/003_announce.sql,
+migrations/003_poll_closing.sql and migrations/004_announcement_group_rate.sql in order
+once before launch. The two 003 files change separate tables.
 Supply EVENTS_DATABASE_URL, MEMBER_JWT_PUBLIC_KEY_FILE, MEMBER_JWT_ISSUER,
 MEMBER_JWT_AUDIENCE, MEMBER_JWT_KEY_ID, MEMBER_IDENTITY_TARGET and
 MEMBER_IDENTITY_TLS_DIR. Configure EVENTS_GROUPS_GRPC_ADDRESS and
@@ -147,9 +148,8 @@ with `{"optionId":"<option UUID>"}`. The response includes counts, totalVotes an
 only the caller's myOptionId. List accepts limit 1–100 and the opaque nextCursor
 from the preceding page. A new vote after the deadline returns 409 POLL_EXPIRED.
 
-The `expired` state is derived from the deadline. CU-075 will handle final
-closure, winners and notifications. CU-123 will add screens. No finalization
-worker or poll screen is included here.
+The `expired` state is derived from the deadline until the closure worker
+freezes the result. CU-123 screens remain a separate task.
 
 Apply migrations/001_events.sql and 002_polls.sql in order to the Events
 database. Existing installations apply only 002 after 001. The local launcher
@@ -167,3 +167,25 @@ opt-in synthetic poll journey through local APISIX, Identity, Groups and Events.
 The local launcher closes its servers after the check. Docker must first be
 able to fetch the stack images, including the existing LiveKit dependency.
 This is a local acceptance command, not staging or real-phone evidence.
+
+
+## CU-075 poll closure
+
+Apply `003_poll_closing.sql` after 002 to the Events database. The migration
+records the deployment cutoff once. Polls whose deadlines precede it close
+silently. Start `pnpm events:close` with the private Events environment, or run
+`node closure-worker.mjs` in the Events container with EVENTS_DATABASE_URL.
+Keep the publisher running separately with `pnpm events:publish` and the
+Realtime group-feed worker with `pnpm realtime:groups`. The local launcher
+runs all three steps.
+
+POST `/v1/groups/{groupId}/polls/{pollId}/close` with a 16–512 character
+Idempotency-Key and no body. The active creator or circle owner may close it.
+The response is the final poll, including closedAt, result, winnerOptionId and
+tiedOptionIds. No votes produces no winner. A tie lists every leading option.
+New votes return 409 after closure. Retries reuse the original receipt and
+current authorization is checked again.
+
+The poll.closed event triggers live snapshot invalidation. Inbox delivery waits
+for Pavi's member-list RPC. No inbox, email or push delivery is implemented
+here. See [lesson 06](../../learning/events/06-poll-closing.md).

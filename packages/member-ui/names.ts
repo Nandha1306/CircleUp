@@ -1,3 +1,4 @@
+/** The part of a group member needed to show a name. */
 export interface NamedMember {
   userId: string;
   role: string;
@@ -16,10 +17,13 @@ export function memberName(members: NamedMember[], userId: string): string {
 
   // Groups repeats the id as the name when Identity could not be asked.
   const name = member.displayName;
+
   if (!name || name === userId) return member.role === 'owner' ? 'Circle owner' : `Member ${index + 1}`;
 
   // Names must stay different when choosing whom to pay, and "You" is the reader's own label.
-  const shared = readable(name) === 'you' ||
+  const shared =
+    readable(name) === 'you' ||
     members.some(other => other.userId !== userId && readable(other.displayName) === readable(name));
+
   return shared ? `${name} (${userId.slice(0, 4)})` : name;
 }

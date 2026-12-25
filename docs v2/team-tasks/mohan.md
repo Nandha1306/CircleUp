@@ -6,6 +6,13 @@ Hi Mohan, here is the plan to finish CircleUp for the demo on 28 December.
 
 **Your area:** expenses first, then the Android app, then the remaining media work and polls.
 
+**Current instructions:** [Nandha's approved demo decisions](approved-demo-decisions.md)
+supersede the historical dates and startup assumptions below. On 25 December,
+test app/location/calls on two real phones first, then CU-075 and CU-123.
+Before 6 pm on 26 December, take CU-060 and then the approved expense stories
+only after the higher-priority work is merged. S3/DevOps remain on hold and
+the demo uses local storage. Keep Android rows partial until phone tests pass.
+
 **Tonight (23 Dec)**
 - CU-050: expenses database and create API, with equal, amount and percentage splits.
 - Find two Android phones that can install a test app.
@@ -41,8 +48,10 @@ Hi Mohan, here is the plan to finish CircleUp for the demo on 28 December.
 
 - Your agent will write this text for you at the end of each task. Check that it is true before you paste it.
 - If a task will be late, tell the team and change its end date in "Remaining Work". Do not change the old 18-21 December dates.
-- The sheet still shows calls and events under your name. The plan is that Nandha takes calls and Niviya takes events. Tell the team if you do not agree.
-- Leave MEDIA-S3-01 (AWS) until access is confirmed.
+- Calls are Nandha's work and Events are Niviya's work. Mohan owns the approved
+  poll tasks and CU-060; use the decision record for reviewers and boundaries.
+- Leave MEDIA-S3-01 and DevOps on hold. The IAM handoff is documented, but AWS
+  deployment/acceptance is deferred; the demo uses local storage.
 
 **Security:** never put keys, passwords or tokens in Git, the sheet, the chat or an agent prompt. Keep them in your ignored `.env` files.
 
@@ -54,31 +63,48 @@ You are helping Mohan on CircleUp. The development deadline is 27 December 2026 
 
 ## Start
 1. Read `AGENTS.md` first and follow it. If a rule there conflicts with this prompt, tell Mohan.
-2. Run `git status`. If there are uncommitted changes, stop and ask. Never discard them.
-3. Update from `origin/release` and create `feat/expenses`. Do not work on `release` or `main`.
+2. Run `git status`. Preserve existing work; use a separate worktree for a new
+   task. Do not discard changes or ask again about work Mohan already authorized.
+3. Update from `origin/release` and create a task-specific feature branch. Do not work on `release` or `main`.
 4. Use Node 24 and pnpm. Run `pnpm install --frozen-lockfile`.
 
 ## Scope
-Build the Expenses service and its web and mobile screens: CU-050, CU-051, CU-054, CU-119. Take later tasks (CU-110, CU-112, CU-117, CU-032, CU-078, CU-079, CU-074, CU-075, CU-123) only when Mohan asks, each on its own branch.
+The Expenses foundation (CU-050, CU-051, CU-054, CU-119) and subsequent merged
+increments should be extended and verified, not recreated. Follow the approved
+delivery order below. Take each new task only when Mohan asks, on its own
+feature branch, and retain honest acceptance/evidence status for merged work.
 
 Do not change other features. If you need a change in a shared package, the contract or another service, explain it and ask first.
 
+Apply the explicit approvals in [the decision record](approved-demo-decisions.md)
+without asking for the same approval again. CU-075 approves closing and its
+live update/event. Its inbox waits for Pavi's member-list RPC. Do not add a
+winner-selection endpoint or write Pavi's RPC as part of CU-075.
+
 ## Facts to use
-- Port 8108 is reserved for Expenses (`docs v2/03-architecture.md`). The service does not exist yet; use `services/groups` as the pattern.
-- To get gateway routes, add the service and its port to `packages/service-inventory.json`. `scripts/gateway/setup.mjs` builds routes from that file and the contract, and it skips this port until you do. Also check the local start script (`scripts/local/`), the gateway compose file and the CI matrix.
+- Expenses already runs on 8108, and Events/polls on 8110. Extend existing
+  services; do not duplicate them. See `docs v2/03-architecture.md`.
+- Services are registered in `packages/service-inventory.json`; gateway routes
+  derive from it and the contract. Check existing local, gateway and CI wiring
+  when adding an operation rather than creating another service or port.
 - Check membership through the Groups gRPC `MembershipService`, as Location and Media do.
 - Operations: create and list expenses, balances, create settlement, confirm settlement, and read/change the expenses policy.
-- Phone work: the local gateway listens only on this computer and uses a private certificate, so a phone cannot connect yet. No Android package name or APK exists. Plan this before coding it.
-- Photo delete, folders and polls have no operations in the contract yet.
+- Phone work: host/auth/location code exists. Verify the current native build,
+  device-reachable trusted gateway and two physical phones using the mobile
+  guides. No phone pass or installable build should be inferred from a bundle
+  export or the computer-only local gateway.
+- Photo-delete, folder and CU-074 create/vote operations are already contracted
+  and merged. Add only the approved CU-075 close operation/event next.
 - The API contract is `docs v2/openapi.json`, and stream events are in `docs v2/valkey-events.schema.json`. Follow them. If an operation is missing, propose the contract change and get the team's agreement before coding.
 
 ## Order of work
-1. Database, split logic and create/list API, with tests
-2. Balances, simplified debts, settle and confirm
-3. Service policy endpoints
-4. Gateway and local start-up
-5. Web screens in a shared package, as `packages/groups-ui` does, so mobile can reuse the logic
-6. Mobile screens
+1. Two-phone app, location and call acceptance on 25 December morning.
+2. CU-075 closing/live updates, reviewer Niviya; inbox waits for Pavi's RPC.
+3. CU-123 web/mobile poll screens, reviewer Pavi.
+4. CU-060 user-confirmed event from a unique winner, reviewer Niviya.
+5. If the preceding work is merged: APP-US-032, APP-US-035, APP-US-034,
+   APP-US-033, in that order, reviewer Nandha. Stop new features at 6 pm on
+   26 December. Use the decision record's exact rules and held areas.
 
 Finish one task fully before the next one. Before coding, give a plan of at most 8 lines with acceptance criteria.
 

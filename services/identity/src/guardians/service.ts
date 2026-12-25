@@ -1,14 +1,21 @@
 import { randomUUID } from 'node:crypto';
 import { IdentityError } from '../registration/errors.js';
 import { emailKey } from '../registration/email.js';
-import type { GuardianAccount, GuardianLink, GuardianQueries, GuardianRepository } from './repository.js';
+import type {
+  GuardianAccount,
+  GuardianLink,
+  GuardianQueries,
+  GuardianRepository,
+} from './repository.js';
 import { isAdult, waitsForParent } from './rules.js';
 
+// A request lasts 7 days; at most 2 open links and 5 requests a day.
 const REQUEST_LIFETIME_MS = 7 * 24 * 60 * 60_000;
 const DAY_MS = 24 * 60 * 60_000;
 const MAX_OPEN_LINKS = 2;
 const MAX_REQUESTS_PER_DAY = 5;
 
+/** A parent link as the API returns it. */
 export interface LinkView {
   id: string;
   status: 'PENDING' | 'ACTIVE';
@@ -16,6 +23,7 @@ export interface LinkView {
   expiresAt?: string;
 }
 
+/** Everything the parent-links screen shows. */
 export interface GuardianshipView {
   accountState: 'ACTIVE' | 'WAITING_FOR_PARENT';
   guardians: (LinkView & { email: string; displayName?: string })[];
@@ -28,6 +36,7 @@ function notFound(): IdentityError {
   return new IdentityError(404, 'LINK_NOT_FOUND', 'Parent link was not found');
 }
 
+/** Convert a stored link into the API shape. */
 function linkView(link: GuardianLink): LinkView {
   return {
     id: link.id,
@@ -54,12 +63,19 @@ export class GuardianService {
     // An overdue request stays PENDING in the table until the next write, so hide it here.
     const open = links.filter(link => link.status === 'ACTIVE' || link.expiresAt.getTime() > now);
     const mine = open.filter(link => link.childId === accountId);
+
     // A link stops meaning anything once the child is an adult.
-    const others = open.filter(link => link.childId !== accountId && !isAdult(link.childBirthDate, now));
-    const waiting = waitsForParent({
-      dateOfBirth: account.dateOfBirth,
-      hasGuardian: mine.some(link => link.status === 'ACTIVE'),
-    }, now);
+    const others = open.filter(
+      link => link.childId !== accountId && !isAdult(link.childBirthDate, now),
+    );
+
+    const waiting = waitsForParent(
+      {
+        dateOfBirth: account.dateOfBirth,
+        hasGuardian: mine.some(link => link.status === 'ACTIVE'),
+      },
+      now,
+    );
 
     return {
       accountState: waiting ? 'WAITING_FOR_PARENT' : 'ACTIVE',
@@ -68,28 +84,37 @@ export class GuardianService {
         email: link.guardianEmail,
         ...(link.guardianName ? { displayName: link.guardianName } : {}),
       })),
-      requests: others.filter(link => link.status === 'PENDING').map(link => ({
-        ...linkView(link),
-        child: { displayName: link.childName, email: link.childEmail },
-      })),
-      children: others.filter(link => link.status === 'ACTIVE').map(link => ({
-        ...linkView(link),
-        child: { id: link.childId, displayName: link.childName, email: link.childEmail },
-      })),
+      requests: others
+        .filter(link => link.status === 'PENDING')
+        .map(link => ({
+          ...linkView(link),
+          child: { displayName: link.childName, email: link.childEmail },
+        })),
+      children: others
+        .filter(link => link.status === 'ACTIVE')
+        .map(link => ({
+          ...linkView(link),
+          child: { id: link.childId, displayName: link.childName, email: link.childEmail },
+        })),
     };
   }
 
   /** Let a teen ask one parent email. Repeating an open request returns the same link. */
-  async request(childId: string, parentEmail: string): Promise<{ link: LinkView; created: boolean }> {
+  async request(
+    childId: string,
+    parentEmail: string,
+  ): Promise<{ link: LinkView; created: boolean }> {
     const guardianEmail = emailKey(parentEmail);
     const now = new Date(this.now());
 
     return this.repository.transaction(async queries => {
       const child = await queries.lockChild(childId);
       if (!child) throw new IdentityError(401, 'INVALID_SESSION', 'Account is unavailable');
+
       if (isAdult(child.dateOfBirth, now.getTime())) {
         throw new IdentityError(403, 'PARENT_NOT_NEEDED', 'Adults do not need a parent link');
       }
+
       if (child.email.toLowerCase() === guardianEmail.toLowerCase()) {
         throw new IdentityError(400, 'OWN_EMAIL', 'Enter your parent\'s email, not your own');
       }
@@ -102,7 +127,11 @@ export class GuardianService {
       if (open.length >= MAX_OPEN_LINKS) {
         throw new IdentityError(409, 'LINK_LIMIT_REACHED', 'You can have at most two parent links');
       }
-      if (await queries.requestsSince(childId, new Date(now.getTime() - DAY_MS)) >= MAX_REQUESTS_PER_DAY) {
+
+      if (
+        await queries.requestsSince(childId, new Date(now.getTime() - DAY_MS)) >=
+        MAX_REQUESTS_PER_DAY
+      ) {
         throw new IdentityError(429, 'TOO_MANY_REQUESTS', 'Try another parent request tomorrow');
       }
 
@@ -115,13 +144,18 @@ export class GuardianService {
         createdAt: now,
         expiresAt: new Date(now.getTime() + REQUEST_LIFETIME_MS),
       };
+
       await queries.insert(link);
+
       return { link: linkView(link), created: true };
     });
   }
 
   /** Read the link, lock its teen, then read again because it may have changed while waiting. */
-  private async lockLink(queries: GuardianQueries, linkId: string): Promise<{
+  private async lockLink(
+    queries: GuardianQueries,
+    linkId: string,
+  ): Promise<{
     link: GuardianLink;
     child: GuardianAccount;
   }> {
@@ -129,6 +163,7 @@ export class GuardianService {
     const child = found && await queries.lockChild(found.childId);
     const link = child && await queries.link(linkId);
     if (!link || !child) throw notFound();
+
     return { link, child };
   }
 
@@ -141,8 +176,13 @@ export class GuardianService {
     requestId: string,
   ): Promise<void> {
     if (decision === 'accept' && !consentVersion?.trim()) {
-      throw new IdentityError(400, 'CONSENT_REQUIRED', 'Accepting requires the consent version shown');
+      throw new IdentityError(
+        400,
+        'CONSENT_REQUIRED',
+        'Accepting requires the consent version shown',
+      );
     }
+
     const now = new Date(this.now());
 
     await this.repository.transaction(async queries => {
@@ -150,6 +190,7 @@ export class GuardianService {
       const guardian = await queries.account(guardianId);
       // The account email was proved by a sign-in code, so matching it proves who was invited.
       if (!guardian || guardian.email !== link.guardianEmail) throw notFound();
+
       if (!isAdult(guardian.dateOfBirth, now.getTime())) {
         throw new IdentityError(403, 'ADULT_REQUIRED', 'A parent must be 18 or older');
       }
@@ -157,11 +198,17 @@ export class GuardianService {
       const wanted = decision === 'accept' ? 'ACTIVE' : 'DECLINED';
       // A repeated tap or a retried request must not add a second consent record.
       if (link.status === wanted) return;
-      if (link.status !== 'PENDING' || link.expiresAt <= now || isAdult(child.dateOfBirth, now.getTime())) {
+
+      if (
+        link.status !== 'PENDING' ||
+        link.expiresAt <= now ||
+        isAdult(child.dateOfBirth, now.getTime())
+      ) {
         throw new IdentityError(409, 'LINK_CLOSED', 'This parent request is no longer open');
       }
 
       await queries.setStatus(link.id, wanted, guardian.id, now);
+
       await queries.addConsent({
         linkId: link.id,
         guardianId: guardian.id,
@@ -184,17 +231,32 @@ export class GuardianService {
         if (link.status === 'ACTIVE') {
           throw new IdentityError(403, 'PARENT_ONLY', 'Only the parent can end an approved link');
         }
+
         if (link.status === 'PENDING') await queries.setStatus(link.id, 'CANCELLED', null, now);
+
         return;
       }
 
-      if (link.guardianId !== accountId || !['ACTIVE', 'WITHDRAWN'].includes(link.status)) throw notFound();
+      if (link.guardianId !== accountId || !['ACTIVE', 'WITHDRAWN'].includes(link.status)) {
+        throw notFound();
+      }
+
       if (link.status === 'WITHDRAWN') return;
 
       await queries.setStatus(link.id, 'WITHDRAWN', null, now);
-      await queries.addConsent({ linkId: link.id, guardianId: accountId, action: 'WITHDRAWN', requestId, at: now });
 
-      const hasGuardian = (await queries.openLinks(child.id)).some(open => open.status === 'ACTIVE');
+      await queries.addConsent({
+        linkId: link.id,
+        guardianId: accountId,
+        action: 'WITHDRAWN',
+        requestId,
+        at: now,
+      });
+
+      const hasGuardian = (await queries.openLinks(child.id)).some(
+        open => open.status === 'ACTIVE',
+      );
+
       // Without this, the teen's current full-access login would keep working.
       if (waitsForParent({ dateOfBirth: child.dateOfBirth, hasGuardian }, now.getTime())) {
         await queries.revokeSessions(child.id, now, requestId);
@@ -205,12 +267,14 @@ export class GuardianService {
   /** List the teens this adult supervises, for another service's parent screens. */
   async children(guardianId: string): Promise<{ id: string; displayName: string }[]> {
     const { children } = await this.overview(guardianId);
+
     return children.map(({ child }) => ({ id: child.id, displayName: child.displayName }));
   }
 
   /** Tell another service whether this adult currently supervises this teen. */
   async isGuardian(guardianId: string, childId: string): Promise<boolean> {
     const birthDate = await this.repository.linkedChildBirthDate(guardianId, childId);
+
     return birthDate !== undefined && !isAdult(birthDate, this.now());
   }
 }

@@ -8617,6 +8617,69 @@
           }
         }
       }
+    },
+    "/groups/{groupId}/polls/{pollId}/close": {
+      "post": {
+        "operationId": "closePoll",
+        "summary": "Close a poll as its active creator or circle owner",
+        "tags": [
+          "Events"
+        ],
+        "x-upstream-port": 8110,
+        "responses": {
+          "200": {
+            "description": "Final immutable poll result",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ClosedPoll"
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/Error400"
+          },
+          "401": {
+            "$ref": "#/components/responses/Error401"
+          },
+          "403": {
+            "$ref": "#/components/responses/Error403"
+          },
+          "404": {
+            "$ref": "#/components/responses/Error404"
+          },
+          "409": {
+            "$ref": "#/components/responses/Error409"
+          },
+          "503": {
+            "$ref": "#/components/responses/Error503"
+          }
+        },
+        "parameters": [
+          {
+            "name": "groupId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          {
+            "name": "pollId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          {
+            "$ref": "#/components/parameters/IdempotencyKey"
+          }
+        ]
+      }
     }
   },
   "components": {
@@ -11508,7 +11571,8 @@
             "type": "string",
             "enum": [
               "open",
-              "expired"
+              "expired",
+              "closed"
             ]
           },
           "options": {
@@ -11533,6 +11597,37 @@
                 "type": "null"
               }
             ]
+          },
+          "closedAt": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "result": {
+            "type": "string",
+            "enum": [
+              "winner",
+              "tie",
+              "no_votes"
+            ]
+          },
+          "winnerOptionId": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "uuid"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "tiedOptionIds": {
+            "type": "array",
+            "items": {
+              "type": "string",
+              "format": "uuid"
+            },
+            "maxItems": 10
           }
         },
         "required": [
@@ -11576,6 +11671,107 @@
         },
         "required": [
           "optionId"
+        ],
+        "additionalProperties": false
+      },
+      "ClosedPoll": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "question": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 200
+          },
+          "closesAt": {
+            "type": "string",
+            "format": "date-time",
+            "pattern": "^\\d{4}-\\d\\d-\\d\\dT\\d\\d:\\d\\d:\\d\\d\\.\\d{3}Z$",
+            "description": "UTC timestamp with exactly three fractional digits, year 0001–9999."
+          },
+          "createdAt": {
+            "type": "string",
+            "format": "date-time",
+            "pattern": "^\\d{4}-\\d\\d-\\d\\dT\\d\\d:\\d\\d:\\d\\d\\.\\d{3}Z$",
+            "description": "UTC timestamp with exactly three fractional digits, year 0001–9999."
+          },
+          "state": {
+            "type": "string",
+            "enum": [
+              "closed"
+            ]
+          },
+          "options": {
+            "type": "array",
+            "minItems": 2,
+            "maxItems": 10,
+            "items": {
+              "$ref": "#/components/schemas/PollOption"
+            }
+          },
+          "totalVotes": {
+            "type": "integer",
+            "minimum": 0
+          },
+          "myOptionId": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "uuid"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "closedAt": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "result": {
+            "type": "string",
+            "enum": [
+              "winner",
+              "tie",
+              "no_votes"
+            ]
+          },
+          "winnerOptionId": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "uuid"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "tiedOptionIds": {
+            "type": "array",
+            "items": {
+              "type": "string",
+              "format": "uuid"
+            },
+            "maxItems": 10
+          }
+        },
+        "required": [
+          "id",
+          "question",
+          "closesAt",
+          "createdAt",
+          "state",
+          "options",
+          "totalVotes",
+          "myOptionId",
+          "closedAt",
+          "result",
+          "winnerOptionId",
+          "tiedOptionIds"
         ],
         "additionalProperties": false
       }

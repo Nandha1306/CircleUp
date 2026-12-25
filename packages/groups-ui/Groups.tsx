@@ -46,6 +46,7 @@ type Controls = {
   locationBridge?: LocationBridgeFactory;
   feed?: { origin: string; socketUrl: string; platform: 'web' | 'mobile' };
   Events?: ComponentType<EventProps>;
+  Polls?: ComponentType<EventProps>;
   /** Only real member apps on web and mobile pass this; demo screens show no calls. */
   Calls?: ComponentType<{
     groupId: string;
@@ -69,11 +70,11 @@ export function Groups({
   Field,
   Line,
   initial = '',
-  session, locationOrigin, locationBridge, feed, Calls, Events, Expenses, openGroup,
+  session, locationOrigin, locationBridge, feed, Calls, Events, Polls, Expenses, openGroup,
 }: Controls) {
   const [account, switchTo] = useState(1);
   if (session?.identity) return <Panel key={session.identity.userId + '/' + session.identity.sessionId}
-    {...{ account: 0, MapView, GroupCard, origin, Button, Field, Line, initial, session, locationOrigin, locationBridge, feed, Calls, Events, Expenses, openGroup }} />;
+    {...{ account: 0, MapView, GroupCard, origin, Button, Field, Line, initial, session, locationOrigin, locationBridge, feed, Calls, Events, Polls, Expenses, openGroup }} />;
   return (
     <>
       <Line text={'Local demo · User ' + account} />
@@ -104,7 +105,7 @@ function Panel({
   Field,
   Line,
   initial,
-  session, locationOrigin, locationBridge, feed, Calls, Events, Expenses, openGroup,
+  session, locationOrigin, locationBridge, feed, Calls, Events, Polls, Expenses, openGroup,
 }: Controls & { account: number }) {
   const snapshots = useRef(new ConditionalSnapshots());
   const [groups, setGroups] = useState<Group[]>([]),
@@ -280,6 +281,10 @@ function Panel({
       ))}
       {Events && session && active?.status === 'active' && (
         <Events key={'events/' + active.id} groupId={active.id} groupName={active.name}
+          session={session} origin={origin} version={updates} />
+      )}
+      {Polls && session && active?.status === 'active' && (
+        <Polls key={'polls/' + active.id} groupId={active.id} groupName={active.name}
           session={session} origin={origin} version={updates} />
       )}
       <Field label="Group name" value={name} change={setName} />
