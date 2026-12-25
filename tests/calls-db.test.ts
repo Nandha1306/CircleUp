@@ -555,6 +555,90 @@ describe.skipIf(!process.env.CALLS_TEST_URL)('Calls on PostgreSQL', () => {
     expect(await webhook({ event: 'participant_joined', room, participant: { identity: user(3) } })).toBe(503);
   });
 
+  it('keeps one-to-one calls private, limited to two and separate from group calls', async () => {
+    const groupId = randomUUID();
+    const base = `groups/${groupId}/calls`;
+
+    expect((await call(2, 'POST', base, { mode: 'audio', calleeId: user(2).toUpperCase() })).body)
+      .toMatchObject({ status: 400, code: 'INVALID_REQUEST' });
+    expect((await call(2, 'POST', base, { mode: 'audio', calleeId: 'not-a-uuid' })).body)
+      .toMatchObject({ status: 400, code: 'INVALID_REQUEST' });
+    expect((await call(2, 'POST', base, { mode: 'audio', calleeId: user(3), extra: true })).body)
+      .toMatchObject({ status: 400, code: 'INVALID_REQUEST' });
+    expect((await call(2, 'POST', base, { mode: 'audio', calleeId: user(9) })).body)
+      .toMatchObject({ status: 404, code: 'UNKNOWN_MEMBER' });
+
+    const key = randomUUID();
+    const startedDirect = await call(2, 'POST', base, { mode: 'audio', calleeId: user(3) }, key);
+    expect(startedDirect.status).toBe(201);
+    const id = startedDirect.body.id as string;
+    const path = `${base}/${id}`;
+
+    expect(startedDirect.body).toMatchObject({
+      mode: 'audio',
+      status: 'ringing',
+      startedBy: user(2),
+      calleeId: user(3),
+    });
+
+    const row = (await db.query('SELECT callee_id,max_participants FROM calls WHERE id=$1', [id])).rows[0];
+    expect(row).toEqual({ callee_id: user(3), max_participants: 2 });
+
+    // Same retry key replays the call; a different callee conflicts.
+    const replay = await call(2, 'POST', base, { mode: 'audio', calleeId: user(3) }, key);
+    expect(replay.status).toBe(201);
+    expect(replay.body.id).toBe(id);
+    expect((await call(2, 'POST', base, { mode: 'audio', calleeId: user(4) }, key)).body)
+      .toMatchObject({ status: 409, code: 'IDEMPOTENCY_CONFLICT' });
+
+    // A third member and the circle owner (user 1) cannot see or touch the call.
+    for (const outsider of [4, 1]) {
+      expect((await call(outsider, 'GET', base + '/active')).body)
+        .toMatchObject({ status: 404, code: 'NO_ACTIVE_CALL' });
+      expect((await call(outsider, 'POST', path + '/join')).body)
+        .toMatchObject({ status: 404, code: 'UNKNOWN_CALL' });
+      expect((await call(outsider, 'POST', path + '/decline')).body)
+        .toMatchObject({ status: 404, code: 'UNKNOWN_CALL' });
+      expect((await call(outsider, 'DELETE', path + '/participation')).body)
+        .toMatchObject({ status: 404, code: 'UNKNOWN_CALL' });
+      expect((await call(outsider, 'DELETE', path)).body)
+        .toMatchObject({ status: 404, code: 'UNKNOWN_CALL' });
+      expect((await call(outsider, 'POST', base, { mode: 'video' })).body)
+        .toMatchObject({ status: 409, code: 'CIRCLE_BUSY' });
+    }
+
+    expect((await call(2, 'POST', path + '/join')).status).toBe(200);
+    expect((await call(3, 'POST', path + '/join')).status).toBe(200);
+    expect((await state(id)).status).toBe('active');
+
+    // Leaving ends a one-to-one call for both people.
+    expect((await call(3, 'DELETE', path + '/participation')).status).toBe(204);
+    expect(await state(id)).toMatchObject({ status: 'ended', end_reason: 'ended_by_user', room_deleted: true });
+    expect((await call(2, 'GET', base + '/active')).status).toBe(404);
+
+    // Declining a one-to-one call saves the decline and ends it with only call.ended.
+    const second = await call(2, 'POST', base, { mode: 'video', calleeId: user(3) });
+    expect(second.status).toBe(201);
+    const secondId = second.body.id as string;
+    const secondPath = `${base}/${secondId}`;
+
+    expect((await call(3, 'POST', secondPath + '/decline')).status).toBe(204);
+    expect(await state(secondId)).toMatchObject({ status: 'ended', end_reason: 'declined', room_deleted: true });
+    expect((await db.query('SELECT user_id FROM call_declines WHERE call_id=$1', [secondId])).rows)
+      .toEqual([{ user_id: user(3) }]);
+    expect(await events(secondId, 'call.ended')).toBe(1);
+    expect(await events(secondId, 'call.changed')).toBe(0);
+
+    // A group call still works for every member once the one-to-one call ends.
+    const groupCall = await call(4, 'POST', base, { mode: 'audio' });
+    expect(groupCall.status).toBe(201);
+    expect(groupCall.body.calleeId).toBeUndefined();
+    expect((await call(1, 'GET', base + '/active')).status).toBe(200);
+    expect((await call(2, 'POST', `${base}/${groupCall.body.id}/join`)).status).toBe(200);
+    expect((await call(3, 'POST', `${base}/${groupCall.body.id}/join`)).status).toBe(200);
+    expect((await call(4, 'POST', `${base}/${groupCall.body.id}/join`)).status).toBe(200);
+  });
+
   it('applies scoped policy with versions, retries and competing writes', async () => {
     const path = 'admin/policies/calls';
     const organization = randomUUID();
