@@ -20,6 +20,7 @@ import {
 import { queueGroupChange, producerEnabled } from '../../../packages/events/producer.js';
 import { MemberError } from '../../../packages/member-auth/server.js';
 import type { PolicyScope } from '../../../packages/member-auth/admin.js';
+import { memberExport } from './export.js';
 
 type Member = {
   active: boolean;
@@ -307,6 +308,37 @@ export function register(app: FastifyInstance) {
 
   app.get(admin + '/history', (request, reply) => policyHistory(request, reply, false));
   app.post(admin + '/rollback', (request, reply) => policyHistory(request, reply, true));
+
+  // Download everything Location stores about this signed-in member.
+  app.get('/v1/location/export', async (req, reply) => {
+    reply.header('Cache-Control', 'no-store');
+    const auth = req.headers.authorization;
+    const n = /^Bearer local-([1-4])$/.exec(auth ?? '')?.[1];
+
+    const uid = realMembers
+      ? (memberFor(req)?.userId ?? '')
+      : n
+        ? 'xxxxxxxx-xxxx-4xxx-8xxx-xxxxxxxxxxxx'.replaceAll('x', n)
+        : '';
+
+    try {
+      if (!uid) throw new Failure(auth ? 403 : 401, 'Access denied');
+      if (!pool) throw Error();
+
+      return await memberExport(pool, uid);
+    } catch (e) {
+      const status =
+        e instanceof Failure ? e.code : e instanceof MemberError ? e.status : 503;
+
+      return reply
+        .code(status)
+        .type('application/problem+json')
+        .send({
+          status,
+          title: e instanceof Failure ? e.message : 'Location unavailable',
+        });
+    }
+  });
 
   const routes = [
     ['POST', base + '/shares', 'ShareInput'],

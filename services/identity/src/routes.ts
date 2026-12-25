@@ -1,5 +1,6 @@
 // Fastify boundary: validate HTTP input and translate internal decisions into contract responses.
 import type { FastifyError, FastifyInstance, FastifyRequest } from 'fastify';
+import type { Pool } from 'pg';
 import cookie from '@fastify/cookie';
 import cors from '@fastify/cors';
 import { refreshSchema, requestOtpSchema, verifyOtpSchema } from './http-schemas.js';
@@ -25,6 +26,7 @@ import type { GuardianService } from './guardians/service.js';
 import { registerGuardians } from './guardians/routes.js';
 import { parseScope, parseUpdate, type IdentityPolicies } from './policies.js';
 import type { TeacherService } from './teachers.js';
+import { memberExport } from './export.js';
 import { policyMatch } from '../../../packages/server/policy-http.js';
 
 /** Services the routes need; missing ones make their routes answer 503. */
@@ -40,6 +42,7 @@ export interface IdentityDependencies {
   guardians?: GuardianService;
   policies?: IdentityPolicies;
   teachers?: TeacherService;
+  pool?: Pool;
 }
 
 /** Check unknown keys before Fastify's default validator can strip them from the body. */
@@ -348,6 +351,21 @@ export function register(app: FastifyInstance, dependencies?: IdentityDependenci
     const { accountId, profile } = await profileAccount(request);
 
     return profile.read(accountId);
+  });
+
+  // Download everything Identity stores about this signed-in member.
+  app.get('/v1/auth/export', async request => {
+    if (!dependencies?.sessions) {
+      throw new IdentityError(503, 'DEPENDENCY_UNAVAILABLE', 'Identity export is unavailable');
+    }
+
+    const identity = await dependencies.sessions.authenticate(memberCredential(request));
+
+    if (!dependencies.pool) {
+      throw new IdentityError(503, 'DEPENDENCY_UNAVAILABLE', 'Identity export is unavailable');
+    }
+
+    return memberExport(dependencies.pool, identity.accountId);
   });
 
   // Change my display name.

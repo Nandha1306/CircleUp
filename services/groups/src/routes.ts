@@ -5,6 +5,7 @@ import cors from '@fastify/cors';
 import { createGroup, listGroups, getGroupById } from './repositories/group.repository.js';
 
 import { checkDatabaseConnection, getPool } from './db.js';
+import { memberExport } from './export.js';
 import { actor, registerActions } from './actions.js';
 import { installMembers, memberMode } from '../../../packages/member-auth/requests.js';
 import { producerEnabled } from '../../../packages/events/producer.js';
@@ -108,6 +109,13 @@ export function register(app: FastifyInstance) {
     const groups = await listGroups(actor(request)!.id);
 
     return reply.code(200).send(groups);
+  });
+
+  // Download everything Groups stores about this signed-in member.
+  app.get('/v1/groups/export', async (request, reply) => {
+    reply.header('Cache-Control', 'no-store');
+
+    return reply.code(200).send(await memberExport(getPool(), actor(request)!.id));
   });
 
   // 3. Get Group by ID

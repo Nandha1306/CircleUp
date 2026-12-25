@@ -7,7 +7,8 @@ import { principal } from './auth.js';
 import { registerWrites } from './writes.js';
 import { registerDocs } from './swagger.js';
 import type { FastifyInstance } from 'fastify';
-import { closePool } from './db.js';
+import { closePool, getPool } from './db.js';
+import { memberExport } from './export.js';
 import {
   listNotifications,
   type NotificationCursor,
@@ -68,6 +69,37 @@ export function register(app: FastifyInstance) {
 
   app.addHook('onClose', async () => {
     await closePool();
+  });
+
+  // Download everything Notifications stores about this signed-in member.
+  app.get('/v1/notifications/export', async (request, reply) => {
+    reply.header('Cache-Control', 'no-store');
+
+    const problem = (status: number, title: string) =>
+      reply
+        .code(status)
+        .type('application/problem+json')
+        .send({
+          type: `urn:circleup:error:${status}`,
+          title,
+          status,
+          code: `HTTP_${status}`,
+          requestId: request.id,
+        });
+
+    const userId = await authenticate(request);
+
+    if (!userId) {
+      return problem(401, 'Authentication required');
+    }
+
+    try {
+      return reply.code(200).send(await memberExport(getPool(), userId));
+    } catch {
+      request.log.error('Failed to export notifications');
+
+      return problem(503, 'Notifications temporarily unavailable');
+    }
   });
 
   app.get<{ Querystring: ListNotificationsQuery }>(

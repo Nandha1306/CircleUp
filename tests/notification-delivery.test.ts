@@ -28,7 +28,7 @@ it('serves local Swagger assets and only notification operations', async () => {
   expect((await app.inject('/docs')).body).toContain('SwaggerUIBundle');
   expect((await app.inject('/docs/swagger-ui-bundle.js')).statusCode).toBe(200);
   const spec = (await app.inject('/docs/openapi.json')).json();
-  expect(Object.keys(spec.paths).sort()).toEqual(['/notifications','/notifications/devices/{deviceId}',
+  expect(Object.keys(spec.paths).sort()).toEqual(['/notifications','/notifications/devices/{deviceId}','/notifications/export',
     '/notifications/preferences','/notifications/{notificationId}/read']);
   expect(spec.servers[0].url).toBe('/v1');
 });

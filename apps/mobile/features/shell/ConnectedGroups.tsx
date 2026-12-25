@@ -15,6 +15,7 @@ import { GroupExpenses } from './GroupExpenses';
 import { GroupCalls } from '../calls/GroupCalls';
 import { ParentLinking } from '../../../../packages/member-ui/guardians';
 import { controllerGuardianApi } from '../auth/parent-links';
+import { ExportMyData } from './ExportMyData';
 
 /** The circles area for a signed-in member, with parent links and the family list below it. */
 export function ConnectedGroups({ controller, baseUrl }: { controller: LoginController; baseUrl: string }) {
@@ -68,6 +69,21 @@ export function ConnectedGroups({ controller, baseUrl }: { controller: LoginCont
       }}
     />
     <ParentLinking key={guardianEpoch} {...memberControls} api={guardianApi} waiting={false} />
+    <ExportMyData
+      sessionKey={guardianEpoch}
+      access={signal => session.access(signal)}
+      current={() => controller.sessionEpoch === guardianEpoch}
+      origins={{
+        identity: origin,
+        groups: origin,
+        location: origin,
+        media: origin,
+        notifications: origin,
+        expenses: origin,
+        calls: origin,
+        events: origin,
+      }}
+    />
     <Family
       embedded
       Button={memberControls.Button}

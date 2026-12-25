@@ -8,6 +8,7 @@ import { memberControls as controls } from './MemberControls';
 import { MemberSignIn } from '../../packages/member-ui/SignIn';
 import { GroupExpenses } from './features/shell/GroupExpenses';
 import { MemberParentLinks } from './features/shell/MemberParentLinks';
+import { ExportMyData } from './features/shell/ExportMyData';
 
 /** The expenses panel pointed at the local Expenses service unless an address is configured. */
 function RealtimeExpenses(props: React.ComponentProps<typeof GroupExpenses>) {
@@ -79,6 +80,21 @@ export default function RealtimeMemberApp() {
             <MemberParentLinks
               session={session}
               origin={process.env.EXPO_PUBLIC_IDENTITY_ORIGIN ?? 'http://127.0.0.1:8101'}
+            />
+            <ExportMyData
+              sessionKey={session.sessionEpoch}
+              access={signal => session.access(signal)}
+              current={() => Boolean(session.identity)}
+              origins={{
+                identity: process.env.EXPO_PUBLIC_IDENTITY_ORIGIN ?? 'http://127.0.0.1:8101',
+                groups: process.env.EXPO_PUBLIC_GROUPS_ORIGIN ?? 'http://127.0.0.1:8102',
+                location: process.env.EXPO_PUBLIC_LOCATION_ORIGIN ?? 'http://127.0.0.1:8105',
+                media: 'http://127.0.0.1:8106',
+                notifications: 'http://127.0.0.1:8107',
+                expenses: process.env.EXPO_PUBLIC_EXPENSES_ORIGIN ?? 'http://127.0.0.1:8108',
+                calls: 'http://127.0.0.1:8109',
+                events: process.env.EXPO_PUBLIC_EVENTS_ORIGIN ?? 'http://127.0.0.1:8110',
+              }}
             />
             <Groups
               {...controls}

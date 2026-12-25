@@ -100,6 +100,7 @@ export async function localIdentity(pool: Pool) {
     sessions,
     guardians,
     teachers: new TeacherService(pool),
+    pool,
     webOrigin,
     adminWebOrigin,
     delivery,

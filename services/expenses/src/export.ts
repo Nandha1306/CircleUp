@@ -1,0 +1,113 @@
+import type { Pool } from 'pg';
+
+/** One expense involving the member, without other people's user ids. */
+export interface ExportedExpense {
+  id: string;
+  circleId: string;
+  description: string;
+  total: string;
+  currency: string;
+  createdAt: string;
+  paidByMe: boolean;
+  createdByMe: boolean;
+  myShare: string | null;
+}
+
+/** One repayment sent or received by the member, without the other person's user id. */
+export interface ExportedRepayment {
+  id: string;
+  circleId: string;
+  currency: string;
+  amount: string;
+  direction: 'paid' | 'received';
+  status: string;
+  createdAt: string;
+  confirmedAt: string | null;
+}
+
+/** Everything Expenses stores about one signed-in member for download. */
+export interface ExpensesExport {
+  expenses: ExportedExpense[];
+  repayments: ExportedRepayment[];
+}
+
+/** Read one member's expenses and repayments with bigint money kept as strings. */
+export async function memberExport(db: Pool, userId: string): Promise<ExpensesExport> {
+  const expensesResult = await db.query<{
+    id: string;
+    circleId: string;
+    description: string;
+    total: string;
+    currency: string;
+    createdAt: Date;
+    paidByMe: boolean;
+    createdByMe: boolean;
+    myShare: string | null;
+  }>(
+    `SELECT
+      e.id,
+      e.group_id AS "circleId",
+      e.description,
+      e.total_minor AS total,
+      e.currency,
+      e.created_at AS "createdAt",
+      (e.payer_id = $1) AS "paidByMe",
+      (e.actor_id = $1) AS "createdByMe",
+      s.amount_minor AS "myShare"
+    FROM expenses e
+    LEFT JOIN expense_shares s
+      ON s.expense_id = e.id AND s.user_id = $1
+    WHERE e.actor_id = $1 OR e.payer_id = $1 OR s.user_id = $1
+    ORDER BY e.created_at DESC, e.id DESC`,
+    [userId],
+  );
+
+  const repaymentsResult = await db.query<{
+    id: string;
+    circleId: string;
+    currency: string;
+    amount: string;
+    direction: 'paid' | 'received';
+    status: string;
+    createdAt: Date;
+    confirmedAt: Date | null;
+  }>(
+    `SELECT
+      id,
+      group_id AS "circleId",
+      currency,
+      amount_minor AS amount,
+      CASE WHEN from_user_id = $1 THEN 'paid' ELSE 'received' END AS direction,
+      status,
+      created_at AS "createdAt",
+      confirmed_at AS "confirmedAt"
+    FROM expense_settlements
+    WHERE from_user_id = $1 OR to_user_id = $1
+    ORDER BY created_at DESC, id DESC`,
+    [userId],
+  );
+
+  return {
+    expenses: expensesResult.rows.map(row => ({
+      id: row.id,
+      circleId: row.circleId,
+      description: row.description,
+      total: row.total,
+      currency: row.currency,
+      createdAt: row.createdAt.toISOString(),
+      paidByMe: row.paidByMe,
+      createdByMe: row.createdByMe,
+      myShare: row.myShare,
+    })),
+    repayments: repaymentsResult.rows.map(row => ({
+      id: row.id,
+      circleId: row.circleId,
+      currency: row.currency,
+      amount: row.amount,
+      direction: row.direction,
+      status: row.status,
+      createdAt: row.createdAt.toISOString(),
+      confirmedAt: row.confirmedAt ? row.confirmedAt.toISOString() : null,
+    })),
+  };
+}
