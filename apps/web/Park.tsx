@@ -6,14 +6,18 @@ import { GeographicMap } from './GeographicMap';
 export function Park(props: MapProps) {
   return props.mode === 'real' ? <GeographicMap {...props} /> : <DemoPark {...props} />;
 }
+
 // Clear the current view while this tab is hidden. Resume from a fresh snapshot.
+/** A drawn park with markers, for demos without a real map. */
 function DemoPark({ foreground, markers }: MapProps) {
   useEffect(() => {
+    /** Tell the location code whether the tab is visible. */
     const change = () => foreground(!document.hidden);
     change();
     document.addEventListener('visibilitychange', change);
     return () => document.removeEventListener('visibilitychange', change);
   }, [foreground]);
+
   return (
     <div
       style={{
@@ -61,9 +65,7 @@ function DemoPark({ foreground, markers }: MapProps) {
             position: 'absolute',
             left: m.x + '%',
             top: m.y + '%',
-            transform: m.pin
-              ? 'translate(-100%,-100%)'
-              : 'translate(-50%,-50%)',
+            transform: m.pin ? 'translate(-100%,-100%)' : 'translate(-50%,-50%)',
             background: m.pin ? '#bc4909' : '#145bc0',
             color: 'white',
             border: '2px solid white',
