@@ -14,7 +14,7 @@ type Props = {
   labels?: Record<string, string>;
 };
 
-// Retain form drafts across tabs, but unmount member Groups, Albums and Family
+// Retain form drafts across tabs, but unmount member Groups, Albums, Family and Classes
 // when leaving, so polling and protected requests stop and each visit loads fresh data.
 export function Workspace({ pages, actions, retainGroups, initial, labels }: Props) {
   const names = Object.keys(pages);
@@ -37,7 +37,7 @@ export function Workspace({ pages, actions, retainGroups, initial, labels }: Pro
       {actions}
     </nav>
     {names.map(name => {
-      if (!retainGroups && ['Groups', 'Location', 'Albums', 'Family'].includes(name) && active !== name) {
+      if (!retainGroups && ['Groups', 'Location', 'Albums', 'Family', 'Classes'].includes(name) && active !== name) {
         return null;
       }
 

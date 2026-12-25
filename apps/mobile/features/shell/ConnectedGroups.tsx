@@ -4,6 +4,7 @@ import { GroupEvents } from '../GroupEvents';
 import { GroupPolls } from '../GroupPolls';
 import { Groups } from '../../../../packages/groups-ui/Groups';
 import { Family } from '../../../../packages/groups-ui/Family';
+import { Classes } from '../../../../packages/groups-ui/Classes';
 import type { MemberSessionAccess } from '../../../../packages/member-ui/session';
 import type { LoginController } from '../auth/controller';
 import { memberControls } from '../../MemberControls';
@@ -71,6 +72,14 @@ export function ConnectedGroups({ controller, baseUrl }: { controller: LoginCont
       Line={memberControls.Line}
       session={session}
       origin={origin}
+    />
+    <Classes
+      embedded
+      Button={memberControls.Button}
+      Line={memberControls.Line}
+      session={session}
+      origin={origin}
+      webOrigin={process.env.EXPO_PUBLIC_WEB_ORIGIN}
     />
   </>;
 }
