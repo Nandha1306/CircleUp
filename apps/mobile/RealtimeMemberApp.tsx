@@ -8,16 +8,17 @@ import { MemberSignIn } from '../../packages/member-ui/SignIn';
 import { GroupExpenses } from './features/shell/GroupExpenses';
 import { MemberParentLinks } from './features/shell/MemberParentLinks';
 
+/** The expenses panel pointed at the local Expenses service unless an address is configured. */
 function RealtimeExpenses(props: React.ComponentProps<typeof GroupExpenses>) {
-  return <GroupExpenses {...props}
-    origin={process.env.EXPO_PUBLIC_EXPENSES_ORIGIN ?? 'http://127.0.0.1:8108'} />;
+  return <GroupExpenses {...props} origin={process.env.EXPO_PUBLIC_EXPENSES_ORIGIN ?? 'http://127.0.0.1:8108'} />;
 }
 
+/** The polls panel pointed at the local Events service unless an address is configured. */
 function RealtimePolls(props: React.ComponentProps<typeof GroupPolls>) {
-  return <GroupPolls {...props}
-    origin={process.env.EXPO_PUBLIC_EVENTS_ORIGIN ?? 'http://127.0.0.1:8110'} />;
+  return <GroupPolls {...props} origin={process.env.EXPO_PUBLIC_EVENTS_ORIGIN ?? 'http://127.0.0.1:8110'} />;
 }
 
+/** Development app that connects directly to each local service, with real member sign-in. */
 export default function RealtimeMemberApp() {
   const origins = [
     process.env.EXPO_PUBLIC_IDENTITY_ORIGIN,
@@ -27,28 +28,24 @@ export default function RealtimeMemberApp() {
     process.env.EXPO_PUBLIC_EXPENSES_ORIGIN,
     process.env.EXPO_PUBLIC_EVENTS_ORIGIN,
   ];
-  if (!__DEV__ && (
-    origins.some(origin => !origin?.startsWith('https://')) ||
-    !process.env.EXPO_PUBLIC_REALTIME_SOCKET?.startsWith('wss://')
-  )) {
+
+  if (
+    !__DEV__ &&
+    (origins.some(origin => !origin?.startsWith('https://')) ||
+      !process.env.EXPO_PUBLIC_REALTIME_SOCKET?.startsWith('wss://'))
+  ) {
     return <Text>Configure secure member service connections before opening this screen.</Text>;
   }
+
   return (
-    <ScrollView
-      contentContainerStyle={{ padding: 24, paddingVertical: 60, gap: 12 }}
-    >
-      <Text style={{ fontSize: 32, fontWeight: '700', color: '#10384b' }}>
-        CircleUp
-      </Text>
+    <ScrollView contentContainerStyle={{ padding: 24, paddingVertical: 60, gap: 12 }}>
+      <Text style={{ fontSize: 32, fontWeight: '700', color: '#10384b' }}>CircleUp</Text>
       {__DEV__ && process.env.EXPO_PUBLIC_MEMBER_DEMO === '1' ? (
         <Groups
           MapView={Park}
           origin="http://127.0.0.1:8102"
           Line={({ text }) => (
-            <Text
-              accessibilityLiveRegion="polite"
-              style={{ fontSize: 18, fontWeight: '600' }}
-            >
+            <Text accessibilityLiveRegion="polite" style={{ fontSize: 18, fontWeight: '600' }}>
               {text}
             </Text>
           )}
@@ -68,23 +65,36 @@ export default function RealtimeMemberApp() {
             />
           )}
           Button={({ label, press, disabled }) => (
-            <Button
-              title={label}
-              onPress={press}
-              disabled={disabled}
-              color="#13576a"
-            />
+            <Button title={label} onPress={press} disabled={disabled} color="#13576a" />
           )}
         />
       ) : (
-        <MemberSignIn {...controls} platform="mobile" origin={process.env.EXPO_PUBLIC_IDENTITY_ORIGIN ?? 'http://127.0.0.1:8101'}>
-          {session => <><MemberParentLinks session={session}
-            origin={process.env.EXPO_PUBLIC_IDENTITY_ORIGIN ?? 'http://127.0.0.1:8101'} />
-            <Groups {...controls} MapView={Park} session={session} Expenses={RealtimeExpenses} Polls={RealtimePolls}
-            origin={process.env.EXPO_PUBLIC_GROUPS_ORIGIN ?? 'http://127.0.0.1:8102'}
-            locationOrigin={process.env.EXPO_PUBLIC_LOCATION_ORIGIN ?? 'http://127.0.0.1:8105'}
-            feed={{ platform: 'mobile', origin: process.env.EXPO_PUBLIC_REALTIME_ORIGIN ?? 'http://127.0.0.1:8104',
-              socketUrl: process.env.EXPO_PUBLIC_REALTIME_SOCKET ?? 'ws://127.0.0.1:8104/v1/realtime/socket' }} /></>}
+        <MemberSignIn
+          {...controls}
+          platform="mobile"
+          origin={process.env.EXPO_PUBLIC_IDENTITY_ORIGIN ?? 'http://127.0.0.1:8101'}
+        >
+          {session => <>
+            <MemberParentLinks
+              session={session}
+              origin={process.env.EXPO_PUBLIC_IDENTITY_ORIGIN ?? 'http://127.0.0.1:8101'}
+            />
+            <Groups
+              {...controls}
+              MapView={Park}
+              session={session}
+              Expenses={RealtimeExpenses}
+              Polls={RealtimePolls}
+              origin={process.env.EXPO_PUBLIC_GROUPS_ORIGIN ?? 'http://127.0.0.1:8102'}
+              locationOrigin={process.env.EXPO_PUBLIC_LOCATION_ORIGIN ?? 'http://127.0.0.1:8105'}
+              feed={{
+                platform: 'mobile',
+                origin: process.env.EXPO_PUBLIC_REALTIME_ORIGIN ?? 'http://127.0.0.1:8104',
+                socketUrl:
+                  process.env.EXPO_PUBLIC_REALTIME_SOCKET ?? 'ws://127.0.0.1:8104/v1/realtime/socket',
+              }}
+            />
+          </>}
         </MemberSignIn>
       )}
     </ScrollView>
