@@ -112,8 +112,8 @@ export function identityChildren(
     });
 }
 
-/** Ask Identity for the display names of circle members, at most 200 per request. */
-export function identityNames(
+/** Open one shared ProfileService gRPC client and close it when Fastify shuts down. */
+function profileClient(
   app: FastifyInstance,
   target: string,
   credentials: grpc.ChannelCredentials,
@@ -129,6 +129,16 @@ export function identityNames(
 
   app.addHook('onClose', async () => client.close());
 
+  return client;
+}
+
+/** Ask Identity for the display names of circle members, at most 200 per request. */
+export function identityNames(
+  app: FastifyInstance,
+  target: string,
+  credentials: grpc.ChannelCredentials,
+  client = profileClient(app, target, credentials),
+) {
   /** Send one bounded batch of ids. */
   const batch = (userIds: string[]) =>
     new Promise<Account[]>((resolve, reject) => {
@@ -152,7 +162,28 @@ export function identityNames(
   };
 }
 
-/** Connect the age, parent and name lookups to Identity, or to fixtures in the local demo. */
+/** Ask Identity whether this account is marked as a teacher right now. */
+export function identityTeacher(
+  app: FastifyInstance,
+  target: string,
+  credentials: grpc.ChannelCredentials,
+  client = profileClient(app, target, credentials),
+) {
+  return (userId: string) =>
+    new Promise<boolean>((resolve, reject) => {
+      client.CheckTeacher(
+        { userId },
+        { deadline: Date.now() + 1200 },
+        (error: grpc.ServiceError | null, result?: { teacher?: boolean }) => {
+          // A missing teacher answer comes from an older Identity; refuse instead of assuming false.
+          if (error || !result || result.teacher === undefined) reject(unavailable());
+          else resolve(result.teacher);
+        },
+      );
+    });
+}
+
+/** Connect the age, parent, name and teacher lookups to Identity, or to fixtures in the local demo. */
 export function identityClients(app: FastifyInstance) {
   const target = process.env.GROUPS_IDENTITY_TARGET;
 
@@ -162,7 +193,7 @@ export function identityClients(app: FastifyInstance) {
     process.env.CIRCLEUP_LOCAL === '1' &&
     process.env.NODE_ENV !== 'production'
   ) {
-    // Demo user 3 is the parent of demo user 4, who is 17.
+    // Demo user 3 is the parent of demo user 4, who is 17; demo user 1 is a teacher.
     const teen = { id: '44444444-4444-4444-8444-444444444444', displayName: 'User 4' };
 
     return {
@@ -178,6 +209,7 @@ export function identityClients(app: FastifyInstance) {
         guardianId.startsWith('3') ? [teen] : [],
       names: async (userIds: string[]): Promise<Account[]> =>
         userIds.map(id => ({ id, displayName: 'User ' + id[0] })),
+      teacher: async (userId: string): Promise<boolean> => userId.startsWith('1'),
     };
   }
 
@@ -191,10 +223,12 @@ export function identityClients(app: FastifyInstance) {
 
   const read = (name: string) => readFileSync(join(dir, name + '.pem'));
   const credentials = grpc.credentials.createSsl(read('ca'), read('key'), read('cert'));
+  const profiles = profileClient(app, target, credentials);
 
   return {
     eligible: identityChecker(app, target, credentials, zone),
     children: identityChildren(app, target, credentials),
-    names: identityNames(app, target, credentials),
+    names: identityNames(app, target, credentials, profiles),
+    teacher: identityTeacher(app, target, credentials, profiles),
   };
 }
