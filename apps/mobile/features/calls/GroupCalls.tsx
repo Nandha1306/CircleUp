@@ -12,6 +12,7 @@ import { createNativeRoom } from './native-room';
 
 const { Button, Line } = memberControls;
 
+/** The circle and signed-in member the calls panel works for. */
 type Props = {
   groupId: string;
   members: NamedMember[];
@@ -21,19 +22,10 @@ type Props = {
 };
 
 /** Connect the shared call logic to this phone and this circle. */
-export function GroupCalls({
-  groupId,
-  members,
-  version,
-  session,
-  origin = '',
-}: Props) {
+export function GroupCalls({ groupId, members, version, session, origin = '' }: Props) {
   const [controller, setController] = useState<CallController>();
 
-  const api = useMemo(
-    () => createCallApi({ origin, groupId, session }),
-    [origin, groupId, session],
-  );
+  const api = useMemo(() => createCallApi({ origin, groupId, session }), [origin, groupId, session]);
 
   useEffect(() => {
     const next = new CallController(api, createNativeRoom);
@@ -58,11 +50,7 @@ export function GroupCalls({
   if (!controller) return null;
 
   return (
-    <CallPanel
-      controller={controller}
-      members={members}
-      selfId={session.identity?.userId ?? ''}
-    />
+    <CallPanel controller={controller} members={members} selfId={session.identity?.userId ?? ''} />
   );
 }
 
@@ -84,17 +72,15 @@ function CallPanel({
 
   return (
     <View style={styles.panel}>
-      <Text accessibilityRole="header" style={styles.heading}>Calls</Text>
+      <Text accessibilityRole="header" style={styles.heading}>
+        Calls
+      </Text>
 
       {/* An empty string outside <Text> can crash React Native, so compare it. */}
       {notice !== '' && <Text accessibilityRole="alert">{messages[notice]}</Text>}
 
       {notice === 'unavailable' && !joined && (
-        <Button
-          label="Try again"
-          disabled={busy}
-          press={() => void controller.refresh()}
-        />
+        <Button label="Try again" disabled={busy} press={() => void controller.refresh()} />
       )}
 
       {phase === 'loading' && <Line text="Checking for a call…" />}
@@ -102,49 +88,29 @@ function CallPanel({
       {phase === 'connecting' && (
         <>
           <Line text="Connecting…" />
-          <Button
-            label="Cancel"
-            disabled={false}
-            press={() => void controller.leave()}
-          />
+          <Button label="Cancel" disabled={false} press={() => void controller.leave()} />
         </>
       )}
 
       {phase === 'idle' && !call && (
         <>
-          <Button
-            label="Start audio call"
-            disabled={busy}
-            press={() => void controller.start('audio')}
-          />
-          <Button
-            label="Start video call"
-            disabled={busy}
-            press={() => void controller.start('video')}
-          />
+          <Button label="Start audio call" disabled={busy} press={() => void controller.start('audio')} />
+          <Button label="Start video call" disabled={busy} press={() => void controller.start('video')} />
         </>
       )}
 
       {phase === 'idle' && call && (
         <>
           <Line
-            text={ringing
-              ? 'Incoming call from ' + memberName(members, call.startedBy)
-              : 'Call in progress'}
+            text={
+              ringing ? 'Incoming call from ' + memberName(members, call.startedBy) : 'Call in progress'
+            }
           />
 
-          <Button
-            label="Join"
-            disabled={busy}
-            press={() => void controller.join()}
-          />
+          <Button label="Join" disabled={busy} press={() => void controller.join()} />
 
           {ringing && (
-            <Button
-              label="Decline"
-              disabled={busy}
-              press={() => void controller.decline()}
-            />
+            <Button label="Decline" disabled={busy} press={() => void controller.decline()} />
           )}
         </>
       )}
@@ -184,16 +150,8 @@ function CallPanel({
             />
           )}
 
-          <Button
-            label="Leave call"
-            disabled={false}
-            press={() => void controller.leave()}
-          />
-          <Button
-            label="End for everyone"
-            disabled={busy}
-            press={() => void controller.end()}
-          />
+          <Button label="Leave call" disabled={false} press={() => void controller.leave()} />
+          <Button label="End for everyone" disabled={busy} press={() => void controller.end()} />
         </>
       )}
     </View>

@@ -16,23 +16,13 @@ export function CallTile({ person, name }: { person: Participant; name: string }
     return () => video.detach(setTrack);
   }, [video]);
 
-  const microphone = !person.micOn
-    ? 'Muted'
-    : person.speaking
-      ? 'Speaking'
-      : 'Microphone on';
+  const microphone = !person.micOn ? 'Muted' : person.speaking ? 'Speaking' : 'Microphone on';
 
   return (
     <View style={[styles.tile, person.speaking && styles.speaking]}>
-      {video && track
-        ? (
-          <VideoTrack
-            trackRef={track}
-            style={styles.video}
-            mirror={person.self}
-          />
-        )
-        : <Text style={styles.avatar}>{name.slice(0, 1)}</Text>}
+      {video && track ? (
+        <VideoTrack trackRef={track} style={styles.video} mirror={person.self} />
+      ) : <Text style={styles.avatar}>{name.slice(0, 1)}</Text>}
 
       <Text style={styles.name}>{name}</Text>
       <Text>{microphone}</Text>

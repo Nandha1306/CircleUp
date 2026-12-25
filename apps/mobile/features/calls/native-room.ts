@@ -53,6 +53,7 @@ export const createNativeRoom: RoomFactory = async events => {
     // Keyed by the video itself: a resubscribed camera needs a fresh handle.
     const video = publication.videoTrack!;
     const saved = handles.get(video);
+
     if (saved) return saved;
 
     const track: TrackReference = {
@@ -67,6 +68,7 @@ export const createNativeRoom: RoomFactory = async events => {
     };
 
     handles.set(video, handle);
+
     return handle;
   }
 
@@ -85,10 +87,7 @@ export const createNativeRoom: RoomFactory = async events => {
   }
 
   /** Publish a new track; if that fails, release the device so a retry can work. */
-  async function publish(
-    track: LocalAudioTrack | LocalVideoTrack,
-    forget: () => void,
-  ): Promise<void> {
+  async function publish(track: LocalAudioTrack | LocalVideoTrack, forget: () => void): Promise<void> {
     try {
       await room.localParticipant.publishTrack(track);
     } catch (error) {
@@ -168,7 +167,10 @@ export const createNativeRoom: RoomFactory = async events => {
       }
 
       microphone = track;
-      await publish(track, () => { microphone = undefined; });
+
+      await publish(track, () => {
+        microphone = undefined;
+      });
     },
 
     /** Release the camera when it is turned off. */
@@ -185,6 +187,7 @@ export const createNativeRoom: RoomFactory = async events => {
           // The camera light must go out even if the server was not told.
           track.stop();
         }
+
         return;
       }
 
@@ -198,14 +201,14 @@ export const createNativeRoom: RoomFactory = async events => {
       }
 
       camera = track;
-      await publish(track, () => { camera = undefined; });
+
+      await publish(track, () => {
+        camera = undefined;
+      });
     },
 
     /** List ourselves first, then everyone else. */
-    participants: () => [
-      room.localParticipant,
-      ...room.remoteParticipants.values(),
-    ].map(describe),
+    participants: () => [room.localParticipant, ...room.remoteParticipants.values()].map(describe),
 
     // Phones do not have the browser's autoplay block, and remote sound plays by itself.
     canPlayAudio: () => true,
