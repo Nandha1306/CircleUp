@@ -5,9 +5,14 @@ import {
   type ShareApi,
   type Position,
 } from '../apps/mobile/features/location/controller';
+import {
+  arrivalAlertDisclosure,
+  arrivalAlertForSelection,
+} from '../apps/mobile/features/location/arrival-consent';
 
 const group = '00000000-0000-4000-8000-000000000003',
-  share = '00000000-0000-4000-8000-000000000004';
+  share = '00000000-0000-4000-8000-000000000004',
+  pin = '00000000-0000-4000-8000-000000000005';
 
 function setup(verified = true) {
   let now = Date.now(),
@@ -43,6 +48,43 @@ function setup(verified = true) {
 afterEach(() => vi.useRealTimers());
 
 describe('A06 sharing safety boundary', () => {
+  it('creates arrival consent only for an explicitly selected saved pin', () => {
+    expect(arrivalAlertForSelection(false, pin)).toBeUndefined();
+    expect(arrivalAlertForSelection(true, pin)).toEqual({ pinId: pin, consent: true });
+    expect(() => arrivalAlertForSelection(true)).toThrow('Choose an active saved pin');
+    expect(() => arrivalAlertForSelection(true, 'not-a-pin')).toThrow('Choose an active saved pin');
+  });
+
+  it('discloses the fixed destination and eligible in-app audience', () => {
+    const disclosure = arrivalAlertDisclosure('Study Circle', 'Library gate');
+
+    expect(disclosure).toContain('Destination: Library gate');
+    expect(disclosure).toContain('current eligible members of Study Circle, except you');
+    expect(disclosure).toContain('group mute preferences are respected');
+    expect(disclosure).toContain('new share and fresh consent');
+  });
+
+  it('passes the selected-pin consent to the server before native collection', async () => {
+    const t = setup();
+    const consent = arrivalAlertForSelection(true, pin);
+
+    await t.controller.start(group, 60, false, true, consent);
+
+    expect(t.api.start).toHaveBeenCalledWith(group, 60, consent);
+    expect(t.bridge.start).toHaveBeenCalled();
+  });
+
+  it('rejects invalid alert pins before requesting device permission', async () => {
+    const t = setup();
+
+    await expect(
+      t.controller.start(group, 60, false, true, { pinId: 'invalid', consent: true }),
+    ).rejects.toThrow('Confirm');
+
+    expect(t.bridge.requestPermission).not.toHaveBeenCalled();
+    expect(t.api.start).not.toHaveBeenCalled();
+  });
+
   it('never requests permissions or collects against an unverified/demo gateway', async () => {
     const t = setup(false);
     await expect(t.controller.start(group, 60, false, true)).rejects.toThrow('Verified');

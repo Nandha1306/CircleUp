@@ -1,7 +1,13 @@
-﻿import React, { useEffect, useRef, useState } from 'react';
-import { Alert, AppState, Pressable, StyleSheet, Switch, Text, View } from 'react-native';
+import React, { useCallback, useEffect, useRef, useState } from 'react';
+import { Alert, AppState, Pressable, ScrollView, StyleSheet, Switch, Text, View } from 'react-native';
 import type { createNativeSharing } from './native';
 import { ShareConfirmation } from './confirmation';
+import {
+  arrivalAlertDisclosure,
+  arrivalAlertForSelection,
+  type ArrivalAlertRequest,
+} from './arrival-consent';
+import type { SavedLocationPin } from './transport';
 
 /** The Map tab: choose a duration, consent, and start or stop sharing your location. */
 export function LocationScreen({
@@ -18,14 +24,53 @@ export function LocationScreen({
   const [state, setState] = useState(sharing.state());
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
+  const [notice, setNotice] = useState('');
+  const [pins, setPins] = useState<SavedLocationPin[]>([]);
+  const [pinsLoading, setPinsLoading] = useState(sharing.enabled);
+  const [pinsError, setPinsError] = useState('');
+  const [arrivalAlerts, setArrivalAlerts] = useState(false);
+  const [selectedPinId, setSelectedPinId] = useState('');
   const alive = useRef(true);
+  const pinGeneration = useRef(0);
   const confirmation = useRef(new ShareConfirmation());
   const starting = useRef(false);
+  const selectedPin = pins.find(pin => pin.id === selectedPinId);
+
+  const refreshPins = useCallback(async () => {
+    const request = ++pinGeneration.current;
+    if (!sharing.enabled) {
+      setPinsLoading(false);
+      return;
+    }
+
+    setPinsLoading(true);
+    setPinsError('');
+
+    try {
+      const available = await sharing.savedPins(group);
+      if (!alive.current || request !== pinGeneration.current) return;
+
+      setPins(available);
+      setSelectedPinId(current =>
+        current && available.some(pin => pin.id === current) ? current : '',
+      );
+      if (!available.length) setArrivalAlerts(false);
+    } catch {
+      if (alive.current && request === pinGeneration.current) {
+        setPins([]);
+        setSelectedPinId('');
+        setArrivalAlerts(false);
+        setPinsError('Saved pins could not be loaded. Arrival alerts are unavailable.');
+      }
+    } finally {
+      if (alive.current && request === pinGeneration.current) setPinsLoading(false);
+    }
+  }, [sharing, group]);
 
   useEffect(() => {
     alive.current = true;
 
-    /** Re-check the permission and show the current sharing state. */
+    /** Re-check permission and refresh active pins when the app returns. */
     async function check() {
       try {
         await sharing.check();
@@ -36,9 +81,12 @@ export function LocationScreen({
       if (alive.current) setState(sharing.state());
     }
 
+    void refreshPins();
     const subscription = AppState.addEventListener('change', next => {
-      if (next === 'active') void check();
-      else {
+      if (next === 'active') {
+        void check();
+        void refreshPins();
+      } else {
         confirmation.current.cancel();
 
         void sharing
@@ -56,6 +104,7 @@ export function LocationScreen({
 
     return () => {
       alive.current = false;
+      pinGeneration.current++;
       confirmation.current.cancel();
       clearInterval(timer);
       subscription.remove();
@@ -63,17 +112,18 @@ export function LocationScreen({
       // finish in the application-scoped runtime after this screen unmounts.
       void sharing.stop().catch(() => {});
     };
-  }, [sharing, group]);
+  }, [sharing, group, refreshPins]);
 
-  /** Start sharing with the chosen duration. */
-  async function start() {
+  /** Start sharing with the chosen duration and optional, explicit alert consent. */
+  async function start(arrivalAlert?: ArrivalAlertRequest) {
     if (!alive.current || AppState.currentState !== 'active' || starting.current) return;
     starting.current = true;
     setBusy(true);
     setError('');
+    setNotice('');
 
     try {
-      await sharing.start(group, seconds, background);
+      await sharing.start(group, seconds, background, arrivalAlert);
     } catch (reason) {
       if (alive.current) setError(reason instanceof Error ? reason.message : 'Cannot start sharing.');
     } finally {
@@ -93,8 +143,38 @@ export function LocationScreen({
     try {
       await sharing.stop();
       setError('');
+      setNotice('');
+      setArrivalAlerts(false);
+      setSelectedPinId('');
     } catch {
       if (alive.current) setError('Collection stop needs confirmation. Retry Stop sharing.');
+    } finally {
+      if (alive.current) {
+        setBusy(false);
+        setState(sharing.state());
+      }
+    }
+  }
+
+  /** Revoke only arrival-alert consent while leaving location sharing active. */
+  async function withdrawArrivalAlert() {
+    setBusy(true);
+    setError('');
+    setNotice('');
+
+    try {
+      await sharing.revokeArrivalAlert();
+      if (alive.current) {
+        setArrivalAlerts(false);
+        setSelectedPinId('');
+        setNotice('Arrival alert consent withdrawn. Location sharing continues.');
+      }
+    } catch (reason) {
+      if (alive.current) {
+        setArrivalAlerts(sharing.arrivalAlertActive());
+        if (!sharing.arrivalAlertActive()) setSelectedPinId('');
+        setError(reason instanceof Error ? reason.message : 'Could not withdraw arrival-alert consent.');
+      }
     } finally {
       if (alive.current) {
         setBusy(false);
@@ -106,24 +186,44 @@ export function LocationScreen({
   /** Ask the member to agree before any location is collected. */
   function confirm() {
     if (!alive.current || busy || !sharing.enabled) return;
-    const ticket = confirmation.current.open(AppState.currentState === 'active');
 
+    let arrivalAlert: ArrivalAlertRequest | undefined;
+    try {
+      arrivalAlert = arrivalAlertForSelection(arrivalAlerts, selectedPin?.id);
+    } catch (reason) {
+      setError(reason instanceof Error ? reason.message : 'Choose an active saved pin.');
+      return;
+    }
+
+    if (arrivalAlert && (pinsLoading || pinsError || !selectedPin)) {
+      setError('Refresh the active saved pins before enabling arrival alerts.');
+      return;
+    }
+
+    const ticket = confirmation.current.open(AppState.currentState === 'active');
     if (ticket === undefined) return;
 
-    Alert.alert(
-      'Share your location?',
+    const audience = arrivalAlert && selectedPin
+      ? ' ' + arrivalAlertDisclosure(name, selectedPin.label)
+      : '';
+    const description =
       `Share your current location with ${name} for ${seconds / 60} minute${seconds === 60 ? '' : 's'}? ` +
-        (background
-          ? 'Sharing continues when the app is in the background, with a visible notification. Android may open Settings to request background permission.'
-          : 'Sharing stops when you leave the app.') +
-        ' You can stop at any time.',
+      (background
+        ? 'Sharing continues when the app is in the background, with a visible notification. Android may open Settings to request background permission.'
+        : 'Sharing stops when you leave the app.') +
+      ' You can stop at any time.' +
+      audience;
+
+    Alert.alert(
+      arrivalAlert ? 'Confirm arrival alert' : 'Share your location?',
+      description,
       [
         { text: 'Cancel', style: 'cancel', onPress: () => confirmation.current.dismiss(ticket) },
         {
-          text: 'Continue',
+          text: arrivalAlert ? 'Share and enable alert' : 'Continue',
           onPress: () => {
             if (alive.current && confirmation.current.accept(ticket, AppState.currentState === 'active')) {
-              void start();
+              void start(arrivalAlert);
             }
           },
         },
@@ -131,6 +231,9 @@ export function LocationScreen({
       { cancelable: true, onDismiss: () => confirmation.current.dismiss(ticket) },
     );
   }
+
+  const cannotStartAlert =
+    arrivalAlerts && (pinsLoading || !!pinsError || !selectedPin);
 
   return <View style={styles.card}>
     <Text style={styles.title}>Share your location</Text>
@@ -162,32 +265,92 @@ export function LocationScreen({
         </Text>
       </Pressable>)}
     </View>
-    <View style={styles.row}>
-      <Text style={styles.body}>Continue in background</Text>
-      <Switch
-        accessibilityLabel="Continue location sharing in background"
-        value={background}
-        disabled={busy || state !== 'stopped'}
-        onValueChange={setBackground}
-      />
-    </View>
-    {error ? <Text accessibilityRole="alert" style={styles.error}>
-      {error}
-    </Text> : null}
+    {state === 'stopped' && <>
+      <View style={styles.row}>
+        <Text style={styles.body}>Continue in background</Text>
+        <Switch
+          accessibilityLabel="Continue location sharing in background"
+          value={background}
+          disabled={busy}
+          onValueChange={setBackground}
+        />
+      </View>
+      <View style={styles.row}>
+        <Text style={styles.body}>Include an arrival alert</Text>
+        <Switch
+          accessibilityLabel="Include an arrival alert"
+          value={arrivalAlerts}
+          disabled={busy || pinsLoading || !!pinsError || (!arrivalAlerts && pins.length === 0)}
+          onValueChange={enabled => {
+            setArrivalAlerts(enabled);
+            setError('');
+            setNotice('');
+            if (!enabled) setSelectedPinId('');
+          }}
+        />
+      </View>
+      {pinsLoading && <Text style={styles.body}>Loading active saved pins…</Text>}
+      {pinsError ? <View>
+        <Text accessibilityRole="alert" style={styles.error}>{pinsError}</Text>
+        <Pressable
+          accessibilityRole="button"
+          disabled={pinsLoading}
+          onPress={() => void refreshPins()}
+        >
+          <Text style={styles.link}>Retry loading saved pins</Text>
+        </Pressable>
+      </View> : null}
+      {sharing.enabled && !pinsLoading && !pinsError && pins.length === 0 && (
+        <Text style={styles.body}>Save a pin in this circle before enabling an arrival alert.</Text>
+      )}
+      {arrivalAlerts && pins.length > 0 && <View>
+        <Text style={styles.label}>Choose the fixed destination pin</Text>
+        <ScrollView style={styles.pinList} nestedScrollEnabled>
+          {pins.map(pin => <Pressable
+            key={pin.id}
+            accessibilityRole="radio"
+            accessibilityState={{ checked: selectedPinId === pin.id, disabled: busy || state !== 'stopped' }}
+            disabled={busy || state !== 'stopped'}
+            onPress={() => {
+              setSelectedPinId(pin.id);
+              setError('');
+            }}
+            style={[styles.pinChoice, selectedPinId === pin.id && styles.selected]}
+          >
+            <Text>{selectedPinId === pin.id ? '✓ ' : ''}{pin.label}</Text>
+          </Pressable>)}
+        </ScrollView>
+        {selectedPin && <Text style={styles.body}>Selected destination: {selectedPin.label}</Text>}
+        {cannotStartAlert && (
+          <Text style={styles.body}>Choose an active saved pin before continuing.</Text>
+        )}
+      </View>}
+    </>}
+    {state !== 'stopped' && sharing.arrivalAlertActive() && <View>
+      <Text style={styles.body}>Arrival-alert consent is active for this timed share; its destination is fixed.</Text>
+      <Pressable
+        accessibilityRole="button"
+        disabled={busy}
+        style={[styles.button, busy && styles.dim]}
+        onPress={() => void withdrawArrivalAlert()}
+      >
+        <Text style={styles.buttonText}>Withdraw arrival-alert consent</Text>
+      </Pressable>
+    </View>}
+    {error ? <Text accessibilityRole="alert" style={styles.error}>{error}</Text> : null}
+    {notice ? <Text accessibilityLiveRegion="polite" style={styles.body}>{notice}</Text> : null}
     {state === 'stopped' ? <Pressable
       accessibilityRole="button"
-      disabled={busy || !sharing.enabled}
-      style={[styles.button, (!sharing.enabled || busy) && styles.dim]}
+      disabled={busy || !sharing.enabled || cannotStartAlert}
+      style={[styles.button, (!sharing.enabled || busy || cannotStartAlert) && styles.dim]}
       onPress={confirm}
     >
       <Text style={styles.buttonText}>Start sharing</Text>
     </Pressable> : <Pressable
       accessibilityRole="button"
       disabled={busy}
-      style={styles.button}
-      onPress={() => {
-        void stop();
-      }}
+      style={[styles.button, busy && styles.dim]}
+      onPress={() => void stop()}
     >
       <Text style={styles.buttonText}>{busy ? 'Please wait…' : 'Stop sharing'}</Text>
     </Pressable>}
@@ -208,9 +371,12 @@ const styles = StyleSheet.create({
   label: { fontWeight: '600' },
   row: { flexDirection: 'row', alignItems: 'center', gap: 14 },
   choice: { padding: 12, borderWidth: 1, borderColor: '#D8C7AD', borderRadius: 10 },
+  pinList: { maxHeight: 180 },
+  pinChoice: { padding: 12, borderWidth: 1, borderColor: '#D8C7AD', borderRadius: 10, marginTop: 8 },
   selected: { backgroundColor: '#EAE0D2', borderColor: '#181818' },
   button: { backgroundColor: '#181818', borderRadius: 12, padding: 16, alignItems: 'center' },
   buttonText: { color: 'white', fontWeight: '600' },
+  link: { color: '#181818', fontWeight: '600', paddingTop: 8 },
   dim: { opacity: 0.5 },
   error: { color: '#9E352D' },
 });

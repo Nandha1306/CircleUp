@@ -9,12 +9,13 @@ README: [Location learning index](README.md)
 ## Before and after
 
 Before this change, a timed Location share only sent its latest position to the
-group snapshot. Now a member using this branch's web implementation can optionally consent
-to one alert for a saved pin that is current and in the same group.
+group snapshot. Now a member using the web or mobile implementation can
+optionally consent to one alert for a saved pin that is current and in the same
+group.
 
 The flow is:
 
-1. The member selects a saved pin and separately checks the arrival-alert consent.
+1. The member selects a saved pin and separately confirms arrival-alert consent.
    The screen names the pin and explains that only other currently eligible
    members may receive an in-app notice, except members who muted the group.
 2. The API checks that the pin has not expired, belongs to this group, and was
@@ -52,6 +53,30 @@ The conditional expression means “use this object only if both conditions are
 true.” Without it, `undefined` is sent and the old timed-share behavior is
 unchanged. The API schema allows only `pinId` and the literal `consent: true`;
 strings such as `"true"` cannot accidentally become consent.
+
+The mobile Map screen also requires an active saved pin. It loads the
+authenticated Location snapshot, then keeps only pin IDs, labels and expiry
+times for its radio list; raw coordinates are not copied into screen state.
+The helper builds the request only for a valid selection:
+
+```ts
+arrivalAlert = arrivalAlertForSelection(arrivalAlerts, selectedPin?.id);
+```
+
+When the switch is off, the helper returns no alert request. When it is on but
+there is no selected active pin, it throws instead of choosing a default. Before
+the POST, the native confirmation names the destination and explains the
+audience:
+
+```ts
+arrivalAlertDisclosure(name, selectedPin.label)
+```
+
+The POST includes only the selected pin ID and literal consent. The client
+forwards Expo's reported accuracy only for this alert-enabled share. Location
+still applies the same server-side freshness and accuracy rules for web and
+mobile. A mobile owner may withdraw alert consent while leaving timed location
+sharing active; the server revokes the alert row, while Stop ends both.
 
 The server reads the current pin while the share transaction is open and stores
 a fresh coordinate object. It does not keep a reference to the pin's JSON object:
@@ -140,14 +165,21 @@ only. The recipient/event unique index makes duplicate inbox insertion harmless.
 The SQL insert also checks `muted_group_ids` at insertion time and returns whether
 it created a row; the fanout count includes only newly inserted inbox rows.
 
-Production delivery is not enabled. The current Group RPC requires a configured
-client certificate allowlist, and the repository has no Location-to-Notifications
-current-alert transport adapter. Identity exposes session checks only when a
-session ID is known; it has no current account-status RPC for an arbitrary inbox
-recipient. Account-suspension verification therefore remains a production
-architecture blocker; the mandatory callback must not be wired to a permissive
-default. Mobile consent UI is also pending because this branch only enables the
-feature from the web shell.
+Production delivery is not enabled. The Groups eligible-member RPC exists, but
+its mutual-TLS client certificate and server allowlist must be provisioned
+before the Notifications consumer can call it. The repository still has no
+production Location-to-Notifications adapter to check current alert state and
+fan out the outbox event. Identity has no current account-status RPC for an
+arbitrary inbox recipient, so account-suspension checks cannot be safely
+implemented by a permissive callback.
+
+The approved team tasks assign Location work to Pavi and put DevOps work on
+hold. They do not name an individual owner for the production Notifications
+consumer or the Identity account-status capability, and they do not assign a
+certificate approver. Those owners must be explicitly assigned; this branch
+does not provision certificates or add another team's production adapter.
+Mobile consent UI is implemented, but Android compilation, permission/device
+acceptance and real-location testing remain pending.
 
 ## Migrations and verification
 
@@ -162,12 +194,15 @@ Focused checks:
 ```powershell
 pnpm exec vitest run tests/location-arrival.test.ts tests/location-client.test.ts tests/notifications-arrival.test.ts
 pnpm exec vitest run tests/location.test.ts
+pnpm exec vitest run tests/mobile-location.test.ts tests/mobile-location-background.test.ts tests/mobile-location-native.test.mjs
 ```
 
 The Location PostgreSQL test requires a disposable `GROUPS_TEST_URL`; without
 it, Vitest skips that database case. The first command uses synthetic event and
 coordinate values only. Run repository type and contract checks after focused
 tests; do not enable the Notifications event consumer as part of this feature.
+The mobile tests use synthetic positions and mocked Expo adapters; they do not
+replace a native build or physical-device acceptance.
 
 ## Extend safely
 
