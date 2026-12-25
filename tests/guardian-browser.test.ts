@@ -74,6 +74,16 @@ describe.skipIf(!database || process.env.CU113_BROWSER_TEST !== '1')('CU-113 wit
       await teen.getByRole('heading', { name: 'Member workspace', exact: true }).waitFor();
       expect((await fixture.sessions.authenticate(activated.accessToken)).email).toBe(teenEmail);
       expect((await fixture.pool.query("SELECT action FROM identity.guardian_consents WHERE action='GRANTED'")).rows).toHaveLength(1);
+
+      // An approved teen can add a second parent; the form then hides because two is the limit.
+      await teen.getByLabel('Parent email', { exact: true }).fill('second@example.test');
+      await teen.getByRole('button', { name: 'Save parent request', exact: true }).click();
+      await teen.getByText('Parent: second@example.test (PENDING)', { exact: true }).waitFor();
+      expect(await teen.getByLabel('Parent email', { exact: true }).count()).toBe(0);
+      await teen.getByRole('button', { name: 'Cancel pending request', exact: true }).click();
+      await teen.getByLabel('Parent email', { exact: true }).waitFor();
+      expect(await parent.getByLabel('Parent email', { exact: true }).count()).toBe(0);
+
       mkdirSync('.tmp', { recursive: true });
       await parent.screenshot({ path: '.tmp/cu113-parent-links.png', fullPage: true });
       await parent.getByRole('button', { name: 'End parent link', exact: true }).click();
