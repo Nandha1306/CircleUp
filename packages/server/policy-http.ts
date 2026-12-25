@@ -7,6 +7,7 @@ export function installSnapshotValidators(app: FastifyInstance): void {
     if (
       request.method !== 'GET' ||
       reply.statusCode !== 200 ||
+      request.url.split('?')[0] === '/v1/groups/export' ||
       !/^\/v1\/groups(?:\/|\?|$)/.test(request.url) ||
       !String(reply.getHeader('content-type')).startsWith('application/json') ||
       typeof payload !== 'string'

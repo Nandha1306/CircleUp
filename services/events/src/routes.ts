@@ -5,6 +5,7 @@ import { registerPolls } from './poll-routes.js';
 import type { EventCalls } from './calls.js';
 import { installMembers, memberFor } from '../../../packages/member-auth/requests.js';
 import { EventRepository, type EventInput } from './repository.js';
+import { memberExport } from './export.js';
 import { Ajv } from 'ajv';
 import formats from 'ajv-formats';
 import { readFileSync } from 'node:fs';
@@ -60,8 +61,11 @@ export function register(
     });
     return;
   }
-  app.addHook('onSend', async (_, reply, payload) => {
-    reply.header('Cache-Control', 'private, no-store');
+  app.addHook('onSend', async (request, reply, payload) => {
+    reply.header(
+      'Cache-Control',
+      request.url.split('?')[0] === '/v1/events/export' ? 'no-store' : 'private, no-store',
+    );
     return payload;
   });
   const membership = peer;
@@ -115,6 +119,24 @@ export function register(
   }
 
   registerPolls(app, pool, authorize);
+
+  // Download everything Events stores about this signed-in member.
+  app.get('/v1/events/export', async (request, reply) => {
+    reply.header('Cache-Control', 'no-store');
+    const userId = memberFor(request)?.userId;
+
+    if (!userId) {
+      return reply.code(401).type('application/problem+json').send({
+        type: 'urn:circleup:error:401',
+        status: 401,
+        code: 'INVALID_SESSION',
+        title: 'Member authentication required',
+        requestId: request.id,
+      });
+    }
+
+    return memberExport(pool, userId);
+  });
 
   app.post(collection, async (request, reply) => {
     const { groupId, userId } = await authorize(request);

@@ -150,6 +150,189 @@
         }
       }
     },
+    "/auth/export": {
+      "get": {
+        "operationId": "exportIdentityData",
+        "summary": "Download the authenticated member's Identity data",
+        "tags": [
+          "Identity"
+        ],
+        "x-upstream-port": 8101,
+        "description": "Same live-session check and client transport as GET /auth/profile. Returns only this member's profile (including dateOfBirth as YYYY-MM-DD), session times without session ids or credentials, and answered parent links without the other person's id or email. Unanswered incoming parent-link requests are omitted. Waiting teen tokens are refused. Responses are no-store.",
+        "security": [
+          {
+            "bearerAuth": []
+          },
+          {
+            "webSession": []
+          }
+        ],
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/ProfileClient"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Own Identity data export; Cache-Control: no-store",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "additionalProperties": false,
+                  "required": [
+                    "profile",
+                    "sessions",
+                    "parentLinks"
+                  ],
+                  "properties": {
+                    "profile": {
+                      "type": "object",
+                      "additionalProperties": false,
+                      "required": [
+                        "id",
+                        "email",
+                        "displayName",
+                        "dateOfBirth",
+                        "region",
+                        "consentVersion",
+                        "createdAt",
+                        "teacher"
+                      ],
+                      "properties": {
+                        "id": {
+                          "type": "string",
+                          "format": "uuid"
+                        },
+                        "email": {
+                          "type": "string",
+                          "format": "email"
+                        },
+                        "displayName": {
+                          "type": "string"
+                        },
+                        "dateOfBirth": {
+                          "type": "string",
+                          "format": "date"
+                        },
+                        "region": {
+                          "type": "string",
+                          "pattern": "^[A-Z]{2}$"
+                        },
+                        "consentVersion": {
+                          "type": "string"
+                        },
+                        "createdAt": {
+                          "type": "string",
+                          "format": "date-time"
+                        },
+                        "teacher": {
+                          "type": "boolean"
+                        }
+                      }
+                    },
+                    "sessions": {
+                      "type": "array",
+                      "items": {
+                        "type": "object",
+                        "additionalProperties": false,
+                        "required": [
+                          "createdAt",
+                          "expiresAt",
+                          "revokedAt"
+                        ],
+                        "properties": {
+                          "createdAt": {
+                            "type": "string",
+                            "format": "date-time"
+                          },
+                          "expiresAt": {
+                            "type": "string",
+                            "format": "date-time"
+                          },
+                          "revokedAt": {
+                            "type": [
+                              "string",
+                              "null"
+                            ],
+                            "format": "date-time"
+                          }
+                        }
+                      }
+                    },
+                    "parentLinks": {
+                      "type": "array",
+                      "items": {
+                        "type": "object",
+                        "additionalProperties": false,
+                        "required": [
+                          "role",
+                          "status",
+                          "createdAt",
+                          "endedAt"
+                        ],
+                        "properties": {
+                          "role": {
+                            "type": "string",
+                            "enum": [
+                              "teen",
+                              "parent"
+                            ]
+                          },
+                          "status": {
+                            "type": "string"
+                          },
+                          "createdAt": {
+                            "type": "string",
+                            "format": "date-time"
+                          },
+                          "endedAt": {
+                            "type": [
+                              "string",
+                              "null"
+                            ],
+                            "format": "date-time"
+                          }
+                        }
+                      }
+                    }
+                  }
+                },
+                "example": {
+                  "profile": {
+                    "id": "00000000-0000-4000-8000-000000000001",
+                    "email": "ana@example.org",
+                    "displayName": "Ana",
+                    "dateOfBirth": "2000-01-01",
+                    "region": "IN",
+                    "consentVersion": "v1",
+                    "createdAt": "2026-12-20T09:00:00.000Z",
+                    "teacher": false
+                  },
+                  "sessions": [
+                    {
+                      "createdAt": "2026-12-24T09:00:00.000Z",
+                      "expiresAt": "2027-01-23T09:00:00.000Z",
+                      "revokedAt": null
+                    }
+                  ],
+                  "parentLinks": []
+                }
+              }
+            }
+          },
+          "401": {
+            "$ref": "#/components/responses/Error401"
+          },
+          "429": {
+            "$ref": "#/components/responses/Error429"
+          },
+          "503": {
+            "$ref": "#/components/responses/Error503"
+          }
+        }
+      }
+    },
     "/auth/guardianship": {
       "get": {
         "operationId": "getGuardianship",
@@ -1817,6 +2000,142 @@
         }
       }
     },
+    "/groups/export": {
+      "get": {
+        "operationId": "exportGroupsData",
+        "summary": "Download the authenticated member's Groups data",
+        "tags": [
+          "Groups"
+        ],
+        "x-upstream-port": 8102,
+        "description": "Returns only this member's circle memberships (including left and removed) and own join-approval requests without other people's ids or invitation tokens. Responses are no-store.",
+        "responses": {
+          "200": {
+            "description": "Own Groups data export; Cache-Control: no-store",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "additionalProperties": false,
+                  "required": [
+                    "circles",
+                    "joinRequests"
+                  ],
+                  "properties": {
+                    "circles": {
+                      "type": "array",
+                      "items": {
+                        "type": "object",
+                        "additionalProperties": false,
+                        "required": [
+                          "id",
+                          "name",
+                          "role",
+                          "status",
+                          "joinedAt"
+                        ],
+                        "properties": {
+                          "id": {
+                            "type": "string",
+                            "format": "uuid"
+                          },
+                          "name": {
+                            "type": "string"
+                          },
+                          "role": {
+                            "type": "string",
+                            "enum": [
+                              "owner",
+                              "member"
+                            ]
+                          },
+                          "status": {
+                            "type": "string",
+                            "enum": [
+                              "active",
+                              "left",
+                              "removed"
+                            ]
+                          },
+                          "joinedAt": {
+                            "type": "string",
+                            "format": "date-time"
+                          }
+                        }
+                      }
+                    },
+                    "joinRequests": {
+                      "type": "array",
+                      "items": {
+                        "type": "object",
+                        "additionalProperties": false,
+                        "required": [
+                          "circleName",
+                          "status",
+                          "createdAt",
+                          "expiresAt",
+                          "decidedAt"
+                        ],
+                        "properties": {
+                          "circleName": {
+                            "type": "string"
+                          },
+                          "status": {
+                            "type": "string",
+                            "enum": [
+                              "pending",
+                              "approved",
+                              "declined",
+                              "expired"
+                            ]
+                          },
+                          "createdAt": {
+                            "type": "string",
+                            "format": "date-time"
+                          },
+                          "expiresAt": {
+                            "type": "string",
+                            "format": "date-time"
+                          },
+                          "decidedAt": {
+                            "type": [
+                              "string",
+                              "null"
+                            ],
+                            "format": "date-time"
+                          }
+                        }
+                      }
+                    }
+                  }
+                },
+                "example": {
+                  "circles": [
+                    {
+                      "id": "00000000-0000-4000-8000-000000000003",
+                      "name": "Weekend crew",
+                      "role": "member",
+                      "status": "active",
+                      "joinedAt": "2026-12-20T10:00:00.000Z"
+                    }
+                  ],
+                  "joinRequests": []
+                }
+              }
+            }
+          },
+          "401": {
+            "$ref": "#/components/responses/Error401"
+          },
+          "429": {
+            "$ref": "#/components/responses/Error429"
+          },
+          "503": {
+            "$ref": "#/components/responses/Error503"
+          }
+        }
+      }
+    },
     "/groups/{groupId}/members/{userId}": {
       "delete": {
         "operationId": "removeMember",
@@ -2511,6 +2830,191 @@
         }
       }
     },
+    "/location/export": {
+      "get": {
+        "operationId": "exportLocationData",
+        "summary": "Download the authenticated member's Location data",
+        "tags": [
+          "Location"
+        ],
+        "x-upstream-port": 8105,
+        "description": "Returns only this member's own shares, unexpired points from live shares and unexpired pins. Only coordinate, time, accuracy and label fields are copied from stored JSON objects. Responses are no-store.",
+        "responses": {
+          "200": {
+            "description": "Own Location data export; Cache-Control: no-store",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "additionalProperties": false,
+                  "required": [
+                    "shares",
+                    "currentPoints",
+                    "pins"
+                  ],
+                  "properties": {
+                    "shares": {
+                      "type": "array",
+                      "items": {
+                        "type": "object",
+                        "additionalProperties": false,
+                        "required": [
+                          "id",
+                          "circleId",
+                          "endsAt",
+                          "stopped"
+                        ],
+                        "properties": {
+                          "id": {
+                            "type": "string",
+                            "format": "uuid"
+                          },
+                          "circleId": {
+                            "type": "string",
+                            "format": "uuid"
+                          },
+                          "endsAt": {
+                            "type": "string",
+                            "format": "date-time"
+                          },
+                          "stopped": {
+                            "type": "boolean"
+                          }
+                        }
+                      }
+                    },
+                    "currentPoints": {
+                      "type": "array",
+                      "items": {
+                        "type": "object",
+                        "additionalProperties": false,
+                        "required": [
+                          "shareId",
+                          "position",
+                          "expiresAt"
+                        ],
+                        "properties": {
+                          "shareId": {
+                            "type": "string",
+                            "format": "uuid"
+                          },
+                          "position": {
+                            "type": "object",
+                            "additionalProperties": false,
+                            "required": [
+                              "latitude",
+                              "longitude",
+                              "capturedAt"
+                            ],
+                            "properties": {
+                              "latitude": {
+                                "type": "number"
+                              },
+                              "longitude": {
+                                "type": "number"
+                              },
+                              "capturedAt": {
+                                "type": "string",
+                                "format": "date-time"
+                              },
+                              "accuracyMeters": {
+                                "type": "number"
+                              }
+                            }
+                          },
+                          "expiresAt": {
+                            "type": "string",
+                            "format": "date-time"
+                          }
+                        }
+                      }
+                    },
+                    "pins": {
+                      "type": "array",
+                      "items": {
+                        "type": "object",
+                        "additionalProperties": false,
+                        "required": [
+                          "id",
+                          "circleId",
+                          "position",
+                          "expiresAt"
+                        ],
+                        "properties": {
+                          "id": {
+                            "type": "string",
+                            "format": "uuid"
+                          },
+                          "circleId": {
+                            "type": "string",
+                            "format": "uuid"
+                          },
+                          "position": {
+                            "type": "object",
+                            "additionalProperties": false,
+                            "required": [
+                              "latitude",
+                              "longitude"
+                            ],
+                            "properties": {
+                              "latitude": {
+                                "type": "number"
+                              },
+                              "longitude": {
+                                "type": "number"
+                              },
+                              "label": {
+                                "type": "string"
+                              }
+                            }
+                          },
+                          "expiresAt": {
+                            "type": "string",
+                            "format": "date-time"
+                          }
+                        }
+                      }
+                    }
+                  }
+                },
+                "example": {
+                  "shares": [
+                    {
+                      "id": "00000000-0000-4000-8000-000000000004",
+                      "circleId": "00000000-0000-4000-8000-000000000003",
+                      "endsAt": "2027-01-16T12:00:00.000Z",
+                      "stopped": false
+                    }
+                  ],
+                  "currentPoints": [],
+                  "pins": [
+                    {
+                      "id": "00000000-0000-4000-8000-000000000005",
+                      "circleId": "00000000-0000-4000-8000-000000000003",
+                      "position": {
+                        "latitude": 12.97,
+                        "longitude": 77.59,
+                        "label": "Park gate"
+                      },
+                      "expiresAt": "2027-01-16T12:00:00.000Z"
+                    }
+                  ]
+                }
+              }
+            }
+          },
+          "401": {
+            "$ref": "#/components/responses/Error401"
+          },
+          "429": {
+            "$ref": "#/components/responses/Error429"
+          },
+          "503": {
+            "$ref": "#/components/responses/Error503"
+          }
+        }
+      }
+    },
     "/groups/{groupId}/photos": {
       "post": {
         "operationId": "reservePhoto",
@@ -3134,6 +3638,286 @@
             "example": "thumbnail"
           }
         ]
+      }
+    },
+    "/media/export": {
+      "get": {
+        "operationId": "exportMediaData",
+        "summary": "Download metadata for the authenticated member's photos",
+        "tags": [
+          "Media"
+        ],
+        "x-upstream-port": 8106,
+        "description": "Lists metadata for non-deleted photos uploaded by the caller. Image files, object keys and upload tokens are never included. Responses are no-store.",
+        "responses": {
+          "200": {
+            "description": "Own Media metadata export; Cache-Control: no-store",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "additionalProperties": false,
+                  "required": [
+                    "photos"
+                  ],
+                  "properties": {
+                    "photos": {
+                      "type": "array",
+                      "items": {
+                        "type": "object",
+                        "additionalProperties": false,
+                        "required": [
+                          "id",
+                          "circleId",
+                          "bytes",
+                          "contentType",
+                          "caption",
+                          "status",
+                          "createdAt"
+                        ],
+                        "properties": {
+                          "id": {
+                            "type": "string",
+                            "format": "uuid"
+                          },
+                          "circleId": {
+                            "type": "string",
+                            "format": "uuid"
+                          },
+                          "bytes": {
+                            "type": "integer",
+                            "minimum": 1
+                          },
+                          "contentType": {
+                            "type": "string",
+                            "enum": [
+                              "image/jpeg",
+                              "image/png",
+                              "image/webp"
+                            ]
+                          },
+                          "caption": {
+                            "type": [
+                              "string",
+                              "null"
+                            ]
+                          },
+                          "status": {
+                            "type": "string",
+                            "enum": [
+                              "reserved",
+                              "expired",
+                              "submitted",
+                              "ready",
+                              "rejected"
+                            ]
+                          },
+                          "createdAt": {
+                            "type": "string",
+                            "format": "date-time"
+                          }
+                        }
+                      }
+                    }
+                  }
+                },
+                "example": {
+                  "photos": [
+                    {
+                      "id": "00000000-0000-4000-8000-000000000004",
+                      "circleId": "00000000-0000-4000-8000-000000000003",
+                      "bytes": 245760,
+                      "contentType": "image/jpeg",
+                      "caption": "Picnic lunch",
+                      "status": "ready",
+                      "createdAt": "2026-12-20T12:00:00.000Z"
+                    }
+                  ]
+                }
+              }
+            }
+          },
+          "401": {
+            "$ref": "#/components/responses/Error401"
+          },
+          "429": {
+            "$ref": "#/components/responses/Error429"
+          },
+          "503": {
+            "$ref": "#/components/responses/Error503"
+          }
+        }
+      }
+    },
+    "/expenses/export": {
+      "get": {
+        "operationId": "exportExpensesData",
+        "summary": "Download the authenticated member's Expenses data",
+        "tags": [
+          "Expenses"
+        ],
+        "x-upstream-port": 8108,
+        "description": "Returns expenses this member created, paid or shared in, plus repayments sent or received. Other people's user ids and retry keys are omitted. Money is returned as integer minor-unit strings. Responses are no-store.",
+        "responses": {
+          "200": {
+            "description": "Own Expenses data export; Cache-Control: no-store",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "additionalProperties": false,
+                  "required": [
+                    "expenses",
+                    "repayments"
+                  ],
+                  "properties": {
+                    "expenses": {
+                      "type": "array",
+                      "items": {
+                        "type": "object",
+                        "additionalProperties": false,
+                        "required": [
+                          "id",
+                          "circleId",
+                          "description",
+                          "total",
+                          "currency",
+                          "createdAt",
+                          "paidByMe",
+                          "createdByMe",
+                          "myShare"
+                        ],
+                        "properties": {
+                          "id": {
+                            "type": "string",
+                            "format": "uuid"
+                          },
+                          "circleId": {
+                            "type": "string",
+                            "format": "uuid"
+                          },
+                          "description": {
+                            "type": "string"
+                          },
+                          "total": {
+                            "type": "string",
+                            "pattern": "^[1-9][0-9]{0,17}$"
+                          },
+                          "currency": {
+                            "type": "string",
+                            "pattern": "^[A-Z]{3}$"
+                          },
+                          "createdAt": {
+                            "type": "string",
+                            "format": "date-time"
+                          },
+                          "paidByMe": {
+                            "type": "boolean"
+                          },
+                          "createdByMe": {
+                            "type": "boolean"
+                          },
+                          "myShare": {
+                            "type": [
+                              "string",
+                              "null"
+                            ],
+                            "pattern": "^(0|[1-9][0-9]{0,17})$"
+                          }
+                        }
+                      }
+                    },
+                    "repayments": {
+                      "type": "array",
+                      "items": {
+                        "type": "object",
+                        "additionalProperties": false,
+                        "required": [
+                          "id",
+                          "circleId",
+                          "currency",
+                          "amount",
+                          "direction",
+                          "status",
+                          "createdAt",
+                          "confirmedAt"
+                        ],
+                        "properties": {
+                          "id": {
+                            "type": "string",
+                            "format": "uuid"
+                          },
+                          "circleId": {
+                            "type": "string",
+                            "format": "uuid"
+                          },
+                          "currency": {
+                            "type": "string",
+                            "pattern": "^[A-Z]{3}$"
+                          },
+                          "amount": {
+                            "type": "string",
+                            "pattern": "^[1-9][0-9]{0,17}$"
+                          },
+                          "direction": {
+                            "type": "string",
+                            "enum": [
+                              "paid",
+                              "received"
+                            ]
+                          },
+                          "status": {
+                            "type": "string",
+                            "enum": [
+                              "pending",
+                              "confirmed"
+                            ]
+                          },
+                          "createdAt": {
+                            "type": "string",
+                            "format": "date-time"
+                          },
+                          "confirmedAt": {
+                            "type": [
+                              "string",
+                              "null"
+                            ],
+                            "format": "date-time"
+                          }
+                        }
+                      }
+                    }
+                  }
+                },
+                "example": {
+                  "expenses": [
+                    {
+                      "id": "00000000-0000-4000-8000-000000000007",
+                      "circleId": "00000000-0000-4000-8000-000000000003",
+                      "description": "Lunch",
+                      "total": "1000",
+                      "currency": "INR",
+                      "createdAt": "2026-12-20T12:00:00.000Z",
+                      "paidByMe": true,
+                      "createdByMe": true,
+                      "myShare": "500"
+                    }
+                  ],
+                  "repayments": []
+                }
+              }
+            }
+          },
+          "401": {
+            "$ref": "#/components/responses/Error401"
+          },
+          "429": {
+            "$ref": "#/components/responses/Error429"
+          },
+          "503": {
+            "$ref": "#/components/responses/Error503"
+          }
+        }
       }
     },
     "/groups/{groupId}/expenses": {
@@ -4027,6 +4811,144 @@
         ]
       }
     },
+    "/calls/export": {
+      "get": {
+        "operationId": "exportCallsData",
+        "summary": "Download the authenticated member's Calls data",
+        "tags": [
+          "Calls"
+        ],
+        "x-upstream-port": 8109,
+        "description": "Returns calls this member started, joined, declined or was called in one-to-one, without other people's user ids or room tokens. Does not require current group membership. Responses are no-store.",
+        "responses": {
+          "200": {
+            "description": "Own Calls data export; Cache-Control: no-store",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "additionalProperties": false,
+                  "required": [
+                    "calls"
+                  ],
+                  "properties": {
+                    "calls": {
+                      "type": "array",
+                      "items": {
+                        "type": "object",
+                        "additionalProperties": false,
+                        "required": [
+                          "id",
+                          "circleId",
+                          "mode",
+                          "status",
+                          "oneToOne",
+                          "startedByMe",
+                          "createdAt",
+                          "endedAt",
+                          "joinedAt",
+                          "leftAt",
+                          "declinedAt"
+                        ],
+                        "properties": {
+                          "id": {
+                            "type": "string",
+                            "format": "uuid"
+                          },
+                          "circleId": {
+                            "type": "string",
+                            "format": "uuid"
+                          },
+                          "mode": {
+                            "type": "string",
+                            "enum": [
+                              "audio",
+                              "video"
+                            ]
+                          },
+                          "status": {
+                            "type": "string",
+                            "enum": [
+                              "ringing",
+                              "active",
+                              "ended"
+                            ]
+                          },
+                          "oneToOne": {
+                            "type": "boolean"
+                          },
+                          "startedByMe": {
+                            "type": "boolean"
+                          },
+                          "createdAt": {
+                            "type": "string",
+                            "format": "date-time"
+                          },
+                          "endedAt": {
+                            "type": [
+                              "string",
+                              "null"
+                            ],
+                            "format": "date-time"
+                          },
+                          "joinedAt": {
+                            "type": [
+                              "string",
+                              "null"
+                            ],
+                            "format": "date-time"
+                          },
+                          "leftAt": {
+                            "type": [
+                              "string",
+                              "null"
+                            ],
+                            "format": "date-time"
+                          },
+                          "declinedAt": {
+                            "type": [
+                              "string",
+                              "null"
+                            ],
+                            "format": "date-time"
+                          }
+                        }
+                      }
+                    }
+                  }
+                },
+                "example": {
+                  "calls": [
+                    {
+                      "id": "00000000-0000-4000-8000-000000000004",
+                      "circleId": "00000000-0000-4000-8000-000000000003",
+                      "mode": "audio",
+                      "status": "ended",
+                      "oneToOne": false,
+                      "startedByMe": true,
+                      "createdAt": "2026-12-20T12:00:00.000Z",
+                      "endedAt": "2026-12-20T12:05:00.000Z",
+                      "joinedAt": "2026-12-20T12:00:05.000Z",
+                      "leftAt": "2026-12-20T12:05:00.000Z",
+                      "declinedAt": null
+                    }
+                  ]
+                }
+              }
+            }
+          },
+          "401": {
+            "$ref": "#/components/responses/Error401"
+          },
+          "429": {
+            "$ref": "#/components/responses/Error429"
+          },
+          "503": {
+            "$ref": "#/components/responses/Error503"
+          }
+        }
+      }
+    },
     "/groups/{groupId}/events": {
       "post": {
         "operationId": "createEvent",
@@ -4454,6 +5376,199 @@
                 "action": "call"
               }
             }
+          }
+        }
+      }
+    },
+    "/events/export": {
+      "get": {
+        "operationId": "exportEventsData",
+        "summary": "Download the authenticated member's Events and Polls data",
+        "tags": [
+          "Events"
+        ],
+        "x-upstream-port": 8110,
+        "description": "Returns events created, event RSVPs, polls created and poll votes for this member only. Responses are no-store.",
+        "responses": {
+          "200": {
+            "description": "Own Events data export; Cache-Control: no-store",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "additionalProperties": false,
+                  "required": [
+                    "eventsCreated",
+                    "replies",
+                    "pollsCreated",
+                    "votes"
+                  ],
+                  "properties": {
+                    "eventsCreated": {
+                      "type": "array",
+                      "items": {
+                        "type": "object",
+                        "additionalProperties": false,
+                        "required": [
+                          "id",
+                          "circleId",
+                          "title",
+                          "startsAt",
+                          "timeZone",
+                          "place",
+                          "createdAt"
+                        ],
+                        "properties": {
+                          "id": {
+                            "type": "string",
+                            "format": "uuid"
+                          },
+                          "circleId": {
+                            "type": "string",
+                            "format": "uuid"
+                          },
+                          "title": {
+                            "type": "string"
+                          },
+                          "startsAt": {
+                            "type": "string",
+                            "format": "date-time"
+                          },
+                          "timeZone": {
+                            "type": "string"
+                          },
+                          "place": {
+                            "type": "string"
+                          },
+                          "createdAt": {
+                            "type": "string",
+                            "format": "date-time"
+                          }
+                        }
+                      }
+                    },
+                    "replies": {
+                      "type": "array",
+                      "items": {
+                        "type": "object",
+                        "additionalProperties": false,
+                        "required": [
+                          "eventId",
+                          "eventTitle",
+                          "choice",
+                          "updatedAt"
+                        ],
+                        "properties": {
+                          "eventId": {
+                            "type": "string",
+                            "format": "uuid"
+                          },
+                          "eventTitle": {
+                            "type": "string"
+                          },
+                          "choice": {
+                            "type": "string",
+                            "enum": [
+                              "yes",
+                              "no",
+                              "maybe"
+                            ]
+                          },
+                          "updatedAt": {
+                            "type": "string",
+                            "format": "date-time"
+                          }
+                        }
+                      }
+                    },
+                    "pollsCreated": {
+                      "type": "array",
+                      "items": {
+                        "type": "object",
+                        "additionalProperties": false,
+                        "required": [
+                          "id",
+                          "circleId",
+                          "question",
+                          "closesAt",
+                          "createdAt"
+                        ],
+                        "properties": {
+                          "id": {
+                            "type": "string",
+                            "format": "uuid"
+                          },
+                          "circleId": {
+                            "type": "string",
+                            "format": "uuid"
+                          },
+                          "question": {
+                            "type": "string"
+                          },
+                          "closesAt": {
+                            "type": "string",
+                            "format": "date-time"
+                          },
+                          "createdAt": {
+                            "type": "string",
+                            "format": "date-time"
+                          }
+                        }
+                      }
+                    },
+                    "votes": {
+                      "type": "array",
+                      "items": {
+                        "type": "object",
+                        "additionalProperties": false,
+                        "required": [
+                          "question",
+                          "choice",
+                          "updatedAt"
+                        ],
+                        "properties": {
+                          "question": {
+                            "type": "string"
+                          },
+                          "choice": {
+                            "type": "string"
+                          },
+                          "updatedAt": {
+                            "type": "string",
+                            "format": "date-time"
+                          }
+                        }
+                      }
+                    }
+                  }
+                },
+                "example": {
+                  "eventsCreated": [
+                    {
+                      "id": "00000000-0000-4000-8000-000000000004",
+                      "circleId": "00000000-0000-4000-8000-000000000003",
+                      "title": "Saturday picnic",
+                      "startsAt": "2027-01-16T06:30:00.000Z",
+                      "timeZone": "Asia/Kolkata",
+                      "place": "City park",
+                      "createdAt": "2026-12-20T12:00:00.000Z"
+                    }
+                  ],
+                  "replies": [],
+                  "pollsCreated": [],
+                  "votes": []
+                }
+              }
+            }
+          },
+          "401": {
+            "$ref": "#/components/responses/Error401"
+          },
+          "429": {
+            "$ref": "#/components/responses/Error429"
+          },
+          "503": {
+            "$ref": "#/components/responses/Error503"
           }
         }
       }
@@ -5302,6 +6417,139 @@
                 "mutedGroupIds": []
               }
             }
+          }
+        }
+      }
+    },
+    "/notifications/export": {
+      "get": {
+        "operationId": "exportNotificationsData",
+        "summary": "Download the authenticated member's Notifications data",
+        "tags": [
+          "Notifications"
+        ],
+        "x-upstream-port": 8107,
+        "description": "Returns this member's notifications, notification preferences (or null) and device platforms without push tokens, endpoints or encryption keys. Responses are no-store.",
+        "responses": {
+          "200": {
+            "description": "Own Notifications data export; Cache-Control: no-store",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "additionalProperties": false,
+                  "required": [
+                    "notifications",
+                    "preferences",
+                    "devices"
+                  ],
+                  "properties": {
+                    "notifications": {
+                      "type": "array",
+                      "items": {
+                        "type": "object",
+                        "additionalProperties": false,
+                        "required": [
+                          "kind",
+                          "title",
+                          "circleId",
+                          "isRead",
+                          "createdAt"
+                        ],
+                        "properties": {
+                          "kind": {
+                            "type": "string"
+                          },
+                          "title": {
+                            "type": "string"
+                          },
+                          "circleId": {
+                            "type": [
+                              "string",
+                              "null"
+                            ],
+                            "format": "uuid"
+                          },
+                          "isRead": {
+                            "type": "boolean"
+                          },
+                          "createdAt": {
+                            "type": "string",
+                            "format": "date-time"
+                          }
+                        }
+                      }
+                    },
+                    "preferences": {
+                      "anyOf": [
+                        {
+                          "$ref": "#/components/schemas/Prefs"
+                        },
+                        {
+                          "type": "null"
+                        }
+                      ]
+                    },
+                    "devices": {
+                      "type": "array",
+                      "items": {
+                        "type": "object",
+                        "additionalProperties": false,
+                        "required": [
+                          "platform",
+                          "updatedAt"
+                        ],
+                        "properties": {
+                          "platform": {
+                            "type": "string",
+                            "enum": [
+                              "web",
+                              "android",
+                              "ios"
+                            ]
+                          },
+                          "updatedAt": {
+                            "type": "string",
+                            "format": "date-time"
+                          }
+                        }
+                      }
+                    }
+                  }
+                },
+                "example": {
+                  "notifications": [
+                    {
+                      "kind": "invite.created",
+                      "title": "Saturday picnic",
+                      "circleId": "00000000-0000-4000-8000-000000000003",
+                      "isRead": false,
+                      "createdAt": "2026-12-20T12:00:00.000Z"
+                    }
+                  ],
+                  "preferences": {
+                    "email": false,
+                    "push": true,
+                    "mutedGroupIds": []
+                  },
+                  "devices": [
+                    {
+                      "platform": "android",
+                      "updatedAt": "2026-12-20T12:00:00.000Z"
+                    }
+                  ]
+                }
+              }
+            }
+          },
+          "401": {
+            "$ref": "#/components/responses/Error401"
+          },
+          "429": {
+            "$ref": "#/components/responses/Error429"
+          },
+          "503": {
+            "$ref": "#/components/responses/Error503"
           }
         }
       }

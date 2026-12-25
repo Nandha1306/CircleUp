@@ -15,6 +15,7 @@ import {
 } from './settlements.js';
 import { normalizedId, parseExpense } from './split.js';
 import { expensePolicyRoutes } from './policy-routes.js';
+import { memberExport } from './export.js';
 
 /** Parts that tests may replace; production builds its own. */
 type Dependencies = {
@@ -174,6 +175,21 @@ export function register(app: FastifyInstance, dependencies: Dependencies = {}) 
   function noQuery(request: FastifyRequest) {
     if (Object.keys(request.query as object).length) throw new ExpenseError(400, 'INVALID_REQUEST');
   }
+
+  // Download everything Expenses stores about this signed-in member.
+  app.get('/v1/expenses/export', async (request, reply) => {
+    reply.header('Cache-Control', 'no-store');
+
+    try {
+      const actorId = await caller(request);
+
+      if (!pool) throw new ExpenseError(503, 'EXPENSES_UNAVAILABLE');
+
+      return reply.send(await memberExport(pool, actorId));
+    } catch (error) {
+      return failure(reply, error);
+    }
+  });
 
   app.get<{ Params: { groupId: string } }>(
     '/v1/groups/:groupId/balances',

@@ -93,6 +93,7 @@ const app = createService('media', app =>
       ? {
           store,
           uploads,
+          pool,
           deletions: new DeletionStore(pool),
           albums: new AlbumStore(pool, objects!),
           folders: new FolderStore(pool),

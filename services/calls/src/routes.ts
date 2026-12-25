@@ -18,6 +18,7 @@ import { groupsMembership, requireMember, type Membership } from './membership.j
 import { callPolicyRoutes } from './policies.js';
 import { sweep } from './sweeper.js';
 import { webhookPath, webhookRoute } from './webhooks.js';
+import { memberExport } from './export.js';
 
 const uuid = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
@@ -268,6 +269,14 @@ export function register(app: FastifyInstance, dependencies: CallsDependencies =
     await endCall(pool, rooms, actor, { groupId, callId, requestId: request.id });
 
     return reply.code(204).send();
+  });
+
+  // Download calls this signed-in member started, joined, declined or received one-to-one.
+  app.get('/v1/calls/export', async (request, reply) => {
+    reply.header('Cache-Control', 'no-store');
+    const userId = userOf(request);
+
+    return memberExport(pool, userId);
   });
 
   callPolicyRoutes(app, pool);
