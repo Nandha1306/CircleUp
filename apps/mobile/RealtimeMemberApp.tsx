@@ -86,6 +86,7 @@ export default function RealtimeMemberApp() {
               Expenses={RealtimeExpenses}
               Polls={RealtimePolls}
               origin={process.env.EXPO_PUBLIC_GROUPS_ORIGIN ?? 'http://127.0.0.1:8102'}
+              webOrigin={process.env.EXPO_PUBLIC_WEB_ORIGIN}
               locationOrigin={process.env.EXPO_PUBLIC_LOCATION_ORIGIN ?? 'http://127.0.0.1:8105'}
               feed={{
                 platform: 'mobile',

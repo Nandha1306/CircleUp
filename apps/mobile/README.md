@@ -63,6 +63,10 @@ EXPO_PUBLIC_API_BASE_URL=https://your-configured-host/v1
 EXPO_PUBLIC_CONSENT_VERSION=v1
 ```
 
+Optionally set `EXPO_PUBLIC_WEB_ORIGIN` (for example `https://your-web-host`)
+so invitation links show a full URL that can be copied and opened. Without it,
+the phone shows only the `/join#...` path.
+
 Replace the illustrative host and consent version with agreed deployment values.
 All EXPO_PUBLIC settings are included in the bundle: never store secrets there.
 Production requires an explicit HTTPS gateway and rejects mock mode, embedded

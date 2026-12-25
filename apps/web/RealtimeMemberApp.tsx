@@ -156,6 +156,7 @@ function MemberGroups({ session, token }: { session: MemberSession; token: strin
     Polls={GroupPolls}
     openGroup={openGroup}
     origin={import.meta.env.VITE_GROUPS_ORIGIN ?? ''}
+    webOrigin={location.origin}
     locationOrigin={import.meta.env.VITE_LOCATION_ORIGIN ?? ''}
     feed={liveFeed()}
   />;

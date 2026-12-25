@@ -11,6 +11,7 @@ import { createWebClient } from '../realtime-client/web';
 import { createNativeClient } from '../realtime-client/native';
 import type { Snapshot } from '../location-ui/model';
 import { memberName, type NamedMember } from '../member-ui/names';
+import { inviteLink } from './invite-link';
 
 /** A circle as the Groups service lists it. */
 type Group = {
@@ -34,6 +35,8 @@ type Controls = {
     open(): void;
   }>;
   origin: string;
+  /** Public address of the web app, used to show complete invitation links. */
+  webOrigin?: string;
   Button: ComponentType<{
     label: string;
     press: () => void;
@@ -78,6 +81,7 @@ export function Groups({
   MapView,
   GroupCard,
   origin,
+  webOrigin,
   Button,
   Field,
   Line,
@@ -103,6 +107,7 @@ export function Groups({
         MapView,
         GroupCard,
         origin,
+        webOrigin,
         Button,
         Field,
         Line,
@@ -129,7 +134,7 @@ export function Groups({
         .map((n) => (
           <Button key={n} label={'Switch to user ' + n} press={() => switchTo(n)} disabled={false} />
         ))}
-      <Panel key={account} {...{ account, MapView, GroupCard, origin, Button, Field, Line, initial }} />
+      <Panel key={account} {...{ account, MapView, GroupCard, origin, webOrigin, Button, Field, Line, initial }} />
     </>
   );
 }
@@ -140,6 +145,7 @@ function Panel({
   MapView,
   GroupCard,
   origin,
+  webOrigin,
   Button,
   Field,
   Line,
@@ -439,6 +445,7 @@ function Panel({
         Button={Button}
         Field={Field}
         Line={Line}
+        webOrigin={webOrigin}
         create={(name, roster) => api('/roster', 'POST', { name, roster })}
         selected={groupId => refresh(groupId)}
       />
@@ -522,7 +529,7 @@ function Panel({
                       : { channel: 'phone', phone: target },
                 );
 
-                setToken(invite.link);
+                setToken(inviteLink(invite.link, webOrigin));
                 say('Copy the invitation below before switching users. No message sent.');
               })}
             </>
