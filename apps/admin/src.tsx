@@ -1,13 +1,15 @@
 import { createRoot } from 'react-dom/client';
 import { Shell } from '../../packages/browser/Shell';
 import { Editor, Audit } from './features/policies/Editor';
+import { Teachers } from './features/teachers/Teachers';
 
-// The admin web app: one policy editor per service, plus the audit log.
+// The admin web app: one policy editor per service, teacher accounts and the audit log.
 createRoot(document.getElementById('root')!).render(
   <Shell
     admin
     pages={{
       Identity: <Editor key="identity" domain="identity" />,
+      Teachers: <Teachers />,
       Groups: <Editor key="groups" domain="groups" />,
       Media: <Editor key="media" domain="media" />,
       Location: <Editor key="location" domain="location" />,
