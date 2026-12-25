@@ -12,6 +12,7 @@ Source: [shared parent-link controls and client](../../../packages/member-ui/gua
 | Parent receives a request | API existed without these shared controls | Parent can refresh, acknowledge consent, accept or decline |
 | Parent approves | A fresh waiting credential did not automatically become an active session | Check approval rotates the current session before opening the app |
 | Parent ends a link | Backend operation existed | A second confirmation warns about the child's access |
+| Approved teen wants a second parent | The API allowed two parents, but the form was only on the waiting screen | The form also appears for an approved teen with one parent |
 
 ## Waiting credentials stay limited
 
@@ -59,6 +60,19 @@ const response = await fetch(options.origin.replace(/\/$/, '') + '/v1/auth/' + p
 ## Teen and parent screens
 
 The waiting screen asks for a parent email and says plainly that no invitation email is sent. It shows pending requests and their expiry, and lets the teen cancel one. It can check again; when the server says `ACTIVE`, it forces refresh and the owner can render normal app access. An approved teen can also cancel a remaining pending request from the active parent-link view, but cannot remove an approved parent.
+
+An approved teen with one parent can also add a second. Both places show the same `requestForm`, so the email field and its messages exist only once:
+
+```tsx
+{data?.guardians.length === 1 && (
+  <>
+    <Line text="Add a second parent. No email is sent; ask them to sign in with this address." />
+    {requestForm}
+  </>
+)}
+```
+
+`data?.guardians` means "read `guardians` only if `data` has loaded". The count works because Identity lists parents only for people under 18: an adult has 0, and a teen with 2 has reached the limit. To change parents, add the new one first, wait for approval, then the old parent ends their link. The teen stays signed in because one parent is always approved.
 
 The parent sees incoming requests and must first activate the consent acknowledgment, then press Accept. Acceptance sends exactly `consentVersion: 'v1'`; decline needs no consent. Ending an active child link requires a second button press after the warning that the child may be signed out. Expired and closed records are omitted by the API, so an empty list says “No open parent requests or links” instead of inventing a declined or expired history.
 
