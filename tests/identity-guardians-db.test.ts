@@ -285,6 +285,7 @@ describe.skipIf(process.env.IDENTITY_DB_TEST !== '1')('teen accounts and parent 
     const parent = await person(adultBirthDate);
     const { link } = await guardians.request(teen.id, parent.email);
     await guardians.answer(parent.id, link.id, 'accept', 'v1', 'r');
+    expect((await guardians.overview(teen.id)).guardians).toHaveLength(1);
     const waiting = await person('2008-12-25');
     expect(waiting.session.accountState).toBe('WAITING_FOR_PARENT');
 
@@ -292,6 +293,7 @@ describe.skipIf(process.env.IDENTITY_DB_TEST !== '1')('teen accounts and parent 
     expect(await sessions.refresh(waiting.session.refreshToken!)).not.toHaveProperty('accountState');
     expect(await guardians.isGuardian(parent.id, teen.id)).toBe(false);
     expect((await guardians.overview(parent.id)).children).toEqual([]);
+    expect(await guardians.overview(teen.id)).toMatchObject({ accountState: 'ACTIVE', guardians: [] });
   });
 
   it('reads only the id and display name of known accounts', async () => {

@@ -46,6 +46,18 @@ export function waitsForParent(facts: GuardianFacts, now: number): boolean {
 
 We **calculate** this every time instead of saving a `waiting` column. A saved value would become wrong on the 18th birthday unless some job updated it. A calculated value is always right.
 
+The parent list follows the same rule. In [service.ts](../../../services/identity/src/guardians/service.ts):
+
+```ts
+const mine = isAdult(account.dateOfBirth, now)
+  ? []
+  : open.filter(link => link.childId === accountId);
+```
+
+`condition ? a : b` picks `a` when the condition is true, otherwise `b`. So a person who is 17 today sees "Parent: Asha". On their 18th birthday (UTC date) the list is empty, and the parent stops seeing the child. The old row and the consent history stay in the database.
+
+**Known limit:** a circle request that was still waiting for a parent on the birthday can no longer be approved. Send a new invite: an adult joins directly. The old request expires 7 days after it was made.
+
 ## How one change protects every service
 
 A JWT (the signed login token) has an **audience**: the name of who should accept it. Every CircleUp service accepts only one exact audience. In [tokens.ts](../../../services/identity/src/sessions/tokens.ts), a waiting teen gets a different one:

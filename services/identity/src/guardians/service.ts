@@ -62,9 +62,12 @@ export class GuardianService {
 
     // An overdue request stays PENDING in the table until the next write, so hide it here.
     const open = links.filter(link => link.status === 'ACTIVE' || link.expiresAt.getTime() > now);
-    const mine = open.filter(link => link.childId === accountId);
 
-    // A link stops meaning anything once the child is an adult.
+    // A link stops meaning anything once the child is an adult, for both sides.
+    const mine = isAdult(account.dateOfBirth, now)
+      ? []
+      : open.filter(link => link.childId === accountId);
+
     const others = open.filter(
       link => link.childId !== accountId && !isAdult(link.childBirthDate, now),
     );
