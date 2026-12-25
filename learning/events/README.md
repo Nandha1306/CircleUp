@@ -15,6 +15,9 @@ and passes its address to APISIX. Existing Groups and Identity data stay in thei
 
 [04. Try the screens and see browser evidence](04-acceptance.md)
 
+[Notify everyone](../notifications/04-announcements.md) explains how a saved
+request reaches another member’s inbox and how retries avoid duplicate rows.
+
 ## Running alongside Calls
 
 The release integration keeps Calls on port 8109 and Events on 8110 in

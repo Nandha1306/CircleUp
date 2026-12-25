@@ -8,6 +8,29 @@ function response(seconds: number, sessionId = 'session-one') {
 }
 afterEach(() => { vi.unstubAllGlobals(); vi.useRealTimers(); });
 describe('member session lifecycle', () => {
+  it('keeps the local roster transport after bootstrap and refreshes once at 14m30s', async () => {
+    vi.useFakeTimers();
+    const local = vi.fn<typeof fetch>().mockResolvedValueOnce(Response.json(response(900)));
+    vi.stubGlobal('fetch', local);
+    const owner = new MemberSession({
+      origin: 'https://identity.example', platform: 'mobile', fetch: local, changed() {},
+    });
+    await owner.verify('member@example.test', '123456');
+    const ordinary = vi.fn().mockRejectedValue(new Error('Untrusted local CA'));
+    vi.stubGlobal('fetch', ordinary);
+    vi.advanceTimersByTime(869_000);
+    const initial = await owner.access();
+    expect(local).toHaveBeenCalledTimes(1);
+    vi.advanceTimersByTime(1000);
+    const next = response(900);
+    local.mockResolvedValueOnce(Response.json(next));
+    expect(await Promise.all([owner.access(), owner.access()])).toEqual([next.accessToken, next.accessToken]);
+    expect(initial).not.toEqual(next.accessToken);
+    expect(local).toHaveBeenCalledTimes(2);
+    expect(local.mock.calls[1][0]).toBe('https://identity.example/v1/auth/session/refresh');
+    expect(ordinary).not.toHaveBeenCalled();
+  });
+
   it.each(['web', 'mobile'] as const)('reuses %s credential transport for profile changes', async platform => {
     const profile = { id: 'user-one', displayName: 'New name' };
     const fetch = vi.fn().mockResolvedValueOnce(Response.json(response(300)))

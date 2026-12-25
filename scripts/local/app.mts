@@ -1,3 +1,5 @@
+import { EventAnnouncementOutbox } from '../../services/events/src/outbox';
+import { AnnouncementConsumer } from '../../services/notifications/src/announcements';
 import { execFileSync } from 'node:child_process';
 import { randomBytes, randomUUID } from 'node:crypto';
 import { mkdirSync, readFileSync, readdirSync, writeFileSync } from 'node:fs';
@@ -154,7 +156,13 @@ async function migrate(pool: pg.Pool, folder: string) {
     try {
       await client.query('BEGIN');
 
-      if (!(await client.query('SELECT 1 FROM local_migrations WHERE name=$1', [file])).rowCount) {
+      // The personal preview applied these exact files before polls took slot 002.
+      const previousName = folder === 'services/events/migrations'
+        ? new Map([
+          ['003_announce.sql', '002_announce.sql'],
+          ['004_announcement_group_rate.sql', '003_announcement_group_rate.sql'],
+        ]).get(file) : undefined;
+      if (!(await client.query('SELECT 1 FROM local_migrations WHERE name IN ($1,$2)', [file, previousName ?? file])).rowCount) {
         // Strip only standalone transaction delimiters from these checked-in migrations.
         const sql = readFileSync(join(folder, file), 'utf8').replace(
           /^\s*(?:BEGIN|COMMIT);\s*$/gim,
@@ -299,6 +307,19 @@ const expenseEvents = new EventStream(process.env.EVENTS_VALKEY_URL!, 'expenses.
 const expensePublisher = new ProducerOutbox(expensePublisherPool, 'expenses');
 const pollEvents = new EventStream(process.env.EVENTS_VALKEY_URL!, 'events.events');
 const pollPublisher = new ProducerOutbox(eventPool, 'events');
+// Local demo sessions can use the member-only Groups roster. Never put a
+// bearer token in the stream or use this fixture as a deployment credential.
+const rosterSessions = new Map<string, () => Awaited<ReturnType<typeof providers.nativeLogin>>>();
+const announcements = new EventStream(process.env.EVENTS_VALKEY_URL!, 'events.events');
+const announcementOutbox = new EventAnnouncementOutbox(eventPool);
+const inbox = new AnnouncementConsumer(process.env.EVENTS_VALKEY_URL!, async groupId => {
+  const session = rosterSessions.get(groupId)?.();
+  if (!session) throw Error('No local roster session');
+  const result = await providers.api(session, urls.groups, '/v1/groups/' + groupId + '/members');
+  if (result.status !== 200) throw Error('Groups roster unavailable');
+  return result.body.items.map((member: { userId: string }) => member.userId);
+});
+let rosterReady = false;
 let workerStatus = 'running';
 
 expensePublisherPool.on('error', () => {
@@ -329,6 +350,12 @@ const worker = (async () => {
         await uploads.cleanupExpired();
       }
 
+      await announcementOutbox.tick(async body => {
+        await announcements.ready();
+        await announcements.publish(body);
+      });
+      // Reclaimed announcements can be waiting before demo login is ready.
+      if (rosterReady) await inbox.tick();
       workerStatus = 'running';
     } catch {
       workerStatus = 'retrying a dependency';
@@ -404,7 +431,7 @@ try {
 
     if (joined.status !== 204) throw new Error('Local demo join failed');
   }
-
+  rosterSessions.set(circle.id, () => owner);
   // This reserved fixture admin is reprovisioned before any browser listener starts.
   await providers.identityPool.query('DELETE FROM identity.admin_mfa_state WHERE account_id=$1', [
     owner.identity!.userId,
@@ -538,6 +565,14 @@ await providers.identityPool.query(
   [accounts.map(account => account.email)],
 );
 
+// Exercise a real rotation after restoring the default transport in acceptance runs.
+if (process.env.CU058_ACCEPTANCE === '1' || process.env.CU059_CHECK_ROSTER_REFRESH === '1') {
+  const getOwner = rosterSessions.values().next().value;
+  if (!getOwner) throw Error('Missing local roster session');
+  await getOwner().refresh();
+  console.log('CU-059 local roster session refreshed after bootstrap');
+}
+rosterReady = true;
 providers.mailbox.clear();
 
 const proxy = {
@@ -617,6 +652,7 @@ async function close() {
   expenseEvents.close();
   pollEvents.close();
   await expensePublisherPool.end();
+  announcements.close(); inbox.close();
   await Promise.all([web.close(), admin.close()]);
   await new Promise<void>(resolve => dashboard.close(() => resolve()));
   relay.close();
@@ -667,7 +703,7 @@ if (process.env.CU075_ACCEPTANCE === '1') {
 } else if (process.env.CU058_ACCEPTANCE === '1') {
   try {
     const { verifyEvents } = await import('../../tests/acceptance/events-live');
-    await verifyEvents(providers, gateway.origin, eventUrl);
+    await verifyEvents(providers, gateway.origin, eventUrl, rosterSessions);
   } finally {
     await close();
   }

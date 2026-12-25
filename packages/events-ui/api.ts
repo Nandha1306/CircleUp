@@ -2,6 +2,7 @@ import type { MemberSessionAccess } from '../member-ui/session';
 import type { CallMode } from '../calls-ui/model';
 
 export type EventCall = { callId: string; expiresAt: string };
+export type EventAnnouncement = { action: 'notify' };
 
 export type Choice = 'yes' | 'no' | 'maybe';
 export interface EventItem {
@@ -59,6 +60,13 @@ export function createEventApi({ origin, groupId, session, fetch: send }: {
     }
   }
   return {
+    async notify(id: string, key: string, signal?: AbortSignal) {
+      const result = await request<EventAnnouncement>(
+        `/${encodeURIComponent(id)}/announce`, 'POST', { action: 'notify' }, key, signal, 202,
+      );
+      if (result?.action !== 'notify') throw new Error('Invalid event notification response');
+      return result;
+    },
     async startCall(id: string, mode: CallMode, key: string, signal?: AbortSignal) {
       const call = await request<EventCall>(`/${encodeURIComponent(id)}/call`, 'POST', { mode }, key, signal, 201);
       if (typeof call?.callId !== 'string' || !/^[a-f\d]{8}-(?:[a-f\d]{4}-){3}[a-f\d]{12}$/i.test(call.callId)

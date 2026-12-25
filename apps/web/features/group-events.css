@@ -52,6 +52,10 @@
 .ev-detail .ev-options { display: flex; gap: 8px; flex-wrap: wrap; }
 .ev-detail .ev-call { grid-column: 1 / -1; }
 .ev-call small { display: block; margin-top: 8px; color: #62594d; }
+.ev-detail .ev-announce { grid-column: 1 / -1; }
+.ev-announce [role="group"] { display: grid; gap: 8px; justify-items: start; padding: 12px; border: 1px solid #b3a38b; border-radius: 12px; }
+.ev-announce h3, .ev-announce p { margin: 0; }
+.ev-announce [role="group"] button + button { margin-left: 8px; }
 .member-app .ev-detail .ev-options button { background: #38533f; display: flex; align-items: center; gap: 10px; }
 .member-app .ev-detail .ev-options button:hover { background: #243929; }
 .ev-options span { font-variant-numeric: tabular-nums; color: #e0eddd; }

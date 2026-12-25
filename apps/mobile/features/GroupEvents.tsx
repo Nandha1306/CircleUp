@@ -19,8 +19,9 @@ export function GroupEvents(props: EventProps) {
     {(ui.validation || ui.error || denied) ? <Text accessibilityRole="alert" style={styles.error}>
       {ui.validation || ui.error || 'You no longer have access to these events.'}
     </Text> : null}
-    {!denied && !editing && !!ui.error && <Button label="Try again" disabled={busy} press={ui.retry} />}
-    {busy ? <Line text="Updating events…" /> : !denied && !editing && ui.notice ? <Line text={ui.notice} /> : null}
+    {!denied && !editing && ui.canRetry && !!ui.error && <Button label="Try again" disabled={busy} press={ui.retry} />}
+    {ui.starting === 'notify' ? <Line text="Sending notification…" />
+      : busy ? <Line text="Updating events…" /> : !denied && !editing && ui.notice ? <Line text={ui.notice} /> : null}
     {!denied && (editing ? <>
       {(['title', 'place', 'date', 'time'] as const).map(key =>
         <View key={key}>
@@ -40,6 +41,13 @@ export function GroupEvents(props: EventProps) {
       <Line text={counts(detail)} />
       {choices.map(choice => <Button key={choice} label={'RSVP ' + labels[choice]}
         disabled={busy} press={() => ui.answer(choice)} />)}
+      {!ui.confirmingNotify ? <Button label="Notify everyone" disabled={busy} press={ui.requestNotify} /> :
+        <View accessibilityRole="alert" accessibilityLabel="Confirm notification" style={styles.confirmation}>
+          <Text accessibilityRole="header" style={styles.label}>Confirm notification</Text>
+          <Text>Send an inbox notification to other eligible members of this circle? You won’t receive a copy.</Text>
+          <Button label="Send notification" disabled={busy} press={() => void ui.confirmNotify()} />
+          <Button label="Cancel notification" disabled={busy} press={ui.cancelNotify} />
+        </View>}
       <Button label="Back to events" disabled={busy} press={ui.back} />
     </> : <>
       <Button label="New event" disabled={busy} press={() => ui.edit(true)} />
@@ -64,5 +72,6 @@ const styles = StyleSheet.create({
   label: { color: '#181818', fontSize: 16, fontWeight: '600' },
   row: { borderTopWidth: 1, borderColor: '#ded1bf', paddingTop: 12, gap: 8 },
   error: { color: '#8d2922' },
+  confirmation: { padding: 12, borderWidth: 1, borderColor: '#b3a38b', borderRadius: 12, gap: 8 },
   input: { minHeight: 48, padding: 12, borderWidth: 1, borderColor: '#b3a38b', color: '#181818', borderRadius: 10 },
 });

@@ -1,4 +1,4 @@
-import { createHash } from 'node:crypto';
+import { createHash, randomUUID } from 'node:crypto';
 import type { Pool } from 'pg';
 
 export type EventInput = {
@@ -162,6 +162,71 @@ export class EventRepository {
       const result = await client.query<EventRow>(`${selection} WHERE e.group_id=$1 AND e.id=$2 GROUP BY e.id`, [groupId, eventId]);
       await client.query('COMMIT');
       return encodeEvent(result.rows[0]);
+    } catch (error) {
+      await client.query('ROLLBACK');
+      throw error;
+    } finally { client.release(); }
+  }
+
+  async announce(
+    groupId: string, eventId: string, userId: string, key: string, region: string, organizationId?: string,
+  ): Promise<{ action: 'notify' }> {
+    groupId = groupId.toLowerCase();
+    eventId = eventId.toLowerCase();
+    const requestHash = createHash('sha256').update(JSON.stringify({ action: 'notify', groupId, eventId })).digest('hex');
+    const client = await this.pool.connect();
+    try {
+      await client.query('BEGIN');
+      // Serialize reuse of one caller's key even if competing requests name
+      // different groups. Take this lock before the separate group lock.
+      await client.query('SELECT pg_advisory_xact_lock(hashtextextended($1,0))',
+        [`events:announce:${userId}:${key}`]);
+      const policy = await client.query<{ enabled: boolean }>(
+        `SELECT (settings->>'enabled')::boolean AS enabled FROM events_policy
+         WHERE scope IN ('global',$1,$2)
+         ORDER BY CASE scope WHEN 'global' THEN 0 WHEN $1 THEN 1 ELSE 2 END DESC LIMIT 1`,
+        [`region:${region}`, organizationId ? `organization:${organizationId.toLowerCase()}` : null],
+      );
+      if (!policy.rowCount || !policy.rows[0].enabled) throw new Error('policy_disabled');
+      const prior = await client.query<{ request_hash: string; response: { action: 'notify' } }>(
+        'SELECT request_hash,response FROM event_announce_idempotency WHERE caller_id=$1 AND idempotency_key=$2', [userId, key],
+      );
+      if (prior.rowCount) {
+        if (prior.rows[0].request_hash !== requestHash) throw new Error('conflict');
+        await client.query('COMMIT');
+        return prior.rows[0].response;
+      }
+      const event = await client.query('SELECT id FROM events WHERE group_id=$1 AND id=$2 FOR SHARE', [groupId, eventId]);
+      if (!event.rowCount) throw new Error('not_found');
+      // All instances share this transaction lock. Count committed requests
+      // in a new statement after the wait, using the database's current time.
+      await client.query('SELECT pg_advisory_xact_lock(59,hashtext($1))', [groupId]);
+      const throttled = await client.query<{ limited: boolean }>(
+        `SELECT count(*) >= 5 AS limited FROM event_announce_outbox
+         WHERE payload->>'type'='event.announce_requested'
+           AND payload->'data'->>'groupId'=$1
+           AND created_at > statement_timestamp()-interval '1 minute'`, [groupId],
+      );
+      if (throttled.rows[0].limited) throw new Error('rate_limited');
+      const response = { action: 'notify' as const };
+      const occurrenceId = randomUUID();
+      const occurredAt = new Date().toISOString();
+      const outboxId = randomUUID();
+      const payload = {
+        id: outboxId, type: 'event.announce_requested', version: 1, source: 'events', occurredAt,
+        subject: userId, requestId: randomUUID(),
+        data: { groupId, eventId, occurrenceId },
+      };
+      await client.query(
+        'INSERT INTO event_announce_idempotency(caller_id,idempotency_key,request_hash,response) VALUES($1,$2,$3,$4)',
+        [userId, key, requestHash, response],
+      );
+      await client.query(
+        'INSERT INTO event_announce_outbox(id,payload,created_at) VALUES($1,$2,statement_timestamp())',
+        [outboxId, payload],
+      );
+      await client.query('COMMIT');
+      return response;
     } catch (error) {
       await client.query('ROLLBACK');
       throw error;

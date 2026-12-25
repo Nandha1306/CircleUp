@@ -4,7 +4,10 @@ import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
 
 type Request = { groupId: string; userId: string };
-type Decision = { active: boolean; role: string; groupFeaturesAvailable: boolean };
+type Decision = {
+  active: boolean; role: string; groupFeaturesAvailable: boolean;
+  region: string; organizationId?: string;
+};
 type Tls = { caPath: string; certPath: string; keyPath: string };
 
 export class EventMembership {
