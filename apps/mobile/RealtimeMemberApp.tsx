@@ -1,5 +1,6 @@
 import { GroupPolls } from './features/GroupPolls';
 import { Park } from './Park';
+import { openUrl } from './openUrl';
 import React from 'react';
 import { ScrollView, Text, TextInput, Button } from 'react-native';
 import { Groups } from '../../packages/groups-ui/Groups';
@@ -85,6 +86,7 @@ export default function RealtimeMemberApp() {
               session={session}
               Expenses={RealtimeExpenses}
               Polls={RealtimePolls}
+              openUrl={openUrl}
               origin={process.env.EXPO_PUBLIC_GROUPS_ORIGIN ?? 'http://127.0.0.1:8102'}
               webOrigin={process.env.EXPO_PUBLIC_WEB_ORIGIN}
               locationOrigin={process.env.EXPO_PUBLIC_LOCATION_ORIGIN ?? 'http://127.0.0.1:8105'}
