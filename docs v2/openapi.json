@@ -5070,6 +5070,7 @@
       "post": {
         "operationId": "createEvent",
         "summary": "Schedule an event",
+        "description": "An active circle member may optionally link a closed poll with a unique winner using sourcePollId. Only one event may link to a poll. A missing or foreign poll returns POLL_NOT_FOUND (404). An unfinished or non-winning poll returns POLL_WINNER_REQUIRED (409). An existing linked event returns POLL_EVENT_EXISTS (409). Retry the same request with the same idempotency key.",
         "tags": [
           "Events"
         ],
@@ -11566,6 +11567,11 @@
             "type": "string",
             "minLength": 1,
             "maxLength": 200
+          },
+          "sourcePollId": {
+            "type": "string",
+            "format": "uuid",
+            "description": "Optional closed poll with a unique winner. Only one event can be created per poll."
           },
           "reminderMinutes": {
             "type": "array",
