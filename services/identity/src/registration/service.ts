@@ -12,6 +12,7 @@ import type {
   SessionResponse,
 } from './types.js';
 
+/** Email sign-in: send a code, check it, and create the account if new. */
 export class RegistrationService implements RegistrationOperations {
   private readonly otp: OtpRules;
 
@@ -32,20 +33,33 @@ export class RegistrationService implements RegistrationOperations {
   /** Prepare through shared rules and persist inside the lock before returning delivery digits. */
   async issue(email: string): Promise<OtpIssueResult> {
     const key = emailKey(email);
+
     return this.repository.transaction(key, async (transaction) => {
       const issued = this.otp.issue(key, await transaction.findChallenge(key));
       if (!issued.issued) return issued;
       await transaction.saveChallenge(key, issued.challenge);
+
       return { issued: true, code: issued.code, expiresAt: issued.expiresAt };
     });
   }
 
   /** Check a new account's profile before any account is inserted. */
   private requireProfile(profile?: RegistrationProfile): RegistrationProfile {
-    if (!profile || !profile.displayName.trim() || profile.displayName.length > 80 ||
-      !/^[A-Z]{2}$/.test(profile.region) || !profile.consentVersion.trim() || profile.consentVersion.length > 40) {
-      throw new IdentityError(400, 'PROFILE_REQUIRED', 'A valid profile is required for registration');
+    if (
+      !profile ||
+      !profile.displayName.trim() ||
+      profile.displayName.length > 80 ||
+      !/^[A-Z]{2}$/.test(profile.region) ||
+      !profile.consentVersion.trim() ||
+      profile.consentVersion.length > 40
+    ) {
+      throw new IdentityError(
+        400,
+        'PROFILE_REQUIRED',
+        'A valid profile is required for registration',
+      );
     }
+
     return profile;
   }
 
@@ -57,43 +71,70 @@ export class RegistrationService implements RegistrationOperations {
     session: SessionFactory,
   ): Promise<SessionResponse> {
     const key = emailKey(email);
+
     const response = await this.repository.transaction(key, async (transaction) => {
       const now = new Date(this.otp.timestamp());
       if (!Number.isFinite(now.getTime())) throw new Error('Invalid Identity clock');
       const challenge = await transaction.findChallenge(key);
       const failuresBefore = challenge?.failedAttempts;
       const decision = this.otp.verify(key, code, challenge);
+
+      // A wrong code is counted and saved.
       if (!decision.verified) {
         if (challenge && challenge.failedAttempts !== failuresBefore) {
           await transaction.saveAttempts(key, challenge.failedAttempts);
         }
+
         // Returning commits wrong attempts; throwing here would undo them.
         return undefined;
       }
+
       let account = await transaction.findAccount(key);
+
       if (!account) {
         const validProfile = this.requireProfile(profile);
         const policy = await transaction.readPolicy(validProfile.region);
+
         const age = checkRegistrationAge(validProfile.dateOfBirth, now.toISOString().slice(0, 10), {
-          registrationAgeMin: policy.ageMin, registrationAgeMax: policy.ageMax,
+          registrationAgeMin: policy.ageMin,
+          registrationAgeMax: policy.ageMax,
         });
-        if (!age.eligible) throw new IdentityError(age.reason === 'INVALID_DATE_OF_BIRTH' ? 400 : 403,
-          age.reason, 'Registration date of birth does not satisfy the policy');
+
+        if (!age.eligible) {
+          throw new IdentityError(
+            age.reason === 'INVALID_DATE_OF_BIRTH' ? 400 : 403,
+            age.reason,
+            'Registration date of birth does not satisfy the policy',
+          );
+        }
+
         account = {
           id: randomUUID(),
           email: key,
         };
+
         await transaction.insertAccount(account, validProfile, now, policy.version);
       }
+
       // Session writes share this transaction; a signing/storage failure also rolls back signup.
       const result = await session({ ...account, emailVerified: true }, transaction);
-      if (!result.accessToken || result.tokenType !== 'Bearer' || !Number.isSafeInteger(result.expiresIn) || result.expiresIn < 0) {
+
+      if (
+        !result.accessToken ||
+        result.tokenType !== 'Bearer' ||
+        !Number.isSafeInteger(result.expiresIn) ||
+        result.expiresIn < 0
+      ) {
         throw new Error('Invalid session response');
       }
+
       await transaction.consumeChallenge(key);
+
       return result;
     });
+
     if (!response) throw new IdentityError(401, 'INVALID_OTP', 'Code is invalid or unavailable');
+
     return response;
   }
 }

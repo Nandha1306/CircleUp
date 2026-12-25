@@ -3,7 +3,9 @@ import type { CallRoom, RoomFactory } from './model';
 
 /** Create a browser room; the LiveKit SDK is downloaded only when a call is joined. */
 export const createWebRoom: RoomFactory = async events => {
-  const { Room, RoomEvent, Track, createLocalAudioTrack, createLocalVideoTrack } = await import('livekit-client');
+  const { Room, RoomEvent, Track, createLocalAudioTrack, createLocalVideoTrack } =
+    await import('livekit-client');
+
   const room = new Room();
   let microphone: LocalAudioTrack | undefined;
   let camera: LocalVideoTrack | undefined;
@@ -49,9 +51,13 @@ export const createWebRoom: RoomFactory = async events => {
       micOn: participant.isMicrophoneEnabled,
       video: video && {
         /** Show this camera in a video element. */
-        attach: (element: unknown) => { video.attach(element as HTMLMediaElement); },
+        attach: (element: unknown) => {
+          video.attach(element as HTMLMediaElement);
+        },
         /** Stop showing this camera in the element. */
-        detach: (element: unknown) => { video.detach(element as HTMLMediaElement); },
+        detach: (element: unknown) => {
+          video.detach(element as HTMLMediaElement);
+        },
       },
     };
   };

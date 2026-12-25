@@ -2,6 +2,7 @@ import { readFileSync } from 'node:fs';
 import Ajv from 'ajv/dist/2020.js';
 import addFormats from 'ajv-formats';
 
+/** Identity announces that a login session was revoked. */
 export interface RevocationEvent {
   id: string;
   type: 'account.revoked';
@@ -13,6 +14,7 @@ export interface RevocationEvent {
   data: { userId: string; sessionId: string };
 }
 
+/** Identity announces that a policy changed. */
 export interface IdentityPolicyEvent {
   id: string;
   type: 'policy.changed';
@@ -24,27 +26,43 @@ export interface IdentityPolicyEvent {
   data: { policyId: string; revision: number; scope?: PolicyEventScope };
 }
 
-export type PolicyEventScope = { type: 'global' } |
-  { type: 'region' | 'organization'; id: string };
+/** Where the changed policy applies. */
+export type PolicyEventScope =
+  { type: 'global' } | { type: 'region' | 'organization'; id: string };
+
+/** A policy.changed event from any service that owns a policy. */
 export type DomainPolicyEvent = Omit<IdentityPolicyEvent, 'source'> & {
   source: 'identity' | 'groups' | 'location' | 'media' | 'calls';
 };
 
 const ajv = new Ajv({ strict: false });
 addFormats(ajv);
-const validate = ajv.compile(JSON.parse(readFileSync('docs v2/valkey-events.schema.json', 'utf8')));
 
+const validate = ajv.compile(
+  JSON.parse(readFileSync('docs v2/valkey-events.schema.json', 'utf8'))
+);
+
+/** Reject an event that breaks the shared JSON schema or is over 16 KB. */
 export function validateEventEnvelope(value: unknown): void {
   if (!validate(value) || Buffer.byteLength(JSON.stringify(value)) > 16_384) {
     throw new Error('INVALID_EVENT');
   }
 }
 
+/** Check that a value is a genuine Identity policy.changed event. */
 export function identityPolicyEvent(value: unknown): IdentityPolicyEvent {
   if (!validate(value)) throw new Error('INVALID_EVENT');
   const event = value as IdentityPolicyEvent;
-  if (event.type !== 'policy.changed' || event.source !== 'identity' ||
-    event.subject !== event.data.policyId || event.requestId.length > 200) throw new Error('INVALID_EVENT');
+
+  if (
+    event.type !== 'policy.changed' ||
+    event.source !== 'identity' ||
+    event.subject !== event.data.policyId ||
+    event.requestId.length > 200
+  ) {
+    throw new Error('INVALID_EVENT');
+  }
+
   return event;
 }
 
@@ -52,10 +70,17 @@ export function identityPolicyEvent(value: unknown): IdentityPolicyEvent {
 export function domainPolicyEvent(value: unknown): DomainPolicyEvent {
   if (!validate(value)) throw new Error('INVALID_EVENT');
   const event = value as DomainPolicyEvent;
-  if (event.type !== 'policy.changed' ||
+
+  if (
+    event.type !== 'policy.changed' ||
     !['identity', 'groups', 'location', 'media', 'calls'].includes(event.source) ||
-    event.subject !== event.data.policyId || event.requestId.length > 200 ||
-    Buffer.byteLength(JSON.stringify(value)) > 16_384) throw new Error('INVALID_EVENT');
+    event.subject !== event.data.policyId ||
+    event.requestId.length > 200 ||
+    Buffer.byteLength(JSON.stringify(value)) > 16_384
+  ) {
+    throw new Error('INVALID_EVENT');
+  }
+
   return event;
 }
 
@@ -63,10 +88,16 @@ export function domainPolicyEvent(value: unknown): DomainPolicyEvent {
 export function revocationEvent(value: unknown): RevocationEvent {
   if (!validate(value)) throw new Error('INVALID_EVENT');
   const event = value as RevocationEvent;
-  if (event.type !== 'account.revoked' || event.source !== 'identity' ||
-      event.subject !== event.data.userId || event.requestId.length > 200 ||
-      Buffer.byteLength(JSON.stringify(value)) > 16_384) {
+
+  if (
+    event.type !== 'account.revoked' ||
+    event.source !== 'identity' ||
+    event.subject !== event.data.userId ||
+    event.requestId.length > 200 ||
+    Buffer.byteLength(JSON.stringify(value)) > 16_384
+  ) {
     throw new Error('INVALID_EVENT');
   }
+
   return event;
 }

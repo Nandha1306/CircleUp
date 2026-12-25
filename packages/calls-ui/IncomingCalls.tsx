@@ -4,7 +4,12 @@ import { startRingtone } from './ringtone';
 import './calls.css';
 
 /** The ringing bar above every page: one row for each circle that is calling. */
-export function IncomingCalls({ ringing, inCall, answer, decline }: {
+export function IncomingCalls({
+  ringing,
+  inCall,
+  answer,
+  decline,
+}: {
   ringing: RingingCall[];
   inCall: boolean;
   answer: (call: RingingCall) => void;
@@ -24,8 +29,12 @@ export function IncomingCalls({ ringing, inCall, answer, decline }: {
             {item.call.mode === 'video' ? ' is starting a video call' : ' is starting an audio call'}
             {inCall && '. Answering leaves your current call.'}
           </p>
-          <button type="button" onClick={() => answer(item)}>Answer</button>
-          <button type="button" onClick={() => decline(item)}>Decline</button>
+          <button type="button" onClick={() => answer(item)}>
+            Answer
+          </button>
+          <button type="button" onClick={() => decline(item)}>
+            Decline
+          </button>
         </div>
       ))}
     </section>

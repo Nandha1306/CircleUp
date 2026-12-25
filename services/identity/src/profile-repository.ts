@@ -14,27 +14,33 @@ export class PostgresDisplayNames {
       'SELECT id, display_name AS "displayName" FROM identity.accounts WHERE id = ANY($1::uuid[])',
       [accountIds],
     );
+
     return result.rows;
   }
 }
 
+/** Profile storage in PostgreSQL. */
 export class PostgresProfileRepository implements ProfileRepository {
   constructor(private readonly pool: Pool) {}
 
+  /** Read one profile. */
   async find(accountId: string): Promise<MemberProfile | undefined> {
     const result = await this.pool.query<MemberProfile>(
       `SELECT ${publicColumns} FROM identity.accounts WHERE id=$1`,
       [accountId],
     );
+
     return result.rows[0];
   }
 
+  /** Update only the display name. */
   async rename(accountId: string, displayName: string): Promise<MemberProfile | undefined> {
     // A fixed column assignment prevents profile requests from changing DOB or account authority.
     const result = await this.pool.query<MemberProfile>(
       `UPDATE identity.accounts SET display_name=$2 WHERE id=$1 RETURNING ${publicColumns}`,
       [accountId, displayName],
     );
+
     return result.rows[0];
   }
 }

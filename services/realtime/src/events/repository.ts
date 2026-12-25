@@ -15,37 +15,50 @@ export class RevocationRepository {
   }
 
   /** Unique receipt insertion serializes duplicate event application, including across processes. */
-  async apply(event: RevocationEvent, beforeCommit?: () => Promise<void>): Promise<boolean> {
+  async apply(
+    event: RevocationEvent,
+    beforeCommit?: () => Promise<void>
+  ): Promise<boolean> {
     const client = await this.pool.connect();
+
     try {
       await client.query('BEGIN');
+
       const receipt = await client.query(
         'INSERT INTO realtime.processed_events(consumer_name,event_id) VALUES($1,$2) ON CONFLICT DO NOTHING RETURNING event_id',
         [revocationGroup, event.id],
       );
+
       if (receipt.rowCount) {
         await client.query(
           `INSERT INTO realtime.revoked_sessions(session_id,user_id,revoked_at,source_event_id)
            VALUES($1,$2,$3,$4) ON CONFLICT(session_id) DO NOTHING`,
           [event.data.sessionId, event.data.userId, event.occurredAt, event.id],
         );
+
         await beforeCommit?.();
       }
+
       await client.query('COMMIT');
+
       return receipt.rowCount === 1;
     } catch (error) {
       await client.query('ROLLBACK');
       throw error;
-    } finally { client.release(); }
+    } finally {
+      client.release();
+    }
   }
 
   /** Count processing failures durably; a restart must not reset the retry budget. */
   async failed(entryId: string): Promise<number> {
-    return (await this.pool.query<{ attempts: number }>(
-      `INSERT INTO realtime.delivery_failures(consumer_name,entry_id,attempts,last_error)
+    return (
+      await this.pool.query<{ attempts: number }>(
+        `INSERT INTO realtime.delivery_failures(consumer_name,entry_id,attempts,last_error)
        VALUES($1,$2,1,'PROCESSING_FAILED') ON CONFLICT(consumer_name,entry_id)
        DO UPDATE SET attempts=realtime.delivery_failures.attempts+1 RETURNING attempts`,
-      [revocationGroup, entryId],
-    )).rows[0].attempts;
+        [revocationGroup, entryId],
+      )
+    ).rows[0].attempts;
   }
 }

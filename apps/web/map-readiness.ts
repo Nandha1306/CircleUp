@@ -1,3 +1,4 @@
+/** The three map questions readiness depends on. */
 export interface MapLoadState {
   loaded(): boolean;
   areTilesLoaded(): boolean;
@@ -13,10 +14,12 @@ export class MapReadiness {
   private resourceFailed = false;
   private tilesComplete = false;
 
+  /** The map style is in place. */
   styleLoad() {
     this.styleInstalled = true;
   }
 
+  /** A new style is loading, so start over. */
   styleLoading() {
     this.styleInstalled = false;
     this.renderedAfterStyle = false;
@@ -24,22 +27,32 @@ export class MapReadiness {
     this.resourceFailed = false;
   }
 
+  /** Panning or zooming needs new tiles. */
   moveStart() {
     this.tilesComplete = false;
   }
 
+  /** A tile or other resource failed to load. */
   error() {
     this.resourceFailed = true;
     this.tilesComplete = false;
   }
 
+  /** Update the state after the map draws a frame. */
   render(map: MapLoadState): GeographicReadiness {
     if (this.styleInstalled) this.renderedAfterStyle = true;
-    this.tilesComplete = this.renderedAfterStyle && !this.resourceFailed &&
-      !map.isMoving() && map.loaded() && map.areTilesLoaded();
+
+    this.tilesComplete =
+      this.renderedAfterStyle &&
+      !this.resourceFailed &&
+      !map.isMoving() &&
+      map.loaded() &&
+      map.areTilesLoaded();
+
     return this.current();
   }
 
+  /** The latest readiness values. */
   current(): GeographicReadiness {
     return { rendererReady: this.renderedAfterStyle, tilesReady: this.tilesComplete };
   }

@@ -4,6 +4,7 @@ import { readFileSync } from 'node:fs';
 import type { Pool } from 'pg';
 import { RealtimeError, uuid, type Actor } from './auth.js';
 
+/** Where single-use tickets are kept. */
 export interface TicketStorage {
   ready(): Promise<void>;
   save(ticket: string, actor: TicketRecord): Promise<boolean>;
@@ -11,6 +12,7 @@ export interface TicketStorage {
   close(): void;
 }
 
+/** The user behind a ticket and when the ticket expires. */
 export interface TicketRecord extends Actor {
   ticketExpiresAt: number;
 }
@@ -22,11 +24,16 @@ export class ValkeyTickets implements TicketStorage {
   /** Configure bounded transport with validated TLS or an explicit local fixture exception. */
   constructor(url: string) {
     const address = new URL(url);
-    const local = process.env.REALTIME_LOCAL_FIXTURE === '1' && process.env.NODE_ENV !== 'production' &&
+
+    const local =
+      process.env.REALTIME_LOCAL_FIXTURE === '1' &&
+      process.env.NODE_ENV !== 'production' &&
       ['127.0.0.1', 'localhost'].includes(address.hostname);
+
     if (address.protocol !== 'rediss:' && !(local && address.protocol === 'redis:')) {
       throw new Error('Ticket storage requires TLS');
     }
+
     this.client = new Redis(url, {
       lazyConnect: true,
       enableOfflineQueue: false,
@@ -34,12 +41,19 @@ export class ValkeyTickets implements TicketStorage {
       retryStrategy: () => null,
       connectTimeout: 2000,
       commandTimeout: 2000,
-      ...(address.protocol === 'rediss:' ? { tls: {
-        servername: address.hostname,
-        rejectUnauthorized: true,
-        ...(process.env.REALTIME_VALKEY_CA_FILE ? { ca: readFileSync(process.env.REALTIME_VALKEY_CA_FILE) } : {}),
-      } } : {}),
+      ...(address.protocol === 'rediss:'
+        ? {
+            tls: {
+              servername: address.hostname,
+              rejectUnauthorized: true,
+              ...(process.env.REALTIME_VALKEY_CA_FILE
+                ? { ca: readFileSync(process.env.REALTIME_VALKEY_CA_FILE) }
+                : {}),
+            }
+          }
+        : {}),
     });
+
     this.client.on('error', () => {});
   }
 
@@ -58,31 +72,53 @@ export class ValkeyTickets implements TicketStorage {
   async save(ticket: string, actor: TicketRecord): Promise<boolean> {
     await this.ready();
     const remaining = actor.ticketExpiresAt - Date.now();
+
     if (remaining <= 0) return false;
-    return await this.client.set(this.key(ticket), JSON.stringify(actor), 'PX', remaining, 'NX') === 'OK';
+
+    return await this.client.set(
+        this.key(ticket),
+        JSON.stringify(actor),
+        'PX',
+        remaining,
+        'NX'
+      ) === 'OK'
+    ;
   }
 
   /** GETDEL is atomic across processes: exactly one racing consumer receives the value. */
   async take(ticket: string): Promise<TicketRecord | undefined> {
     await this.ready();
     const value = await this.client.getdel(this.key(ticket));
+
     if (!value) return undefined;
     const actor = JSON.parse(value) as TicketRecord;
-    if (!uuid.test(actor.userId) || !uuid.test(actor.sessionId) ||
-        !Number.isFinite(actor.expiresAt) || !Number.isFinite(actor.ticketExpiresAt)) {
+
+    if (
+      !uuid.test(actor.userId) ||
+      !uuid.test(actor.sessionId) ||
+      !Number.isFinite(actor.expiresAt) ||
+      !Number.isFinite(actor.ticketExpiresAt)
+    ) {
       throw new Error('Invalid ticket record');
     }
+
     return actor;
   }
 
   /** No unconsumed ticket is acknowledged or refreshed during shutdown. */
-  close(): void { this.client.disconnect(); }
+  close(): void {
+    this.client.disconnect();
+  }
 }
 
 /** Query only the Realtime-owned projection, never Identity's private tables. */
 export function revocationLookup(pool: Pool): (sessionId: string) => Promise<boolean> {
   return async sessionId => {
-    const result = await pool.query('SELECT 1 FROM realtime.revoked_sessions WHERE session_id=$1', [sessionId]);
+    const result = await pool.query(
+      'SELECT 1 FROM realtime.revoked_sessions WHERE session_id=$1',
+      [sessionId]
+    );
+
     return result.rowCount !== 0;
   };
 }
@@ -112,18 +148,28 @@ export class TicketService {
     await this.active(actor);
     const ticket = randomBytes(32).toString('base64url');
     const expiresAt = Math.min(actor.expiresAt, Date.now() + this.lifetimeMs);
+
     if (!await this.storage.save(ticket, { ...actor, ticketExpiresAt: expiresAt })) {
       throw new RealtimeError(503, 'DEPENDENCY_UNAVAILABLE');
     }
+
     return { ticket, expiresAt: new Date(expiresAt).toISOString() };
   }
 
   /** Consumption remains final even if the subsequent revocation check fails. */
   async consume(ticket: string): Promise<Actor> {
-    if (!/^[A-Za-z0-9_-]{43}$/.test(ticket)) throw new RealtimeError(401, 'INVALID_TICKET');
+    if (!/^[A-Za-z0-9_-]{43}$/.test(ticket)) {
+      throw new RealtimeError(401, 'INVALID_TICKET');
+    }
+
     const actor = await this.storage.take(ticket);
-    if (!actor || actor.ticketExpiresAt <= Date.now()) throw new RealtimeError(401, 'INVALID_TICKET');
+
+    if (!actor || actor.ticketExpiresAt <= Date.now()) {
+      throw new RealtimeError(401, 'INVALID_TICKET');
+    }
+
     await this.active(actor);
+
     // Ticket expiry governs authentication only; authenticated sockets must retain access expiry.
     return actor;
   }

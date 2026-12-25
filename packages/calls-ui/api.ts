@@ -1,6 +1,7 @@
 import type { MemberSessionAccess } from '../member-ui/session';
 import { CallError, type Call, type CallApi, type Grant } from './model';
 
+/** What the call API client needs. */
 export interface CallApiOptions {
   origin: string;
   groupId: string;

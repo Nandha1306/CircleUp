@@ -1,14 +1,29 @@
 import { useRef, useState } from 'react';
 import { api, feedback, HttpError } from '../../../../packages/browser/api';
 
-type View = {scope:{type:string; id?:string}; version:string; values:Record<string,number|boolean>};
-type Domain = 'identity'|'groups'|'media'|'location'|'expenses';
+/** A policy as the server returns it, with the version used for safe saving. */
+type View = {
+  scope: { type: string; id?: string };
+  version: string;
+  values: Record<string, number | boolean>;
+};
+
+/** The services that own editable policies. */
+type Domain = 'identity' | 'groups' | 'media' | 'location' | 'expenses';
+
+/** One past change of a policy. */
 type PolicyHistory = {
-  version: number; reason: string; createdAt: string; actorId: string; before: View; after: View;
+  version: number;
+  reason: string;
+  createdAt: string;
+  actorId: string;
+  before: View;
+  after: View;
 };
 
 // Keep a separate draft per owner. Changing the scope invalidates its version.
-export function Editor({domain}:{domain:Domain}) {
+/** Form to load, edit, save and roll back one service's policy. */
+export function Editor({ domain }: { domain: Domain }) {
   const [scope, change] = useState('global');
   const [id, identify] = useState('');
   const [view, show] = useState<View>();
@@ -21,144 +36,293 @@ export function Editor({domain}:{domain:Domain}) {
   const [cursor, setCursor] = useState<string>();
   const path = '/admin/policies/' + domain;
 
+  /** Forget the loaded policy, so it cannot be saved against another scope. */
   function reset() {
     cached.current = undefined;
-    show(undefined); explain(''); report(''); setHistory([]); setCursor(undefined);
+    show(undefined);
+    explain('');
+    report('');
+    setHistory([]);
+    setCursor(undefined);
   }
 
+  /** Check the reply is for the scope that was asked for. */
   function matchesScope(result: View) {
     const scopeId = scope === 'global' ? undefined : scope === 'organization' ? id.toLowerCase() : id;
-    return result.scope.type === scope && result.scope.id === scopeId &&
-      Boolean(result.version) && Boolean(result.values);
+
+    return result.scope.type === scope &&
+      result.scope.id === scopeId &&
+      Boolean(result.version) &&
+      Boolean(result.values);
   }
 
+  /** Load the change history, or older entries. */
   async function loadHistory(before?: string) {
     wait(true);
+
     try {
-      const query = new URLSearchParams({scopeType:scope});
+      const query = new URLSearchParams({ scopeType: scope });
       if (scope !== 'global') query.set('scopeId', id);
       if (before) query.set('before', before);
-      const result = await api<{items:PolicyHistory[]; nextCursor?:string}>(path + '/history?' + query);
+      const result = await api<{ items: PolicyHistory[]; nextCursor?: string }>(path + '/history?' + query);
+
       setHistory(old => before ? old.concat(result.items) : result.items);
       setCursor(result.nextCursor);
     } catch (error) {
-      if (error instanceof HttpError && [401,403].includes(error.status)) reset();
+      if (error instanceof HttpError && [401, 403].includes(error.status)) reset();
       report(feedback(error));
+    } finally {
+      wait(false);
     }
-    finally { wait(false); }
   }
 
+  /** Restore an earlier version as a new one. */
   async function restore(version: number) {
     if (!view || !reason.trim()) return;
     wait(true);
+
     try {
-      const result = await api<View>(path + '/rollback', 'POST', {
-        scope:view.scope, version:'v' + version, expectedVersion:view.version, reason:reason.trim(),
-      }, crypto.randomUUID());
+      const result = await api<View>(
+        path + '/rollback',
+        'POST',
+        {
+          scope: view.scope,
+          version: 'v' + version,
+          expectedVersion: view.version,
+          reason: reason.trim(),
+        },
+        crypto.randomUUID(),
+      );
+
       if (!matchesScope(result)) {
-        reset(); report('Response does not match this scope.'); return;
+        reset();
+        report('Response does not match this scope.');
+        return;
       }
+
       cached.current = undefined;
-      show(result); explain(''); setHistory([]); setCursor(undefined);
+      show(result);
+      explain('');
+      setHistory([]);
+      setCursor(undefined);
       report('Previous values restored as a new version.');
     } catch (error) {
-      if (error instanceof HttpError && [401,403].includes(error.status)) reset();
-      block(true); report(feedback(error) + ' Reload before saving again.');
+      if (error instanceof HttpError && [401, 403].includes(error.status)) reset();
+      block(true);
+      report(feedback(error) + ' Reload before saving again.');
+    } finally {
+      wait(false);
     }
-    finally { wait(false); }
   }
 
-  async function request(save:boolean) {
-    wait(true); report('');
+  /** Load the policy, or save the edited values when "save" is true. */
+  async function request(save: boolean) {
+    wait(true);
+    report('');
+
     try {
-      const query = new URLSearchParams({scopeType:scope});
-      if (scope !== 'global') query.set('scopeId',id);
+      const query = new URLSearchParams({ scopeType: scope });
+      if (scope !== 'global') query.set('scopeId', id);
       const readPath = path + '?' + query;
       const previous = cached.current?.path === readPath ? cached.current : undefined;
-      const result = save && view
-        ? await api<View>(path,'PUT',{scope:view.scope,expectedVersion:view.version,
-            values:view.values,reason:reason.trim()}, crypto.randomUUID())
-        : await api<View>(readPath, 'GET', undefined, undefined, {
-          etag: previous?.etag, cached: previous?.value,
-          received: (etag, value) => { cached.current = { path: readPath, etag, value }; },
-        });
+
+      const result =
+        save && view
+          ? await api<View>(
+              path,
+              'PUT',
+              {
+                scope: view.scope,
+                expectedVersion: view.version,
+                values: view.values,
+                reason: reason.trim(),
+              },
+              crypto.randomUUID(),
+            )
+          : await api<View>(readPath, 'GET', undefined, undefined, {
+              etag: previous?.etag,
+              cached: previous?.value,
+              received: (etag, value) => {
+                cached.current = { path: readPath, etag, value };
+              },
+            });
+
       // A mock or misrouted response for another scope must never become an editable draft.
       if (!matchesScope(result)) {
-        reset(); report('Response does not match this scope.'); return;
+        reset();
+        report('Response does not match this scope.');
+        return;
       }
+
       if (save) cached.current = undefined;
-      show(result); block(false); explain('');
+      show(result);
+      block(false);
+      explain('');
       report(save ? 'Save acknowledged. Review the returned values.' : 'Policy loaded.');
     } catch (error) {
-      if (error instanceof HttpError && [401,403].includes(error.status)) reset();
+      if (error instanceof HttpError && [401, 403].includes(error.status)) reset();
       if (save) block(true);
       report(feedback(error) + (save ? ' Reload before saving again.' : ''));
-    } finally { wait(false); }
+    } finally {
+      wait(false);
+    }
   }
 
   return <>
-    <form onSubmit={e => {e.preventDefault(); void request(false);}}>
-      <label>Scope<select disabled={busy} value={scope} onChange={e => {
-        reset(); identify(''); change(e.target.value);
-      }}>{['global','region','organization'].map(s => <option key={s}>{s}</option>)}</select></label>
-      {scope !== 'global' && <label>{scope === 'region' ? 'Region code' : 'Organization UUID'}
-        <input required disabled={busy} pattern={scope === 'region' ? '[A-Z]{2}' :
-          '[a-fA-F0-9]{8}(-[a-fA-F0-9]{4}){3}-[a-fA-F0-9]{12}'}
-          value={id} onChange={e => {reset(); identify(e.target.value);}}/></label>}
+    <form
+      onSubmit={e => {
+        e.preventDefault();
+        void request(false);
+      }}
+    >
+      <label>
+        Scope
+        <select
+          disabled={busy}
+          value={scope}
+          onChange={e => {
+            reset();
+            identify('');
+            change(e.target.value);
+          }}
+        >
+          {['global', 'region', 'organization'].map(s => <option key={s}>{s}</option>)}
+        </select>
+      </label>
+      {scope !== 'global' && <label>
+        {scope === 'region' ? 'Region code' : 'Organization UUID'}
+        <input
+          required
+          disabled={busy}
+          pattern={
+            scope === 'region' ? '[A-Z]{2}' : '[a-fA-F0-9]{8}(-[a-fA-F0-9]{4}){3}-[a-fA-F0-9]{12}'
+          }
+          value={id}
+          onChange={e => {
+            reset();
+            identify(e.target.value);
+          }}
+        />
+      </label>}
       <button disabled={busy}>{view ? 'Reload and discard edits' : 'Load policy'}</button>
     </form>
-    {view && <form key={view.version} onSubmit={e => {e.preventDefault(); void request(true);}}>
+    {view && <form
+      key={view.version}
+      onSubmit={e => {
+        e.preventDefault();
+        void request(true);
+      }}
+    >
       <strong>Version {view.version}</strong>
       <fieldset disabled={busy || blocked}>
-        {Object.entries(view.values).map(([name,value]) => <label key={name}>
-          {name.replace(/([A-Z])/g,' $1')}
-          <input {...(typeof value === 'boolean' ? {type:'checkbox',checked:value} :
-            {type:'number',required:true,min:1,step:1,value:Number.isNaN(value) ? '' : value})}
-            onChange={e => show({...view,values:{...view.values,
-              [name]:typeof value === 'boolean' ? e.target.checked : e.target.valueAsNumber}})}/>
+        {Object.entries(view.values).map(([name, value]) => <label key={name}>
+          {name.replace(/([A-Z])/g, ' $1')}
+          <input
+            {...(typeof value === 'boolean'
+              ? { type: 'checkbox', checked: value }
+              : {
+                  type: 'number',
+                  required: true,
+                  min: 1,
+                  step: 1,
+                  value: Number.isNaN(value) ? '' : value,
+                })}
+            onChange={e =>
+              show({
+                ...view,
+                values: {
+                  ...view.values,
+                  [name]: typeof value === 'boolean' ? e.target.checked : e.target.valueAsNumber,
+                },
+              })
+            }
+          />
         </label>)}
-        <label>Reason for change<input required maxLength={400} value={reason}
-          onChange={e => explain(e.target.value)}/></label>
+        <label>
+          Reason for change
+          <input required maxLength={400} value={reason} onChange={e => explain(e.target.value)} />
+        </label>
         <button disabled={!reason.trim()}>Save policy</button>
       </fieldset>
     </form>}
     {view && domain !== 'expenses' && <section>
-      <button disabled={busy} onClick={() => loadHistory()}>Load policy history</button>
+      <button disabled={busy} onClick={() => loadHistory()}>
+        Load policy history
+      </button>
       {history.map(entry => <article key={entry.version}>
-        <p>v{entry.version} · {entry.createdAt} · {entry.reason}</p>
+        <p>
+          v{entry.version} · {entry.createdAt} · {entry.reason}
+        </p>
         <p>Actor {entry.actorId}</p>
-        <p>Before {JSON.stringify(entry.before.values)} · After {JSON.stringify(entry.after.values)}</p>
-        <button disabled={busy || blocked || !reason.trim()} onClick={() => restore(entry.version)}>Restore version</button>
+        <p>
+          Before {JSON.stringify(entry.before.values)} · After {JSON.stringify(entry.after.values)}
+        </p>
+        <button disabled={busy || blocked || !reason.trim()} onClick={() => restore(entry.version)}>
+          Restore version
+        </button>
       </article>)}
-      {cursor && <button disabled={busy} onClick={() => loadHistory(cursor)}>More history</button>}
+      {cursor && <button disabled={busy} onClick={() => loadHistory(cursor)}>
+        More history
+      </button>}
     </section>}
     <p role="status">{busy ? 'Working…' : message}</p>
   </>;
 }
 
-type Entry = {id:string; occurredAt:string; action:string; resourceId:string; actorId:string; reason?:string};
+/** One audit log entry. */
+type Entry = {
+  id: string;
+  occurredAt: string;
+  action: string;
+  resourceId: string;
+  actorId: string;
+  reason?: string;
+};
 
 // Audit is a shared, paginated feed. Only display evidence actually returned by the owner.
+/** The admin audit log, loaded page by page. */
 export function Audit() {
   const [entries, show] = useState<Entry[]>([]);
   const [cursor, next] = useState<string>();
   const [message, report] = useState('');
   const [busy, wait] = useState(false);
-  async function load(after?:string) {
+
+  /** Load the first page, or the next one. */
+  async function load(after?: string) {
     wait(true);
+
     try {
-      const page = await api<{items:Entry[];nextCursor?:string}>('/admin/audit' +
-        (after ? '?cursor=' + encodeURIComponent(after) : ''));
+      const page = await api<{ items: Entry[]; nextCursor?: string }>(
+        '/admin/audit' + (after ? '?cursor=' + encodeURIComponent(after) : ''),
+      );
+
       show(after ? entries.concat(page.items) : page.items);
-      next(page.nextCursor); report(page.items.length ? '' : 'No entries returned.');
-    } catch (error) { show([]); next(undefined); report(feedback(error)); }
-    finally { wait(false); }
+      next(page.nextCursor);
+      report(page.items.length ? '' : 'No entries returned.');
+    } catch (error) {
+      show([]);
+      next(undefined);
+      report(feedback(error));
+    } finally {
+      wait(false);
+    }
   }
+
   return <>
-    <button disabled={busy} onClick={() => load()}>Load audit history</button>
+    <button disabled={busy} onClick={() => load()}>
+      Load audit history
+    </button>
     <p role="status">{busy ? 'Loading…' : message}</p>
-    {entries.map(entry => <article key={entry.id}><strong>{entry.action}</strong>
-      <p>{entry.occurredAt} · {entry.resourceId}</p>Actor {entry.actorId}<p>{entry.reason}</p></article>)}
-    {cursor && <button disabled={busy} onClick={() => load(cursor)}>More</button>}
+    {entries.map(entry => <article key={entry.id}>
+      <strong>{entry.action}</strong>
+      <p>
+        {entry.occurredAt} · {entry.resourceId}
+      </p>
+      Actor {entry.actorId}
+      <p>{entry.reason}</p>
+    </article>)}
+    {cursor && <button disabled={busy} onClick={() => load(cursor)}>
+      More
+    </button>}
   </>;
 }

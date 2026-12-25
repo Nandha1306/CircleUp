@@ -1,5 +1,6 @@
 import pg from 'pg';
 
+/** Create the PostgreSQL pool; connection settings come from the PG environment variables. */
 export function createMediaPool() {
   return new pg.Pool({
     max: 10,

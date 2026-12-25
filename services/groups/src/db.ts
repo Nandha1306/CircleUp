@@ -24,20 +24,27 @@ export function getPool(): pg.Pool {
   return pool;
 }
 
+/** Readiness check: the tables and the group policy are usable. */
 export async function checkDatabaseConnection() {
   await getPool().query(
     'SELECT g.id,m.role,i.token_hash FROM groups g, memberships m, group_invites i LIMIT 0',
   );
+
   await policy();
 }
+
+/** The size and age limits in force for a region and organization. */
 export async function policy(region?: string, organization?: string) {
   const {
     rows: [row],
   } = await getPool().query(
     `SELECT (settings->>'groupMin')::int AS min_size,(settings->>'groupMax')::int AS max_size,
     (settings->>'joinAgeMin')::int AS min_age,(settings->>'joinAgeMax')::int AS max_age,revision
-    FROM group_effective_policy($1,$2)`, [region ?? null, organization ?? null],
+    FROM group_effective_policy($1,$2)`,
+    [region ?? null, organization ?? null],
   );
+
   if (!row) throw new Error('Group policy unavailable');
+
   return row;
 }
