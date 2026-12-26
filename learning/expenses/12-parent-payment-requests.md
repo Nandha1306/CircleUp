@@ -70,3 +70,11 @@ Physical-phone acceptance and deployed verification with the real Expenses workl
 The export fixture now waits for database client sockets to close before dropping its own disposable database, avoiding forced-disconnect errors. The host-import regression has a bounded 15-second transform timeout for parallel suite load; invitation-access assertions remain unchanged.
 
 Browser evidence uses synthetic accounts: [student request](images/parent-payment-student.png) and [parent approval](images/parent-payment-parent.png).
+
+After integrating reminders and teacher splits on 26 December 2026, the focused
+parent API/RPC/database, reminder database, teacher database/UI, shared expense
+UI and member-export suites passed all 54 tests across eight files. The parent
+database fixture resets `expense_payment_reminders` together with its ledger
+tables before seeding each case. PostgreSQL otherwise rejects `TRUNCATE` because
+the reminder table has a foreign key to a ledger being reset. Include new
+dependent tables in the same reset when later migrations extend this fixture.

@@ -40,7 +40,7 @@ describe.skipIf(!url)('parent payment requests PostgreSQL and HTTP',()=>{
     });await app.ready();
   });
   beforeEach(async()=>{
-    await pool.query('TRUNCATE expense_parent_decision_receipts,expense_parent_payment_requests,expense_mutation_receipts,expense_confirmation_receipts,expense_settlements,expense_event_outbox,expense_shares,expenses,expense_ledgers');
+    await pool.query('TRUNCATE expense_parent_decision_receipts,expense_parent_payment_requests,expense_payment_reminders,expense_mutation_receipts,expense_confirmation_receipts,expense_settlements,expense_event_outbox,expense_shares,expenses,expense_ledgers');
     await pool.query('UPDATE expense_policy SET enabled=true');
     links.clear();links.add(parent);links.add(parentTwo);activeParents=[parent,parentTwo];
     guardianUnavailable=false;creditorActive=true;
