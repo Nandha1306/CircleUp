@@ -217,6 +217,39 @@ export class ExpenseController {
     }
   }
 
+  /** Send a reminder without reloading or discarding the balance screen. */
+  async remind(recipientId: string): Promise<boolean> {
+    const signal = this.lifetime.signal;
+    if (this.writing || signal.aborted || !this.state.balances) return false;
+    const fingerprint = 'reminder:' + recipientId;
+    const key = this.pending.get(fingerprint) ?? this.newKey();
+    this.pending.set(fingerprint, key);
+    this.writing = true;
+    this.update({ saving: true, notice: '' });
+    try {
+      await this.api.remind(recipientId, key, signal);
+      if (signal.aborted) return false;
+      this.pending.delete(fingerprint);
+      this.update({ notice: 'Payment reminder sent.' });
+      return true;
+    } catch (error) {
+      if (signal.aborted) return false;
+      const status = error instanceof ExpenseRequestError ? error.status : 503;
+      const definitive = status >= 400 && status < 500 && status !== 408;
+      if (definitive) this.pending.delete(fingerprint);
+      this.update({ notice: status === 429
+        ? 'A reminder was sent within the last 24 hours.'
+        : definitive ? 'Payment reminder rejected. Refresh expenses to check the balance and access.'
+          : 'Reminder result is uncertain. Retry to safely check the request.' });
+      return false;
+    } finally {
+      if (!signal.aborted) {
+        this.writing = false;
+        this.update({ saving: false });
+      }
+    }
+  }
+
   /** Confirm a received payment. */
   confirm(id: string) {
     return this.write('confirmation', { id }, (key, signal) => this.api.confirm(id, key, signal));

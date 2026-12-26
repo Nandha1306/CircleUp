@@ -29,6 +29,13 @@ export interface ExportedRepayment {
 export interface ExpensesExport {
   expenses: ExportedExpense[];
   repayments: ExportedRepayment[];
+  paymentReminders: {
+    id: string;
+    circleId: string;
+    direction: 'sent' | 'received';
+    createdAt: string;
+    nextAllowedAt: string;
+  }[];
 }
 
 /** Read one member's expenses and repayments with bigint money kept as strings. */
@@ -87,7 +94,22 @@ export async function memberExport(db: Pool, userId: string): Promise<ExpensesEx
     [userId],
   );
 
+  const reminders = await db.query<{
+    id: string; circleId: string; direction: 'sent' | 'received';
+    createdAt: Date; nextAllowedAt: Date;
+  }>(
+    `SELECT id,group_id AS "circleId",
+       CASE WHEN sender_id=$1 THEN 'sent' ELSE 'received' END AS direction,
+       created_at AS "createdAt",next_allowed_at AS "nextAllowedAt"
+     FROM expense_payment_reminders WHERE sender_id=$1 OR recipient_id=$1
+     ORDER BY created_at DESC,id DESC`, [userId],
+  );
+
   return {
+    paymentReminders: reminders.rows.map(row => ({
+      id: row.id, circleId: row.circleId, direction: row.direction,
+      createdAt: row.createdAt.toISOString(), nextAllowedAt: row.nextAllowedAt.toISOString(),
+    })),
     expenses: expensesResult.rows.map(row => ({
       id: row.id,
       circleId: row.circleId,

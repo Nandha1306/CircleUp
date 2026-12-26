@@ -2,6 +2,7 @@ import type { MemberSessionAccess } from '../member-ui/session';
 import {
   ExpenseRequestError,
   type Balances,
+  type PaymentReminder,
   type Expense,
   type ExpenseApi,
   type ExpensePage,
@@ -85,6 +86,9 @@ export function createExpenseApi({
   }
 
   return {
+    remind: (recipientId, key, signal) =>
+      request<PaymentReminder>('/payment-reminders', signal, { recipientId }, key),
+
     /** Read every member's net balance. */
     balances: signal => request<Balances>('/balances', signal),
 

@@ -6,3 +6,4 @@ This lesson covers the NI-A02 API increment. Continue to [02. Delivery and retri
 Then follow [03. One inbox on web and mobile](03-inbox-clients.md).
 
 Next, follow [04. Group event announcements](04-announcements.md).
+Next, follow [05. Payment reminders](05-payment-reminders.md).
