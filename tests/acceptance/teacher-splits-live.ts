@@ -5,6 +5,7 @@ import { chromium, type Browser } from 'playwright-core';
 import type { Pool } from 'pg';
 import { TeacherService } from '../../services/identity/src/teachers';
 import type { startLocalProviders } from '../../scripts/local/providers';
+import { captureClientLayout, clientViewport } from './client-layout';
 
 type Providers = Awaited<ReturnType<typeof startLocalProviders>>;
 
@@ -92,7 +93,7 @@ export async function verifyTeacherSplits(p: Providers, edge: string, expenses: 
 
     browser = await chromium.launch({ channel: 'chrome', headless: true });
     async function webLogin(email: string) {
-      const context = await browser!.newContext({ viewport: { width: 1100, height: 900 } });
+      const context = await browser!.newContext({ viewport: clientViewport(1100, 900) });
       const page = await context.newPage();
       page.setDefaultTimeout(60000);
       await page.goto('http://localhost:5173');
@@ -133,6 +134,7 @@ export async function verifyTeacherSplits(p: Providers, edge: string, expenses: 
     assert.ok(browserKeys[0]);
     assert.deepEqual(browserKeys, [browserKeys[0], browserKeys[0]]);
     await page.getByText('Teacher split saved.', { exact: true }).waitFor();
+    await captureClientLayout(page, 'app-us-034', 'class-split-saved');
     mkdirSync('.tmp/teacher-splits-evidence', { recursive: true });
     await page.screenshot({ path: '.tmp/teacher-splits-evidence/class-split-saved.png', fullPage: true });
     assert.equal((await expenses.query('SELECT 1 FROM expenses WHERE group_id=$1', [groupId])).rowCount, 3);
@@ -155,6 +157,7 @@ export async function verifyTeacherSplits(p: Providers, edge: string, expenses: 
     const history = memberPage.getByText('Teacher member split · INR 1.00 · Paid by You', { exact: true });
     await history.waitFor();
     await history.scrollIntoViewIfNeeded();
+    await captureClientLayout(memberPage, 'app-us-034', 'teacher-member-history');
     await memberPage.screenshot({ path: '.tmp/teacher-splits-evidence/teacher-member-saved.png' });
     console.log('APP-US-034 GATEWAY ACCEPTANCE PASS: trusted teacher/school/roster checks, equal/fixed splits, concurrency, revoked-teacher replay denial and rendered Classes plus teacher-member expense flows. Synthetic accounts. Physical phone acceptance pending.');
   } finally {

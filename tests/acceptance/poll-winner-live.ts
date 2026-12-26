@@ -5,6 +5,7 @@ import type { Pool } from 'pg';
 import { chromium, type Browser } from 'playwright-core';
 import { createEventApi } from '../../packages/events-ui/api';
 import type { startLocalProviders } from '../../scripts/local/providers';
+import { captureClientLayout, clientViewport } from './client-layout';
 
 type Providers = Awaited<ReturnType<typeof startLocalProviders>>;
 
@@ -114,7 +115,7 @@ export async function verifyPollWinner(p: Providers, edge: string, events: Pool)
 
     // Sign in through the actual web app, then create from a freshly closed winner.
     const uiPoll = await poll('winner', 'Winner gateway picnic');
-    const context = await browser.newContext({ viewport: { width: 390, height: 850 }, locale: 'en-US', timezoneId: 'Asia/Kolkata' });
+    const context = await browser.newContext({ viewport: clientViewport(390, 850), locale: 'en-US', timezoneId: 'Asia/Kolkata' });
     const tab = await context.newPage();
     tab.setDefaultTimeout(60000);
     tab.on('pageerror', error => console.log('CU060 browser error:', error.message.slice(0, 220)));
@@ -146,6 +147,7 @@ export async function verifyPollWinner(p: Providers, edge: string, events: Pool)
     assert.equal(await panel.getByLabel('Timezone (IANA)', { exact: true }).inputValue(), deviceZone);
     assert.equal(await panel.getByLabel('Reminder minutes before (blank for none)').inputValue(), '60');
     assert.equal(await count(uiPoll.id), 0);
+    await captureClientLayout(tab, 'cu-060', 'winner-draft');
     await panel.getByRole('button', { name: 'Cancel', exact: true }).click();
     assert.equal(await count(uiPoll.id), 0);
     await openDraft();
@@ -169,6 +171,7 @@ export async function verifyPollWinner(p: Providers, edge: string, events: Pool)
     assert.deepEqual(body.details.reminderMinutes, [45]);
     await panel.getByText('Event created · Edited winner event', { exact: true }).waitFor();
     assert.equal(await count(uiPoll.id), 1);
+    await captureClientLayout(tab, 'cu-060', 'winner-saved');
     await panel.screenshot({ path: '.tmp/cu060-evidence/gateway-created-390.png' });
     await panel.getByRole('button', { name: 'Done', exact: true }).click();
     assert.equal(await panel.getByRole('button', { name: 'Create event from winner', exact: true }).count(), 0);
