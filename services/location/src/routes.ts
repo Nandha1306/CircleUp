@@ -180,7 +180,7 @@ export function register(app: FastifyInstance) {
         })();
 
   const client = new Client(
-    process.env.LOCATION_GROUPS_TARGET ?? (local ? '127.0.0.1:' + port : 'groups:9102'),
+    process.env.LOCATION_GROUPS_TARGET ?? (local ? 'localhost:' + port : 'groups:9102'),
     credentials,
   );
 

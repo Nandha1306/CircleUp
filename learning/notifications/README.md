@@ -9,3 +9,4 @@ Next, follow [04. Group event announcements](04-announcements.md).
 
 Then follow [05. Poll closure inbox notifications](05-poll-inbox.md).
 Then follow [06. Payment reminders](06-payment-reminders.md).
+Then follow [07. Arrival alerts](07-arrival-alerts.md).
