@@ -20,7 +20,9 @@ export interface PolicyGrant extends PolicyScope {
     | 'users.moderate'
     | 'groups.read'
     | 'groups.moderate'
-    | 'reports';
+    | 'reports'
+    | 'places'
+    | 'organizations';
 }
 
 /** A verified admin and what they may manage. */
@@ -35,13 +37,15 @@ export function validGrant(value: unknown): value is PolicyGrant {
   const users = grant.domain === 'users.read' || grant.domain === 'users.moderate';
   const adminGroups = grant.domain === 'groups.read' || grant.domain === 'groups.moderate';
   if ((users || adminGroups) && grant.type === 'organization') return false;
-  // A report has no region, so only a global admin can work through them.
-  if (grant.domain === 'reports' && grant.type !== 'global') return false;
+  // Reports and the shared lists have no region of their own, so only a global admin can manage them.
+  const shared = ['reports', 'places', 'organizations'].includes(grant.domain);
+  if (shared && grant.type !== 'global') return false;
 
   return (
     (users ||
       adminGroups ||
-      ['identity', 'groups', 'location', 'media', 'calls', 'expenses', 'events', 'reports'].includes(grant.domain)) &&
+      shared ||
+      ['identity', 'groups', 'location', 'media', 'calls', 'expenses', 'events'].includes(grant.domain)) &&
     Object.keys(grant).every(key => ['domain', 'type', 'id'].includes(key)) &&
     ((grant.type === 'global' && grant.id === undefined) ||
       (grant.type === 'region' && typeof grant.id === 'string' && /^[A-Z]{2}$/.test(grant.id)) ||

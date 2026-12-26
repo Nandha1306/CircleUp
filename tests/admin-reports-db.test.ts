@@ -11,9 +11,11 @@ import { register } from '../services/admin/src/routes.js';
 const url = process.env.ADMIN_TEST_URL;
 const [ana, ben, admin] = [randomUUID(), randomUUID(), randomUUID()];
 
-it('gives the reports permission only to global admins', () => {
-  expect(validGrant({ domain: 'reports', type: 'global' })).toBe(true);
-  expect(validGrant({ domain: 'reports', type: 'region', id: 'IN' })).toBe(false);
+it('gives the shared permissions only to global admins', () => {
+  for (const domain of ['reports', 'places', 'organizations']) {
+    expect(validGrant({ domain, type: 'global' })).toBe(true);
+    expect(validGrant({ domain, type: 'region', id: 'IN' })).toBe(false);
+  }
 });
 
 describe.skipIf(!url)('reports on PostgreSQL', () => {
@@ -25,13 +27,15 @@ describe.skipIf(!url)('reports on PostgreSQL', () => {
     vi.stubEnv('CIRCLEUP_LOCAL', '1');
     db = new pg.Pool({ connectionString: url, options: '-c search_path=' + schema });
     await db.query('CREATE SCHEMA ' + schema);
-    await db.query(readFileSync('services/admin/migrations/001_reports.sql', 'utf8'));
+    for (const file of ['001_reports.sql', '002_catalog.sql']) {
+      await db.query(readFileSync('services/admin/migrations/' + file, 'utf8'));
+    }
     app = createService('admin', instance =>
       register(instance, {
         pool: db,
         member: request => request.headers['x-member'] as string | undefined,
-        admin: request => {
-          if (request.headers['x-admin'] !== 'yes') throw new MemberError(403, 'ADMIN_SCOPE_DENIED');
+        admin: (request, permission) => {
+          if (!['yes', permission].includes(String(request.headers['x-admin']))) throw new MemberError(403, 'ADMIN_SCOPE_DENIED');
 
           return admin;
         },
@@ -47,12 +51,12 @@ describe.skipIf(!url)('reports on PostgreSQL', () => {
   });
 
   /** Send one request as a member or as the admin. */
-  async function call(who: string, method: 'GET' | 'POST', path: string, payload?: object, key = randomUUID() as string) {
+  async function call(who: string, method: 'GET' | 'POST' | 'PUT', path: string, payload?: object, key = randomUUID() as string) {
     const response = await app.inject({
       method,
       url: '/v1' + path,
       payload,
-      headers: { 'idempotency-key': key, ...(who === 'admin' ? { 'x-admin': 'yes' } : who ? { 'x-member': who } : {}) },
+      headers: { 'idempotency-key': key, ...(who === 'admin' ? { 'x-admin': 'yes' } : who.startsWith('only:') ? { 'x-admin': who.slice(5) } : who ? { 'x-member': who } : {}) },
     });
 
     return { status: response.statusCode, body: response.json(), cache: response.headers['cache-control'] };
@@ -131,5 +135,60 @@ describe.skipIf(!url)('reports on PostgreSQL', () => {
     } while (cursor);
     expect(new Set(seen).size).toBe(seen.length);
     expect(seen).toHaveLength((await db.query('SELECT id FROM reports')).rowCount!);
+  });
+
+  it('keeps places and shows members the closest active ones first', async () => {
+    const add = (name: string, latitude: number, longitude: number, address = 'Road 1') =>
+      call('only:places', 'POST', '/admin/places', { name, address, latitude, longitude });
+    const [beach, park, library] = [await add('Beach', 13.05, 80.2824), await add('Park', 13.0067, 80.2206), await add('Library', 13.0827, 80.2707)];
+    expect([beach.status, park.status, library.status]).toEqual([201, 201, 201]);
+    expect((await add('BEACH', 1, 1)).body.code).toBe('ALREADY_EXISTS');
+    expect((await add('Nowhere', 91, 0)).status).toBe(400);
+
+    const names = async (body: object) =>
+      (await call(ana, 'POST', '/places/suggestions', body)).body.items.map((item: { name: string }) => item.name);
+    expect(await names({})).toEqual(['Beach', 'Library', 'Park']);
+    expect(await names({ latitude: 13.0067, longitude: 80.2206 })).toEqual(['Park', 'Beach', 'Library']);
+    const near = (await call(ana, 'POST', '/places/suggestions', { latitude: 13.05, longitude: 80.2824 })).body.items;
+    expect(near[0]).toEqual({ id: beach.body.id, name: 'Beach', address: 'Road 1', distanceMeters: 0 });
+    // One hundredth of a degree of latitude is about 1112 metres everywhere.
+    const north = (await call(ana, 'POST', '/places/suggestions', { latitude: 13.06, longitude: 80.2824 })).body.items;
+    expect(north.find((item: { name: string }) => item.name === 'Beach').distanceMeters).toBe(1112);
+
+    const { id, ...fields } = beach.body;
+    expect((await call('only:places', 'PUT', '/admin/places/' + id, { ...fields, active: false })).body.active).toBe(false);
+    expect(await names({})).toEqual(['Library', 'Park']);
+    expect((await call('admin', 'GET', '/admin/places')).body.items).toHaveLength(3);
+    expect((await call('only:places', 'PUT', '/admin/places/' + randomUUID(), fields)).status).toBe(404);
+
+    for (const body of [{ latitude: 1 }, { latitude: '1', longitude: 2 }, { latitude: 0, longitude: 181 }]) {
+      expect((await call(ana, 'POST', '/places/suggestions', body)).status).toBe(400);
+    }
+    expect((await call('', 'POST', '/places/suggestions', {})).status).toBe(401);
+    expect((await call('only:reports', 'GET', '/admin/places')).status).toBe(403);
+  });
+
+  it('names regions and organizations and logs who changed them', async () => {
+    const who = 'only:organizations';
+    expect((await call(who, 'GET', '/admin/regions')).body.items).toEqual([{ code: 'IN', name: 'India' }]);
+    expect((await call(who, 'PUT', '/admin/regions/US', { name: 'United States' })).body).toEqual({ code: 'US', name: 'United States' });
+    expect((await call(who, 'PUT', '/admin/regions/US', { name: 'USA' })).body.name).toBe('USA');
+    expect((await call(who, 'PUT', '/admin/regions/usa', { name: 'USA' })).status).toBe(400);
+
+    const school = await call(who, 'POST', '/admin/organizations', { name: 'Riverside School', region: 'IN' });
+    expect(school.status).toBe(201);
+    expect((await call(who, 'POST', '/admin/organizations', { name: 'riverside school', region: 'IN' })).status).toBe(409);
+    expect((await call(who, 'POST', '/admin/organizations', { name: 'Riverside School', region: 'US' })).status).toBe(201);
+    expect((await call(who, 'POST', '/admin/organizations', { name: 'Lost', region: 'ZZ' })).body.code).toBe('UNKNOWN_REGION');
+    expect((await call(who, 'PUT', '/admin/organizations/' + school.body.id, { name: 'River High' })).body)
+      .toEqual({ id: school.body.id, name: 'River High', region: 'IN' });
+    expect((await call(ana, 'GET', '/admin/organizations')).status).toBe(403);
+
+    const log = (await call('admin', 'GET', '/admin/audit?limit=2')).body;
+    expect(log.items[0]).toEqual({ id: expect.any(String), actorId: admin, action: 'organization.renamed',
+      resourceId: school.body.id, occurredAt: expect.any(String) });
+    const older = (await call('admin', 'GET', '/admin/audit?limit=100&cursor=' + log.nextCursor)).body.items;
+    expect(older.map((item: { action: string }) => item.action)).toContain('place.added');
+    expect(older.some((item: { action: string }) => item.action.startsWith('report.'))).toBe(true);
   });
 });
