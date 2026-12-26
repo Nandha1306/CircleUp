@@ -1,14 +1,57 @@
 import { it, expect, vi } from 'vitest';
 import { randomUUID } from 'node:crypto';
-import { readFileSync } from 'node:fs';
+import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+import * as grpc from '@grpc/grpc-js';
+import { loadSync } from '@grpc/proto-loader';
 import { getPool } from '../services/groups/src/db.js';
 import { startMembership } from '../services/groups/src/membership.js';
 import { createService } from '../packages/server/index.js';
 import { register } from '../services/location/src/routes.js';
+import { localCertificates } from '../scripts/local/certificates.js';
 import {
   arrivalEventIsCurrent,
   type LocationArrivalEvent,
 } from '../services/location/src/arrival-alert.js';
+import { startArrivalRpc } from '../services/location/src/arrival-rpc.js';
+
+type ArrivalCheckRequest = {
+  eventId: string;
+  groupId: string;
+  shareId: string;
+  alertId: string;
+  arrivingUserId: string;
+};
+type ArrivalCheckResponse = { current: boolean };
+const arrivalCheckMethod = (
+  loadSync('docs v2/internal.proto')['circleup.internal.v1.LocationArrivalService'] as
+    grpc.ServiceDefinition
+).CheckArrivalEventCurrent as grpc.MethodDefinition<
+  ArrivalCheckRequest,
+  ArrivalCheckResponse
+>;
+
+function checkArrival(client: grpc.Client, request: ArrivalCheckRequest) {
+  return new Promise<ArrivalCheckResponse>((resolve, reject) => {
+    client.makeUnaryRequest(
+      arrivalCheckMethod.path,
+      arrivalCheckMethod.requestSerialize,
+      arrivalCheckMethod.responseDeserialize,
+      request,
+      { deadline: Date.now() + 1500 },
+      (error, value) => (error ? reject(error) : resolve(value!)),
+    );
+  });
+}
+
+const arrivalRequest = (event: LocationArrivalEvent): ArrivalCheckRequest => ({
+  eventId: event.id,
+  groupId: event.data.groupId,
+  shareId: event.data.shareId,
+  alertId: event.data.alertId,
+  arrivingUserId: event.data.arrivedUserId,
+});
 
 // Use the actual Groups RPC with synthetic accounts inside a disposable schema.
 it.skipIf(!process.env.GROUPS_TEST_URL)(
@@ -20,9 +63,52 @@ it.skipIf(!process.env.GROUPS_TEST_URL)(
     vi.stubEnv('CIRCLEUP_LOCAL', '1');
     vi.stubEnv('DATABASE_URL', url.href);
     vi.stubEnv('LOCATION_DATABASE_URL', url.href);
+    const certificateDirectory = mkdtempSync(join(tmpdir(), 'circleup-location-groups-'));
+    const certificates = localCertificates(certificateDirectory);
+    const groupsTls = join(certificateDirectory, 'groups-server');
+    const locationTls = join(certificateDirectory, 'location-client');
+    for (const directory of [groupsTls, locationTls]) mkdirSync(directory);
+    for (const [target, source] of [
+      ['key.pem', 'server-key.pem'],
+      ['cert.pem', 'server.pem'],
+      ['ca.pem', 'ca.pem'],
+    ]) {
+      writeFileSync(join(groupsTls, target), certificates.read(source));
+    }
+    for (const [target, source] of [
+      ['key.pem', 'location-key.pem'],
+      ['cert.pem', 'location.pem'],
+      ['ca.pem', 'ca.pem'],
+    ]) {
+      writeFileSync(join(locationTls, target), certificates.read(source));
+    }
+    vi.stubEnv('GROUPS_MEMBERSHIP_TLS_DIR', groupsTls);
+    vi.stubEnv(
+      'GROUPS_MEMBERSHIP_CHECK_CLIENT_FINGERPRINTS',
+      certificates.locationFingerprint,
+    );
+    vi.stubEnv('LOCATION_GROUPS_TLS_DIR', locationTls);
+    vi.stubEnv('LOCATION_ARRIVAL_TLS_DIR', groupsTls);
+    vi.stubEnv(
+      'LOCATION_ARRIVAL_CHECK_CURRENT_CLIENT_FINGERPRINTS',
+      certificates.notificationsFingerprint,
+    );
     const db = getPool();
     const { server, port } = await startMembership(0);
     vi.stubEnv('LOCATION_GROUPS_PORT', String(port));
+    const arrivalRpc = await startArrivalRpc(
+      event => arrivalEventIsCurrent(db, event),
+      0,
+    );
+    const arrivalClient = new grpc.Client(
+      '127.0.0.1:' + arrivalRpc.port,
+      grpc.credentials.createSsl(
+        certificates.read('ca.pem'),
+        certificates.read('notifications-key.pem'),
+        certificates.read('notifications.pem'),
+      ),
+      { 'grpc.ssl_target_name_override': 'localhost' },
+    );
     const app = createService('location', register);
     const gid = randomUUID();
     const base = '/v1/groups/' + gid + '/location';
@@ -343,6 +429,38 @@ it.skipIf(!process.env.GROUPS_TEST_URL)(
       const arrivalEvent = eventRows.rows[0].payload;
       expect(JSON.stringify(arrivalEvent)).not.toMatch(/latitude|longitude|accuracyMeters/);
       expect(await arrivalEventIsCurrent(db, arrivalEvent)).toBe(true);
+      const statusRequest = arrivalRequest(arrivalEvent);
+      await expect(checkArrival(arrivalClient, statusRequest)).resolves.toEqual({
+        current: true,
+      });
+      expect(
+        await arrivalEventIsCurrent(db, {
+          ...arrivalEvent,
+          id: randomUUID(),
+        }),
+      ).toBe(false);
+      for (const field of ['groupId', 'shareId', 'alertId', 'arrivedUserId'] as const) {
+        expect(
+          await arrivalEventIsCurrent(db, {
+            ...arrivalEvent,
+            data: { ...arrivalEvent.data, [field]: randomUUID() },
+          }),
+        ).toBe(false);
+      }
+      for (const field of [
+        'eventId',
+        'groupId',
+        'shareId',
+        'alertId',
+        'arrivingUserId',
+      ] as const) {
+        await expect(
+          checkArrival(arrivalClient, {
+            ...statusRequest,
+            [field]: randomUUID(),
+          }),
+        ).resolves.toEqual({ current: false });
+      }
 
       expect((await putAlertPoint(0, 0.1, 27, new Date().toISOString(), 50)).statusCode).toBe(204);
       expect((await putAlertPoint(0, 0, 28, new Date().toISOString(), 50)).statusCode).toBe(204);
@@ -377,6 +495,9 @@ it.skipIf(!process.env.GROUPS_TEST_URL)(
           .rows[0].stopped,
       ).toBe(false);
       expect(await arrivalEventIsCurrent(db, arrivalEvent)).toBe(false);
+      await expect(checkArrival(arrivalClient, statusRequest)).resolves.toEqual({
+        current: false,
+      });
       expect((await call('DELETE', consentedPath)).statusCode).toBe(204);
 
       const secondPin = await call(
@@ -516,9 +637,12 @@ it.skipIf(!process.env.GROUPS_TEST_URL)(
       expect((await db.query('SELECT * FROM location_shares WHERE NOT stopped')).rowCount).toBe(0);
     } finally {
       await app.close();
+      arrivalClient.close();
+      arrivalRpc.server.forceShutdown();
       server.forceShutdown();
       await db.query('DROP SCHEMA IF EXISTS ' + schema + ' CASCADE');
       await db.end();
+      rmSync(certificateDirectory, { recursive: true, force: true });
       vi.unstubAllEnvs();
     }
   },

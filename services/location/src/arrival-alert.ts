@@ -15,6 +15,8 @@ export type ArrivalPoint = ArrivalPosition & {
   accuracyMeters?: number;
 };
 
+export type LocationArrivalReference = Pick<LocationArrivalEvent, 'id' | 'data'>;
+
 const earthRadiusMeters = 6_371_008.8;
 
 /** Calculate great-circle distance between two latitude/longitude positions. */
@@ -55,13 +57,26 @@ export function isQualifyingArrival(
 /** Recheck consent, share lifetime and effective Location policy before inbox insertion. */
 export async function arrivalEventIsCurrent(
   db: Pool | PoolClient,
-  event: LocationArrivalEvent,
+  event: LocationArrivalReference,
 ): Promise<boolean> {
   const result = await db.query(
     `SELECT 1
      FROM location_arrival_alerts a
      JOIN location_shares s ON s.id=a.share_id
-     WHERE a.event_id=$1 AND a.share_id=$2 AND a.group_id=$3 AND a.owner_id=$4
+     JOIN location_event_outbox e ON e.id=a.event_id
+     WHERE e.id=$1::uuid AND a.event_id=$1::uuid
+       AND e.payload->>'id'=($1::uuid)::text
+       AND e.payload->>'subject'=($1::uuid)::text
+       AND e.payload->>'type'='location.arrival'
+       AND e.payload->>'version'='1'
+       AND e.payload->>'source'='location'
+       AND e.payload->'data'->>'groupId'=($2::uuid)::text
+       AND e.payload->'data'->>'shareId'=($3::uuid)::text
+       AND e.payload->'data'->>'alertId'=($4::uuid)::text
+       AND e.payload->'data'->>'arrivedUserId'=($5::uuid)::text
+       AND a.share_id=$3::uuid AND a.group_id=$2::uuid AND a.owner_id=$5::uuid
+       AND s.gid=$2::uuid AND s.uid=$5::uuid
+       AND a.consented_at IS NOT NULL
        AND a.reached_at IS NOT NULL AND a.revoked_at IS NULL
        AND NOT s.stopped AND s.ends>clock_timestamp()
        AND COALESCE((
@@ -76,7 +91,13 @@ export async function arrivalEventIsCurrent(
                        WHEN scope LIKE 'region:%' THEN 1 ELSE 2 END DESC
          LIMIT 1
        ),false)`,
-    [event.id, event.data.shareId, event.data.groupId, event.data.arrivedUserId],
+    [
+      event.id,
+      event.data.groupId,
+      event.data.shareId,
+      event.data.alertId,
+      event.data.arrivedUserId,
+    ],
   );
 
   return Boolean(result.rowCount);

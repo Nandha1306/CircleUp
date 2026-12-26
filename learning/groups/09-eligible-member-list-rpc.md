@@ -15,11 +15,14 @@ launcher keeps using its existing member-only HTTP roster fixture.
 
 The flow is:
 
-1. Events or Notifications connects to Groups over mutual TLS (mTLS). mTLS
-   means both servers validate the other side's certificate.
-2. Groups compares the certificate's SHA-256 fingerprint with the explicit
-   `GROUPS_MEMBERSHIP_MEMBER_LIST_CLIENT_FINGERPRINTS` allowlist. Request
-   metadata cannot claim a workload identity.
+1. A service connects to Groups over mutual TLS (mTLS). Both servers validate
+   the other side's certificate.
+2. Groups chooses an explicit SHA-256 fingerprint allowlist for the invoked
+   method: `GROUPS_MEMBERSHIP_MEMBER_LIST_CLIENT_FINGERPRINTS` for
+   `ListEligibleGroupMembers`, or
+   `GROUPS_MEMBERSHIP_CHECK_CLIENT_FINGERPRINTS` for `CheckMembership`.
+   Request metadata cannot claim a workload identity, and permission for one
+   method does not imply permission for the other.
 3. Groups validates the group UUID, page size and continuation token.
 4. PostgreSQL decides if the group is enabled and has reached the effective
    `groupMin`. If it is disabled or still forming, the RPC succeeds with an
@@ -43,25 +46,38 @@ mode: `v1:<groupId>:<userId>` for normal mode and `v2:<groupId>:<userId>` for
 `include_forming` mode. A token from one mode cannot be replayed in the other.
 Clients should treat it as opaque and pass it back unchanged.
 
-The service parses each configured certificate fingerprint before it starts:
+The server parses both method-specific certificate allowlists before it starts.
+Each setting accepts only colon-separated SHA-256 fingerprints:
 
 ```ts
-const configured = process.env.GROUPS_MEMBERSHIP_MEMBER_LIST_CLIENT_FINGERPRINTS;
-if (!configured?.trim()) return new Set<string>();
+const fingerprintPattern = /^(?:[0-9a-f]{2}:){31}[0-9a-f]{2}$/i;
 
-const fingerprints = configured.split(',').map(value => value.trim());
-if (fingerprints.some(value => !fingerprintPattern.test(value))) {
-  throw new Error('Invalid member-list client certificate fingerprint configuration');
+function allowedClientFingerprints(variable: string) {
+  const configured = process.env[variable];
+  if (!configured?.trim()) return new Set<string>();
+
+  const fingerprints = configured.split(',').map(value => value.trim());
+  if (fingerprints.some(value => !fingerprintPattern.test(value))) {
+    throw new Error(`Invalid ${variable} certificate fingerprint configuration`);
+  }
+
+  return new Set(
+    fingerprints.map(value => value.replaceAll(':', '').toUpperCase()),
+  );
 }
 ```
 
-`split(',')` supports a comma-separated deployment setting. The regular
-expression accepts a full 32-byte SHA-256 fingerprint with colon separators.
-Any malformed value stops startup instead of being silently ignored; an absent
-setting produces an empty allowlist, which denies this RPC to every caller.
-The configured values belong to the Events and Notifications workload
-certificates, not source code or caller-supplied gRPC metadata. Existing
-`CheckMembership` has its prior authorization behavior.
+`variable` selects the method-specific environment key, while `split(',')`
+supports multiple workloads for that one method. The regular expression
+accepts a full 32-byte SHA-256 fingerprint with colon separators. Any malformed
+value stops startup instead of being silently ignored; an absent setting
+produces an empty allowlist, which denies that method to every caller.
+For member-list calls, the configured values belong to Events and Notifications
+workload certificates. For membership checks, list each enabled caller that
+needs a live membership recheck. Existing callers include Events, Expenses,
+Calls, Realtime and Location; configure only the workloads enabled in that
+deployment. Keep real fingerprints in deployment configuration, never source
+code or request metadata.
 
 ## Eligibility query and keyset pages
 
@@ -111,18 +127,21 @@ page, so the consuming worker can finish that notification with no recipients.
 
 ## Setup and verification
 
-Configure the Groups workload TLS directory as before, and set
-`GROUPS_MEMBERSHIP_MEMBER_LIST_CLIENT_FINGERPRINTS` to the colon-separated
-SHA-256 fingerprints of the authorized Events and Notifications client
-certificates, separated by commas. Provision and rotate these values as
-deployment secrets/configuration; do not commit real fingerprints.
+Configure the Groups workload TLS directory as before. Set
+`GROUPS_MEMBERSHIP_MEMBER_LIST_CLIENT_FINGERPRINTS` to the comma-separated
+fingerprints authorized to list recipients, and
+`GROUPS_MEMBERSHIP_CHECK_CLIENT_FINGERPRINTS` to the separate set authorized
+to check one member. Both RPC methods reject clients without mTLS certificates,
+including in local mode. Use disposable workload certificates for local
+testing. Provision and rotate these values as deployment configuration; do
+not commit real fingerprints.
 
 The standalone local TLS test uses the same certificate helper to make a
-temporary CA and Events/Notifications/untrusted client certificates. It starts
-the real gRPC server, verifies malformed and empty allowlists deny access,
-verifies both authorized fingerprints succeed, and verifies an unlisted
-certificate is denied before any database query. The test substitutes a
-synthetic query result so this transport check does not need PostgreSQL:
+temporary CA and distinct Events, Location, Notifications and untrusted client
+certificates. It starts the real mTLS server and verifies malformed and empty
+allowlists, same-CA denials, method-specific authorization, and a replacement
+certificate after a rotation. The test substitutes synthetic query results,
+so the transport check does not need PostgreSQL:
 
 ```powershell
 pnpm exec vitest run tests/groups-membership-mtls.test.ts
@@ -142,10 +161,10 @@ callers. Run them with a disposable `GROUPS_TEST_URL`:
 pnpm exec vitest run services/groups/src/integration.test.ts
 ```
 
-With the disposable database configured, the verified result is one test file
-and one PostgreSQL integration test passing. The test creates a temporary
-database schema and short-lived certificates, then removes both. Without
-`GROUPS_TEST_URL`, Vitest skips this database-backed case.
+With an isolated disposable database, the Groups and Location integration
+tests passed (2/2). Each test creates and removes a temporary schema; local
+TLS tests create short-lived certificates and remove them afterward. Without
+`GROUPS_TEST_URL`, the database-backed Groups case is skipped.
 
 The local member-list transport and fail-closed fanout tests were also run
 together with
