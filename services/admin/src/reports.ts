@@ -37,7 +37,7 @@ export interface AuditEntry {
   action: string;
   resourceId: string;
   occurredAt: string;
-  reason: string;
+  reason?: string;
 }
 
 /** One page of a list, newest first. */
@@ -57,7 +57,7 @@ interface ReportRow {
 }
 
 /** Accept a body only when it has exactly these fields. */
-function fields(value: unknown, names: string[]): Record<string, unknown> {
+export function fields(value: unknown, names: string[]): Record<string, unknown> {
   const body = value as Record<string, unknown> | null;
 
   if (
@@ -82,7 +82,7 @@ function reasonText(value: unknown): string {
 }
 
 /** Check an id before it reaches the database. */
-function idText(value: unknown): string {
+export function idText(value: unknown): string {
   if (typeof value !== 'string' || !uuid.test(value)) throw new AdminError(400, 'INVALID_ID');
 
   return value.toLowerCase();
@@ -108,7 +108,7 @@ function view(row: ReportRow): Report {
 }
 
 /** Run work in one transaction. */
-async function transaction<T>(pool: Pool, work: (db: PoolClient) => Promise<T>): Promise<T> {
+export async function transaction<T>(pool: Pool, work: (db: PoolClient) => Promise<T>): Promise<T> {
   const db = await pool.connect();
 
   try {
@@ -206,7 +206,7 @@ function paging(query: unknown): { limit: number; after?: [string, string] } {
 /** Read one page of a table, newest first, with one extra row to see whether more follow. */
 async function page<R extends { id: string }, T>(
   pool: Pool,
-  table: 'reports' | 'report_decisions',
+  table: 'reports' | 'admin_audit',
   query: unknown,
   shape: (row: R) => T,
 ): Promise<Page<T>> {
@@ -235,18 +235,18 @@ export function listReports(pool: Pool, query: unknown): Promise<Page<Report>> {
   return page<ReportRow, Report>(pool, 'reports', query, view);
 }
 
-/** List admin decisions about reports. */
+/** List admin decisions about reports and changes to the shared lists. */
 export function listAudit(pool: Pool, query: unknown): Promise<Page<AuditEntry>> {
   return page<
-    { id: string; actor_id: string; decision: string; report_id: string; created_at: Date; reason: string },
+    { id: string; actor_id: string; action: string; resource_id: string; created_at: Date; reason: string | null },
     AuditEntry
-  >(pool, 'report_decisions', query, row => ({
+  >(pool, 'admin_audit', query, row => ({
     id: row.id,
     actorId: row.actor_id,
-    action: 'report.' + row.decision,
-    resourceId: row.report_id,
+    action: row.action,
+    resourceId: row.resource_id,
     occurredAt: row.created_at.toISOString(),
-    reason: row.reason,
+    ...(row.reason ? { reason: row.reason } : {}),
   }));
 }
 

@@ -1,6 +1,6 @@
 # 01. Reports and the audit log
 
-[Index](README.md)
+[Index](README.md) · Next: [Places and regions](02-places-and-regions.md)
 
 A member can report their circle or another member. An admin reads the report and closes it with a reason.
 
@@ -66,7 +66,7 @@ The database row has `reporter_id`. `view` copies named fields into a new object
 
 - The buttons cover circles and members. The API also accepts photos and calls.
 - The service does not check that the reported id exists. A wrong id is only useless to the admin.
-- Audit lists report decisions. Suspensions and policy changes stay in the service that made them.
+- Audit lists report decisions and changes to the [shared lists](02-places-and-regions.md). Suspensions and policy changes stay in the service that made them.
 - Reports are not in "Download my data", and they stay after an account is deleted, with only an opaque id.
 
 ## Check it
