@@ -1,0 +1,10 @@
+{
+  "checkedAt": "2026-12-26T08:07:09.277Z",
+  "existingContainersPreserved": 24,
+  "existingStartTimesAndStatesUnchanged": true,
+  "existingVolumesPreserved": 10,
+  "mountComparison": "Matched after normalizing non-ASCII characters lost by the original PowerShell capture",
+  "runtimeRestarted": false,
+  "runtimePid": 30632,
+  "project": "circleup-pavi-acceptance-20261226"
+}

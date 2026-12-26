@@ -54,6 +54,145 @@ account-status RPC. Replace the account fixture only when that trusted contract
 and implementation are available; connect the helper to production only when
 the consumer is implemented and its workload certificate is provisioned.
 
+## Stop an active share before logout
+
+Before this change, logout revoked the member session and cleared its access
+credential before React unmounted `LiveLocation`. The unmount cleanup still tried
+to send the authenticated Location DELETE, but the revoked token could no longer
+authorize it. The server share therefore remained until its normal expiry.
+
+`MemberSession` now lets a client register asynchronous work that must finish
+before logout revokes the session. It keeps these callbacks in a `Set`, which
+prevents registering the same function twice. The returned function unregisters
+that callback when its screen unmounts. A callback is a function passed to
+another function. Here `() => Promise<void>` means no inputs and asynchronous
+completion with no returned value. The final `: () => void` means this method
+returns a second function, used to unregister the callback:
+
+```ts
+onBeforeLogout(cleanup: () => Promise<void>): () => void {
+  this.beforeLogout.add(cleanup);
+  return () => {
+    this.beforeLogout.delete(cleanup);
+  };
+}
+```
+
+Before waiting, logout records the session generation plus the user and session
+IDs from the active or parent-approval identity. This lets it recognize whether
+the same login still owns the session after an asynchronous cleanup:
+
+```ts
+const epoch = this.generation;
+const startingIdentity = this.identity ?? this.waitingIdentity;
+const userId = startingIdentity?.userId;
+const sessionId = startingIdentity?.sessionId;
+const isStartingSession = () => {
+  const current = this.identity ?? this.waitingIdentity;
+
+  return (
+    this.generation === epoch &&
+    current?.userId === userId &&
+    current?.sessionId === sessionId
+  );
+};
+```
+
+The logout sequence waits for every registered cleanup, then checks that the
+original login still owns the session before getting a credential and again
+before sending the Identity session DELETE. `Promise.allSettled` waits for all
+callbacks even if one rejects, so a Location network error does not trap the
+member on the sign-out screen:
+
+```ts
+try {
+  await Promise.allSettled(
+    [...this.beforeLogout].map(cleanup => Promise.resolve().then(cleanup)),
+  );
+
+  if (!isStartingSession()) return;
+
+  let token: string;
+
+  try {
+    token = await this.guardianAccess();
+  } catch (error) {
+    if (!isStartingSession()) return;
+    throw error;
+  }
+
+  if (!isStartingSession()) return;
+
+  await this.call(
+    'session',
+    undefined,
+    'DELETE',
+    this.options.platform === 'mobile' ? token : undefined,
+  );
+} finally {
+  if (isStartingSession()) this.dispose();
+}
+```
+
+`[...this.beforeLogout]` copies the callback Set into an array. `map` makes
+one promise per callback; `Promise.resolve().then(cleanup)` also turns a
+synchronous exception into a rejected promise that `allSettled` can collect.
+The surrounding `await` preserves the cleanup-before-revocation order.
+`isStartingSession()` compares the generation, user ID and session ID, so token
+rotation for the same login still passes while an OTP login that replaces it
+does not. The `finally` guard prevents an old logout from clearing replacement
+credentials if the session changes while the DELETE request is in flight. It
+cannot cancel a server request that has already been sent.
+
+A successfully verified replacement advances the generation and detaches the old
+rotation promise before accepting its new credential:
+
+```ts
+this.generation++;
+this.refreshing = undefined;
+this.accept(result);
+```
+
+An older refresh can then neither overwrite the replacement nor remain cached as
+its future refresh promise. If the old logout was waiting for that invalidated
+refresh, its credential error is ignored only when the original login no longer
+owns the session. Real credential errors for the same login still propagate.
+
+`LiveLocation` registers its existing `stop` action with that hook. This keeps
+the same controller path used by the Stop sharing button and screen cleanup:
+
+```ts
+useEffect(() => session.onBeforeLogout?.(stop), [session, stop]);
+```
+
+The method is optional on `MemberSessionAccess`, so older test doubles and
+other session implementations can continue to supply only `identity` and
+`access`. Disposal clears registrations as well, so a later account cannot run
+cleanup callbacks from an earlier login.
+
+```text
+Before: logout -> revoke and clear session -> React unmount -> Location DELETE is unauthorized
+After:  logout -> await Location stop while access works -> revoke and clear session
+```
+
+If the Location stop request itself fails, logout still succeeds. The share may
+then remain on the server until its configured expiry; this hook does not claim
+that a failed network request removed it. The focused regressions check that
+cleanup finishes before the logout DELETE, that unregistering or disposing
+removes handlers, that cleanup failure does not prevent logout, and that a
+replacement login survives both a pending cleanup and an older DELETE response.
+The final review checks passed 31 tests across `member-session.test.ts`
+(23 cases) and `member-waiting-session.test.ts` (8 cases). They cover replacement
+during cleanup, replacement during a pending refresh or logout request, a later
+refresh of the replacement, and same-session rotation during cleanup. The
+earlier member-session and Location client/controller run passed 27 tests and
+skipped one existing opt-in PostgreSQL integration test because `GROUPS_TEST_URL`
+was not supplied:
+
+```sh
+pnpm exec vitest run tests/member-session.test.ts tests/location.test.ts tests/location-client.test.ts
+```
+
 ## Consent and fixed destination
 
 The web screen selects the optional `arrivalAlert` request property only when

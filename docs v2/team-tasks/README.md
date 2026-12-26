@@ -39,7 +39,16 @@ Tracking implementation.
 For the release dependency audit and new disposable Arrival Alerts checks, see
 [Pavi's 26 December integration readiness](pavi-arrival-readiness-2026-12-26.md).
 
+The [Pavi/Mohan Android acceptance handoff](pavi-mohan-android-acceptance-2026-12-26.md)
+prepares physical-device checks without retrying compilation. Outstanding
+Teacher Tracking approvals are consolidated in the proposal's
+[decision register](location-next-phase-proposals.md#teacher-tracking-decision-register--26-december).
+
 The approved main features and physical-phone acceptance come first. Photo
 delete, folders and CU-074 poll APIs are now in release. CU-075's close API and
 event are approved in the decision record. CU-123, CU-060 and expense stories
 follow its stated order; do not revive older missing-contract assumptions.
+
+[Pavi?s isolated Groups/Location acceptance record ? 26 December](pavi-acceptance-2026-12-26.md) records the exact release candidate, local runtime profile, browser results, local fixes and remaining owner handoffs.
+
+[Notifications handoff for Niviya](pavi-notifications-handoff-2026-12-26.md) contains the three fresh-circle failures, reproduction steps and passing seeded controls.

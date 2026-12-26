@@ -6,7 +6,7 @@ type Providers = Awaited<ReturnType<typeof startLocalProviders>>;
 
 // Use disposable accounts and a new group so removal never affects the demo circle.
 export async function verifyEvents(p: Providers, edge: string, service: string,
-  rosters: Map<string, () => Awaited<ReturnType<Providers['nativeLogin']>>>) {
+  resolver: { currentMembers(groupId: string): Promise<string[]> }) {
   for (const path of ['/healthz', '/readyz']) {
     assert.equal((await p.trustedFetch(service + path)).status, 200);
   }
@@ -20,12 +20,28 @@ export async function verifyEvents(p: Providers, edge: string, service: string,
     assert.ok(contract.paths['/groups/{groupId}/events/{eventId}/' + action].post);
   }
   const original = globalThis.fetch;
+  const originalCurrentMembers = resolver.currentMembers.bind(resolver);
+  let syntheticGroupId: string | undefined;
+  let failurePhase: 'announcement' | 'reminder' | undefined;
+  const failureTimes: Partial<Record<'announcement' | 'reminder', number>> = {};
   let cleanupCall: (() => Promise<{ status: number }>) | undefined;
 
   // Local LiveKit uses HTTP; only the private HTTPS services need the fixture CA.
   globalThis.fetch = (input, init) => String(input).startsWith('http:')
     ? original(input, init)
     : p.trustedFetch(input, init);
+  resolver.currentMembers = async groupId => {
+    if (
+      process.env.CU059_RETRY === '1' && groupId === syntheticGroupId && failurePhase
+    ) {
+      const phase = failurePhase;
+      failurePhase = undefined;
+      failureTimes[phase] = Date.now();
+      console.log(`CU-059 injected temporary ${phase} roster failure`);
+      throw Error('Temporary test outage');
+    }
+    return originalCurrentMembers(groupId);
+  };
   try {
     const owner = await p.nativeLogin();
     const member = await p.nativeLogin();
@@ -34,6 +50,7 @@ export async function verifyEvents(p: Providers, edge: string, service: string,
     const fourth = await p.nativeLogin();
     const group = await p.api(owner, p.urls.groups, '/v1/groups', 'POST', { name: 'Events acceptance' });
     assert.equal(group.status, 201);
+    syntheticGroupId = group.body.id;
     const base = '/v1/groups/' + group.body.id;
     const other = await p.api(owner, p.urls.groups, '/v1/groups', 'POST', { name: 'Other circle' });
     assert.equal(other.status, 201);
@@ -124,19 +141,11 @@ export async function verifyEvents(p: Providers, edge: string, service: string,
     assert.equal(counts.yes + counts.no, 1);
     assert.equal(counts.maybe, 0);
     assert.equal((await p.api(owner, edge, path + '/' + randomUUID())).status, 404);
-    let outage = process.env.CU059_RETRY === '1';
-    rosters.set(group.body.id, () => {
-      if (outage) {
-        outage = false;
-        console.log('CU-059 injected temporary roster outage');
-        throw Error('Temporary test outage');
-      }
-      return owner;
-    });
     const announce = item + '/announce';
     const notify = { action: 'notify' };
     const requestKey = randomUUID();
     const send = () => p.api(member, edge, announce, 'POST', notify, undefined, requestKey);
+    if (process.env.CU059_RETRY === '1') failurePhase = 'announcement';
     const inboxCount = async (session: typeof owner, kind = 'event.announce_requested') => {
       const result = await p.api(session, edge, '/v1/notifications');
       assert.equal(result.status, 200);
@@ -169,11 +178,16 @@ export async function verifyEvents(p: Providers, edge: string, service: string,
       assert.deepEqual(result.body, notify);
     }
     await waitForCount(owner, 1);
-    assert.equal(outage, false);
+    if (process.env.CU059_RETRY === '1') {
+      assert.ok(failureTimes.announcement);
+      assert.ok(Date.now() >= failureTimes.announcement + 60_000,
+        'Announcement roster failure must wait for real Valkey reclaim');
+    }
     if (process.env.CU059_RETRY === '1') console.log('CU-059 PASS Valkey pending entry recovered');
     assert.equal(await inboxCount(owner), 1);
     assert.equal(await inboxCount(member), 0);
     assert.equal(await inboxCount(third), 0);
+    assert.equal(await inboxCount(outsider), 0);
     assert.equal(await inboxCount(fourth), 1);
     const removed = await p.api(owner, p.urls.groups, base + '/members/' + member.identity!.userId, 'DELETE');
     assert.equal(removed.status, 204);
@@ -188,12 +202,12 @@ export async function verifyEvents(p: Providers, edge: string, service: string,
     assert.equal(await inboxCount(third), 0);
     assert.equal(await inboxCount(fourth), 2);
     console.log('CU-059 PASS APISIX concurrent notify, four inboxes, mute, removal and retry denial');
-    // Only this test's synthetic circle is disabled. Test both the writer and
-    // the member-only roster used by the local delivery worker.
+    // Disable only the synthetic circle. Check both the writer and the delivery resolver.
     await p.groups.query('UPDATE groups SET is_disabled=true WHERE id=$1', [group.body.id]);
     try {
       assert.equal((await p.api(owner, edge, announce, 'POST', notify)).status, 403);
       assert.equal((await p.api(owner, p.urls.groups, base + '/members')).status, 404);
+      assert.deepEqual(await resolver.currentMembers(group.body.id), []);
       assert.equal(await inboxCount(fourth), 2);
       console.log('CU-059 PASS disabled circle denied by Events and Groups roster');
     } finally {
@@ -211,11 +225,15 @@ export async function verifyEvents(p: Providers, edge: string, service: string,
     assert.ok(Date.now() >= Date.parse(startsAt) - 60_000);
     assert.ok(Date.now() < Date.parse(startsAt));
     assert.equal(await inboxCount(fourth, reminder), 1);
-    outage = process.env.CU059_RETRY === '1';
+    if (process.env.CU059_RETRY === '1') failurePhase = 'reminder';
     // Start the retry window at the deadline. Valkey reclaims a failed entry after 60 seconds.
     await new Promise(resolve => setTimeout(resolve, Math.max(0, Date.parse(startsAt) - Date.now())));
     await waitForCount(owner, 2, reminder);
-    assert.equal(outage, false);
+    if (process.env.CU059_RETRY === '1') {
+      assert.ok(failureTimes.reminder);
+      assert.ok(Date.now() >= failureTimes.reminder + 60_000,
+        'Reminder roster failure must wait for real Valkey reclaim');
+    }
     assert.ok(Date.now() >= Date.parse(startsAt));
     assert.equal(await inboxCount(fourth, reminder), 2);
     assert.equal(await inboxCount(member, reminder), 0);
@@ -253,7 +271,6 @@ export async function verifyEvents(p: Providers, edge: string, service: string,
 
     // The second circle has a separate shared throttle bucket. Reuse its real
     // event and distinct members so each accepted request comes from a sender.
-    rosters.set(other.body.id, () => owner);
     const otherAnnounce = otherBase + '/events/' + otherEvent.body.id + '/announce';
     const senders = [owner, member, third, owner, member] as const;
     const acceptedKeys: ReturnType<typeof randomUUID>[] = [];
@@ -283,6 +300,7 @@ export async function verifyEvents(p: Providers, edge: string, service: string,
     try {
       await cleanupCall?.();
     } finally {
+      resolver.currentMembers = originalCurrentMembers;
       globalThis.fetch = original;
     }
   }

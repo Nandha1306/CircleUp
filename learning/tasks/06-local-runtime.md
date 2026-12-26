@@ -42,6 +42,22 @@ The OTP mailbox captures local messages instead of sending email. The dashboard 
 
 Keys, certificates and the demo admin secret are recreated at startup. Existing browser sessions therefore require sign-in after a restart. Certificates are short-lived local development material; restarting refreshes them. The fixture setup clears OTP cooldown only for the three reserved demo emails in this launcher's own database, so interactive requests can begin immediately. The reserved synthetic admin’s MFA attempt/counter fixture is also reset before browser listeners open, so seeding does not consume the first interactive authenticator code. Ordinary user OTP and MFA rules are unchanged.
 
+## Reserved fixture profile names
+The 26 December browser run found that the dashboard listed three different accounts but their Identity profiles were all called `Member`. Groups correctly returned those stored names, and its UI deliberately replaced that generic label with `Member (id prefix)`. This was fixture setup, not a failed Groups name lookup.
+
+The launcher now initializes and updates only its three reserved synthetic profiles before creating their circle:
+
+```ts
+for (const account of accounts) {
+  const member = await providers.nativeLogin(account.email, { displayName: account.name });
+  // Reserved fixtures can already exist in the persistent local database.
+  await member.profile(account.name);
+  members.push(member);
+}
+```
+
+`await` runs each operation in order: sign in, persist the display name through Identity's existing profile API, then retain the signed-in session for circle setup. The object passed to `nativeLogin` supplies the name for a new account; `member.profile(account.name)` also repairs an already seeded account. No cross-service SQL or real account is changed. The running environment was corrected through the existing Profile screen without restarting its runtime. The same names then appeared in Groups through its ordinary Identity lookup. Ten focused member-name regressions and the root TypeScript check passed. A future launcher startup exercises the updated seeding loop; that restart was deliberately not performed during this acceptance run.
+
 ## Important syntax and startup order
 
 From [app.mts](../../scripts/local/app.mts):
@@ -75,6 +91,20 @@ cacheDir: resolve('node_modules/.vite/local-web')
 `resolve` turns the short path into a full path, so it does not depend on the app folder. If a page is ever blank, open the browser console first. A 504 for a file in `.vite` means a stale cache; stop the app, delete that app's cache folder, and start again.
 
 ## Known limits
+
+### Announcement acceptance limit found on 26 December
+The local announcement consumer currently resolves recipients using a map of reserved demo sessions:
+
+```ts
+const session = rosterSessions.get(groupId)?.();
+if (!session) throw Error('No local roster session');
+```
+
+`get(groupId)` looks up a function for that circle. `?.()` calls it only if it exists. The launcher currently registers only `CircleUp demo`, so a circle created later through the browser has no entry. The Events API still accepts its announcement and stores a real outbox record, but the local Notifications callback cannot resolve recipients. The failed item remains pending rather than sending to guessed users. A scheduled reminder for a new circle has the same limit.
+
+The [browser acceptance record](../../docs%20v2/team-tasks/pavi-acceptance-2026-12-26.md) and [Niviya handoff](../../docs%20v2/team-tasks/pavi-notifications-handoff-2026-12-26.md) report this as a local runtime integration failure owned by Niviya's Notifications integration. It does not prove an Events persistence defect. Recipient membership must be established before inbox insertion; bypassing that check would be wrong. A future owner-approved update should use the established certificate-scoped Groups member-list interface for every eligible circle instead of a demo-session map. That replacement is proposed, not implemented here. Production Arrival Alerts delivery remains disabled, and this announcement limitation must not be confused with that separate hold.
+
+### Other local limits
 
 Identity-policy and aggregate-audit handlers are absent from the release snapshot. The local admin menu omits those unfinished pages rather than substituting mock results. The normal deployed/admin entry retains its existing menu. External email, deployed private storage/queue infrastructure and physical Android behavior remain separate acceptance work.
 

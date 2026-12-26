@@ -78,9 +78,10 @@ unmuted inbox rows together. Only then does it acknowledge the stream entry.
 See [the receipt example](../notifications/04-announcements.md).
 
 If the inbox stays empty, check the demo group, mute setting, migration and
-worker health. The local owner session must be valid. An unavailable roster
-leaves work pending. Deployment needs an approved service lookup and worker
-hosting. No push or email adapter runs here.
+worker health. The [local consumer](../notifications/04-announcements.md)
+uses the Notifications workload certificate to ask Groups for eligible members.
+A lookup failure leaves work pending. Deployment needs worker hosting and
+private RPC configuration. No push or email adapter runs here.
 
 ## Verified local run (25 December)
 
