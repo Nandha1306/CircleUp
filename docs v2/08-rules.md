@@ -19,9 +19,9 @@ Scope order: organization, then region, then global. "Admin page" is the [policy
 | Pin lifetime | 86,400 seconds | Up to 2,147,483,647 | Location | Yes | same |
 | Expenses on/off | On | On, off | Expenses | Yes | [migration](../services/expenses/migrations/001_expenses.sql) |
 | New events on/off | On | On, off | Events | Yes | [migration](../services/events/migrations/003_announce.sql), [policy](../services/events/src/policies.ts) |
-| Calls on/off | On | On, off | Calls | **In progress** (API only) | [migration](../services/calls/migrations/002_policy.sql) |
-| People per call | 8 | 1 to 100 | Calls | **In progress** (API only) | [policy](../services/calls/src/policies.ts) |
-| Call length | 3,600 seconds | 1 to 86,400 | Calls | **In progress** (API only) | [policy](../services/calls/src/policies.ts) |
+| Calls on/off | On | On, off | Calls | Yes (no history view) | [migration](../services/calls/migrations/002_policy.sql) |
+| People per call | 8 | 1 to 100 | Calls | Yes (no history view) | [policy](../services/calls/src/policies.ts) |
+| Call length | 3,600 seconds | 1 to 86,400 | Calls | Yes (no history view) | [policy](../services/calls/src/policies.ts) |
 
 **Teens:** with the defaults, nobody under 18 can register or join a circle. An admin must lower both the registration age and the join age. The [teen journey test](../tests/a05-complete.test.ts) does this.
 
