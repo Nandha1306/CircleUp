@@ -16,6 +16,7 @@ export function Reports() {
   const [openOnly, setOpenOnly] = useState(true);
   const [pending, setPending] = useState<Decision>();
   const [message, setMessage] = useState('');
+  const [removal, setRemoval] = useState<{ report: Report; key: string }>();
   const [busy, setBusy] = useState(false);
 
   /** Show a refusal, and hide everything when admin access has ended. */
@@ -24,6 +25,7 @@ export function Reports() {
       setReports(undefined);
       setCursor(undefined);
       setPending(undefined);
+      setRemoval(undefined);
       setMessage('Admin sign-in with the reports permission is required.');
     } else setMessage(feedback(error));
   }
@@ -64,6 +66,31 @@ export function Reports() {
       setMessage('Report ' + updated.status + '.');
     } catch (error) {
       refused(error);
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  /** Remove the reported photo; the report stays open until the admin closes it. */
+  async function removePhoto() {
+    if (!removal) return;
+    setBusy(true);
+    setMessage('');
+
+    try {
+      await api(
+        `/admin/photos/${removal.report.target.targetId}/remove`,
+        'POST',
+        undefined,
+        removal.key,
+      );
+      setRemoval(undefined);
+      setMessage('Photo removed. Now resolve the report.');
+    } catch (error) {
+      if (error instanceof HttpError && error.status === 404) {
+        setRemoval(undefined);
+        setMessage('No photo has this ID. Now resolve or dismiss the report.');
+      } else refused(error);
     } finally {
       setBusy(false);
     }
@@ -115,6 +142,30 @@ export function Reports() {
                 {decision === 'resolved' ? 'Resolve' : 'Dismiss'}
               </button>
             ))}
+
+          {report.status === 'open' &&
+            report.target.targetType === 'photo' &&
+            removal?.report.id !== report.id && (
+              <button
+                type="button"
+                disabled={busy}
+                onClick={() => setRemoval({ report, key: crypto.randomUUID() })}
+              >
+                Remove photo
+              </button>
+            )}
+
+          {removal?.report.id === report.id && (
+            <div role="group" aria-label="Confirm photo removal">
+              <p>Remove this photo for everyone? You can’t undo this.</p>
+              <button type="button" disabled={busy} onClick={removePhoto}>
+                Confirm remove
+              </button>
+              <button type="button" disabled={busy} onClick={() => setRemoval(undefined)}>
+                Cancel
+              </button>
+            </div>
+          )}
 
           {pending?.report.id === report.id && (
             <>

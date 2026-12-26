@@ -300,6 +300,46 @@ export function register(app: FastifyInstance, dependencies?: MediaDependencies)
     },
   );
 
+  // Removal of a reported photo. The permission is checked before anything about the photo.
+  app.post<{ Params: { photoId: string } }>(
+    '/v1/admin/photos/:photoId/remove',
+    async (request, reply) => {
+      reply.header('Cache-Control', 'private, no-store');
+
+      try {
+        if (!dependencies?.deletions)
+          throw new MediaError(503, 'DEPENDENCY_UNAVAILABLE', 'Deletion adapters are unavailable');
+
+        const { access, deletions } = dependencies;
+        const user = await peerCall(() =>
+          access.authenticate(request.headers.authorization, request),
+        );
+
+        // A setup without the reports check refuses everyone.
+        if (!access.authorizeReports)
+          throw new MediaError(403, 'ADMIN_SCOPE_DENIED', 'Reports permission required');
+
+        await peerCall(() => access.authorizeReports!(user, request));
+
+        const photo = request.params.photoId.toLowerCase();
+
+        if (
+          !uuidPattern.test(photo) ||
+          Object.keys(request.query as object).length ||
+          (request.body !== undefined && request.body !== null)
+        ) {
+          throw new MediaError(400, 'INVALID_PHOTO_PATH', 'Use a photo UUID without a body or query');
+        }
+
+        await deletions.removeByAdmin(user, photo, idempotencyKey(request), request.id);
+
+        return reply.code(204).send();
+      } catch (error) {
+        return fail(error, request, reply);
+      }
+    },
+  );
+
   // Fresh authorization on every metadata/content request; no public storage URL
   // or bearer query parameter can bypass current group membership.
   async function albumCaller(request: FastifyRequest, group: string) {

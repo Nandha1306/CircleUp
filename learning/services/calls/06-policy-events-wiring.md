@@ -14,6 +14,36 @@ scope wins: organization, then region, then global.
 | `callMaxParticipants` | 8 | 1–100 |
 | `callMaxSeconds` | 3600 | 1–86400 |
 
+### The admin page
+
+In the admin app, **Calls** edits these three values. It is the same `Editor`
+component the other services use
+([Editor.tsx](../../../apps/admin/features/policies/Editor.tsx)), added in
+[src.tsx](../../../apps/admin/src.tsx):
+
+```tsx
+Calls: <Editor key="calls" domain="calls" />,
+```
+
+`domain="calls"` is a **prop** (an input to a component). The editor adds it to
+`/admin/policies/` to build the address, then draws one field per value in the
+server's answer: a checkbox for true/false, a number box otherwise. `key` tells
+React that this editor is separate from the others, so unsaved edits do not mix.
+
+```tsx
+{view && domain !== 'expenses' && domain !== 'events' && domain !== 'calls' && <section>
+```
+
+`&&` means "show the section only if everything before it is true". Calls has no
+history route, so its history buttons are hidden.
+
+The number boxes check only "1 or more". A value above the maximum is refused by
+the server when you save; press **Reload and discard edits** and try again.
+
+To try it: choose scope `global`, **Load policy**, set people to 2, give a reason
+and **Save policy**. A call started after that refuses a third person. A call
+already running keeps the limit it started with. One-to-one calls always allow 2.
+
 ```ts
     return transaction(pool, async db => {
       // One policy edit at a time, so two edits of the same version cannot both win.
