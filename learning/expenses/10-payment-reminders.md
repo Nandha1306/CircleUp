@@ -1,6 +1,6 @@
 # 10. Payment reminders
 
-[Previous](08-policy-administration.md) · [Expenses index](README.md) · [Notifications next](../notifications/05-payment-reminders.md)
+[Previous](09-edit-delete.md) · [Expenses index](README.md) · [Notifications next](../notifications/06-payment-reminders.md)
 
 Before this change, the balance screen displayed suggested payments and members could record repayments. Now a creditor can request an inbox reminder for the debtor in a suggested pair. The ledger remains unchanged. The [route](../../services/expenses/src/routes.ts) verifies the caller and both current memberships, currency and policy context.
 
@@ -23,7 +23,15 @@ if (!balances.suggestedPayments.some(payment =>
 )) throw new ExpenseError(409, 'PAYMENT_REMINDER_NOT_OWED');
 ```
 
-The balance reader accepts the existing connection so it sees the locked ledger. The arrow function tests each suggested payment. For example, if Ben owes Ana, Ana can remind Ben. The database clock sets the next allowed time 24 hours later. The receipt and outbox event commit together. A failed transaction leaves both absent. The event contains IDs only.
+The balance reader accepts the existing connection so it sees the locked ledger. Its expense and share queries include `deleted_at IS NULL`, so a soft-deleted expense cannot create a stale suggested payment or reminder. The arrow function tests each suggested payment. For example, if Ben owes Ana, Ana can remind Ben. The database clock sets the next allowed time 24 hours later. The receipt and outbox event commit together. A failed transaction leaves both absent. The event contains IDs only.
+
+```sql
+SELECT id, payer_id, total_minor, currency
+FROM expenses
+WHERE group_id = $1 AND deleted_at IS NULL;
+```
+
+`$1` is the current group ID. The matching share query uses the same deletion filter, so the balance calculation cannot reintroduce the removed expense through its shares.
 
 ## Screen and retries
 
@@ -41,7 +49,9 @@ expense, reminder, policy-browser and member-export suites, with no skips.
 
 The new reminder cases cover independent recipient pairs, concurrent requests,
 replay, the 24-hour boundary, settled debt rejection, and rollback when the
-outbox insert fails. Notification tests cover duplicate envelope/business IDs,
+outbox insert fails. The combined edit/delete and reminder regression confirms a
+soft-deleted expense no longer creates a reminder or balance. Notification tests
+cover duplicate envelope/business IDs,
 membership lookup failure, suppressed delivery and inbox-only effects.
 
 Run `APP_US_035_ACCEPTANCE=1` with `NODE_ENV=test` and `pnpm local:up` in the
@@ -57,3 +67,8 @@ The Notifications Docker build, worker missing-configuration checks and Android
 bundle export passed. The Android bundle checks JavaScript packaging. Physical
 phone acceptance is deferred. Deployment must apply both migrations and run the
 existing Expenses publisher plus the new Notifications reminder worker.
+
+After integrating expense edit/delete, the focused reminder and shared expense
+UI run passed 26 tests on 26 December 2026. The database case soft-deletes a
+current expense and verifies it no longer appears in balances or permits a
+reminder.

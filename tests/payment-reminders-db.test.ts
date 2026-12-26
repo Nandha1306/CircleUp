@@ -128,6 +128,28 @@ describe.skipIf(!url)('payment reminders', () => {
     expect((await send(randomUUID())).json().code).toBe('PAYMENT_REMINDER_NOT_OWED');
   });
 
+  it('does not offer reminders for a soft-deleted expense', async () => {
+    const fresh = id(10);
+    const created = await app.inject({
+      method: 'POST', url: '/v1/groups/' + fresh + '/expenses',
+      headers: { 'idempotency-key': randomUUID() },
+      payload: { description: 'Removed lunch', payerId: creditor, totalMinor: '100',
+        split: { mode: 'equal', userIds: [debtor] } },
+    });
+    expect(created.statusCode).toBe(201);
+
+    const deleted = await app.inject({
+      method: 'DELETE', url: `/v1/groups/${fresh}/expenses/${created.json().id}`,
+      headers: { 'idempotency-key': randomUUID() },
+    });
+    expect(deleted.statusCode).toBe(200);
+    expect(deleted.json().deletedAt).toBeTruthy();
+
+    expect((await send(randomUUID(), debtor, fresh)).json().code).toBe('PAYMENT_REMINDER_NOT_OWED');
+    expect((await app.inject({ method: 'GET', url: `/v1/groups/${fresh}/balances` })).json().balances)
+      .toEqual([]);
+  });
+
   it('allows different debtor pairs in one circle and rolls back a failed outbox write', async () => {
     const fresh = id(8);
     const expense = await app.inject({
