@@ -149,7 +149,7 @@ describe.skipIf(!inboxUrl)('arrival alerts from a shared position to the inbox',
     birthday.setUTCFullYear(birthday.getUTCFullYear() - 15);
     // Registration under 18 is closed by default; this region opens it.
     await env.identityPool.query(
-      "INSERT INTO identity.policies(scope_type,scope_id,version,age_min,age_max) VALUES('region','QT',1,13,90)",
+      "INSERT INTO identity.policies(scope_type,scope_id,version,age_min,age_max) VALUES('region','QT',1,13,90) ON CONFLICT DO NOTHING",
     );
     const teen = await env.nativeLogin(undefined, {
       dateOfBirth: birthday.toISOString().slice(0, 10),
