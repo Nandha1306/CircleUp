@@ -25,6 +25,7 @@ import { EventCalls } from '../../services/events/src/calls';
 import { localGateway } from './gateway';
 import { localDashboard } from './dashboard';
 import { createService } from '../../packages/server';
+import { register as adminRoutes } from '../../services/admin/src/routes';
 import { register as mediaRoutes } from '../../services/media/src/routes';
 import { register as notificationRoutes } from '../../services/notifications/src/routes';
 import { register as expenseRoutes } from '../../services/expenses/src/routes';
@@ -105,6 +106,7 @@ try {
     'expenses',
     'calls',
     'events',
+    'admin',
   ]) {
     const database = 'circleup_' + name;
 
@@ -192,6 +194,9 @@ async function migrate(pool: pg.Pool, folder: string) {
 await migrate(eventPool, 'services/events/migrations');
 await migrate(mediaPool, 'services/media/migrations');
 await migrate(notificationPool, 'services/notifications/migrations');
+const adminPool = new pg.Pool({ connectionString: base + 'circleup_admin' });
+await migrate(adminPool, 'services/admin/migrations');
+const adminService = createService('admin', app => adminRoutes(app, { pool: adminPool }));
 
 const peer = new GrpcMembership({
   address: 'localhost:' + providers.membershipPort,
@@ -274,6 +279,7 @@ const urls = {
   expenses: await address(expenses),
   media: await address(media),
   notifications: await address(notifications),
+  admin: await address(adminService),
 };
 
 const gateway = localGateway(urls, providers.tls, providers.clientTls, 18444);
@@ -444,6 +450,7 @@ try {
           'users.moderate',
           'groups.read',
           'groups.moderate',
+          'reports',
         ].map(domain => ({
           domain,
           type: 'global',
@@ -708,6 +715,8 @@ async function close() {
   await events.close();
   await eventPool.end();
   await notificationPool.end();
+  await adminService.close();
+  await adminPool.end();
   await mediaPool.end();
   await providers.close();
 }

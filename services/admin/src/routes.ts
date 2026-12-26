@@ -1,0 +1,127 @@
+import type { FastifyInstance, FastifyRequest } from 'fastify';
+import pg from 'pg';
+import {
+  installMembers,
+  memberFor,
+  memberMode,
+  requirePolicyAdmin,
+} from '../../../packages/member-auth/requests.js';
+import { MemberError } from '../../../packages/member-auth/server.js';
+import {
+  AdminError,
+  createReport,
+  decideReport,
+  listAudit,
+  listReports,
+  retryKey,
+} from './reports.js';
+
+/** Who is calling, replaceable in tests. */
+export interface AdminDependencies {
+  pool?: pg.Pool;
+  member?(request: FastifyRequest): string | undefined;
+  admin?(request: FastifyRequest): string;
+}
+
+/** Add the report and audit routes. */
+export function register(app: FastifyInstance, dependencies: AdminDependencies = {}) {
+  const connectionString = process.env.ADMIN_DATABASE_URL;
+
+  const pool =
+    dependencies.pool ??
+    (connectionString
+      ? new pg.Pool({ connectionString, max: 10, connectionTimeoutMillis: 5000 })
+      : undefined);
+
+  // Only real logins are accepted; there is no local shortcut for an admin service.
+  const configured = pool && (memberMode() || (dependencies.member && dependencies.admin));
+
+  app.addHook('onRequest', async (request, reply) => {
+    if (request.routeOptions.url !== '/readyz') return;
+
+    try {
+      if (!configured) throw new Error('Not configured');
+      await pool.query('SELECT r.id FROM reports r, report_decisions d LIMIT 0');
+    } catch {
+      return reply.code(503).send({ service: 'admin', status: 'unavailable' });
+    }
+  });
+
+  if (!configured) return;
+
+  pool.on('error', () => app.log.warn('Admin database unavailable'));
+  if (!dependencies.pool) app.addHook('onClose', () => pool.end());
+  if (!dependencies.member) installMembers(app, 'onRequest');
+
+  app.addHook('onSend', async (_request, reply, payload) => {
+    reply.header('Cache-Control', 'no-store');
+
+    return payload;
+  });
+
+  app.setErrorHandler((error, request, reply) => {
+    const known = error instanceof AdminError || error instanceof MemberError;
+    const status =
+      error instanceof MemberError
+        ? error.status
+        : (error as { statusCode?: number }).statusCode ?? 503;
+    // Anything unexpected is reported as unavailable, without details.
+    const safe = known || status < 500 ? status : 503;
+
+    if (safe === 503) request.log.warn('Admin request could not be completed');
+
+    return reply
+      .code(safe)
+      .type('application/problem+json')
+      .send({
+        type: `urn:circleup:error:${safe}`,
+        status: safe,
+        code: known ? error.code : safe === 503 ? 'DEPENDENCY_UNAVAILABLE' : 'INVALID_REQUEST',
+        title: 'Admin request failed',
+        requestId: request.id,
+      });
+  });
+
+  /** The signed-in member, or a refusal. */
+  function member(request: FastifyRequest): string {
+    const id = dependencies.member ? dependencies.member(request) : memberFor(request)?.userId;
+    if (!id) throw new AdminError(401, 'INVALID_SESSION');
+
+    return id.toLowerCase();
+  }
+
+  /** An admin who holds the reports permission, or a refusal. */
+  function admin(request: FastifyRequest): string {
+    return dependencies.admin
+      ? dependencies.admin(request)
+      : requirePolicyAdmin(request, 'reports', { type: 'global' }).userId.toLowerCase();
+  }
+
+  app.post('/v1/reports', async (request, reply) => {
+    const key = retryKey(request.headers['idempotency-key']);
+
+    return reply.code(201).send(await createReport(pool, member(request), key, request.body));
+  });
+
+  app.get('/v1/admin/reports', async request => {
+    admin(request);
+
+    return listReports(pool, request.query);
+  });
+
+  app.post<{ Params: { reportId: string } }>(
+    '/v1/admin/reports/:reportId/resolve',
+    async request => {
+      const actor = admin(request);
+      const key = retryKey(request.headers['idempotency-key']);
+
+      return decideReport(pool, actor, request.params.reportId, key, request.body);
+    },
+  );
+
+  app.get('/v1/admin/audit', async request => {
+    admin(request);
+
+    return listAudit(pool, request.query);
+  });
+}

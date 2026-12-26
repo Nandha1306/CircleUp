@@ -24,6 +24,7 @@ services:
       - expenses
       - calls
       - events
+      - admin
   identity:
     # All APIs follow this pattern: own image, own certificate and private DNS.
     build: {context: .., dockerfile: services/identity/Dockerfile}
@@ -56,6 +57,13 @@ services:
   expenses:
     build: {context: .., dockerfile: services/expenses/Dockerfile}
     volumes: ["../.tmp/gateway/expenses:/run/tls:ro"]
+    networks: [backend]
+  admin:
+    build: {context: .., dockerfile: services/admin/Dockerfile}
+    volumes: ["../.tmp/gateway/admin:/run/tls:ro"]
+    # Admin stops at startup without its database. Supply it from your shell; never commit values.
+    environment:
+      ADMIN_DATABASE_URL: ${ADMIN_DATABASE_URL:-}
     networks: [backend]
   calls:
     build: {context: .., dockerfile: services/calls/Dockerfile}

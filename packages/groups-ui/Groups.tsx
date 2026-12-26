@@ -12,6 +12,7 @@ import { createNativeClient } from '../realtime-client/native';
 import type { Snapshot } from '../location-ui/model';
 import { memberName, type NamedMember } from '../member-ui/names';
 import { inviteLink } from './invite-link';
+import { Report } from './Report';
 import { inviteShares, inviteTarget } from './invite-share';
 
 /** A circle as the Groups service lists it. */
@@ -81,6 +82,8 @@ type Controls = {
   /** Open this circle, for example when a call from it is answered on another page. */
   openGroup?: string;
   openPoll?: { groupId: string; pollId: string; requestId: number };
+  /** Where reports are sent; without it the report button is not shown. */
+  reportOrigin?: string;
   /** Opens the member's own email, SMS or WhatsApp app. */
   openUrl?: (url: string) => void;
 };
@@ -107,6 +110,7 @@ export function Groups({
   openGroup,
   openPoll,
   openUrl,
+  reportOrigin,
 }: Controls) {
   const [account, switchTo] = useState(1);
 
@@ -136,6 +140,7 @@ export function Groups({
         openGroup,
         openPoll,
         openUrl,
+        reportOrigin,
       }}
     />;
   }
@@ -177,6 +182,7 @@ function Panel({
   openGroup,
   openPoll,
   openUrl,
+  reportOrigin,
 }: Controls & { account: number }) {
   const snapshots = useRef(new ConditionalSnapshots());
   const [groups, setGroups] = useState<Group[]>([]);
@@ -533,6 +539,14 @@ function Panel({
               </React.Fragment>
             );
           })}
+          {session && reportOrigin !== undefined && (
+            <Report
+              key={'report/' + id}
+              {...{ Button, Field, Line, session, members }}
+              origin={reportOrigin}
+              circle={active}
+            />
+          )}
           {owner ? (
             <>
               <Field

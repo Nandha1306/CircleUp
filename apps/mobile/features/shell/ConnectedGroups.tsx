@@ -61,6 +61,7 @@ export function ConnectedGroups({ controller, baseUrl }: { controller: LoginCont
       Expenses={GroupExpenses}
       Calls={GroupCalls}
       openUrl={openUrl}
+      reportOrigin={origin}
       origin={origin}
       webOrigin={process.env.EXPO_PUBLIC_WEB_ORIGIN}
       locationOrigin={origin}
