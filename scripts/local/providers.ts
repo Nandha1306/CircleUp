@@ -74,10 +74,14 @@ export async function startLocalProviders(
   options: {
     webOrigin?: string;
     adminWebOrigin?: string;
+    reuseCertificateDirectory?: string;
   } = {},
 ) {
   if (process.env.NODE_ENV === 'production')
     throw new Error('Local providers cannot run in production');
+  if (options.reuseCertificateDirectory !== undefined && process.env.CIRCLEUP_ANDROID_USB !== '1') {
+    throw new Error('Certificate reuse requires the local Android USB mode');
+  }
   const saved = new Map<string, string | undefined>();
 
   /** Set a variable and remember its old value so it can be restored. */
@@ -86,7 +90,9 @@ export async function startLocalProviders(
     process.env[name] = value;
   };
 
-  const certificate = localCertificates();
+  const certificate = options.reuseCertificateDirectory
+    ? localCertificates(options.reuseCertificateDirectory, true)
+    : localCertificates();
   const tls = mkdtempSync(join(tmpdir(), 'circleup-a05-'));
   writeFileSync(join(tls, 'key.pem'), certificate.read('server-key.pem'));
   writeFileSync(join(tls, 'cert.pem'), certificate.read('server.pem'));

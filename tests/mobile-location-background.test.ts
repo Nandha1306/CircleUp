@@ -1,14 +1,21 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { BackgroundDelivery, type BackgroundPorts } from '../apps/mobile/features/location/background';
-import { createShareTransport, locationGateway, type ShareTransport, type StoredShare } from '../apps/mobile/features/location/transport';
+import {
+  createShareTransport,
+  locationGateway,
+  validShare,
+  type LocationGatewayOptions,
+  type ShareTransport,
+  type StoredShare,
+} from '../apps/mobile/features/location/transport';
 
 const group = '00000000-0000-4000-8000-000000000003';
 const id = '00000000-0000-4000-8000-000000000004';
 const endpoint = 'https://gateway.example.org/v1';
-function fixture() {
+function fixture(gateway = endpoint, options: LocationGatewayOptions = {}) {
   const now = Date.now();
   let record: StoredShare | undefined = {
-    group, id, gateway: endpoint, startedAt: now, endsAt: now + 60_000,
+    group, id, gateway, startedAt: now, endsAt: now + 60_000,
     token: 'test-access-token-not-a-real-session', tokenExpiresAt: now + 120_000,
     sequence: 0, background: true,
   };
@@ -21,7 +28,7 @@ function fixture() {
   const transport: Pick<ShareTransport, 'create' | 'point' | 'stop'> = {
     create: vi.fn(), point: vi.fn(async () => {}), stop: vi.fn(async () => {}),
   };
-  return {now, ports, transport, delivery: new BackgroundDelivery(ports, transport, () => now),
+  return {now, ports, transport, delivery: new BackgroundDelivery(ports, transport, () => now, options),
     point: {latitude: 10, longitude: 20, timestamp: now}, record: () => record,
     change: (patch: Partial<StoredShare>) => { record = {...record!, ...patch}; }};
 }
@@ -80,9 +87,54 @@ describe('A06 HTTPS contract transport', () => {
   it('rejects demo/local/unapproved configuration', () => {
     expect(locationGateway('mock', endpoint, '1')).toBeUndefined();
     expect(locationGateway('gateway', endpoint, '0')).toBeUndefined();
-    for (const value of ['http://example.org/v1', 'https://localhost/v1', 'https://user:secret@example.org/v1']) {
+    for (const value of [
+      'http://example.org/v1', 'https://localhost/v1', 'https://127.0.0.1/v1',
+      'https://user:secret@example.org/v1', 'https://localhost/v1?token=secret',
+      'https://localhost/v2', 'https://10.0.2.2/v1', 'https://[::1]/v1',
+    ]) {
       expect(locationGateway('gateway', value, '1')).toBeUndefined();
     }
+  });
+  it('allows only the exact loopback HTTPS gateway with explicit development USB options', () => {
+    const options = { development: true, usbTest: true };
+    expect(locationGateway('gateway', 'https://localhost:18444/v1', '1', options)).toBe('https://localhost:18444/v1');
+    expect(locationGateway('gateway', 'https://127.0.0.1:18444/v1/', '1', options)).toBe('https://127.0.0.1:18444/v1');
+    expect(locationGateway('gateway', 'https://localhost:18444/v1', '1')).toBeUndefined();
+    expect(locationGateway('gateway', 'https://localhost:18444/v1', '1', { development: false, usbTest: true })).toBeUndefined();
+    expect(locationGateway('gateway', 'https://localhost:18444/v1', '1', { development: true, usbTest: false })).toBeUndefined();
+    expect(locationGateway('gateway', 'http://localhost:18444/v1', '1', options)).toBeUndefined();
+    expect(locationGateway('gateway', 'https://localhost:18444/v1?access_token=x', '1', options)).toBeUndefined();
+    expect(locationGateway('gateway', 'https://elsewhere.example.org/v1', '1', options)).toBe('https://elsewhere.example.org/v1');
+  });
+  it('applies the opt-in to stored shares and the transport factory', async () => {
+    const local = 'https://localhost:18444/v1';
+    const options = { development: true, usbTest: true };
+    const t = fixture(local, options);
+    expect(validShare(t.record()!, t.now)).toBe(false);
+    expect(validShare(t.record()!, t.now, options)).toBe(true);
+    expect(() => createShareTransport(local, vi.fn<typeof fetch>(), options)).not.toThrow();
+    expect(() => createShareTransport(local, vi.fn<typeof fetch>())).toThrow('Verified HTTPS');
+    await t.delivery.deliver(t.point);
+    expect(t.transport.point).toHaveBeenCalledWith(expect.objectContaining({ gateway: local }), t.point, expect.any(AbortSignal));
+  });
+  it('keeps an opted-in local bearer bound to its exact endpoint', async () => {
+    const local = 'https://localhost:18444/v1';
+    const otherLoopback = 'https://127.0.0.1:18444/v1';
+    const options = { development: true, usbTest: true };
+    const t = fixture(otherLoopback, options);
+    const fetcher = vi.fn<typeof fetch>();
+    const api = createShareTransport(local, fetcher, options);
+    await expect(api.point(t.record()!, t.point, new AbortController().signal)).rejects.toThrow('gateway changed');
+    await expect(api.stop(t.record()!)).rejects.toThrow('gateway changed');
+    expect(fetcher).not.toHaveBeenCalled();
+  });
+  it('invalidates a stored USB share when the release build or flag does not opt in', async () => {
+    const local = 'https://127.0.0.1:18444/v1';
+    const t = fixture(local);
+    await t.delivery.deliver(t.point);
+    expect(t.transport.point).not.toHaveBeenCalled();
+    expect(t.record()).toBeUndefined();
+    expect(t.ports.stopNative).toHaveBeenCalled();
   });
   it('uses the Pavi share/point/stop contract with exact sequence and capturedAt fields', async () => {
     const t = fixture();

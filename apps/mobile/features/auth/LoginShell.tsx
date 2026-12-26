@@ -643,7 +643,12 @@ const styles = StyleSheet.create({
   welcomeTitle: { color: '#FFFAF2', fontSize: 28, lineHeight: 35, fontWeight: '600' },
   welcomeFeature: { backgroundColor: '#292823', borderRadius: 12, padding: 12, gap: 4 },
   welcomeFeatureTitle: { color: '#FFFAF2', fontSize: 14, fontWeight: '600' },
-  safe: { flex: 1, backgroundColor: '#F5EFE5' },
+  safe: {
+    flex: 1,
+    backgroundColor: '#F5EFE5',
+    // React Native's core SafeAreaView does not inset Android edge-to-edge content.
+    paddingTop: Platform.OS === 'android' ? (StatusBar.currentHeight ?? 0) : 0,
+  },
   flex: { flex: 1 },
   page: {
     flexGrow: 1,

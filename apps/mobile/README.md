@@ -1,5 +1,7 @@
 # Mobile shell and email login — MO-A01
 
+For the current native build/setup continuation, use [Android APK build and phone setup](../../learning/mobile/08-android-device-build.md). Historical build results below are not current device acceptance.
+
 App icon and launch screen artwork are configured through [Expo app config](app.json).
 See [the icon and splash lesson](../../learning/mobile/07-app-icon-splash.md) for
 asset roles, SDK 58 plugin settings and verification limits. Niviya's visual review

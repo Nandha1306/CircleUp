@@ -1,5 +1,6 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import {
+  locationStartErrorMessage,
   SharingController,
   type LocationBridge,
   type ShareApi,
@@ -9,10 +10,46 @@ import {
   arrivalAlertDisclosure,
   arrivalAlertForSelection,
 } from '../apps/mobile/features/location/arrival-consent';
+import { locationGateway } from '../apps/mobile/features/location/transport';
 
 const group = '00000000-0000-4000-8000-000000000003',
   share = '00000000-0000-4000-8000-000000000004',
   pin = '00000000-0000-4000-8000-000000000005';
+
+describe('A06 local USB gateway boundary', () => {
+  it('requires gateway mode, ready state, and the explicit development-only USB option', () => {
+    const options = { development: true, usbTest: true };
+    expect(locationGateway('gateway', 'https://localhost:18444/v1', '1', options)).toBe(
+      'https://localhost:18444/v1',
+    );
+    expect(locationGateway('gateway', 'https://localhost:18444/v1', '0', options)).toBeUndefined();
+    expect(locationGateway('mock', 'https://localhost:18444/v1', '1', options)).toBeUndefined();
+    expect(locationGateway('gateway', 'https://localhost:18444/v1', '1')).toBeUndefined();
+    expect(
+      locationGateway('gateway', 'https://localhost:18444/v1', '1', {
+        development: false,
+        usbTest: true,
+      }),
+    ).toBeUndefined();
+  });
+});
+
+describe('A06 location start error copy', () => {
+  it('preserves known safe guidance and hides native/provider error text', () => {
+    expect(locationStartErrorMessage(new Error('Location permission is required.'))).toBe(
+      'Location permission is required.',
+    );
+    expect(locationStartErrorMessage(new Error('Sign in again before starting this share.'))).toBe(
+      'Sign in again before starting this share.',
+    );
+    expect(locationStartErrorMessage(new Error('Stop the current share first.'))).toBe(
+      'Stop the current share first.',
+    );
+    const generic = 'Sharing could not start. Keep CircleUp open until Sharing is on, then try again.';
+    expect(locationStartErrorMessage(new Error('Native location provider details'))).toBe(generic);
+    expect(locationStartErrorMessage('Unknown native error details')).toBe(generic);
+  });
+});
 
 function setup(verified = true) {
   let now = Date.now(),

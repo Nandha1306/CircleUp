@@ -1,0 +1,13 @@
+// Local Windows build only: keep generated Ninja/object paths outside the long pnpm path.
+// Use the public AGP DSL instead of editing dependency sources or skipping native tasks.
+gradle.beforeProject { project ->
+    if (project.name == 'expo-modules-core') {
+        project.plugins.withId('com.android.library') {
+            project.extensions.getByName('androidComponents').finalizeDsl { android ->
+                def base = System.getProperty('circleup.cmakeRoot')
+                if (!base) throw new GradleException('circleup.cmakeRoot must name the local CMake staging directory')
+                android.externalNativeBuild.cmake.buildStagingDirectory = new File(base, 'expo-core')
+            }
+        }
+    }
+}
