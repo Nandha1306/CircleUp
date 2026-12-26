@@ -6,9 +6,9 @@ Next: [Notifications learning path](../../notifications/README.md)
 
 README: [Location learning index](README.md)
 
-**APP-US-024 status: Partially implemented.** The Location event-status RPC and
-method-specific mTLS authorization work locally. Production Notifications wiring,
-trusted Identity account status and device acceptance remain pending.
+**APP-US-024 status: Implemented locally.** An arrival now reaches the inbox of
+the other circle members. Deployment of the worker and tests on a real phone
+remain pending. See [the delivery lesson](../../notifications/07-arrival-alerts.md).
 
 ## Before and after
 
@@ -39,7 +39,7 @@ The flow is:
 Before: point -> latest Location snapshot
 After:  point -> locked share -> consented fixed pin snapshot
         -> freshness/accuracy/distance check -> one transactional event
-        -> Location current-status RPC -> (future Notifications adapter)
+        -> Location current-status RPC -> Notifications arrival consumer
           membership/account checks -> preferences -> inbox
 ```
 
@@ -48,11 +48,8 @@ fanout helper was only exercised with mocked callbacks. Now the test suite also
 starts both private RPC servers and connects the existing Notifications Groups
 client across mTLS, while keeping account state and Groups query rows explicit
 fixtures. Separate disposable-PostgreSQL tests verify the actual Location
-validity query and inbox insertion behavior. This remains test readiness only:
-Notifications still has no production consumer, and Identity still has no
-account-status RPC. Replace the account fixture only when that trusted contract
-and implementation are available; connect the helper to production only when
-the consumer is implemented and its workload certificate is provisioned.
+validity query and inbox insertion behavior. The [delivery lesson](../../notifications/07-arrival-alerts.md)
+covers the consumer that now uses these pieces.
 
 ## Stop an active share before logout
 
@@ -303,7 +300,7 @@ bodies or event payloads.
 
 `DELETE /shares/{shareId}/arrival-alert` revokes consent without stopping the
 timed share. Stopping a share, expiry cleanup, member revocation, and a policy
-disable also revoke the alert. Before a future notification insert, Location's
+disable also revoke the alert. Before each notification insert, Location's
 `CheckArrivalEventCurrent` RPC verifies that every identifier matches the
 stored outbox event and alert/share rows, consent is not revoked, the share is
 not stopped or expired, and effective Location policy remains enabled.
@@ -311,9 +308,9 @@ The mandatory fanout adapter must also check the arriving member and each
 recipient's current membership and account status. It checks the arriving member
 before fanout and rechecks both users immediately before every inbox insert.
 
-The Notifications `fanoutArrivalEvent` helper is intentionally not called by
-the production `consumer.ts` or a runtime. If a local/test adapter invokes it,
-it must provide the current-eligibility callback; the helper fails closed when
+The [arrival consumer](../../../services/notifications/src/arrival-consumer.ts) calls
+`fanoutArrivalEvent` for every `location.arrival` event. It must be given a
+current-eligibility callback; the helper fails closed when
 that callback rejects the arriving member or a recipient. It uses Groups
 `ListEligibleGroupMembers(groupId, pageSize, pageToken)` for active, policy-
 eligible group members, excludes the arriving member, and writes an inbox row
@@ -321,22 +318,15 @@ only. The recipient/event unique index makes duplicate inbox insertion harmless.
 The SQL insert also checks `muted_group_ids` at insertion time and returns whether
 it created a row; the fanout count includes only newly inserted inbox rows.
 
-Production delivery is not enabled. The Groups eligible-member RPC and
-method-specific authorization exist, but production mutual-TLS certificates
-and allowlists must be provisioned before Notifications can call them. The
-Location current-event RPC is implemented locally; the Notifications consumer
-adapter that calls it and fans out the outbox event is not implemented here.
-Identity has no current account-status RPC for an arbitrary inbox recipient,
-so account-suspension checks cannot be replaced with client claims or a
-permissive callback.
+Running it outside the local app still needs the worker to be hosted, with its own
+certificate on the Groups, Location and Identity allowlists.
 
 The approved contract and remaining integration gates are recorded in the
 [Location next-phase proposals](../../../docs%20v2/team-tasks/location-next-phase-proposals.md).
 Niviya approved the private RPC structure. `arriving_user_id` maps to the
 existing `location.arrival` v1 field `data.arrivedUserId`; the shared event
-schema was not duplicated or changed. The Notifications stream still does not
-subscribe to `location.events`. Nandha owns the separate trusted account-status
-contract and Identity implementation.
+schema was not duplicated or changed. Notifications reads
+`location.events` with its own consumer group.
 
 The RPC boundary is defined in `internal.proto` and implemented in
 [`arrival-rpc.ts`](../../../services/location/src/arrival-rpc.ts):
@@ -379,10 +369,8 @@ test a same-CA unauthorized caller, and verify certificate rotation by
 restarting with the replacement fingerprint.
 
 The approved team tasks assign Location work to Pavi and put DevOps work on
-hold. Nandha owns the trusted Identity account-status contract and
-implementation. Niviya owns the production Notifications consumer. The
-production certificate approver still needs to be assigned; this branch does
-not provision certificates or add the production adapter.
+hold. The production certificate approver still needs to be
+assigned.
 Mobile consent UI is implemented, but Android compilation, permission/device
 acceptance and real-location testing remain pending.
 
@@ -467,8 +455,7 @@ passed 3 tests with actual Notifications migrations and PostgreSQL inserts: a
 concurrent duplicate creates one event/recipient row, redelivery after a
 partial fanout does not duplicate an earlier row, and the insert-time mute
 check suppresses a recipient even when its earlier preference check was stale.
-These SQL tests exercise their adapter functions directly; they do not add the
-missing Notifications production consumer or Identity account-status RPC.
+These SQL tests exercise their adapter functions directly.
 
 The concurrency assertion in the [inbox readiness test](../../../tests/arrival-inbox-readiness.test.ts)
 collects eight simultaneous insert results:
@@ -502,14 +489,11 @@ ON CONFLICT (event_id,user_id) WHERE event_id IS NOT NULL DO NOTHING
 
 `$2` is the recipient and `$3` is the group. `ON CONFLICT ... DO NOTHING`
 makes the same event/recipient insertion safe on redelivery. The new SQL tests
-verify this adapter behavior only; production event consumption remains a
-separate unfinished flow.
+verify this adapter behavior only.
 
 ## Extend safely
 
-If a production consumer is approved later, add a dedicated adapter that performs
-all of these checks immediately before insertion: current Location alert state,
-current Groups eligibility, current recipient account status, and muted-group
-preference. Provision the mutual-TLS certificate and allowlist out of band.
-Keep the event payload metadata-only and keep notification copy free of
-coordinates or destination labels.
+The consumer checks the current Location alert, Groups membership, account status
+and muted-group preference immediately before insertion. Keep every one of them
+when you change it. Keep the event payload metadata-only and keep notification
+copy free of coordinates or destination labels.
