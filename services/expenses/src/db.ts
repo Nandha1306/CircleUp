@@ -26,7 +26,8 @@ export async function checkExpenseDatabase(pool: pg.Pool) {
       AND to_regclass('expense_policy_overrides') IS NOT NULL
       AND to_regclass('expense_policy_audit') IS NOT NULL
       AND to_regclass('expense_policy_receipts') IS NOT NULL
-      AND to_regclass('expense_policy_revision_seq') IS NOT NULL`,
+      AND to_regclass('expense_policy_revision_seq') IS NOT NULL
+      AND to_regclass('expense_mutation_receipts') IS NOT NULL`,
   );
 
   if (!rows.length) throw new Error('Expense schema unavailable');

@@ -692,7 +692,14 @@ for (const signal of ['SIGINT', 'SIGTERM'] as const)
     void close().then(() => process.exit(0));
   });
 
-if (process.env.CU060_ACCEPTANCE === '1') {
+if (process.env.APP_US_032_ACCEPTANCE === '1') {
+  try {
+    const { verifyExpenseEditDelete } = await import('../../tests/acceptance/expense-edit-delete-live');
+    await verifyExpenseEditDelete(providers, gateway.origin);
+  } finally {
+    await close();
+  }
+} else if (process.env.CU060_ACCEPTANCE === '1') {
   try {
     const { verifyPollWinner } = await import('../../tests/acceptance/poll-winner-live');
     await verifyPollWinner(providers, gateway.origin, eventPool);
