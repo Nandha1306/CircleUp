@@ -11,18 +11,18 @@ The gateway helper now creates the ignored `.tmp` parent before allocating its p
 From the integration checkout, with Docker Desktop running:
 
 ```powershell
-cd D:\fullstack-project\.tmp\release-end-to-end
+# Run from the repository root of your chosen checkout.
 pnpm local:up
 ```
 
 Keep that terminal open. The launcher prints LOCAL_APP_READY after all providers, demo setup and browser listeners are ready. To stop it from another terminal:
 
 ```powershell
-cd D:\fullstack-project\.tmp\release-end-to-end
+# Run from the repository root of your chosen checkout.
 pnpm local:down
 ```
 
-The stop command checks the running instance identifier before stopping its process, removes only that instance's gateway, and stops the circleup-local-app database containers. It does not delete the persistent PostgreSQL volume. If the process is already gone, it only cleans up its recorded gateway and containers.
+The stop command checks the running instance identifier before stopping its process. It validates checkout ownership labels on every target before stopping exact container IDs from the recorded Compose project and gateway. It never deletes volumes or runs Compose down. A missing or legacy runtime record, mismatched instance or another checkout's label fails closed. Containers older than the labels are accepted. A graceful launcher shutdown may remove its own uniquely named gateway.
 
 | Local link | Purpose |
 | --- | --- |
@@ -63,7 +63,10 @@ for (const account of accounts) {
 From [app.mts](../../scripts/local/app.mts):
 
 ```ts
-const providers = await startLocalProviders({ webOrigin: 'http://localhost:5173', adminWebOrigin: 'http://localhost:5174' });
+const providers = await startLocalProviders({
+  webOrigin: `http://localhost:${ports.member}`,
+  adminWebOrigin: `http://localhost:${ports.admin}`,
+});
 ```
 
 The object supplies two exact browser origins. `await` ensures Identity, Groups, Location, Realtime and their private dependencies are initialized before Media is connected. `.mts` explicitly selects a TypeScript ES module, allowing top-level await without changing every package's module format.
@@ -71,7 +74,7 @@ The object supplies two exact browser origins. `await` ensures Identity, Groups,
 Media and Notifications migrations run against their own local databases before their routes start. Each migration and its filename receipt commit together, so restart does not blindly replay an existing table definition. The checked-in migration files remain the source of schema changes.
 
 ```ts
-const gateway = localGateway(urls, providers.tls, providers.clientTls, 18444);
+const gateway = localGateway(urls, providers.tls, providers.clientTls, ports.gateway);
 ```
 
 The shared gateway builder receives actual listener URLs and temporary TLS material. APISIX validates backend certificates and presents its authorized client certificate. The browser apps use relative /v1 requests; the Vite proxy forwards these through verified HTTPS rather than sending requests to mocks.
@@ -108,7 +111,7 @@ The [browser acceptance record](../../docs%20v2/team-tasks/pavi-acceptance-2026-
 
 Identity-policy and aggregate-audit handlers are absent from the release snapshot. The local admin menu omits those unfinished pages rather than substituting mock results. The normal deployed/admin entry retains its existing menu. External email, deployed private storage/queue infrastructure and physical Android behavior remain separate acceptance work.
 
-If a port is busy, stop the owner intentionally before retrying; this launcher does not kill unrelated processes or silently choose another browser port. Inspect `.tmp/local-app.err.log` and `.tmp/local-app.out.log` when started by the assistant in the background. Start from the documented directory because source paths and runtime records are relative to it.
+If a port is busy, use a different instance profile; never stop shared owners to free ports. The launcher checks all requested TCP ports and the LiveKit UDP port before provisioning, and never kills port owners or silently chooses another browser port. Inspect `.tmp/local-app.err.log` and `.tmp/local-app.out.log` when started by the assistant in the background. Start from the documented directory because source paths and runtime records are relative to it.
 
 ## Verification
 
@@ -121,3 +124,48 @@ The realtime transport requires an absolute API origin because it constructs a U
 ## Draft PR verification
 
 On the integration candidate including release Media expiry fix #33, local `pnpm check` passed lint, type checks, contracts, 289 tests (109 opt-in cases skipped) and both builds. `pnpm integration:verify` separately passed 11 actual-provider/gateway/browser/mobile-adapter cases, with one older standalone browser case skipped. Generated screenshots/reports were moved under ignored `.tmp/working-features-evidence` and are excluded from source control. Hosted GitHub Actions were intentionally skipped at Nandha’s request because available Actions time was exhausted. These are local author checks, not independent review or production acceptance.
+
+## Separate acceptance instances (26 December 2026)
+
+Before: fixed ports and a fixed Compose project conflicted with the existing environment.
+After: [runtime-config.ts](../../scripts/local/runtime-config.ts) derives all ports from one validated offset; [app.mts](../../scripts/local/app.mts) passes them to services, browser origins, Redis, the dashboard, gateway and LiveKit webhook. The default project and port numbers stay unchanged when no overrides are supplied.
+
+```powershell
+$env:CIRCLEUP_LOCAL_PROJECT_NAME = 'circleup-pavi-acceptance-20261226'
+$env:CIRCLEUP_LOCAL_PORT_OFFSET = '20000'
+pnpm local:up
+```
+
+```ts
+const ports = Object.fromEntries(
+  Object.entries(defaultPorts).map(([name, port]) => [name, port + portOffset]),
+) as LocalPorts;
+```
+
+`Object.entries` changes an object into name/value pairs. `map` transforms each pair: member port `5173` plus `20000` becomes `25173`. `Object.fromEntries` builds the object again. `as LocalPorts` tells TypeScript its expected shape; it does not validate values at runtime. The preceding checks reject invalid names, negative offsets and ports above `65535`. The mapped type `[K in keyof typeof defaultPorts]: number` means every existing port name must have a numeric value.
+
+Compose prefixes its named PostgreSQL volume with the project name, so this profile uses `circleup-pavi-acceptance-20261226_local-postgres`. No external volume or fixed container name is used. The launcher refuses existing project containers owned by a different checkout before calling Compose up. The volume carries no label, because changing its settings would make Compose offer to recreate it and lose the data. Ownership is stored in the `circleup.local.directory` label. Only reserved `example.test` accounts, sample media and synthetic coordinates are seeded in the isolated databases. Arrival inbox delivery remains unconnected; Teacher Tracking is not enabled.
+
+LiveKit's HTTP mapping uses the configured host port. Its RTC TCP/UDP ports are changed both in its generated configuration and Compose targets, so advertised media ports agree with published ports. The webhook uses the selected host relay port. The separately published combined browser run exercised Calls using fake media devices; physical-device behavior still requires separate acceptance.
+
+The ignored `.tmp/local-app/runtime.json` stores the absolute checkout path, process ID, instance ID, project name and complete ports before provisioning. It adds the unique gateway name once created. A failed startup therefore leaves enough information for targeted cleanup. Keep one running launcher per checkout; use another worktree for another concurrent profile.
+
+From [cleanup.mjs](../../scripts/local/cleanup.mjs):
+
+```js
+for (const container of targets) {
+  if (container.Config.Labels?.['circleup.local.directory'] !== directory) {
+    throw new Error('Runtime resource ownership mismatch; refusing cleanup');
+  }
+}
+```
+
+`?.` means read the property only if labels exist; missing labels produce `undefined`, which means the resource is older than the labels and is accepted. Validation completes for every selected resource before the stop command changes anything. Cleanup selects the recorded gateway name and Compose project, then stops exact inspected IDs. It does not remove containers, networks or volumes. Stale legacy records are deliberately rejected rather than guessing the default project. This is a local ownership safeguard, not protection against someone deliberately changing Docker labels or runtime files.
+
+Run focused checks with `pnpm exec vitest run tests/local-runtime-config.test.ts tests/local-dashboard.test.ts tests/local-cleanup.test.ts`, then `pnpm typecheck`. Expected: configuration defaults/offset validation, dashboard links and access restrictions, and cleanup selection/rejection tests pass. The separately published acceptance evidence records browser results and remaining integration/device limits. Existing historical verification above applies to earlier work, not this new acceptance run.
+
+Exercise: calculate the PostgreSQL port for offset `20000`, then explain why a project name alone cannot fix a host-port conflict. Change the offset in a disposable test and check that the dashboard links follow it without touching an existing runtime.
+
+### Compatibility and restart boundary
+
+Default project and port numbers are unchanged. Containers made before ownership labels existed are accepted, so an older local database keeps working. Another checkout's label is always refused. A runtime record without ports is rejected, so run the old `pnpm local:down` before updating. The preflight also requires infrastructure ports to be free: stopping only the foreground Node process can leave its database/LiveKit ports occupied. Use the recorded instance-specific `local:down` before a later restart of that owned instance. Do not stop an older shared environment to make default ports free; choose another isolated profile instead. One running instance per checkout is supported because the checkout has one runtime record. These constraints need review before treating this launcher as a general replacement for older shared setups.

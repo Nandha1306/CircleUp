@@ -11,6 +11,7 @@ import { randomBytes, randomUUID } from 'node:crypto';
 import { mkdirSync, readFileSync, readdirSync, writeFileSync } from 'node:fs';
 import { join, resolve } from 'node:path';
 import { Agent } from 'node:https';
+import { createSocket } from 'node:dgram';
 import { createServer as probeServer } from 'node:net';
 import { createServer as createViteServer } from 'vite';
 import pg from 'pg';
@@ -24,6 +25,9 @@ import { registerDocs } from '../../services/events/src/swagger';
 import { EventCalls } from '../../services/events/src/calls';
 import { localGateway } from './gateway';
 import { localDashboard } from './dashboard';
+import { localRuntimeConfig } from './runtime-config';
+// @ts-expect-error Shared with the plain-Node stop command, so it has no types.
+import { owns } from './cleanup.mjs';
 import { createService } from '../../packages/server';
 import { register as adminRoutes } from '../../services/admin/src/routes';
 import { register as mediaRoutes } from '../../services/media/src/routes';
@@ -53,17 +57,39 @@ import { ProducerOutbox } from '../../packages/events/producer';
 
 if (process.env.NODE_ENV === 'production') throw new Error('Local app cannot start in production');
 
+const runtimeConfig = localRuntimeConfig();
+const { ports, projectName } = runtimeConfig;
+const instance = randomUUID();
+
 // Fail before provisioning if another application already owns the requested links.
-for (const port of [5173, 5174, 5175, 8110, 18444, 18445]) {
+for (const port of [
+  ports.events,
+  ports.member,
+  ports.admin,
+  ports.dashboard,
+  ports.gateway,
+  ports.webhook,
+  ports.postgres,
+  ports.valkey,
+  ports.livekitHttp,
+  ports.livekitTcp,
+]) {
   await new Promise<void>((resolve, reject) => {
     const probe = probeServer();
-    probe.once('error', () => reject(new Error('Local app port is already in use: ' + port)));
+    probe.once('error', () => reject(new Error('Local app TCP port is already in use: ' + port)));
     probe.listen(port, '127.0.0.1', () => probe.close(() => resolve()));
   });
 }
 
+await new Promise<void>((resolve, reject) => {
+  const probe = createSocket('udp4');
+  probe.once('error', () => reject(new Error('Local app UDP port is already in use: ' + ports.livekitUdp)));
+  probe.bind(ports.livekitUdp, '127.0.0.1', () => probe.close(() => resolve()));
+});
+
 Object.assign(process.env, {
   CIRCLEUP_LOCAL: '1',
+  CIRCLEUP_LOCAL_DIRECTORY: resolve('.'),
   CIRCLEUP_LOCAL_MTLS: '1',
   EVENTS_LOCAL_FIXTURE: '1',
   REALTIME_LOCAL_FIXTURE: '1',
@@ -83,16 +109,60 @@ Object.assign(process.env, {
   CIRCLEUP_LIVEKIT_KEYS: `${liveKitKey}: ${liveKitSecret}`,
   LIVEKIT_API_KEY: liveKitKey,
   LIVEKIT_API_SECRET: liveKitSecret,
-  LIVEKIT_API_URL: 'http://127.0.0.1:7880',
-  CALLS_SIGNALING_URL: 'ws://127.0.0.1:7880',
+  LIVEKIT_API_URL: `http://127.0.0.1:${ports.livekitHttp}`,
+  CALLS_SIGNALING_URL: `ws://127.0.0.1:${ports.livekitHttp}`,
+  CIRCLEUP_LOCAL_POSTGRES_PORT: String(ports.postgres),
+  CIRCLEUP_LOCAL_VALKEY_PORT: String(ports.valkey),
+  CIRCLEUP_LOCAL_LIVEKIT_HTTP_PORT: String(ports.livekitHttp),
+  CIRCLEUP_LOCAL_LIVEKIT_TCP_PORT: String(ports.livekitTcp),
+  CIRCLEUP_LOCAL_LIVEKIT_UDP_PORT: String(ports.livekitUdp),
 });
 
-execFileSync('docker', ['compose', '-f', 'scripts/local/compose.yaml', 'up', '-d', '--wait'], {
+const liveKitWebhookUrl = 'http://host.docker.internal:18445';
+const liveKitTemplate = readFileSync('scripts/local/livekit.yaml', 'utf8');
+
+if ((liveKitTemplate.match(/http:\/\/host\.docker\.internal:18445/g) ?? []).length !== 1) {
+  throw Error('Local LiveKit webhook template is invalid');
+}
+
+const liveKitConfig = join(temporary, `livekit-${randomUUID()}.yaml`);
+writeFileSync(
+  liveKitConfig,
+  liveKitTemplate
+    .replace(liveKitWebhookUrl, `http://host.docker.internal:${ports.webhook}`)
+    .replace('tcp_port: 7881', `tcp_port: ${ports.livekitTcp}`)
+    .replace('udp_port: 7882', `udp_port: ${ports.livekitUdp}`),
+);
+process.env.CIRCLEUP_LOCAL_LIVEKIT_CONFIG = resolve(liveKitConfig);
+
+// Refuse to adopt another checkout's resources, even when its ports are currently free.
+const dockerRead = (...args: string[]) => execFileSync('docker', args, { encoding: 'utf8' }).trim();
+const existingIds = dockerRead('ps', '-aq', '--filter', `label=com.docker.compose.project=${projectName}`);
+for (const id of existingIds.split(/\s+/).filter(Boolean)) {
+  const [container] = JSON.parse(dockerRead('inspect', id));
+  if (!owns(container.Config.Labels, resolve('.'))) {
+    throw Error('Compose project belongs to another runtime: ' + projectName);
+  }
+}
+
+// Persist before provisioning so a failed startup can still be cleaned up safely.
+writeFileSync(join(directory, 'runtime.json'), JSON.stringify({
+  pid: process.pid,
+  instance,
+  directory: resolve('.'),
+  container: null,
+  projectName,
+  ports,
+}));
+
+execFileSync('docker', [
+  'compose', '--project-name', projectName, '-f', 'scripts/local/compose.yaml', 'up', '-d', '--wait',
+], {
   stdio: 'inherit',
   timeout: 120_000,
 });
 
-const base = 'postgres://local_app:local-development-only@127.0.0.1:35434/';
+const base = `postgres://local_app:local-development-only@127.0.0.1:${ports.postgres}/`;
 const bootstrap = new pg.Pool({ connectionString: base + 'circleup_local_identity' });
 
 try {
@@ -127,14 +197,14 @@ Object.assign(process.env, {
   CALLS_TEST_URL: base + 'circleup_calls',
   REALTIME_DATABASE_URL: base + 'circleup_realtime',
   EXPENSES_DATABASE_URL: base + 'circleup_expenses',
-  EVENTS_VALKEY_URL: 'redis://127.0.0.1:36380',
-  REALTIME_TICKETS_URL: 'redis://127.0.0.1:36380/1',
-  REALTIME_REPLAY_URL: 'redis://127.0.0.1:36380/2',
+  EVENTS_VALKEY_URL: `redis://127.0.0.1:${ports.valkey}`,
+  REALTIME_TICKETS_URL: `redis://127.0.0.1:${ports.valkey}/1`,
+  REALTIME_REPLAY_URL: `redis://127.0.0.1:${ports.valkey}/2`,
 });
 
 const providers = await startLocalProviders({
-  webOrigin: 'http://localhost:5173',
-  adminWebOrigin: 'http://localhost:5174',
+  webOrigin: `http://localhost:${ports.member}`,
+  adminWebOrigin: `http://localhost:${ports.admin}`,
 });
 
 process.env.EXPENSES_GROUPS_TARGET = 'localhost:' + providers.membershipPort;
@@ -209,7 +279,7 @@ await peer.ready();
 const objects = new FilePrivateObjects(join(directory, 'objects'));
 const uploads = new UploadStore(mediaPool, objects);
 const reservations = new ReservationStore(mediaPool);
-const events = new ValkeyEvents('redis://127.0.0.1:36380/3');
+const events = new ValkeyEvents(`redis://127.0.0.1:${ports.valkey}/3`);
 const dispatcher = new OutboxDispatcher(mediaPool, events);
 
 const images = new ImageConsumer(
@@ -263,7 +333,7 @@ const eventApp = createService(
   readiness(eventPool, eventPeer),
 );
 
-const eventUrl = (await eventApp.listen({ host: providers.fixtureHost, port: 8110 }))
+const eventUrl = (await eventApp.listen({ host: providers.fixtureHost, port: ports.events }))
   .replace('http:', 'https:')
   .replace('0.0.0.0', '127.0.0.1');
 
@@ -282,10 +352,13 @@ const urls = {
   admin: await address(adminService),
 };
 
-const gateway = localGateway(urls, providers.tls, providers.clientTls, 18444);
+const gateway = localGateway(urls, providers.tls, providers.clientTls, ports.gateway);
+writeFileSync(join(directory, 'runtime.json'), JSON.stringify({
+  pid: process.pid, instance, directory: resolve('.'), container: gateway.container, projectName, ports,
+}));
 
 const relay = webhookRelay(
-  18445,
+  ports.webhook,
   () => gateway.origin,
   readFileSync(join(providers.tls, 'ca.pem')),
 );
@@ -646,7 +719,7 @@ const web = await createViteServer({
   optimizeDeps: { include: ['react/jsx-dev-runtime'] },
   server: {
     host: '127.0.0.1',
-    port: 5173,
+    port: ports.member,
     strictPort: true,
     proxy,
     fs: { allow: [resolve('.')] },
@@ -660,7 +733,7 @@ const admin = await createViteServer({
   cacheDir: resolve('node_modules/.vite/local-admin'),
   server: {
     host: '127.0.0.1',
-    port: 5174,
+    port: ports.admin,
     strictPort: true,
     proxy,
     fs: { allow: [resolve('.')] },
@@ -669,10 +742,11 @@ const admin = await createViteServer({
 
 await web.listen();
 await admin.listen();
-const instance = randomUUID();
-
 const dashboard = await localDashboard({
   instance,
+  port: ports.dashboard,
+  memberPort: ports.member,
+  adminPort: ports.admin,
   mailbox: providers.mailbox,
   authenticator,
   accounts,
@@ -686,16 +760,21 @@ writeFileSync(
     instance,
     directory: resolve('.'),
     container: gateway.container,
+    projectName,
+    ports,
+    composeEnvironment: {
+      CIRCLEUP_LOCAL_LIVEKIT_CONFIG: process.env.CIRCLEUP_LOCAL_LIVEKIT_CONFIG,
+    },
   }),
 );
 
 console.log(
-  'LOCAL_APP_READY http://localhost:5175 | member http://localhost:5173 | admin http://localhost:5174',
+  `LOCAL_APP_READY http://localhost:${ports.dashboard} | member http://localhost:${ports.member} | admin http://localhost:${ports.admin}`,
 );
 
 let closing = false;
 
-/** Stop the local app in order: workers and web pages first, databases last. */
+/** Stop workers and browser listeners before closing service database connections. */
 async function close() {
   if (closing) return;
   closing = true;
