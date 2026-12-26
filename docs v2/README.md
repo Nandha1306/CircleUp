@@ -1,5 +1,12 @@
 # CircleUp documentation baseline
 
+| Document | What it answers |
+| --- | --- |
+| [Story evidence](07-story-evidence.md) | For each of the 58 stories: code, automated test, hand test |
+| [Rules](08-rules.md) | Each rule, its default and the service that checks it |
+| [Decisions](09-decisions.md) | Main choices, reasons and costs |
+| [Threats](10-threats.md) | What could go wrong, how we stop it, what is open |
+
 Use the original [public master Tracker](https://docs.google.com/spreadsheets/d/1QQPGrBOUH8EN3gBO4m1HdLQDOyrNzI8y/edit?gid=1457933889#gid=1457933889) for current statuses and yellow MVP scope. The recovered [full-app schedule](CircleUp%20-%20Full%20App%20Plan%20-%2018%20to%2027%20Dec%202026.xlsx), [individual progress](CircleUp%20-%20Team%20and%20Individual%20Progress.xlsx) and [scheduled progress](CircleUp%20-%20Team%20and%20Individual%20Progress%20-%20Scheduled.xlsx) are preserved planning snapshots. They do not replace the public original or establish task acceptance. See the [schedule lesson](../learning/project-tracking/01-estimated-schedule.md).
 
 For the current owner split, daily targets and coding agent prompts (23 to 28 December 2026), use [Team tasks](team-tasks/README.md).
