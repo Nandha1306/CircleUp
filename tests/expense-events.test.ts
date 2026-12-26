@@ -69,7 +69,7 @@ describe.skipIf(!url || !redisUrl)('expense outbox with PostgreSQL and Valkey', 
   });
 
   beforeEach(async () => {
-    await pool.query('TRUNCATE expense_mutation_receipts,expense_confirmation_receipts,expense_settlements,expense_event_outbox,expense_shares,expenses,expense_ledgers');
+    await pool.query('TRUNCATE expense_mutation_receipts,expense_payment_reminders,expense_confirmation_receipts,expense_settlements,expense_event_outbox,expense_shares,expenses,expense_ledgers');
     await pool.query('TRUNCATE expense_policy_overrides,expense_policy_audit,expense_policy_receipts');
     await pool.query('UPDATE expense_policy SET enabled=true,revision=1');
     await pool.query("SELECT setval('expense_policy_revision_seq',1,true)");

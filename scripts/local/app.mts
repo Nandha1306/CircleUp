@@ -2,6 +2,8 @@ import { EventAnnouncementOutbox } from '../../services/events/src/outbox';
 import { AnnouncementConsumer } from '../../services/notifications/src/announcements';
 import { PollInboxConsumer } from '../../services/notifications/src/poll-inbox';
 import { EligibleMembersGrpc } from '../../services/notifications/src/eligible-members-grpc';
+import { PaymentReminderConsumer } from '../../services/notifications/src/payment-reminders';
+import { ReminderMembership } from '../../services/notifications/src/reminder-membership';
 import { execFileSync } from 'node:child_process';
 import { randomBytes, randomUUID } from 'node:crypto';
 import { mkdirSync, readFileSync, readdirSync, writeFileSync } from 'node:fs';
@@ -307,6 +309,15 @@ const consumer = new RevocationConsumer(
 const expensePublisherPool = createExpensePool();
 const expenseEvents = new EventStream(process.env.EVENTS_VALKEY_URL!, 'expenses.events');
 const expensePublisher = new ProducerOutbox(expensePublisherPool, 'expenses');
+const reminderMembership = new ReminderMembership(
+  'localhost:' + providers.membershipPort,
+  providers.memberTls,
+);
+await reminderMembership.ready();
+const paymentReminders = new PaymentReminderConsumer(
+  process.env.EVENTS_VALKEY_URL!,
+  (groupId, senderId, recipientId) => reminderMembership.canDeliver(groupId, senderId, recipientId),
+);
 const pollEvents = new EventStream(process.env.EVENTS_VALKEY_URL!, 'events.events');
 const pollPublisher = new ProducerOutbox(eventPool, 'events');
 // Local demo sessions can use the member-only Groups roster. Never put a
@@ -350,6 +361,7 @@ const worker = (async () => {
       await expensePublisher.ready();
       await expenseEvents.ready();
       await expensePublisher.tick(body => expenseEvents.publish(body));
+      await paymentReminders.tick();
       await closeDuePolls(eventPool);
       await pollPublisher.ready();
       await pollEvents.ready();
@@ -670,6 +682,8 @@ async function close() {
   stopped = true;
   await worker;
   expenseEvents.close();
+  paymentReminders.close();
+  reminderMembership.close();
   pollEvents.close();
   await expensePublisherPool.end();
   announcements.close(); inbox.close(); pollInbox.close(); pollMembers.close();
@@ -696,6 +710,13 @@ if (process.env.APP_US_032_ACCEPTANCE === '1') {
   try {
     const { verifyExpenseEditDelete } = await import('../../tests/acceptance/expense-edit-delete-live');
     await verifyExpenseEditDelete(providers, gateway.origin);
+  } finally {
+    await close();
+  }
+} else if (process.env.APP_US_035_ACCEPTANCE === '1') {
+  try {
+    const { verifyPaymentReminders } = await import('../../tests/acceptance/payment-reminders-live');
+    await verifyPaymentReminders(providers, gateway.origin, notificationPool);
   } finally {
     await close();
   }

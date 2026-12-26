@@ -136,3 +136,25 @@ export function locationArrivalEvent(value: unknown): LocationArrivalEvent {
 
   return event;
 }
+export interface PaymentReminderEvent {
+  id: string;
+  type: 'expense.reminder_requested';
+  version: 1;
+  source: 'expenses';
+  occurredAt: string;
+  subject: string;
+  requestId: string;
+  data: { groupId: string; reminderId: string; senderId: string; recipientId: string };
+}
+
+/** Check the shared envelope and reminder-specific identity. */
+export function paymentReminderEvent(value: unknown): PaymentReminderEvent {
+  validateEventEnvelope(value);
+  const event = value as PaymentReminderEvent;
+  if (
+    event.type !== 'expense.reminder_requested' || event.source !== 'expenses' ||
+    event.subject !== event.data.reminderId ||
+    event.data.senderId === event.data.recipientId || event.requestId.length > 200
+  ) throw new Error('INVALID_EVENT');
+  return event;
+}

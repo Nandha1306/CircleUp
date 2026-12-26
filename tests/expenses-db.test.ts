@@ -49,7 +49,7 @@ describe.skipIf(!url)('expenses PostgreSQL and HTTP', () => {
   });
 
   beforeEach(async () => {
-    await pool.query('TRUNCATE expense_mutation_receipts, expense_confirmation_receipts, expense_settlements, expense_event_outbox, expense_shares, expenses, expense_ledgers');
+    await pool.query('TRUNCATE expense_mutation_receipts, expense_payment_reminders, expense_confirmation_receipts, expense_settlements, expense_event_outbox, expense_shares, expenses, expense_ledgers');
     await pool.query('UPDATE expense_policy SET enabled=true');
     members.clear();
     calls.length = 0;

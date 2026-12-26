@@ -56,7 +56,10 @@ export type ExpensePage = { items: Expense[]; nextCursor?: string };
 export type SettlementPage = { items: Settlement[]; nextCursor?: string };
 
 /** The server calls the expenses controller needs. */
+export type PaymentReminder = { id: string; recipientId: string; createdAt: string; nextAllowedAt: string };
+
 export interface ExpenseApi {
+  remind(recipientId: string, key: string, signal: AbortSignal): Promise<PaymentReminder>;
   balances(signal: AbortSignal): Promise<Balances>;
   list(cursor: string | undefined, signal: AbortSignal): Promise<ExpensePage>;
   settlements(cursor: string | undefined, signal: AbortSignal): Promise<SettlementPage>;

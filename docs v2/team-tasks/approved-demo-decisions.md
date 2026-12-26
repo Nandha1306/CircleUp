@@ -70,6 +70,10 @@ Reviewer: Nandha. After the preceding work is merged, implement in this order:
    Correct mistakes with a new expense. Keep deleted expenses in history.
 2. **APP-US-035 reminders:** the person owed may remind the person who owes,
    at most once every 24 hours. Inbox only.
+   Mohan approved the API/event contracts, shared Expenses UI and Notifications
+   consumer changes. Enforce the 24-hour limit per circle and sender/recipient
+   pair. Reuse the current ledger's suggested payment pairs to verify who owes
+   whom, and keep repeated requests safe with an idempotency key.
 3. **APP-US-034 teacher split:** a teacher divides a cost among selected
    students in a school group, equally or by amount.
 4. **APP-US-033 parent payment:** a student requests it and a linked parent
