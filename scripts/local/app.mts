@@ -408,7 +408,12 @@ const authenticator = new TOTP({ secret });
 
 try {
   const members = [];
-  for (const account of accounts) members.push(await providers.nativeLogin(account.email));
+  for (const account of accounts) {
+    const member = await providers.nativeLogin(account.email, { displayName: account.name });
+    // Reserved fixtures can already exist in the persistent local database.
+    await member.profile(account.name);
+    members.push(member);
+  }
   const owner = members[0];
   writeFileSync(
     providers.adminGrantsFile,

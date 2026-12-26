@@ -42,6 +42,22 @@ The OTP mailbox captures local messages instead of sending email. The dashboard 
 
 Keys, certificates and the demo admin secret are recreated at startup. Existing browser sessions therefore require sign-in after a restart. Certificates are short-lived local development material; restarting refreshes them. The fixture setup clears OTP cooldown only for the three reserved demo emails in this launcher's own database, so interactive requests can begin immediately. The reserved synthetic admin’s MFA attempt/counter fixture is also reset before browser listeners open, so seeding does not consume the first interactive authenticator code. Ordinary user OTP and MFA rules are unchanged.
 
+## Reserved fixture profile names
+The 26 December browser run found that the dashboard listed three different accounts but their Identity profiles were all called `Member`. Groups correctly returned those stored names, and its UI deliberately replaced that generic label with `Member (id prefix)`. This was fixture setup, not a failed Groups name lookup.
+
+The launcher now initializes and updates only its three reserved synthetic profiles before creating their circle:
+
+```ts
+for (const account of accounts) {
+  const member = await providers.nativeLogin(account.email, { displayName: account.name });
+  // Reserved fixtures can already exist in the persistent local database.
+  await member.profile(account.name);
+  members.push(member);
+}
+```
+
+`await` runs each operation in order: sign in, persist the display name through Identity's existing profile API, then retain the signed-in session for circle setup. The object passed to `nativeLogin` supplies the name for a new account; `member.profile(account.name)` also repairs an already seeded account. No cross-service SQL or real account is changed. The running environment was corrected through the existing Profile screen without restarting its runtime. The same names then appeared in Groups through its ordinary Identity lookup. Ten focused member-name regressions and the root TypeScript check passed. A future launcher startup exercises the updated seeding loop; that restart was deliberately not performed during this acceptance run.
+
 ## Important syntax and startup order
 
 From [app.mts](../../scripts/local/app.mts):
