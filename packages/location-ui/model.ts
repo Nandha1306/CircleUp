@@ -9,6 +9,8 @@ export type Share = {
   latestPointExpiresAt?: string;
 };
 export type Snapshot = {
+  /** A school class: only the teacher sees what students share. */
+  school?: boolean;
   shares: Share[];
   pins: { id: string; userId: string; expiresAt: string; position: Position }[];
 };

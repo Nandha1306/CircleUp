@@ -143,7 +143,9 @@ export async function startMembership(port = 9102) {
  CASE WHEN g.is_disabled THEN 0 WHEN m.role='owner' THEN 2 WHEN m.role='member' THEN 1 ELSE 0 END AS role,
  (SELECT count(*) FROM memberships WHERE group_id=g.id AND status='active')>=(p.settings->>'groupMin')::int AS enough,
  EXISTS(SELECT 1 FROM member_blocks WHERE blocker_id=$2 AND blocked_id=$3) AS "blocksOther",
- EXISTS(SELECT 1 FROM member_blocks WHERE blocker_id=$3 AND blocked_id=$2) AS "blockedByOther"
+ EXISTS(SELECT 1 FROM member_blocks WHERE blocker_id=$3 AND blocked_id=$2) AS "blockedByOther",
+ g.is_school AS school,
+ EXISTS(SELECT 1 FROM class_location_consents c WHERE c.group_id=g.id AND c.child_id=$2) AS "parentAgreedLocation"
  FROM groups g CROSS JOIN LATERAL group_effective_policy(g.region,g.organization_id::text) p LEFT JOIN memberships m ON m.group_id=g.id AND m.user_id=$2 AND m.status='active' WHERE g.id=$1`,
           [call.request.groupId, call.request.userId, call.request.otherUserId || null],
         );
