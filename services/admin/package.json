@@ -1,0 +1,8 @@
+{
+  "name": "@circleup/admin",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "dev": "cd ../.. && pnpm dev admin"
+  }
+}

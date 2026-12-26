@@ -266,7 +266,7 @@ jobs:
       # Continue the remaining service builds if one service fails.
       fail-fast: false
       matrix:
-        service: [identity, groups, realtime, location, media, notifications, expenses, calls, events]
+        service: [identity, groups, realtime, location, media, notifications, expenses, calls, events, admin]
     steps:
       - uses: actions/checkout@v4
         with:
