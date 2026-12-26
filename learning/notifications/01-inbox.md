@@ -66,9 +66,9 @@ DATABASE_URL and both migrations. See the service README for recorded results.
 
 ### Member inbox
 Choose Notifications and Load inbox. More follows the server cursor. The unread count covers loaded pages. Mark read waits for the authenticated PUT before updating the row. Group notices open My circles through WorkspaceNavigation, where membership is checked again. No invitation secret is carried in a notification.
-Preferences replace the entire record. The contract has no GET for preferences, so explicitly choose both channels and all muted circles. Register browser reads an existing PushManager subscription only. No configured subscription means no device request or delivery.
+Preferences replace the entire record. The contract has no GET for preferences, so explicitly choose both channels and all muted circles. Browser notices have their own [lesson 09](09-browser-push.md).
 
-The inbox merges by ID with `merged.set(item.id, previous?.read ? previous : item)`. A read row stays read on overlapping pages. Refresh starts a new map. Each replacement requires fresh confirmation. Browser registration stores only the installation ID locally and submits the existing subscription to the authenticated device endpoint.
+The inbox merges by ID with `merged.set(item.id, previous?.read ? previous : item)`. A read row stays read on overlapping pages. Refresh starts a new map. Each replacement requires fresh confirmation. Browser registration sends a new subscription to the authenticated device endpoint.
 
 ### Combined release browser acceptance
 
@@ -76,7 +76,7 @@ The [release member test](../../tests/release-member-integration.test.ts) create
 
 In [Preferences](../../apps/web/features/notifications/Preferences.tsx), saving calls `confirm(false)` before sending the replacement. The checkbox must be checked again for another save. Both channels require an explicit choice because the API cannot retrieve existing preferences.
 
-In [Inbox](../../apps/web/features/notifications/Inbox.tsx), `navigate('Groups')` uses the shared workspace navigation when an item has a circle ID. The destination checks membership through its normal API. Browser push registration only checks for an existing subscription.
+In [Inbox](../../apps/web/features/notifications/Inbox.tsx), `navigate('Groups')` uses the shared workspace navigation when an item has a circle ID. The destination checks membership through its normal API.
 
 The [shared workspace](../../packages/browser/Workspace.tsx) provides a React context: a value passed from a parent to descendants without adding a parameter to every component between them.
 
