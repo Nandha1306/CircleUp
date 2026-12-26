@@ -200,3 +200,28 @@ The browser matrix above was collected on release `310e856ca311c068ede854cd9c34e
 Review also identified a replacement-login race during awaited logout cleanup. The privacy review branch adds session identity/generation checks and a targeted regression; that review-only follow-up is separate from the already recorded browser cleanup-order test. The follow-up passed [31 focused session regressions](evidence/2026-12-26-pavi/privacy-review-regression.json); the privacy PR records its full validation boundary. The original running checkout and environment are not changed to deploy the review follow-up.
 
 For Niviya's reproduction and sanitized request/response evidence, see [the three Notifications failures](pavi-notifications-handoff-2026-12-26.md). No Notifications implementation is included in these review changes.
+
+
+## Published review changes and targeted integration
+
+All four PRs are drafts targeting `release`; none was merged. Implementation commits were published with the account's GitHub noreply author address after GitHub rejected private-email authorship. Original working changes were preserved byte for byte.
+
+| Scope | Draft PR | Published implementation/evidence commit |
+|---|---|---|
+| privacy | [#109](https://github.com/Nandha1306/CircleUp/pull/109) | `83f684cd20dd504f5a14058d7e17358a4aacf4c4` |
+| profiles | [#110](https://github.com/Nandha1306/CircleUp/pull/110) | `8b30e3aea435071c17da48ec7717caf3af016382` |
+| runtime | [#111](https://github.com/Nandha1306/CircleUp/pull/111) | `b379aeb2beaac378aabef03cd2ca2970e9b66f73` |
+| evidence | [#112](https://github.com/Nandha1306/CircleUp/pull/112) | `2627ecea1d6b0d25df7c184248ade9050d01855f` |
+
+A focused follow-up after publication tested the final reviewed privacy client (`83f684c`) against the existing isolated backend on release `310e856`, using the same two synthetic accounts in separate Chrome contexts. Client assets came from a temporary Vite server at port 27173, transparently routed into the existing authorized member origin 25173; real `/v1` requests continued through the original gateway and services. No API responses were mocked, backend security setting changed, dependency installed, or existing runtime restarted. The temporary server and its browser were closed after testing.
+
+| Scenario | Expected | Actual | Status | Owner | Sanitized evidence |
+|---|---|---|---|---|---|
+| Final reviewed client logout | Active share is removed before session revocation; a peer cannot read it afterwards | Share DELETE204 precedes auth DELETE204; peer snapshot shares is empty | **PASS** | Pavi | [network and peer snapshot](evidence/2026-12-26-pavi/privacy-final-client-browser.json) |
+| Existing environment preserved during publication | Containers, volumes, mounts and original process remain intact | 24 container states/start times unchanged, 10 volumes retained, PID30632 still has original start time | **PASS** | Pavi | [read-only comparison](evidence/2026-12-26-pavi/review-publication-isolation.json) |
+
+The first temporary-origin sign-in was denied HTTP403 by the existing origin checks. A subsequent request hit normal OTP cooldown HTTP429; testing resumed successfully after the cooldown at the authorized origin. These setup attempts did not alter auth controls or data. Synthetic geolocation was used; this does not resolve native-watch or physical-device acceptance. The original 55-scenario matrix remains 49 PASS / 3 FAIL / 2 BLOCKED / 1 NOT TESTED; these focused follow-ups are additional evidence, not a repeated matrix.
+
+All four first-published heads passed 16/16 hosted checks ([recorded check links and head commits](evidence/2026-12-26-pavi/publication-ci.json)). The documentation-only follow-up that adds this evidence will trigger its own checks; the three implementation heads are unchanged. No workflows were manually rerun.
+
+Remaining dependencies: review/approval and the latest documentation-head CI; a future reviewed launcher startup to verify the name-seeding correction on a newly provisioned database; Niviya's fresh-circle recipient integration and three-case retest; Nandha's trusted account-status dependency before production Arrival Alerts; native GPS/physical-device acceptance. Existing runtime reuse intentionally avoids redeploying launcher changes merely to recheck fixtures. No additional unblocked Groups/Location defect was found in the final-client check.
