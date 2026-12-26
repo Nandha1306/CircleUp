@@ -668,7 +668,9 @@ upstream without logging the payload. Only the test harness uses plaintext loopb
   even with email disabled. A muted group suppresses both. Optional member
   email is checked at receipt and before send. External invites use the
   explicit email channel. Required authentication email bypasses preferences.
-  Push preference is stored. No push sender is connected.
+  Browser push is sent by src/browser-push-worker.ts and respects the push
+  preference. Phone push has no sender yet. See
+  [the browser push guide](../../learning/notifications/09-browser-push.md).
 
 src/delivery.ts claims due work with a 60-second lease. Use shorter provider
 deadlines. Transient errors back off for 5 then 10 seconds. Inspect failed

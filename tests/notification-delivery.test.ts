@@ -29,7 +29,7 @@ it('serves local Swagger assets and only notification operations', async () => {
   expect((await app.inject('/docs/swagger-ui-bundle.js')).statusCode).toBe(200);
   const spec = (await app.inject('/docs/openapi.json')).json();
   expect(Object.keys(spec.paths).sort()).toEqual(['/notifications','/notifications/devices/{deviceId}','/notifications/export',
-    '/notifications/preferences','/notifications/{notificationId}/read']);
+    '/notifications/preferences','/notifications/push-key','/notifications/{notificationId}/read']);
   expect(spec.servers[0].url).toBe('/v1');
 });
 
@@ -56,7 +56,8 @@ it('rejects ambiguous platforms and incorrect preference types before SQL',async
     [device,{platform:'web',token:'1234567890123456'}],
     [device,{platform:'web',webPush:{endpoint:'/relative',p256dh:'key',auth:'auth'}}],
     [device,{platform:'web',webPush:{endpoint:'http://example.invalid',p256dh:'key',auth:'auth'}}],
-    [device,{platform:'web',webPush:{endpoint:'https://example.invalid',p256dh:'key',auth:''}}],
+    [device,{platform:'web',webPush:{endpoint:'https://example.invalid',p256dh:'key',auth:'auth'}}],
+    [device,{platform:'web',webPush:{endpoint:'https://fcm.googleapis.com/fcm/send/a',p256dh:'key',auth:''}}],
     [device,{platform:'ios',token:'too short'}],
     [prefs,{email:'false',push:true,mutedGroupIds:[]}],
     [prefs,{email:true,push:true,mutedGroupIds:['invalid']}],
@@ -75,11 +76,11 @@ it('returns stored preferences and sanitizes failures',async () => {
 
 it('replaces mobile credentials on web registration and handles owner conflict',async () => {
   query.mockResolvedValueOnce({rowCount:1}).mockResolvedValueOnce({rowCount:0});
-  const payload = {platform:'web',webPush:{endpoint:'https://example.org',p256dh:'key',auth:'auth'}};
+  const payload = {platform:'web',webPush:{endpoint:'https://fcm.googleapis.com/fcm/send/a',p256dh:'key',auth:'auth'}};
   for (const status of [204,404])
     expect((await app.inject({method:'PUT',url:device,payload})).statusCode).toBe(status);
   expect(query).toHaveBeenCalledWith(expect.stringContaining('notification_devices.user_id=excluded.user_id'),
-    [id,user,'web',null,'https://example.org','key','auth']);
+    [id,user,'web',null,'https://fcm.googleapis.com/fcm/send/a','key','auth']);
 });
 
 const job:Job = {event_id:id,kind:'otp.requested',reference_id:user,attempts:1};

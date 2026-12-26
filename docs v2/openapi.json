@@ -8018,6 +8018,53 @@
         ]
       }
     },
+    "/notifications/push-key": {
+      "get": {
+        "operationId": "getPushKey",
+        "summary": "Read the key browsers need to subscribe",
+        "tags": [
+          "Notifications"
+        ],
+        "x-upstream-port": 8107,
+        "x-use-cases": [
+          "UC-09"
+        ],
+        "description": "The key is public. It is null when browser push is not set up on this server.",
+        "responses": {
+          "200": {
+            "description": "Successful response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "additionalProperties": false,
+                  "required": [
+                    "publicKey"
+                  ],
+                  "properties": {
+                    "publicKey": {
+                      "type": [
+                        "string",
+                        "null"
+                      ]
+                    }
+                  }
+                },
+                "example": {
+                  "publicKey": null
+                }
+              }
+            }
+          },
+          "401": {
+            "$ref": "#/components/responses/Error401"
+          },
+          "503": {
+            "$ref": "#/components/responses/Error503"
+          }
+        }
+      }
+    },
     "/notifications/devices/{deviceId}": {
       "put": {
         "operationId": "upsertPushDevice",

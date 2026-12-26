@@ -5,12 +5,13 @@ RUN corepack enable && pnpm install --frozen-lockfile --filter circleup --filter
 RUN pnpm exec esbuild services/notifications/src/server.ts --bundle --platform=node --format=esm --banner:js="import {createRequire as bundleRequire} from 'node:module'; const require=bundleRequire(import.meta.url);" --outfile=/out/server.mjs
 RUN pnpm exec esbuild services/notifications/src/poll-inbox-worker.ts --bundle --platform=node --format=esm --banner:js="import {createRequire as bundleRequire} from 'node:module'; const require=bundleRequire(import.meta.url);" --outfile=/out/poll-inbox-worker.mjs
 RUN pnpm exec esbuild services/notifications/src/payment-reminder-worker.ts --bundle --platform=node --format=esm --banner:js="import {createRequire as bundleRequire} from 'node:module'; const require=bundleRequire(import.meta.url);" --outfile=/out/payment-reminder-worker.mjs
-RUN node --check /out/server.mjs && node --check /out/poll-inbox-worker.mjs && node --check /out/payment-reminder-worker.mjs
+RUN pnpm exec esbuild services/notifications/src/browser-push-worker.ts --bundle --platform=node --format=esm --banner:js="import {createRequire as bundleRequire} from 'node:module'; const require=bundleRequire(import.meta.url);" --outfile=/out/browser-push-worker.mjs
+RUN node --check /out/server.mjs && node --check /out/poll-inbox-worker.mjs && node --check /out/payment-reminder-worker.mjs && node --check /out/browser-push-worker.mjs
 
 FROM node:24-bookworm-slim
 WORKDIR /app
 ENV NODE_ENV=production
-COPY --from=build /out/server.mjs /out/poll-inbox-worker.mjs /out/payment-reminder-worker.mjs ./
+COPY --from=build /out/server.mjs /out/poll-inbox-worker.mjs /out/payment-reminder-worker.mjs /out/browser-push-worker.mjs ./
 COPY --from=build ["/src/docs v2/internal.proto", "/src/docs v2/valkey-events.schema.json", "./docs v2/"]
 COPY --from=build /src/services/notifications/migrations ./services/notifications/migrations
 USER node

@@ -3,6 +3,7 @@ import type { MemberSession } from '../../packages/member-ui/session';
 import { MemberAlbums } from './features/MemberAlbums';
 import { MemberProfile } from './features/MemberProfile';
 import { Inbox } from './features/notifications/Inbox';
+import { stopBrowserPush } from './features/notifications/browserPush';
 import { Park } from './Park';
 import { browserLocationBridge } from './location-bridge';
 import { GroupEvents } from './features/GroupEvents';
@@ -190,6 +191,9 @@ function MemberWorkspace({ session, token }: { session: MemberSession; token: st
     setReady(true);
     return release;
   }, [session]);
+
+  // The next person on this browser must not get this member's notices.
+  useEffect(() => session.onBeforeLogout(stopBrowserPush), [session]);
 
   if (!ready) return <p role="status">Opening workspace…</p>;
 

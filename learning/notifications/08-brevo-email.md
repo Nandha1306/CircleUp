@@ -1,10 +1,11 @@
 # 08. Identity OTP email through Brevo
 
-[Previous lesson](06-payment-reminders.md) ? [Index](README.md) ? [Next, Identity startup](../services/identity/02-startup-and-http-flow.md)
+[Previous lesson](06-payment-reminders.md) ? [Index](README.md) ? [Next, Browser push](09-browser-push.md)
 
 ## Before and after
 
-The local demo still uses a guarded in-memory mailbox. Previously the
+The local demo uses a guarded in-memory mailbox, unless you add a Brevo key
+(see [real emails on the demo computer](#real-emails-on-the-demo-computer)). Previously the
 standalone server only constructed dependencies for a demo. Now non-local
 Identity requires a configured sender, private transport and database before
 serving requests. No migration, new RPC, event or change to the public OTP API
@@ -52,6 +53,29 @@ emails](https://developers.brevo.com/docs/heterogenous-versions-batch-emails).
 Its example includes one recipient. Single-message deduplication has not been
 verified live. The Notifications adapter's X-CircleUp-Delivery-Key is a custom
 correlation header. Neither path promises exactly-once receipt.
+
+## Real emails on the demo computer
+
+Create a file named `.env.demo.local` in the project folder. Git ignores it. Never
+paste the key into chat, a sheet or a commit.
+
+```text
+BREVO_API_KEY=your-key
+BREVO_SENDER_EMAIL=the-address-you-verified-in-Brevo
+BREVO_SENDER_NAME=CircleUp
+```
+
+Restart with `pnpm local:down` and `pnpm local:up`. [`otp-delivery.ts`](../../scripts/local/otp-delivery.ts)
+then chooses the way for each message:
+
+```ts
+(message.recipient.toLowerCase().endsWith('@example.test') ? mailbox : brevo).send(message)
+```
+
+`condition ? a : b` means "a if true, otherwise b". The demo accounts use the reserved
+ending `@example.test`, which can never receive email, so their codes stay on the local
+dashboard. Every other address gets a real email, and its code never appears on the
+dashboard. If Brevo is down, only real addresses fail. The demo accounts still work.
 
 ## Failures and testing
 

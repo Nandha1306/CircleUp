@@ -202,6 +202,10 @@ jobs:
         env:
           ADMIN_TEST_URL: postgres://event_test:local-events-only@127.0.0.1:5432/circleup_admin
         run: pnpm exec vitest run tests/admin-reports-db.test.ts --maxWorkers=1
+      - name: Browser push
+        env:
+          CU059_TEST_URL: postgres://event_test:local-events-only@127.0.0.1:5432/circleup_inbox
+        run: pnpm exec vitest run tests/browser-push.test.ts --maxWorkers=1
       - name: Arrival alerts from a shared position to the inbox
         env:
           ARRIVAL_LIVE_DATABASE_URL: postgres://event_test:local-events-only@127.0.0.1:5432/circleup_inbox
