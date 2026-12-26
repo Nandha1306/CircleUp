@@ -2,9 +2,12 @@
 
 Previous: [Create and vote](05-polls.md) · [Index](README.md) · Next: [Poll screens](07-poll-screens.md)
 
-CU-075 adds final poll results and live updates. The approved rules are in
+CU-075 adds final poll results, live updates and in-app inbox notifications.
+The approved rules are in
 [the decision record](../../docs%20v2/team-tasks/approved-demo-decisions.md).
-CU-123 will add screens. Inbox delivery waits for Pavi's member-list RPC.
+Web/mobile poll screens are covered in [lesson 07](07-poll-screens.md), and
+inbox fan-out is covered in
+[Notifications lesson 05](../notifications/05-poll-inbox.md).
 
 ## Before and after
 
@@ -100,8 +103,12 @@ returns the saved result and creates no second event.
 
 The publisher sends poll.closed to Valkey. Realtime validates the envelope and
 stores a deduplicated snapshot invalidation. Clients can fetch the authorized
-poll again. The event also carries the information needed for a future inbox
-consumer. Inbox delivery needs Pavi's member-list RPC and is currently pending.
+poll again. The standalone Notifications poll inbox worker consumes the same
+event through a dedicated Valkey consumer group (`notifications-poll-inbox-v1`),
+resolves current active members through Pavi's authenticated mTLS RPC with
+`include_forming: true`, excludes `closedBy` on manual close, and stores one
+inbox row per recipient atomically. See
+[Notifications lesson 05](../notifications/05-poll-inbox.md) for details.
 There is no tie selection, reopening, email or push delivery.
 
 ## Run and verify

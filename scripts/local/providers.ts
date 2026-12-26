@@ -97,6 +97,10 @@ export async function startLocalProviders(
   ]) {
     writeFileSync(join(groupTls, file), certificate.read(from));
   }
+  const notificationTls = mkdtempSync(join(tmpdir(), 'circleup-a05-notifications-'));
+  for (const [file, from] of [
+    ['key.pem', 'notifications-key.pem'], ['cert.pem', 'notifications.pem'], ['ca.pem', 'ca.pem'],
+  ]) writeFileSync(join(notificationTls, file), certificate.read(from));
 
   const frontendPort = await freePort();
   const webOrigin = options.webOrigin ?? `https://127.0.0.1:${frontendPort}`;
@@ -193,6 +197,7 @@ export async function startLocalProviders(
 
   const groupApp = createService('groups', groupRoutes);
   setEnvironment('GROUPS_MEMBERSHIP_TLS_DIR', tls);
+  setEnvironment('GROUPS_MEMBERSHIP_MEMBER_LIST_CLIENT_FINGERPRINTS', certificate.notificationsFingerprint);
   const membership = await startMembership(0);
   setEnvironment('LOCATION_GROUPS_PORT', String(membership.port));
   setEnvironment('LOCATION_GROUPS_TLS_DIR', groupTls);
@@ -441,6 +446,7 @@ export async function startLocalProviders(
     fixtureHost,
     membershipPort: membership.port,
     memberTls: groupTls,
+    notificationTls,
     tls,
     adminGrantsFile,
     identityPool,

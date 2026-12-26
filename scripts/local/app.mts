@@ -1,5 +1,7 @@
 import { EventAnnouncementOutbox } from '../../services/events/src/outbox';
 import { AnnouncementConsumer } from '../../services/notifications/src/announcements';
+import { PollInboxConsumer } from '../../services/notifications/src/poll-inbox';
+import { EligibleMembersGrpc } from '../../services/notifications/src/eligible-members-grpc';
 import { execFileSync } from 'node:child_process';
 import { randomBytes, randomUUID } from 'node:crypto';
 import { mkdirSync, readFileSync, readdirSync, writeFileSync } from 'node:fs';
@@ -319,6 +321,14 @@ const inbox = new AnnouncementConsumer(process.env.EVENTS_VALKEY_URL!, async gro
   if (result.status !== 200) throw Error('Groups roster unavailable');
   return result.body.items.map((member: { userId: string }) => member.userId);
 }, data => announcementOutbox.canDeliverReminder(data));
+const pollMembers = new EligibleMembersGrpc({
+  address: 'localhost:' + providers.membershipPort,
+  caPath: join(providers.notificationTls, 'ca.pem'),
+  certPath: join(providers.notificationTls, 'cert.pem'),
+  keyPath: join(providers.notificationTls, 'key.pem'),
+});
+await pollMembers.ready();
+const pollInbox = new PollInboxConsumer(process.env.EVENTS_VALKEY_URL!, groupId => pollMembers.currentMembers(groupId));
 let rosterReady = false;
 let workerStatus = 'running';
 
@@ -357,6 +367,7 @@ const worker = (async () => {
       });
       // Reclaimed announcements can be waiting before demo login is ready.
       if (rosterReady) await inbox.tick();
+      await pollInbox.tick();
       workerStatus = 'running';
     } catch {
       workerStatus = 'retrying a dependency';
@@ -661,7 +672,7 @@ async function close() {
   expenseEvents.close();
   pollEvents.close();
   await expensePublisherPool.end();
-  announcements.close(); inbox.close();
+  announcements.close(); inbox.close(); pollInbox.close(); pollMembers.close();
   await Promise.all([web.close(), admin.close()]);
   await new Promise<void>(resolve => dashboard.close(() => resolve()));
   relay.close();
@@ -692,6 +703,13 @@ if (process.env.CU060_ACCEPTANCE === '1') {
   try {
     const { verifyPollClosing } = await import('../../tests/acceptance/poll-closing-live');
     await verifyPollClosing(providers, gateway.origin, eventUrl, eventPool);
+  } finally {
+    await close();
+  }
+} else if (process.env.CU075_INBOX_ACCEPTANCE === '1') {
+  try {
+    const { verifyPollInbox } = await import('../../tests/acceptance/poll-inbox-live');
+    await verifyPollInbox(providers, gateway.origin);
   } finally {
     await close();
   }
