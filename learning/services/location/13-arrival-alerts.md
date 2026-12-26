@@ -43,6 +43,17 @@ After:  point -> locked share -> consented fixed pin snapshot
           membership/account checks -> preferences -> inbox
 ```
 
+Readiness tests now cover two additional boundaries. Before these tests, the
+fanout helper was only exercised with mocked callbacks. Now the test suite also
+starts both private RPC servers and connects the existing Notifications Groups
+client across mTLS, while keeping account state and Groups query rows explicit
+fixtures. Separate disposable-PostgreSQL tests verify the actual Location
+validity query and inbox insertion behavior. This remains test readiness only:
+Notifications still has no production consumer, and Identity still has no
+account-status RPC. Replace the account fixture only when that trusted contract
+and implementation are available; connect the helper to production only when
+the consumer is implemented and its workload certificate is provisioned.
+
 ## Stop an active share before logout
 
 Before this change, logout revoked the member session and cleared its access
@@ -368,10 +379,10 @@ test a same-CA unauthorized caller, and verify certificate rotation by
 restarting with the replacement fingerprint.
 
 The approved team tasks assign Location work to Pavi and put DevOps work on
-hold. They do not name an individual owner for the production Notifications
-consumer or the Identity account-status capability, and they do not assign a
-certificate approver. Those owners must be explicitly assigned; this branch
-does not provision certificates or add another team's production adapter.
+hold. Nandha owns the trusted Identity account-status contract and
+implementation. Niviya owns the production Notifications consumer. The
+production certificate approver still needs to be assigned; this branch does
+not provision certificates or add the production adapter.
 Mobile consent UI is implemented, but Android compilation, permission/device
 acceptance and real-location testing remain pending.
 
@@ -406,6 +417,93 @@ were removed afterward. `pnpm contracts`, `pnpm typecheck`, and targeted
 ESLint passed. These results do not establish production certificate
 provisioning, a running Notifications consumer, Identity account-status
 integration or phone acceptance.
+
+### Cross-service readiness test boundary
+
+The new [arrival integration readiness test](../../../tests/arrival-integration-readiness.test.ts)
+starts the actual Groups membership handler and Location arrival RPC on ephemeral
+ports with disposable mTLS certificates. Notifications' existing
+`listEligibleGroupMembers` client calls the real Groups handler. The Groups
+handler's database query is mocked to return a controlled member list, and the
+inbox adapter uses an in-memory event/recipient set. This verifies RPC wiring,
+workload authorization and fanout ordering; it does not validate production
+Groups SQL or the production inbox insert.
+
+The test's current-user adapter makes the Location RPC call, then combines that
+answer with explicit fixture membership and account flags:
+
+```ts
+const result = await rpc(notificationsClient, locationMethod, {
+  eventId: value.id,
+  groupId: value.data.groupId,
+  shareId: value.data.shareId,
+  alertId: value.data.alertId,
+  arrivingUserId: value.data.arrivedUserId,
+});
+return result.current && membership.get(userId) === true && accountActive.get(userId) === true;
+```
+
+`rpc(...)` is the actual private mTLS call. The two `Map` lookups are synthetic
+fixtures: `true` means the test treats that user as currently eligible, while
+`false` models a stale membership or inactive account. They are not responses
+from Identity or a production account-status RPC. The suite also flips a
+fixture after Groups returns candidates to check that fanout skips a member who
+loses membership before insertion. Consent withdrawal and Location share-session
+expiry are represented by synthetic Location validity responses; the separately tested
+Location SQL boundary checks persisted consent, stopped shares and share expiry.
+
+The direct cross-service test command is:
+
+```powershell
+pnpm exec vitest run tests/arrival-integration-readiness.test.ts
+```
+
+It passed 2 tests: successful fixture fanout and denied workloads at both RPC
+boundaries. The [Location validity readiness test](../../../tests/location-arrival-validity-readiness.test.ts)
+passed 6 tests with actual Location migrations and PostgreSQL queries through
+the real mTLS RPC. That evidence covers Location event/share validity and query
+failure mapping. The [inbox readiness test](../../../tests/arrival-inbox-readiness.test.ts)
+passed 3 tests with actual Notifications migrations and PostgreSQL inserts: a
+concurrent duplicate creates one event/recipient row, redelivery after a
+partial fanout does not duplicate an earlier row, and the insert-time mute
+check suppresses a recipient even when its earlier preference check was stale.
+These SQL tests exercise their adapter functions directly; they do not add the
+missing Notifications production consumer or Identity account-status RPC.
+
+The concurrency assertion in the [inbox readiness test](../../../tests/arrival-inbox-readiness.test.ts)
+collects eight simultaneous insert results:
+
+```ts
+const outcomes = await Promise.all(
+  Array.from({ length: 8 }, () => insertArrivalInboxNotification(recipient, event)),
+);
+expect(outcomes.filter(Boolean)).toHaveLength(1);
+```
+
+`Promise.all` waits for all eight database calls. `filter(Boolean)` keeps only
+the calls that actually inserted a row; the other calls return `false` when
+PostgreSQL's event/recipient unique key rejects their duplicate. This test runs
+the real `insertArrivalInboxNotification` SQL against migrated disposable
+PostgreSQL, while the preceding cross-service test's in-memory key set remains
+only a fixture.
+
+The production insert in
+[`arrival.ts`](../../../services/notifications/src/arrival.ts) also checks
+muted groups inside the SQL statement, so a preference change after a caller's
+precheck still blocks the row:
+
+```sql
+WHERE NOT EXISTS (
+  SELECT 1 FROM notification_preferences
+  WHERE user_id=$2 AND $3=ANY(muted_group_ids)
+)
+ON CONFLICT (event_id,user_id) WHERE event_id IS NOT NULL DO NOTHING
+```
+
+`$2` is the recipient and `$3` is the group. `ON CONFLICT ... DO NOTHING`
+makes the same event/recipient insertion safe on redelivery. The new SQL tests
+verify this adapter behavior only; production event consumption remains a
+separate unfinished flow.
 
 ## Extend safely
 

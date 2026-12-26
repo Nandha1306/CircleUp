@@ -36,6 +36,9 @@ For the newly assigned Location phase, see the
 They are proposals only and do not authorize shared-interface or Teacher
 Tracking implementation.
 
+For the release dependency audit and new disposable Arrival Alerts checks, see
+[Pavi's 26 December integration readiness](pavi-arrival-readiness-2026-12-26.md).
+
 The [Pavi/Mohan Android acceptance handoff](pavi-mohan-android-acceptance-2026-12-26.md)
 prepares physical-device checks without retrying compilation. Outstanding
 Teacher Tracking approvals are consolidated in the proposal's
