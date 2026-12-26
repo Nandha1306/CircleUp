@@ -17,6 +17,7 @@ const settlement = { id: 's', fromUserId: 'a', toUserId: 'b', amountMinor: '100'
 
 function setup() {
   const api = {
+    remind: vi.fn<ExpenseApi['remind']>(async () => ({ id: 'r', recipientId: 'b', createdAt: '', nextAllowedAt: '' })),
     balances: vi.fn(async () => ({ currency: 'GBP', balances: [], suggestedPayments: [] })),
     list: vi.fn<ExpenseApi['list']>(async (): Promise<ExpensePage> => ({ items: [expense] })),
     settlements: vi.fn(async () => ({ items: [settlement] })),
@@ -321,5 +322,33 @@ it('sends PUT and DELETE with idempotency keys and reads problem error codes', a
   await expect(api.remove('e', 'del-key-000000001', signal)).rejects.toMatchObject({
     status: 409,
     code: 'EXPENSE_LOCKED',
+  });
+});
+
+describe('payment reminder screen state', () => {
+  it('keeps balances and reuses the key after an uncertain response', async () => {
+    const { api, controller } = setup();
+    await controller.start();
+    const balances = controller.getState().balances;
+    api.remind.mockRejectedValueOnce(new ExpenseRequestError(503));
+    expect(await controller.remind('b')).toBe(false);
+    expect(controller.getState().balances).toBe(balances);
+    expect(controller.getState().notice).toContain('uncertain');
+    expect(await controller.remind('b')).toBe(true);
+    expect(api.remind.mock.calls[0][1]).toBe(api.remind.mock.calls[1][1]);
+    expect(controller.getState().notice).toBe('Payment reminder sent.');
+  });
+
+  it('keeps the ledger visible on cooldown and denial', async () => {
+    const { api, controller } = setup();
+    await controller.start();
+    const balances = controller.getState().balances;
+    api.remind.mockRejectedValueOnce(new ExpenseRequestError(429));
+    expect(await controller.remind('b')).toBe(false);
+    expect(controller.getState().notice).toContain('24 hours');
+    api.remind.mockRejectedValueOnce(new ExpenseRequestError(403));
+    expect(await controller.remind('b')).toBe(false);
+    expect(controller.getState().balances).toBe(balances);
+    expect(controller.getState().notice).toContain('rejected');
   });
 });

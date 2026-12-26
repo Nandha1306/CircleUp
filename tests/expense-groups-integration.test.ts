@@ -108,7 +108,7 @@ describe.skipIf(!database)('Expenses with the real Groups membership RPC', () =>
 
   beforeEach(async () => {
     await groups.query("UPDATE group_scoped_policy SET settings=jsonb_set(settings,'{groupMin}','3') WHERE scope='global'");
-    await expenses.query('TRUNCATE expense_mutation_receipts, expense_confirmation_receipts, expense_settlements, expense_event_outbox, expense_shares, expenses, expense_ledgers');
+    await expenses.query('TRUNCATE expense_mutation_receipts, expense_payment_reminders, expense_confirmation_receipts, expense_settlements, expense_event_outbox, expense_shares, expenses, expense_ledgers');
     await expenses.query('TRUNCATE expense_policy_overrides,expense_policy_audit,expense_policy_receipts');
     await groups.query('DELETE FROM memberships');
     await groups.query('DELETE FROM groups');

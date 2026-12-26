@@ -395,7 +395,7 @@ describe.skipIf(!testUrl)('member export across all eight service databases', ()
       });
       expectNoSecrets(exported, [userB, idempotencyKey, fingerprint, 'Ben only']);
 
-      expect(await exportExpenses(db, emptyUser)).toEqual({ expenses: [], repayments: [] });
+      expect(await exportExpenses(db, emptyUser)).toEqual({ expenses: [], repayments: [], paymentReminders: [] });
     });
   }, 30_000);
 

@@ -8,3 +8,4 @@ Then follow [03. One inbox on web and mobile](03-inbox-clients.md).
 Next, follow [04. Group event announcements](04-announcements.md).
 
 Then follow [05. Poll closure inbox notifications](05-poll-inbox.md).
+Then follow [06. Payment reminders](06-payment-reminders.md).

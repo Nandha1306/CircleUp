@@ -35,7 +35,7 @@ export async function checkDatabaseReady(): Promise<void> {
   await getPool().query(`
     SELECT n.is_read, n.event_id, p.muted_group_ids, d.platform, j.member_id, j.group_id, j.state
     FROM notifications n, notification_preferences p, notification_devices d,
-         notification_delivery j LIMIT 0`);
+         notification_delivery j, payment_reminder_receipts r LIMIT 0`);
 }
 
 /** Close the pool on shutdown. */

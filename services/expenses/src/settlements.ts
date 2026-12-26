@@ -155,19 +155,15 @@ export async function listSettlements(
   }
 }
 
-/** Work out who owes whom from expenses and confirmed settlements. */
-export async function getBalances(
-  pool: pg.Pool,
+/** Read the balance from the caller's transaction, including its policy check. */
+export async function readBalances(
+  client: pg.PoolClient,
   groupId: string,
   currency: string,
   context: PolicyContext = {},
 ) {
   checkedCurrency(currency);
-  const client = await pool.connect();
-
   try {
-    // Every query sees the same committed ledger, including the policy.
-    await client.query('BEGIN ISOLATION LEVEL REPEATABLE READ');
     await assertEnabled(client, context);
 
     const {
@@ -220,14 +216,28 @@ export async function getBalances(
     );
 
     const ledgerSettlements: LedgerSettlement[] = settlements.map(settlementView);
-    const result = calculateBalances(currency, ledgerExpenses, ledgerSettlements);
+    return calculateBalances(currency, ledgerExpenses, ledgerSettlements);
+  } catch (error) {
+    if (error instanceof BalanceError) throw new ExpenseError(503, 'EXPENSES_UNAVAILABLE');
+    throw error;
+  }
+}
 
+/** Read a consistent snapshot for the balance screen. */
+export async function getBalances(
+  pool: pg.Pool,
+  groupId: string,
+  currency: string,
+  context: PolicyContext = {},
+) {
+  const client = await pool.connect();
+  try {
+    await client.query('BEGIN ISOLATION LEVEL REPEATABLE READ');
+    const result = await readBalances(client, groupId, currency, context);
     await client.query('COMMIT');
-
     return result;
   } catch (error) {
     await client.query('ROLLBACK');
-    if (error instanceof BalanceError) throw new ExpenseError(503, 'EXPENSES_UNAVAILABLE');
     throw error;
   } finally {
     client.release();

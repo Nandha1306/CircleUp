@@ -16,6 +16,7 @@ import {
 import { normalizedId, parseExpense } from './split.js';
 import { expensePolicyRoutes } from './policy-routes.js';
 import { memberExport } from './export.js';
+import { parsePaymentReminder, requestPaymentReminder } from './payment-reminders.js';
 
 /** Parts that tests may replace; production builds its own. */
 type Dependencies = {
@@ -243,6 +244,36 @@ export function register(app: FastifyInstance, dependencies: Dependencies = {}) 
         );
 
         return reply.header('Cache-Control', 'no-store').send(result);
+      } catch (error) {
+        return failure(reply, error);
+      }
+    },
+  );
+
+  app.post<{ Params: { groupId: string }; Body: unknown }>(
+    '/v1/groups/:groupId/payment-reminders',
+    async (request, reply) => {
+      try {
+        const senderId = await caller(request);
+        const groupId = normalizedId(request.params.groupId);
+        noQuery(request);
+        const key = idempotencyKey(request);
+        const recipientId = parsePaymentReminder(request.body);
+        if (senderId === recipientId) throw new ExpenseError(400, 'SELF_PAYMENT_REMINDER');
+        const actor = await authorize(groupId, senderId);
+        const recipient = await authorize(groupId, recipientId);
+        if (recipient.currency !== actor.currency) {
+          throw new ExpenseError(503, 'GROUP_CURRENCY_UNAVAILABLE');
+        }
+        if (recipient.region !== actor.region || recipient.organizationId !== actor.organizationId) {
+          throw new ExpenseError(503, 'GROUP_POLICY_CONTEXT_UNAVAILABLE');
+        }
+        if (!pool) throw new ExpenseError(503, 'EXPENSES_UNAVAILABLE');
+        const result = await requestPaymentReminder(pool, {
+          groupId, senderId, recipientId, key, currency: actor.currency,
+          context: actor, requestId: request.id,
+        });
+        return reply.header('Cache-Control', 'no-store').code(201).send(result.reminder);
       } catch (error) {
         return failure(reply, error);
       }

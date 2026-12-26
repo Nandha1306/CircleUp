@@ -635,6 +635,76 @@
           "format": "uuid"
         },
         "type": {
+          "const": "expense.reminder_requested"
+        },
+        "version": {
+          "const": 1
+        },
+        "source": {
+          "const": "expenses"
+        },
+        "occurredAt": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "subject": {
+          "type": "string",
+          "format": "uuid"
+        },
+        "requestId": {
+          "type": "string",
+          "minLength": 1
+        },
+        "data": {
+          "type": "object",
+          "properties": {
+            "groupId": {
+              "type": "string",
+              "format": "uuid"
+            },
+            "reminderId": {
+              "type": "string",
+              "format": "uuid"
+            },
+            "senderId": {
+              "type": "string",
+              "format": "uuid"
+            },
+            "recipientId": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          "required": [
+            "groupId",
+            "reminderId",
+            "senderId",
+            "recipientId"
+          ],
+          "additionalProperties": false
+        }
+      },
+      "required": [
+        "id",
+        "type",
+        "version",
+        "source",
+        "occurredAt",
+        "subject",
+        "requestId",
+        "data"
+      ],
+      "additionalProperties": false,
+      "description": "A creditor requested an inbox reminder for a current suggested payment."
+    },
+    {
+      "type": "object",
+      "properties": {
+        "id": {
+          "type": "string",
+          "format": "uuid"
+        },
+        "type": {
           "const": "settlement.confirmed"
         },
         "version": {
@@ -2668,6 +2738,21 @@
         "result": "winner",
         "winnerOptionId": "00000000-0000-4000-8000-000000000003",
         "closedBy": null
+      }
+    },
+    {
+      "id": "00000000-0000-4000-8000-000000000112",
+      "type": "expense.reminder_requested",
+      "version": 1,
+      "source": "expenses",
+      "occurredAt": "2027-01-15T12:00:00Z",
+      "subject": "00000000-0000-4000-8000-000000000003",
+      "requestId": "demo-123",
+      "data": {
+        "groupId": "00000000-0000-4000-8000-000000000001",
+        "reminderId": "00000000-0000-4000-8000-000000000003",
+        "senderId": "00000000-0000-4000-8000-000000000004",
+        "recipientId": "00000000-0000-4000-8000-000000000005"
       }
     }
   ]

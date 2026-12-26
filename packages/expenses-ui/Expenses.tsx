@@ -317,16 +317,20 @@ function ExpensePanel(props: GroupExpensesProps) {
       })}
       <Line text="Suggested payments" />
       {state.balances.suggestedPayments.length === 0 && <Line text="No payments suggested." />}
-      {state.balances.suggestedPayments.map((payment, index) => <Line
-        key={index}
-        text={
-          name(payment.fromUserId) +
-          ' → ' +
-          name(payment.toUserId) +
-          ' · ' +
-          moneyLabel(currency, payment.amountMinor)
-        }
-      />)}
+      {state.balances.suggestedPayments.map(payment => <React.Fragment
+        key={payment.fromUserId + '/' + payment.toUserId}
+      >
+        <Line text={
+          name(payment.fromUserId) + ' → ' + name(payment.toUserId) +
+          ' · ' + moneyLabel(currency, payment.amountMinor)
+        } />
+        {payment.toUserId === selfId &&
+          members.some(member => member.userId === payment.fromUserId) && <Button
+            label={'Remind ' + name(payment.fromUserId)}
+            press={() => { void controller.remind(payment.fromUserId); }}
+            disabled={state.saving}
+          />}
+      </React.Fragment>)}
       <Line text="Payment history" />
       {state.settlements.length === 0 && <Line text="No payments recorded yet." />}
       {state.settlements.map(payment => <React.Fragment key={payment.id}>
