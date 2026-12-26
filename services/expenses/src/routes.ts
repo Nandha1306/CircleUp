@@ -16,6 +16,8 @@ import {
 import { normalizedId, parseExpense } from './split.js';
 import { expensePolicyRoutes } from './policy-routes.js';
 import { memberExport } from './export.js';
+import { startErasure } from '../../../packages/member-auth/erasure.js';
+import { eraseMember } from './erasure.js';
 
 /** Parts that tests may replace; production builds its own. */
 type Dependencies = {
@@ -129,6 +131,8 @@ export function register(app: FastifyInstance, dependencies: Dependencies = {}) 
   const membership = dependencies.membership ?? client!.membership;
 
   app.addHook('onClose', async () => client?.close());
+
+  if (pool) startErasure(app, 'expenses', member => eraseMember(pool, member.userId));
 
   app.register(cors, {
     origin: [

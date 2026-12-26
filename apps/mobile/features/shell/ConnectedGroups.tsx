@@ -16,6 +16,7 @@ import { GroupCalls } from '../calls/GroupCalls';
 import { ParentLinking } from '../../../../packages/member-ui/guardians';
 import { controllerGuardianApi } from '../auth/parent-links';
 import { ExportMyData } from './ExportMyData';
+import { DeleteMyAccount } from './DeleteMyAccount';
 
 /** The circles area for a signed-in member, with parent links and the family list below it. */
 export function ConnectedGroups({ controller, baseUrl }: { controller: LoginController; baseUrl: string }) {
@@ -83,6 +84,14 @@ export function ConnectedGroups({ controller, baseUrl }: { controller: LoginCont
         calls: origin,
         events: origin,
       }}
+    />
+    <DeleteMyAccount
+      sessionKey={guardianEpoch}
+      identityOrigin={origin}
+      groupsOrigin={origin}
+      session={session}
+      signedOut={notice => controller.endForDeletion(notice)}
+      current={() => controller.sessionEpoch === guardianEpoch}
     />
     <Family
       embedded

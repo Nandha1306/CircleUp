@@ -6,6 +6,8 @@ import { createGroup, listGroups, getGroupById } from './repositories/group.repo
 
 import { checkDatabaseConnection, getPool } from './db.js';
 import { memberExport } from './export.js';
+import { startErasure } from '../../../packages/member-auth/erasure.js';
+import { eraseMember } from './erasure.js';
 import { actor, registerActions } from './actions.js';
 import { installMembers, memberMode } from '../../../packages/member-auth/requests.js';
 import { producerEnabled } from '../../../packages/events/producer.js';
@@ -65,6 +67,7 @@ export function register(app: FastifyInstance) {
   });
 
   registerActions(app);
+  startErasure(app, 'groups', member => eraseMember(getPool(), member.userId, member.email));
 
   // 1. Create Group
   app.post<{ Body: CreateGroupBody }>(

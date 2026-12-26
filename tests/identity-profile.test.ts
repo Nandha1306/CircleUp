@@ -21,7 +21,7 @@ function setup() {
   };
   const app = Fastify();
   register(app, {
-    registration: { ready: vi.fn(), issue: vi.fn(), verify: vi.fn() },
+    registration: { ready: vi.fn(), issue: vi.fn(), verify: vi.fn(), confirmCode: vi.fn() },
     sessions, session: vi.fn(), delivery: { send: vi.fn() },
     webOrigin: 'https://web.example', profile: new ProfileService(repository),
   });

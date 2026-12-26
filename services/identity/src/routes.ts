@@ -26,6 +26,7 @@ import type { GuardianService } from './guardians/service.js';
 import { registerGuardians } from './guardians/routes.js';
 import { parseScope, parseUpdate, type IdentityPolicies } from './policies.js';
 import type { TeacherService } from './teachers.js';
+import type { AccountDeletions } from './deletions.js';
 import { memberExport } from './export.js';
 import { policyMatch } from '../../../packages/server/policy-http.js';
 
@@ -42,6 +43,7 @@ export interface IdentityDependencies {
   guardians?: GuardianService;
   policies?: IdentityPolicies;
   teachers?: TeacherService;
+  deletions?: AccountDeletions;
   pool?: Pool;
 }
 
@@ -366,6 +368,68 @@ export function register(app: FastifyInstance, dependencies?: IdentityDependenci
     }
 
     return memberExport(dependencies.pool, identity.accountId);
+  });
+
+  // Read whether this account has a scheduled deletion. Waiting teens may call this.
+  app.get('/v1/auth/deletion', async request => {
+    if (!dependencies?.sessions || !dependencies.deletions) {
+      throw new IdentityError(503, 'DEPENDENCY_UNAVAILABLE', 'Account deletion is unavailable');
+    }
+
+    const identity = await dependencies.sessions.authenticateWaiting(memberCredential(request));
+
+    return dependencies.deletions.status(identity.accountId);
+  });
+
+  // Confirm with a fresh email code, then schedule deletion in 7 days and sign out everywhere.
+  app.post<{ Body: { code: string } }>(
+    '/v1/auth/deletion',
+    {
+      preValidation: async request => assertProperties(request.body, ['code']),
+      schema: {
+        body: {
+          type: 'object',
+          required: ['code'],
+          additionalProperties: false,
+          properties: {
+            code: { type: 'string', pattern: '^[0-9]{6}$' },
+          },
+        },
+      },
+    },
+    async (request, reply) => {
+      if (!dependencies?.sessions || !dependencies.deletions) {
+        throw new IdentityError(503, 'DEPENDENCY_UNAVAILABLE', 'Account deletion is unavailable');
+      }
+
+      const client = sessionClient(request, dependencies.webOrigin!, dependencies.adminWebOrigin);
+      const identity = await dependencies.sessions.authenticateWaiting(
+        accessCredential(request, client),
+      );
+
+      await dependencies.registration.confirmCode(identity.email, request.body.code);
+      const result = await dependencies.deletions.schedule(identity.accountId, request.id);
+
+      if (client === 'web') clearSession(reply);
+
+      return result;
+    },
+  );
+
+  // Cancel a scheduled deletion while the 7-day wait has not passed.
+  app.delete('/v1/auth/deletion', async (request, reply) => {
+    if (!dependencies?.sessions || !dependencies.deletions) {
+      throw new IdentityError(503, 'DEPENDENCY_UNAVAILABLE', 'Account deletion is unavailable');
+    }
+
+    const client = sessionClient(request, dependencies.webOrigin!, dependencies.adminWebOrigin);
+    const identity = await dependencies.sessions.authenticateWaiting(
+      accessCredential(request, client),
+    );
+
+    await dependencies.deletions.cancel(identity.accountId);
+
+    return reply.code(204).send();
   });
 
   // Change my display name.

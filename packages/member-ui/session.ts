@@ -52,6 +52,9 @@ export class MemberSession {
   identity?: MemberIdentity;
   waitingIdentity?: MemberIdentity;
 
+  /** Why the app signed the member out, shown on the sign-in form. */
+  endedNotice?: string;
+
   /** Changes each time the login is disposed, so late answers can be recognised. */
   get sessionEpoch(): number {
     return this.generation;
@@ -104,11 +107,18 @@ export class MemberSession {
       });
 
       if (!response.ok) {
+        // Only the status 409 problem body is read, to explain an account that is being erased.
+        const erasing =
+          response.status === 409 &&
+          (await response.json().catch(() => undefined))?.code === 'ACCOUNT_BEING_ERASED';
+
         const error = Object.assign(
           new Error(
-            response.status === 429
-              ? 'Wait before requesting another code.'
-              : 'Identity request denied or unavailable.',
+            erasing
+              ? 'This account is being deleted. You can register again when it is finished.'
+              : response.status === 429
+                ? 'Wait before requesting another code.'
+                : 'Identity request denied or unavailable.',
           ),
           { status: response.status },
         );
@@ -205,6 +215,7 @@ export class MemberSession {
 
     const identity = readMemberIdentity(result.accessToken);
 
+    this.endedNotice = undefined;
     this.identity = result.accountState === 'WAITING_FOR_PARENT' ? undefined : identity;
     this.waitingIdentity = result.accountState === 'WAITING_FOR_PARENT' ? identity : undefined;
     this.token = result.accessToken;
@@ -307,6 +318,12 @@ export class MemberSession {
     } finally {
       this.dispose();
     }
+  }
+
+  /** Forget a login that the server already revoked, and say why on the sign-in form. */
+  endWithNotice(notice: string): void {
+    this.endedNotice = notice;
+    this.dispose();
   }
 
   /** Account disposal invalidates pending callbacks; native persistence belongs to the owning auth feature. */

@@ -333,6 +333,185 @@
         }
       }
     },
+    "/auth/deletion": {
+      "get": {
+        "operationId": "getAccountDeletion",
+        "summary": "Read whether account deletion is scheduled",
+        "tags": [
+          "Identity"
+        ],
+        "x-upstream-port": 8101,
+        "description": "Also works for a teen who is waiting for a parent. eraseAt is present only when scheduled. Responses are no-store.",
+        "security": [
+          {
+            "bearerAuth": []
+          },
+          {
+            "webSession": []
+          }
+        ],
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/ProfileClient"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Deletion status; Cache-Control: no-store",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "additionalProperties": false,
+                  "required": [
+                    "scheduled"
+                  ],
+                  "properties": {
+                    "scheduled": {
+                      "type": "boolean"
+                    },
+                    "eraseAt": {
+                      "type": "string",
+                      "format": "date-time"
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "401": {
+            "$ref": "#/components/responses/Error401"
+          },
+          "403": {
+            "$ref": "#/components/responses/Error403"
+          },
+          "503": {
+            "$ref": "#/components/responses/Error503"
+          }
+        }
+      },
+      "post": {
+        "operationId": "scheduleAccountDeletion",
+        "summary": "Schedule account deletion in 7 days",
+        "tags": [
+          "Identity"
+        ],
+        "x-upstream-port": 8101,
+        "description": "Needs a new code requested with /auth/otp/request for the signed-in email. Signs the account out everywhere and clears web session cookies. Repeating keeps the first date. A wrong code is 401 INVALID_OTP and counts as a failed attempt. Also works for a teen who is waiting for a parent.",
+        "security": [
+          {
+            "bearerAuth": []
+          },
+          {
+            "webSession": []
+          }
+        ],
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/ProfileClient"
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "additionalProperties": false,
+                "required": [
+                  "code"
+                ],
+                "properties": {
+                  "code": {
+                    "type": "string",
+                    "pattern": "^[0-9]{6}$"
+                  }
+                }
+              },
+              "example": {
+                "code": "012345"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Deletion scheduled; the caller is signed out",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "additionalProperties": false,
+                  "required": [
+                    "scheduled"
+                  ],
+                  "properties": {
+                    "scheduled": {
+                      "type": "boolean"
+                    },
+                    "eraseAt": {
+                      "type": "string",
+                      "format": "date-time"
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/Error400"
+          },
+          "401": {
+            "$ref": "#/components/responses/Error401"
+          },
+          "403": {
+            "$ref": "#/components/responses/Error403"
+          },
+          "503": {
+            "$ref": "#/components/responses/Error503"
+          }
+        }
+      },
+      "delete": {
+        "operationId": "cancelAccountDeletion",
+        "summary": "Keep an account that is waiting to be deleted",
+        "tags": [
+          "Identity"
+        ],
+        "x-upstream-port": 8101,
+        "description": "Allowed only while the 7-day wait has not passed; afterwards 409 DELETION_STARTED. Succeeds when nothing is scheduled. Also works for a teen who is waiting for a parent.",
+        "security": [
+          {
+            "bearerAuth": []
+          },
+          {
+            "webSession": []
+          }
+        ],
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/ProfileClient"
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "The account will be kept"
+          },
+          "401": {
+            "$ref": "#/components/responses/Error401"
+          },
+          "403": {
+            "$ref": "#/components/responses/Error403"
+          },
+          "409": {
+            "$ref": "#/components/responses/Error409"
+          },
+          "503": {
+            "$ref": "#/components/responses/Error503"
+          }
+        }
+      }
+    },
     "/auth/guardianship": {
       "get": {
         "operationId": "getGuardianship",

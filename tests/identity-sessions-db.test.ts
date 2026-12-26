@@ -340,6 +340,7 @@ describe.skipIf(process.env.IDENTITY_DB_TEST !== '1')(
           ready: async () => registration.ready(),
           issue: email => registration.issue(email),
           verify: async () => result,
+          confirmCode: async () => {},
         },
         sessions,
         delivery: { send: async () => {} },
