@@ -40,3 +40,7 @@ The approved main features and physical-phone acceptance come first. Photo
 delete, folders and CU-074 poll APIs are now in release. CU-075's close API and
 event are approved in the decision record. CU-123, CU-060 and expense stories
 follow its stated order; do not revive older missing-contract assumptions.
+
+[Pavi?s isolated Groups/Location acceptance record ? 26 December](pavi-acceptance-2026-12-26.md) records the exact release candidate, local runtime profile, browser results, local fixes and remaining owner handoffs.
+
+[Notifications handoff for Niviya](pavi-notifications-handoff-2026-12-26.md) contains the three fresh-circle failures, reproduction steps and passing seeded controls.

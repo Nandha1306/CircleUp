@@ -1,0 +1,62 @@
+{
+  "id": "logout-client-fix-browser-retest",
+  "ok": true,
+  "result": {
+    "mutations": [
+      {
+        "path": "/v1/auth/session/refresh",
+        "method": "POST",
+        "status": 401
+      },
+      {
+        "path": "/v1/auth/otp/request",
+        "method": "POST",
+        "status": 202
+      },
+      {
+        "path": "/v1/auth/otp/verify",
+        "method": "POST",
+        "status": 200
+      },
+      {
+        "path": "/v1/realtime/tickets",
+        "method": "POST",
+        "status": 201
+      },
+      {
+        "path": "/v1/realtime/tickets",
+        "method": "POST",
+        "status": 201
+      },
+      {
+        "path": "/v1/groups/44a30ac3-972c-4833-a4e6-4da136f3efb5/location/shares",
+        "method": "POST",
+        "status": 201
+      },
+      {
+        "path": "/v1/groups/44a30ac3-972c-4833-a4e6-4da136f3efb5/location/shares/13559a05-81ea-41a4-86bb-d1c15d498c4f/point",
+        "method": "PUT",
+        "status": 204
+      },
+      {
+        "path": "/v1/groups/44a30ac3-972c-4833-a4e6-4da136f3efb5/location/shares/13559a05-81ea-41a4-86bb-d1c15d498c4f/point",
+        "method": "PUT",
+        "status": 204
+      },
+      {
+        "path": "/v1/groups/44a30ac3-972c-4833-a4e6-4da136f3efb5/location/shares/13559a05-81ea-41a4-86bb-d1c15d498c4f",
+        "method": "DELETE",
+        "status": 204
+      },
+      {
+        "path": "/v1/auth/session",
+        "method": "DELETE",
+        "status": 204
+      }
+    ],
+    "snapshot": {
+      "shares": [],
+      "pins": []
+    }
+  }
+}

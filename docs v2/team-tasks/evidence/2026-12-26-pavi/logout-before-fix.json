@@ -1,0 +1,62 @@
+{
+  "id": "logout-active-share-synthetic-provider",
+  "ok": true,
+  "result": {
+    "snapshot": {
+      "shares": [
+        {
+          "id": "e9c394ac-16c5-4503-ba3b-bbcfdfea18e4",
+          "userId": "25926a44-baae-4010-99e8-3bccf44cfeaf",
+          "endsAt": "2026-12-26T08:00:43.539Z",
+          "latestPoint": {
+            "latitude": 0.0012,
+            "sequence": 1798271923592,
+            "longitude": 0.0012,
+            "capturedAt": "2026-12-26T07:58:43.591Z"
+          },
+          "latestPointExpiresAt": "2026-12-26T07:59:43.709Z"
+        }
+      ],
+      "pins": []
+    },
+    "authMutations": [
+      {
+        "path": "/v1/auth/session",
+        "method": "DELETE",
+        "status": 204
+      }
+    ],
+    "locationMutations": [
+      {
+        "path": "/v1/groups/44a30ac3-972c-4833-a4e6-4da136f3efb5/location/shares",
+        "method": "POST",
+        "status": 201
+      },
+      {
+        "path": "/v1/groups/44a30ac3-972c-4833-a4e6-4da136f3efb5/location/shares/9ecdefac-404a-46fe-8399-ad5896bc9b31",
+        "method": "DELETE",
+        "status": 204
+      },
+      {
+        "path": "/v1/groups/44a30ac3-972c-4833-a4e6-4da136f3efb5/location/shares/9ecdefac-404a-46fe-8399-ad5896bc9b31",
+        "method": "DELETE",
+        "status": 204
+      },
+      {
+        "path": "/v1/groups/44a30ac3-972c-4833-a4e6-4da136f3efb5/location/shares",
+        "method": "POST",
+        "status": 201
+      },
+      {
+        "path": "/v1/groups/44a30ac3-972c-4833-a4e6-4da136f3efb5/location/shares/e9c394ac-16c5-4503-ba3b-bbcfdfea18e4/point",
+        "method": "PUT",
+        "status": 204
+      },
+      {
+        "path": "/v1/groups/44a30ac3-972c-4833-a4e6-4da136f3efb5/location/shares/e9c394ac-16c5-4503-ba3b-bbcfdfea18e4/point",
+        "method": "PUT",
+        "status": 204
+      }
+    ]
+  }
+}
