@@ -1,7 +1,7 @@
 # Implementation draft: tasks for 27 December 2026
 
-**Status on 27 December:** tasks 1, 2, 3, 5 and 6 are merged (#129, #130, #131, #134, #133).
-Task 4 is built in #132, with green checks, but **not merged**. Hand tests are not run. The code
+**Status on 27 December:** all six tasks are merged (#129 to #134).
+ Hand tests are not run. The code
 below was the draft; the merged code is the truth where they differ. All open work is in
 [pending-tasks.md](pending-tasks.md).
 

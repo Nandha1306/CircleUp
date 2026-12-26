@@ -1,6 +1,6 @@
 # CircleUp: everything the project still needs
 
-**Updated:** 27 December 2026 · **Demo:** 28 December 2026 · **Code:** branch `release`, after PRs #129, #130, #131, #133 and #134
+**Updated:** 27 December 2026 · **Demo:** 28 December 2026 · **Code:** branch `release`, after PRs #129, #130, #131, #132, #133 and #134
 
 The main features are built and merged into `release`. A few smaller parts are missing, and
 nothing is deployed on the internet yet. This file lists all of it.
@@ -14,10 +14,7 @@ nothing is deployed on the internet yet. This file lists all of it.
 | Report a photo, and an admin can remove it | [#131](https://github.com/Nandha1306/CircleUp/pull/131) |
 | Documents: story evidence, rules, decisions, threats | [#133](https://github.com/Nandha1306/CircleUp/pull/133) |
 | Demo script and corrected handbook | [#134](https://github.com/Nandha1306/CircleUp/pull/134) |
-
-**Waiting:** inbox notices for new expenses, confirmed payments and new photos are built in
-[#132](https://github.com/Nandha1306/CircleUp/pull/132). Its checks passed, but it is **not merged**.
-Somebody must merge it on GitHub before 6 pm, or it waits until after the demo.
+| Inbox notices for new expenses, confirmed payments and new photos | [#132](https://github.com/Nandha1306/CircleUp/pull/132) |
 
 | Your question | Go to |
 |---|---|
@@ -80,7 +77,7 @@ If the phone build fails, we show the demo in browsers only.
 | # | Task | Who | Result |
 |---|---|---|---|
 | 12 | Rehearse the [demo script](../../learning/demo/10-demo-script.md) and correct what does not match | Everyone | |
-| 13 | Merge [#132](https://github.com/Nandha1306/CircleUp/pull/132) (inbox notices), or leave it for later. If merged, update the line about it in the demo script | Nandha | |
+| 13 | Try the new inbox notices: add an expense, confirm a payment and add a photo, then open **Notifications** as another member | Niviya | |
 | 14 | Try the new features by hand: set the call limit to 2 and add a third person; report a photo and remove it in the admin site | Niviya, Mohan | |
 | 15 | Decide how to show calls. Suggestion: two browsers, with phones as an extra | Nandha | |
 | 16 | On the morning of 28 December, get the latest code and restart the app. Its certificates last only one day | Nandha | |
@@ -147,7 +144,7 @@ confirm that you are taking the task before you start.
 | Invitation emails (CU-140) | You can copy the invite link and send it yourself | CircleUp does not send the email | Pavi |
 | Phone number invites (CU-140) | The server can store an invite for a phone number | Nobody can verify a phone number, so the invited person cannot be matched. Real SMS costs money | Pavi |
 | Open an invite in the phone app (CU-124) | Paste the link into the app | Tapping the link does not open the app | Niviya |
-| Notices for expenses and photos (CU-076) | Built in [#132](https://github.com/Nandha1306/CircleUp/pull/132) | Merge it. When hosting is set up, also start its new worker | Niviya |
+| Start the new notices worker (CU-076) | It runs in the app on our computers | When hosting is set up, also start `activity-worker` there | Ishwarya |
 | Notification choices (CU-077) | A member can change them on the web | A screen on phones, and a parent lock for teens | Niviya |
 | Circles in an organization (US-056) | An admin can name organizations and give them rules | No screen to put a circle in an organization, and no student list in the admin site | Niviya |
 | Admin dashboard (CU-091) | The history of admin actions | A page with totals, such as users, circles and open reports | Niviya |

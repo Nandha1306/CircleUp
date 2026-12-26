@@ -41,7 +41,7 @@ Presenter names are suggestions until the team agrees.
 
 After step 8, put **call Max Participants** back to the old value. One-to-one calls (**Call one person**) always allow 2, whatever the setting says.
 
-**Not in the demo yet:** inbox notices for new expenses, confirmed payments and new photos (pull request #132 is not merged). If #132 is merged, add to steps 4 and 5: "the others open **Notifications** and see the notice", and remove this line.
+**Inbox notices:** after steps 4 and 5, the others open **Notifications** and see the notice. Not yet tried by hand.
 
 ## Teacher, parent and student
 
