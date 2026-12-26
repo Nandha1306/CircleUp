@@ -1,6 +1,6 @@
 # 07. Poll screens
 
-Previous: [Close polls and update live views](06-poll-closing.md) · [Index](README.md)
+Previous: [Close polls and update live views](06-poll-closing.md) · [Index](README.md) · Next [Create an event from a winner](08-event-from-winner.md)
 
 CU-123 adds poll screens to the member web and mobile apps. The screens use the
 create, list, detail and vote APIs from lesson 05. Closing uses

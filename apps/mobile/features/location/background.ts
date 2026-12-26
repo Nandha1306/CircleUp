@@ -24,7 +24,7 @@ export class BackgroundDelivery {
   /** Takes the phone functions and the server calls; the clock can be replaced in tests. */
   constructor(
     private ports: BackgroundPorts,
-    private transport: ShareTransport,
+    private transport: Pick<ShareTransport, 'create' | 'point' | 'stop'>,
     private now = () => Date.now(),
   ) {}
 

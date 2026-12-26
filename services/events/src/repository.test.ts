@@ -21,14 +21,103 @@ describe.skipIf(process.env.EVENTS_DB_TEST !== '1')('Events PostgreSQL repositor
     pool = new pg.Pool({ connectionString: process.env.EVENTS_TEST_URL, options: '-c search_path=' + schema });
     await pool.query('CREATE SCHEMA ' + schema);
     await pool.query(readFileSync(new URL('../migrations/001_events.sql', import.meta.url), 'utf8'));
+    await pool.query(readFileSync(new URL('../migrations/002_polls.sql', import.meta.url), 'utf8'));
+    await pool.query(readFileSync(new URL('../migrations/003_poll_closing.sql', import.meta.url), 'utf8'));
     await pool.query(readFileSync(new URL('../migrations/003_announce.sql', import.meta.url), 'utf8'));
     await pool.query(readFileSync(new URL('../migrations/004_announcement_group_rate.sql', import.meta.url), 'utf8'));
     await pool.query(readFileSync(new URL('../migrations/005_reminders.sql', import.meta.url), 'utf8'));
+    await pool.query(readFileSync(new URL('../migrations/006_poll_event.sql', import.meta.url), 'utf8'));
     repository = new EventRepository(pool);
   });
   afterAll(async () => {
     if (!pool) return;
     try { await pool.query('DROP SCHEMA ' + schema + ' CASCADE'); } finally { await pool.end(); }
+  });
+
+  async function poll(groupId: string, result?: 'winner' | 'tie' | 'no_votes') {
+    const id = randomUUID();
+    const winner = result === 'winner' ? randomUUID() : null;
+    await pool.query(
+      `INSERT INTO group_polls(id,group_id,creator_id,question,closes_at,closed_at,
+         final_result,winner_option_id,tied_option_ids,final_options)
+       VALUES($1,$2,$3,'Where?',now(),$4,$5,$6,$7,$8)`,
+      [id, groupId, user(), result ? new Date() : null, result ?? null, winner,
+        result ? JSON.stringify([]) : null, result ? JSON.stringify([]) : null],
+    );
+    return id;
+  }
+
+  it('links only a closed winner and replays normalized sources with ordinary defaults unchanged', async () => {
+    const groupId = group();
+    const organizer = user();
+    const sourcePollId = await poll(groupId, 'winner');
+    const base: EventInput = { title: input.title, startsAt: input.startsAt, timeZone: input.timeZone, place: input.place };
+    const key = randomUUID();
+    const created = await repository.create(groupId, organizer, key, { ...base, sourcePollId: sourcePollId.toUpperCase() });
+    expect(created.details).toMatchObject({ sourcePollId, reminderMinutes: [60] });
+    expect(await repository.create(groupId, organizer, key, { ...base, sourcePollId })).toEqual(created);
+    const scheduled = await pool.query<{ reminder_minutes: number; due_at: Date }>(
+      'SELECT reminder_minutes,due_at FROM event_reminder_schedule WHERE event_id=$1', [created.id],
+    );
+    expect(scheduled.rows).toHaveLength(1);
+    expect(scheduled.rows[0].reminder_minutes).toBe(60);
+    expect(new Date(scheduled.rows[0].due_at).getTime()).toBe(Date.parse(created.details.startsAt) - 3600000);
+    expect(await repository.get(groupId, created.id)).toEqual(created);
+    expect((await repository.list(groupId, 10)).items).toEqual([created]);
+    expect((await repository.rsvp(groupId, created.id, user(), 'yes')).details.sourcePollId).toBe(sourcePollId);
+    await expect(repository.create(groupId, organizer, key, { ...base, sourcePollId, reminderMinutes: [] })).rejects.toThrow('conflict');
+    const ordinary = await repository.create(groupId, organizer, randomUUID(), base);
+    expect(ordinary.details.reminderMinutes).toEqual([]);
+    expect(ordinary.details).not.toHaveProperty('sourcePollId');
+    const another = await poll(groupId, 'winner');
+    const none = await repository.create(groupId, organizer, randomUUID(), { ...base, sourcePollId: another, reminderMinutes: [] });
+    expect(none.details.reminderMinutes).toEqual([]);
+    expect((await pool.query('SELECT 1 FROM event_reminder_schedule WHERE event_id=$1', [none.id])).rowCount).toBe(0);
+  });
+
+  it('rejects open, tied, no-vote, missing and foreign polls', async () => {
+    const groupId = group();
+    for (const result of [undefined, 'tie', 'no_votes'] as const) {
+      const sourcePollId = await poll(groupId, result);
+      await expect(repository.create(groupId, user(), randomUUID(), { ...input, sourcePollId })).rejects.toThrow('poll_winner_required');
+    }
+    const foreign = await poll(group(), 'winner');
+    for (const sourcePollId of [foreign, randomUUID()]) {
+      await expect(repository.create(groupId, user(), randomUUID(), { ...input, sourcePollId })).rejects.toThrow('poll_not_found');
+    }
+  });
+
+  it('serializes different members and keys to one event per poll', async () => {
+    const groupId = group();
+    const sourcePollId = await poll(groupId, 'winner');
+    const results = await Promise.allSettled(Array.from({ length: 8 }, () =>
+      repository.create(groupId, user(), randomUUID(), { ...input, sourcePollId })));
+    expect(results.filter(result => result.status === 'fulfilled')).toHaveLength(1);
+    for (const result of results) if (result.status === 'rejected') expect(result.reason.message).toBe('poll_event_exists');
+    expect((await pool.query('SELECT count(*)::int AS n FROM events WHERE source_poll_id=$1', [sourcePollId])).rows[0].n).toBe(1);
+    await expect(pool.query('UPDATE events SET source_poll_id=$1 WHERE group_id=$2', [randomUUID(), groupId])).rejects.toThrow();
+    await expect(pool.query(
+      'INSERT INTO events(group_id,organizer_id,title,starts_at,time_zone,place,source_poll_id) VALUES($1,$2,$3,now(),$4,$5,$6)',
+      [groupId, user(), 'Duplicate', 'UTC', 'Park', sourcePollId],
+    )).rejects.toThrow();
+  });
+
+  it('rolls back the event when receipt insertion fails', async () => {
+    const groupId = group();
+    const sourcePollId = await poll(groupId, 'winner');
+    const organizer = user();
+    await pool.query(`CREATE FUNCTION fail_receipt() RETURNS trigger LANGUAGE plpgsql AS
+      $$ BEGIN RAISE EXCEPTION 'test receipt failure'; END $$`);
+    await pool.query('CREATE TRIGGER fail_receipt BEFORE INSERT ON event_idempotency FOR EACH ROW EXECUTE FUNCTION fail_receipt()');
+    try {
+      await expect(repository.create(groupId, organizer, randomUUID(), { ...input, sourcePollId })).rejects.toThrow();
+      expect((await pool.query('SELECT count(*)::int AS n FROM events WHERE source_poll_id=$1', [sourcePollId])).rows[0].n).toBe(0);
+      expect((await pool.query('SELECT 1 FROM event_reminder_schedule WHERE group_id=$1', [groupId])).rowCount).toBe(0);
+    } finally {
+      await pool.query('DROP TRIGGER fail_receipt ON event_idempotency');
+      await pool.query('DROP FUNCTION fail_receipt()');
+    }
+    await expect(repository.create(groupId, organizer, randomUUID(), { ...input, sourcePollId })).resolves.toBeTruthy();
   });
 
   it('creates idempotently, persists UTC, and rejects key reuse with different payload', async () => {

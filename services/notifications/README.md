@@ -38,11 +38,15 @@ and database-aware readiness.
 services/notifications/
 ├── migrations/
 │   ├── 001_notification_foundation.sql
-│   └── 002_delivery.sql
+│   ├── 002_delivery.sql
+│   ├── 003_announcements.sql
+│   ├── 004_announcement_quarantine.sql
+│   └── 005_arrival_event_id.sql
 ├── src/
 │   ├── repositories/
 │   │   ├── notification.repository.ts
 │   │   └── writes.ts
+│   ├── arrival.ts
 │   ├── db.ts
 │   ├── routes.ts
 │   ├── swagger.ts
@@ -67,6 +71,7 @@ tests/
 | db.ts | PostgreSQL connection pool and readiness |
 | notification.repository.ts | SQL queries, user filtering and pagination |
 | 001_notification_foundation.sql | Database tables and indexes |
+| 005_arrival_event_id.sql | Per-recipient idempotency key for arrival inbox rows |
 | notifications.test.ts | Automated route and readiness tests |
 | Dockerfile | Builds and packages the service |
 
@@ -86,6 +91,19 @@ user ID, creation timestamp and notification ID.
 
 Parameterized SQL queries are used to prevent direct
 interpolation of user-controlled values into SQL statements.
+
+## Location arrival handoff boundary
+
+The local/testable `src/arrival.ts` helper pages active, policy-eligible members through
+Groups `ListEligibleGroupMembers`, excludes the arriving member, checks current eligibility
+immediately before inbox insertion, honors muted-group preferences and deduplicates by
+`(event_id,user_id)`. It writes inbox rows only; push and email are not used.
+
+The helper is deliberately not registered with `src/consumer.ts` or a production runtime.
+A production Location-event consumer is blocked until Groups certificate allowlisting,
+a Location current-alert adapter and a trusted account-suspension check are provisioned.
+The helper is a local/testable boundary, not a claim that production arrival notifications
+are being delivered.
 
 ## Architecture and Request Flow
 
@@ -297,6 +315,15 @@ member_id, group_id and the suppressed state before using an older database.
 
 ```powershell
 Get-Content -Raw services/notifications/migrations/002_delivery.sql | docker exec -i circleup-notifications-db psql -X -U notifications_user -d circleup_notifications -v ON_ERROR_STOP=1 --single-transaction -f -
+```
+
+For a fresh database, apply migrations 003, 004 and 005 in numeric order as well.
+Migration 005 adds the arrival-event deduplication key required by readiness:
+
+```powershell
+Get-Content -Raw services/notifications/migrations/003_announcements.sql | docker exec -i circleup-notifications-db psql -X -U notifications_user -d circleup_notifications -v ON_ERROR_STOP=1 --single-transaction -f -
+Get-Content -Raw services/notifications/migrations/004_announcement_quarantine.sql | docker exec -i circleup-notifications-db psql -X -U notifications_user -d circleup_notifications -v ON_ERROR_STOP=1 --single-transaction -f -
+Get-Content -Raw services/notifications/migrations/005_arrival_event_id.sql | docker exec -i circleup-notifications-db psql -X -U notifications_user -d circleup_notifications -v ON_ERROR_STOP=1 --single-transaction -f -
 ```
 
 Verify the database tables.

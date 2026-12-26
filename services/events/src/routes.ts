@@ -28,7 +28,7 @@ type Params = { groupId: string; eventId: string };
 
 export function readiness(pool: Pool, peer: Peer) {
   return async () => {
-    await Promise.all([peer.ready(), pool.query('SELECT 1 FROM events, event_rsvps, event_idempotency, events_policy, event_announce_idempotency, event_announce_outbox, event_reminder_schedule, group_polls, group_poll_options, group_poll_votes, group_poll_receipts, event_event_outbox, poll_closure_deployment LIMIT 0')]);
+    await Promise.all([peer.ready(), pool.query('SELECT events.source_poll_id FROM events, event_rsvps, event_idempotency, events_policy, event_announce_idempotency, event_announce_outbox, event_reminder_schedule, group_polls, group_poll_options, group_poll_votes, group_poll_receipts, event_event_outbox, poll_closure_deployment LIMIT 0')]);
   };
 }
 
@@ -83,6 +83,8 @@ export function register(
       ['poll_not_found', [404, 'POLL_NOT_FOUND']],
       ['poll_option_not_found', [404, 'POLL_OPTION_NOT_FOUND']],
       ['poll_expired', [409, 'POLL_EXPIRED']],
+      ['poll_winner_required', [409, 'POLL_WINNER_REQUIRED']],
+      ['poll_event_exists', [409, 'POLL_EVENT_EXISTS']],
       ['poll_conflict', [409, 'IDEMPOTENCY_CONFLICT']],
       ['call_already_active', [409, 'CALL_ALREADY_ACTIVE']],
       ['idempotency_conflict', [409, 'IDEMPOTENCY_CONFLICT']],
@@ -150,6 +152,7 @@ export function register(
     if (typeof key !== 'string' || key.length < 16 || key.length > 512 ||
         !validEvent(input) || !input.title.trim() || !input.place.trim() ||
         input.title.includes('\0') || input.place.includes('\0') ||
+        (input.sourcePollId !== undefined && !uuid.test(input.sourcePollId)) ||
         !validZone(input.timeZone) || !validStart(input.startsAt)) {
       throw Error('invalid_input');
     }

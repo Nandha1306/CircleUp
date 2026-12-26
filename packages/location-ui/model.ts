@@ -4,6 +4,7 @@ export type Share = {
   id: string;
   userId: string;
   endsAt: string;
+  arrivalAlert?: { pinId: string; label: string };
   latestPoint?: Position;
   latestPointExpiresAt?: string;
 };

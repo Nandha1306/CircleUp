@@ -53,7 +53,8 @@ Each run creates and removes only a random test schema.
 ## Standalone service
 
 Apply migrations/001_events.sql, migrations/002_polls.sql, migrations/003_announce.sql,
-migrations/003_poll_closing.sql, migrations/004_announcement_group_rate.sql and migrations/005_reminders.sql in order
+migrations/003_poll_closing.sql, migrations/004_announcement_group_rate.sql,
+migrations/005_reminders.sql and migrations/006_poll_event.sql in order
 once before launch. The two 003 files change separate tables.
 Supply EVENTS_DATABASE_URL, MEMBER_JWT_PUBLIC_KEY_FILE, MEMBER_JWT_ISSUER,
 MEMBER_JWT_AUDIENCE, MEMBER_JWT_KEY_ID, MEMBER_IDENTITY_TARGET and
@@ -190,6 +191,21 @@ The poll.closed event triggers live snapshot invalidation. Inbox delivery waits
 for Pavi's member-list RPC. No inbox, email or push delivery is implemented
 here. See [lesson 06](../../learning/events/06-poll-closing.md).
 
+
+## CU-060 event from a poll winner
+
+The existing event creation endpoint accepts an optional UUID `sourcePollId`.
+The poll must belong to the circle and have a final unique winner. The transaction
+locks the poll and creates at most one linked event. Retrying the same request
+with the same key returns the saved event. A different attempt after creation
+returns 409 `POLL_EVENT_EXISTS`. An unfinished, tied or no-vote poll returns
+409 `POLL_WINNER_REQUIRED`. A missing or foreign poll returns 404
+`POLL_NOT_FOUND`. Current membership is checked on every request.
+
+Migration 006 adds the nullable link and its unique index. Ordinary events retain
+their previous defaults. For a linked event, an omitted reminder defaults to
+60 minutes. An explicit empty array disables the reminder. See
+[lesson 08](../../learning/events/08-event-from-winner.md) for verification.
 ## CU-142 personal check
 
 Use two browser profiles with the [member app](http://localhost:5173).

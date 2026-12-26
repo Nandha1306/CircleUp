@@ -1,4 +1,5 @@
 import type { Position } from './controller';
+import type { ArrivalAlertRequest } from './arrival-consent';
 
 /** An access token and when it expires. */
 export interface Credential {
@@ -17,6 +18,13 @@ export interface StoredShare {
   tokenExpiresAt: number;
   sequence: number;
   background: boolean;
+  arrivalAlertEnabled?: boolean;
+}
+
+export interface SavedLocationPin {
+  id: string;
+  label: string;
+  expiresAt: string;
 }
 
 export const uuid = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
@@ -68,7 +76,8 @@ export function validShare(value: StoredShare, now: number) {
     value.tokenExpiresAt > now &&
     Number.isSafeInteger(value.sequence) &&
     value.sequence >= 0 &&
-    typeof value.background === 'boolean';
+    typeof value.background === 'boolean' &&
+    (value.arrivalAlertEnabled === undefined || typeof value.arrivalAlertEnabled === 'boolean');
 }
 
 /** A point must be real coordinates taken within the last minute. */
@@ -83,14 +92,17 @@ export function validPoint(point: Position, now: number) {
 
 /** The three server calls of a share. */
 export interface ShareTransport {
+  savedPins(group: string, credential: Credential): Promise<SavedLocationPin[]>;
   create(
     group: string,
     seconds: number,
     credential: Credential,
     key: string,
+    arrivalAlert?: ArrivalAlertRequest,
   ): Promise<{ id: string; endsAt: string }>;
   point(share: StoredShare, point: Position, signal: AbortSignal): Promise<void>;
   stop(share: StoredShare): Promise<void>;
+  revokeArrivalAlert(share: StoredShare): Promise<void>;
 }
 
 /** Build the HTTPS calls to the Location service. */
@@ -103,6 +115,16 @@ export function createShareTransport(endpoint: string, fetcher: typeof fetch = f
   const path = (group: string, id?: string) => {
     if (!uuid.test(group) || (id !== undefined && !uuid.test(id))) throw new Error('Invalid share path');
     return `${endpoint}/groups/${group}/location/shares${id ? '/' + id : ''}`;
+  };
+  const locationPath = (group: string) => {
+    if (!uuid.test(group)) throw new Error('Invalid share path');
+    return `${endpoint}/groups/${group}/location`;
+  };
+
+  const checkCredential = (credential: Credential) => {
+    if (credential.token.startsWith('local-') || credential.expiresAt <= Date.now()) {
+      throw new Error('Current session required');
+    }
   };
 
   /** One request with a 5 second limit. */
@@ -155,13 +177,53 @@ export function createShareTransport(endpoint: string, fetcher: typeof fetch = f
   }
 
   return {
-    /** Create a share on the server. */
-    async create(group, seconds, credential, key) {
-      if (credential.token.startsWith('local-') || credential.expiresAt <= Date.now()) {
-        throw new Error('Current session required');
-      }
+    /** Read active pin labels only; do not retain their coordinates in the UI. */
+    async savedPins(group, credential) {
+      checkCredential(credential);
+      const value = await request(locationPath(group), 'GET', credential.token);
 
-      const value = await request(path(group), 'POST', credential.token, { durationSeconds: seconds }, key);
+      if (!value || !Array.isArray(value.pins)) throw new Error('Saved pins are unavailable.');
+
+      const now = Date.now();
+      return value.pins.flatMap((pin: unknown) => {
+        if (!pin || typeof pin !== 'object') return [];
+        const row = pin as Record<string, unknown>;
+        const position =
+          row.position && typeof row.position === 'object'
+            ? (row.position as Record<string, unknown>)
+            : undefined;
+        const expiresAt = typeof row.expiresAt === 'string' ? row.expiresAt : '';
+        const expiration = Date.parse(expiresAt);
+
+        if (
+          typeof row.id !== 'string' ||
+          !uuid.test(row.id) ||
+          !Number.isFinite(expiration) ||
+          expiration <= now
+        ) {
+          return [];
+        }
+
+        const label =
+          typeof position?.label === 'string' && position.label.trim()
+            ? position.label.trim().slice(0, 80)
+            : 'Saved pin';
+
+        return [{ id: row.id, label, expiresAt }];
+      });
+    },
+
+    /** Create a share on the server. */
+    async create(group, seconds, credential, key, arrivalAlert) {
+      checkCredential(credential);
+
+      const value = await request(
+        path(group),
+        'POST',
+        credential.token,
+        { durationSeconds: seconds, ...(arrivalAlert ? { arrivalAlert } : {}) },
+        key,
+      );
 
       if (!value || !uuid.test(value.id) || !Number.isFinite(Date.parse(value.endsAt))) {
         throw new Error('Invalid share response');
@@ -183,6 +245,12 @@ export function createShareTransport(endpoint: string, fetcher: typeof fetch = f
           longitude: point.longitude,
           capturedAt: new Date(point.timestamp).toISOString(),
           sequence: share.sequence,
+          ...(share.arrivalAlertEnabled &&
+          typeof point.accuracyMeters === 'number' &&
+          Number.isFinite(point.accuracyMeters) &&
+          point.accuracyMeters >= 0
+            ? { accuracyMeters: point.accuracyMeters }
+            : {}),
         },
         undefined,
         signal,
@@ -193,6 +261,12 @@ export function createShareTransport(endpoint: string, fetcher: typeof fetch = f
     async stop(share) {
       if (share.gateway !== endpoint) throw new Error('Location gateway changed. Stop sharing.');
       await request(path(share.group, share.id), 'DELETE', share.token);
+    },
+
+    /** Withdraw only the optional alert while leaving the timed share active. */
+    async revokeArrivalAlert(share) {
+      if (share.gateway !== endpoint) throw new Error('Location gateway changed. Stop sharing.');
+      await request(path(share.group, share.id) + '/arrival-alert', 'DELETE', share.token);
     },
   };
 }

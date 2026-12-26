@@ -11,14 +11,19 @@ older setup is the explicitly separate local identity fixture.
 ## Legacy fixture setup in PowerShell
 
 For a fresh local database on the existing development Postgres container, run once.
-Skip createdb if the database exists. Apply migration 001 only once.
-For an existing database with 001 already installed, stop Location and run only the 002 command below. See the [organization policy guide](../../learning/PA-A05-location-policy.md) for conflict handling.
+Skip createdb if the database exists. Apply migrations 001 through 005 in order.
+For an existing database, stop Location and apply only migrations not already installed;
+resolve any organization-policy conflicts before applying 002. See the [organization
+policy guide](../../learning/PA-A05-location-policy.md) for conflict handling.
 
 ```powershell
 docker start circleup-groups-db
 docker exec circleup-groups-db createdb -U groups_user circleup_location
 Get-Content -Raw services/location/migrations/001_location.sql | docker exec -i circleup-groups-db psql -v ON_ERROR_STOP=1 -U groups_user -d circleup_location
 Get-Content -Raw services/location/migrations/002_organization_scope.sql | docker exec -i circleup-groups-db psql -v ON_ERROR_STOP=1 -U groups_user -d circleup_location
+Get-Content -Raw services/location/migrations/003_event_outbox.sql | docker exec -i circleup-groups-db psql -v ON_ERROR_STOP=1 -U groups_user -d circleup_location
+Get-Content -Raw services/location/migrations/004_policy_history.sql | docker exec -i circleup-groups-db psql -v ON_ERROR_STOP=1 -U groups_user -d circleup_location
+Get-Content -Raw services/location/migrations/005_arrival_alerts.sql | docker exec -i circleup-groups-db psql -v ON_ERROR_STOP=1 -U groups_user -d circleup_location
 ```
 
 In a new terminal run the service. This example reuses the local development role.
@@ -31,9 +36,13 @@ pnpm dev location
 ```
 
 Check /readyz with curl.exe on port 8105. A 503 can indicate missing tables or a missing URL.
-Readiness checks storage only. Requests also require a working membership RPC.
+Readiness requires the share, pin, event-outbox and arrival-alert tables.
+Requests also require a working membership RPC.
 Use Bearer local-1 through local-4 as in Groups. An active group must meet its minimum size.
 POST /v1/groups/{groupId}/location/shares with durationSeconds 60 to 900 by default.
+Optionally include `arrivalAlert: { pinId, consent: true }` to bind an alert to a current
+pin in the same group. Location snapshots the destination; later pin edits do not move it.
+DELETE /shares/{shareId}/arrival-alert revokes the alert while leaving the timed share active.
 Send a new Idempotency-Key (16 to 512 characters) on POST and policy PUT. Reuse it only
 for the same payload. PUT /shares/{shareId}/point under the location path with latitude,
 longitude, capturedAt and increasing sequence. DELETE /shares/{shareId} always allows
@@ -60,10 +69,18 @@ bounded by share expiry. Snapshots filter immediately. Physical cleanup runs eve
 15 seconds while the service runs. Pins default to 86400 seconds. No location history
 is exposed. Retry fingerprints and stopped share metadata currently have no pruning job.
 
+Arrival-alert evaluation is also in the point transaction. A qualifying point is no more
+than 60 seconds old, not future-dated, has GPS accuracy at most 50m, and has haversine
+distance plus accuracy at most 100m. A share/destination can claim one event despite
+concurrent point updates. Event envelopes contain group/share/user identifiers only;
+coordinates remain in the protected Location database and the owner's authenticated export.
+
 Real member mode is selected by MEMBER_JWT_PUBLIC_KEY_FILE and verifies Identity access tokens.
 The local identity fixture is rejected in that mode; deployed APIs require real verification.
 Scoped admin credentials and proactive cross-service revocation remain A06 work.
-The map continues using explicitly selected simulated positions, with no device GPS collection.
+The web screen reads browser GPS only after explicit location-sharing consent and stops
+collection when the screen is hidden or the timed share ends. Arrival-alert consent is
+currently exposed on web only; mobile consent and native-device acceptance remain pending.
 
 ## A05 actual event delivery
 
@@ -76,9 +93,13 @@ duplicate organization policies before running it. Migrations never run automati
 Run pnpm location:publish in a separate terminal with .env.events.local configured.
 The new location_event_outbox is distinct from the existing policy/audit outbox. Pin, share,
 point, stop, policy and cleanup changes append location.changed on their business transaction.
-Only group ID and envelope metadata enter the event; coordinates remain in the authorized snapshot.
+Only group/share/user IDs and envelope metadata enter `location.arrival`; coordinates never
+enter events or service logs.
 The publisher retries stable IDs until stream publication is confirmed. Realtime's separate
 realtime:groups worker translates these events into snapshot invalidations.
+Notifications has a local/testable fanout and inbox insert helper, but no production stream
+consumer is registered. Production delivery remains disabled until its certificate allowlist,
+current-eligibility adapter and account-suspension check are provisioned and reviewed.
 
 Local membership RPC defaults to loopback:9102. Deployment uses LOCATION_GROUPS_TARGET
 and client ca.pem/key.pem/cert.pem in LOCATION_GROUPS_TLS_DIR (default /run/tls), with mutual TLS.

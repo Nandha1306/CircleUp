@@ -31,6 +31,11 @@ Those decisions supersede the historical allocation table below where it differs
 5. Ask for a review, merge when CI is green, and update your row in the Tracker.
 6. Start a new agent chat for the next task.
 
+For the newly assigned Location phase, see the
+[APP-US-024 integration and APP-US-023 requirements proposals](location-next-phase-proposals.md).
+They are proposals only and do not authorize shared-interface or Teacher
+Tracking implementation.
+
 The approved main features and physical-phone acceptance come first. Photo
 delete, folders and CU-074 poll APIs are now in release. CU-075's close API and
 event are approved in the decision record. CU-123, CU-060 and expense stories

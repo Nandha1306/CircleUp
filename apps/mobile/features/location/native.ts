@@ -3,12 +3,14 @@ import * as TaskManager from 'expo-task-manager';
 import * as SecureStore from 'expo-secure-store';
 import { PermissionsAndroid, Platform } from 'react-native';
 import { SharingController, type Position } from './controller';
+import type { ArrivalAlertRequest } from './arrival-consent';
 import { BackgroundDelivery } from './background';
 import {
   createShareTransport,
   locationGateway,
   validShare,
   type Credential,
+  type SavedLocationPin,
   type StoredShare,
 } from './transport';
 
@@ -149,6 +151,9 @@ if (!TaskManager.isTaskDefined(locationTask)) {
           latitude: latest.coords.latitude,
           longitude: latest.coords.longitude,
           timestamp: latest.timestamp,
+          ...(typeof latest.coords.accuracy === 'number'
+            ? { accuracyMeters: latest.coords.accuracy }
+            : {}),
         };
 
         if (callback) await callback(point);
@@ -180,8 +185,9 @@ export function createNativeSharing(source: LocationSessionSource) {
   const endpoint = gateway();
   const transport = endpoint ? createShareTransport(endpoint) : undefined;
   let background = false;
-  let pendingCreate: { group: string; seconds: number; key: string } | undefined;
+  let pendingCreate: { group: string; seconds: number; pinId?: string; key: string } | undefined;
   let current: StoredShare | undefined;
+  let activeArrivalAlert = false;
   let foregroundAbort = new AbortController();
   const identity = Symbol();
   let startRequest = 0;
@@ -244,6 +250,9 @@ export function createNativeSharing(source: LocationSessionSource) {
                 latitude: point.coords.latitude,
                 longitude: point.coords.longitude,
                 timestamp: point.timestamp,
+                ...(typeof point.coords.accuracy === 'number'
+                  ? { accuracyMeters: point.coords.accuracy }
+                  : {}),
               }).catch(() => {});
             },
             () => {
@@ -260,7 +269,7 @@ export function createNativeSharing(source: LocationSessionSource) {
       },
     },
     {
-      start: async (group, seconds) => {
+      start: async (group, seconds, arrivalAlert) => {
         if (!transport || seconds > 300) throw new Error('Choose a sharing duration up to five minutes.');
         const credential = await source.locationCredential();
 
@@ -268,15 +277,27 @@ export function createNativeSharing(source: LocationSessionSource) {
           throw new Error('Sign in again before starting this share.');
         }
 
-        if (!pendingCreate || pendingCreate.group !== group || pendingCreate.seconds !== seconds) {
+        if (
+          !pendingCreate ||
+          pendingCreate.group !== group ||
+          pendingCreate.seconds !== seconds ||
+          pendingCreate.pinId !== arrivalAlert?.pinId
+        ) {
           pendingCreate = {
             group,
             seconds,
+            pinId: arrivalAlert?.pinId,
             key: `location-${Date.now()}-${Math.random().toString(36).slice(2)}`,
           };
         }
 
-        const share = await transport.create(group, seconds, credential, pendingCreate.key);
+        const share = await transport.create(
+          group,
+          seconds,
+          credential,
+          pendingCreate.key,
+          arrivalAlert,
+        );
 
         current = {
           group,
@@ -288,6 +309,7 @@ export function createNativeSharing(source: LocationSessionSource) {
           tokenExpiresAt: credential.expiresAt,
           sequence: 0,
           background,
+          arrivalAlertEnabled: !!arrivalAlert,
         };
 
         try {
@@ -347,6 +369,7 @@ export function createNativeSharing(source: LocationSessionSource) {
         }
 
         current = undefined;
+        activeArrivalAlert = false;
       },
     },
     !!endpoint && Platform.OS === 'android',
@@ -379,7 +402,12 @@ export function createNativeSharing(source: LocationSessionSource) {
     state: () => controller.state === 'sharing' && !nativeActive ? 'stop-pending' : controller.state,
 
     /** Stop any earlier share, then start a new one. */
-    async start(group: string, seconds: number, useBackground: boolean) {
+    async start(
+      group: string,
+      seconds: number,
+      useBackground: boolean,
+      arrivalAlert?: ArrivalAlertRequest,
+    ) {
       if (owner && owner !== identity) throw new Error('Stop the previous group share first.');
       const request = ++startRequest;
 
@@ -391,10 +419,51 @@ export function createNativeSharing(source: LocationSessionSource) {
       background = useBackground;
 
       try {
-        await controller.start(group, seconds, useBackground, true);
+        await controller.start(group, seconds, useBackground, true, arrivalAlert);
+        activeArrivalAlert =
+          controller.state === 'sharing' && current?.arrivalAlertEnabled === true;
       } catch (error) {
         if (controller.state === 'stopped' && owner === identity) owner = undefined;
         throw error;
+      }
+    },
+
+    /** Read current saved pins without returning or retaining their coordinates. */
+    async savedPins(group: string): Promise<SavedLocationPin[]> {
+      if (!transport) throw new Error('Verified Location integration is required.');
+      return transport.savedPins(group, await source.locationCredential());
+    },
+
+    arrivalAlertActive: () => activeArrivalAlert,
+
+    /** Revoke the alert on the server while leaving location sharing active. */
+    async revokeArrivalAlert() {
+      if (!current || !activeArrivalAlert) throw new Error('No active arrival alert consent.');
+      const share = current;
+
+      await transport!.revokeArrivalAlert(share);
+      share.arrivalAlertEnabled = false;
+      activeArrivalAlert = false;
+      memory = share;
+
+      if (background) {
+        try {
+          await storage(async () => {
+            const existing = await readVault();
+            if (!existing || existing.id !== share.id) return;
+
+            const updated = { ...existing, arrivalAlertEnabled: false };
+            await SecureStore.setItemAsync(vaultKey, JSON.stringify(updated), {
+              keychainAccessible: SecureStore.AFTER_FIRST_UNLOCK_THIS_DEVICE_ONLY,
+            });
+            memory = updated;
+            current = updated;
+          });
+        } catch {
+          throw new Error(
+            'Arrival alert consent was revoked, but mobile state cleanup failed. Stop sharing to finish cleanup.',
+          );
+        }
       }
     },
 

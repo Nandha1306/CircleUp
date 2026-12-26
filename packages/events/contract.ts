@@ -35,6 +35,23 @@ export type DomainPolicyEvent = Omit<IdentityPolicyEvent, 'source'> & {
   source: 'identity' | 'groups' | 'location' | 'media' | 'calls';
 };
 
+/** Metadata-only event emitted when a consented, fixed-destination alert is reached. */
+export interface LocationArrivalEvent {
+  id: string;
+  type: 'location.arrival';
+  version: 1;
+  source: 'location';
+  occurredAt: string;
+  subject: string;
+  requestId: string;
+  data: {
+    groupId: string;
+    shareId: string;
+    alertId: string;
+    arrivedUserId: string;
+  };
+}
+
 const ajv = new Ajv({ strict: false });
 addFormats(ajv);
 
@@ -93,6 +110,24 @@ export function revocationEvent(value: unknown): RevocationEvent {
     event.type !== 'account.revoked' ||
     event.source !== 'identity' ||
     event.subject !== event.data.userId ||
+    event.requestId.length > 200 ||
+    Buffer.byteLength(JSON.stringify(value)) > 16_384
+  ) {
+    throw new Error('INVALID_EVENT');
+  }
+
+  return event;
+}
+
+/** Validate the safe Location arrival handoff contract. */
+export function locationArrivalEvent(value: unknown): LocationArrivalEvent {
+  if (!validate(value)) throw new Error('INVALID_EVENT');
+  const event = value as LocationArrivalEvent;
+
+  if (
+    event.type !== 'location.arrival' ||
+    event.source !== 'location' ||
+    event.subject !== event.data.alertId ||
     event.requestId.length > 200 ||
     Buffer.byteLength(JSON.stringify(value)) > 16_384
   ) {

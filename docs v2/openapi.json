@@ -2508,7 +2508,11 @@
                 "$ref": "#/components/schemas/ShareInput"
               },
               "example": {
-                "durationSeconds": 900
+                "durationSeconds": 900,
+                "arrivalAlert": {
+                  "pinId": "00000000-0000-4000-8000-000000000004",
+                  "consent": true
+                }
               }
             }
           }
@@ -2552,7 +2556,7 @@
             "$ref": "#/components/responses/Error503"
           }
         },
-        "description": "Ignore older sequences. Repeated sequences are safe. Reject stopped shares.",
+        "description": "Ignore older sequences. Repeated sequences are safe. Reject stopped shares. Arrival alerts evaluate only points captured within the last 60 seconds, not in the future, with accuracyMeters present and at most 50m; distance plus accuracy must be at most 100m. These checks do not change sharing for sessions without an alert.",
         "parameters": [
           {
             "name": "groupId",
@@ -2647,6 +2651,57 @@
             },
             "required": true,
             "example": "00000000-0000-4000-8000-000000000004"
+          }
+        ]
+      }
+    },
+    "/groups/{groupId}/location/shares/{shareId}/arrival-alert": {
+      "delete": {
+        "operationId": "revokeArrivalAlertConsent",
+        "summary": "Revoke arrival-alert consent",
+        "description": "Stops future arrival-alert evaluation without stopping the timed Location share. Any pending inbox handoff must recheck current eligibility before insertion.",
+        "tags": [
+          "Location"
+        ],
+        "x-upstream-port": 8105,
+        "responses": {
+          "204": {
+            "description": "Consent revoked; the Location share remains active"
+          },
+          "400": {
+            "$ref": "#/components/responses/Error400"
+          },
+          "401": {
+            "$ref": "#/components/responses/Error401"
+          },
+          "403": {
+            "$ref": "#/components/responses/Error403"
+          },
+          "404": {
+            "$ref": "#/components/responses/Error404"
+          },
+          "503": {
+            "$ref": "#/components/responses/Error503"
+          }
+        },
+        "parameters": [
+          {
+            "name": "groupId",
+            "in": "path",
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            },
+            "required": true
+          },
+          {
+            "name": "shareId",
+            "in": "path",
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            },
+            "required": true
           }
         ]
       }
@@ -2838,7 +2893,7 @@
           "Location"
         ],
         "x-upstream-port": 8105,
-        "description": "Returns only this member's own shares, unexpired points from live shares and unexpired pins. Only coordinate, time, accuracy and label fields are copied from stored JSON objects. Responses are no-store.",
+        "description": "Returns only this member's own shares, unexpired points from live shares, unexpired pins and consented arrival-alert destination snapshots. Only coordinate, time, accuracy and label fields are copied from stored JSON objects. This authenticated export is the only added response containing the alert's saved destination coordinates. Responses are no-store.",
         "responses": {
           "200": {
             "description": "Own Location data export; Cache-Control: no-store",
@@ -2850,7 +2905,8 @@
                   "required": [
                     "shares",
                     "currentPoints",
-                    "pins"
+                    "pins",
+                    "arrivalAlerts"
                   ],
                   "properties": {
                     "shares": {
@@ -2973,6 +3029,66 @@
                             "format": "date-time"
                           }
                         }
+                      },
+                      "arrivalAlerts": {
+                        "type": "array",
+                        "items": {
+                          "type": "object",
+                          "required": [
+                            "shareId",
+                            "circleId",
+                            "pinId",
+                            "destination",
+                            "destinationLabel",
+                            "consentedAt"
+                          ],
+                          "additionalProperties": false,
+                          "properties": {
+                            "shareId": {
+                              "type": "string",
+                              "format": "uuid"
+                            },
+                            "circleId": {
+                              "type": "string",
+                              "format": "uuid"
+                            },
+                            "pinId": {
+                              "type": "string",
+                              "format": "uuid"
+                            },
+                            "destination": {
+                              "type": "object",
+                              "required": [
+                                "latitude",
+                                "longitude"
+                              ],
+                              "additionalProperties": false,
+                              "properties": {
+                                "latitude": {
+                                  "type": "number"
+                                },
+                                "longitude": {
+                                  "type": "number"
+                                }
+                              }
+                            },
+                            "destinationLabel": {
+                              "type": "string"
+                            },
+                            "consentedAt": {
+                              "type": "string",
+                              "format": "date-time"
+                            },
+                            "reachedAt": {
+                              "type": "string",
+                              "format": "date-time"
+                            },
+                            "revokedAt": {
+                              "type": "string",
+                              "format": "date-time"
+                            }
+                          }
+                        }
                       }
                     }
                   }
@@ -2987,6 +3103,7 @@
                     }
                   ],
                   "currentPoints": [],
+                  "arrivalAlerts": [],
                   "pins": [
                     {
                       "id": "00000000-0000-4000-8000-000000000005",
@@ -4953,6 +5070,7 @@
       "post": {
         "operationId": "createEvent",
         "summary": "Schedule an event",
+        "description": "An active circle member may optionally link a closed poll with a unique winner using sourcePollId. Only one event may link to a poll. A missing or foreign poll returns POLL_NOT_FOUND (404). An unfinished or non-winning poll returns POLL_WINNER_REQUIRED (409). An existing linked event returns POLL_EVENT_EXISTS (409). Retry the same request with the same idempotency key.",
         "tags": [
           "Events"
         ],
@@ -10729,6 +10847,23 @@
             "type": "integer",
             "minimum": 60,
             "maximum": 28800
+          },
+          "arrivalAlert": {
+            "type": "object",
+            "properties": {
+              "pinId": {
+                "type": "string",
+                "format": "uuid"
+              },
+              "consent": {
+                "const": true
+              }
+            },
+            "required": [
+              "pinId",
+              "consent"
+            ],
+            "additionalProperties": false
           }
         },
         "required": [
@@ -10844,6 +10979,24 @@
             "type": "string",
             "format": "date-time",
             "description": "Deadline of the returned latest point, allowing clients to hide stale coordinates while disconnected. Present only when latestPoint is present."
+          },
+          "arrivalAlert": {
+            "type": "object",
+            "required": [
+              "pinId",
+              "label"
+            ],
+            "additionalProperties": false,
+            "properties": {
+              "pinId": {
+                "type": "string",
+                "format": "uuid"
+              },
+              "label": {
+                "type": "string"
+              }
+            },
+            "description": "Returned only to the share owner while consent is active; destination coordinates are never included."
           }
         },
         "required": [
@@ -11414,6 +11567,11 @@
             "type": "string",
             "minLength": 1,
             "maxLength": 200
+          },
+          "sourcePollId": {
+            "type": "string",
+            "format": "uuid",
+            "description": "Optional closed poll with a unique winner. Only one event can be created per poll."
           },
           "reminderMinutes": {
             "type": "array",

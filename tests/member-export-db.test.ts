@@ -206,6 +206,23 @@ describe.skipIf(!testUrl)('member export across all eight service databases', ()
       );
 
       await db.query(
+        `INSERT INTO location_arrival_alerts(
+           share_id,group_id,owner_id,pin_id,destination,destination_label
+         ) VALUES($1,$2,$3,$4,$5,'Snapshot gate'),($6,$2,$7,$8,$9,'Private gate')`,
+        [
+          shareA,
+          groupA,
+          userA,
+          randomUUID(),
+          { latitude: 12.96, longitude: 77.58 },
+          shareB,
+          userB,
+          randomUUID(),
+          { latitude: 13.01, longitude: 80.01 },
+        ],
+      );
+
+      await db.query(
         `INSERT INTO location_requests(actor,operation,key,fingerprint,result)
          VALUES ($1,'pin',$2,$3,'{}'::jsonb)`,
         [userA, idempotencyKey, fingerprint],
@@ -222,12 +239,19 @@ describe.skipIf(!testUrl)('member export across all eight service databases', ()
       });
       expect(exported.pins).toHaveLength(1);
       expect(exported.pins[0].position.label).toBe('Gate');
+      expect(exported.arrivalAlerts).toHaveLength(1);
+      expect(exported.arrivalAlerts[0].destination).toEqual({
+        latitude: 12.96,
+        longitude: 77.58,
+      });
+      expect(exported.arrivalAlerts[0].destinationLabel).toBe('Snapshot gate');
       expectNoSecrets(exported, [userB, idempotencyKey, fingerprint, 'Secret', 'Old']);
 
       expect(await exportLocation(db, emptyUser)).toEqual({
         shares: [],
         currentPoints: [],
         pins: [],
+        arrivalAlerts: [],
       });
     });
   }, 30_000);

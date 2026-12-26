@@ -16,6 +16,7 @@ export interface EventItem {
     timeZone: string;
     place: string;
     reminderMinutes?: number[];
+    sourcePollId?: string;
   };
   rsvpCounts: Record<Choice, number>;
 }
@@ -28,6 +29,7 @@ export interface EventInput {
   startsAt: string;
   timeZone: string;
   reminderMinutes?: number[];
+  sourcePollId?: string;
 }
 
 /** Check the event form and turn its local date and time into one exact UTC instant. */
@@ -116,13 +118,15 @@ export function createEventApi({ origin, groupId, session, fetch: send }: {
     if (signal?.aborted) cancel();
 
     try {
+      const token = await session.access(controller.signal);
+      if (controller.signal.aborted) throw new Error('Request cancelled');
       const response = await (send ?? fetch)(base + path, {
         method,
         signal: controller.signal,
         credentials: 'omit',
         cache: 'no-store',
         headers: {
-          Authorization: `Bearer ${await session.access(controller.signal)}`,
+          Authorization: `Bearer ${token}`,
           ...(body ? { 'Content-Type': 'application/json' } : {}),
           ...(key ? { 'Idempotency-Key': key } : {}),
         },

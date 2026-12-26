@@ -1,4 +1,6 @@
 import React, { useEffect, useRef } from 'react';
+import { winningOption } from '../../../packages/events-ui/winner';
+import { WinnerEvent } from './WinnerEvent';
 import { canVote, pollStatus } from '../../../packages/polls-ui/model';
 import { usePollScreen, type PollProps } from '../../../packages/polls-ui/usePolls';
 import './group-polls.css';
@@ -28,6 +30,10 @@ function PollPanel(props: PollProps) {
     wasConfirming.current = ui.confirming;
   }, [ui.confirming]);
   const poll = ui.detail;
+  const [winnerOpen, setWinnerOpen] = React.useState('');
+  const [completedPolls, setCompletedPolls] = React.useState<Set<string>>(() => new Set());
+  const completed = (id: string) => setCompletedPolls(previous => new Set(previous).add(id));
+  React.useEffect(() => { setWinnerOpen(''); }, [ui.selected, ui.denied]);
   return <section className="circle-polls" aria-label="Circle polls">
     <div className="poll-top">
       <div><div className="poll-circle">{props.groupName}</div>
@@ -35,7 +41,7 @@ function PollPanel(props: PollProps) {
       </div>
       {!ui.denied && <div className="poll-actions">
         {ui.editing ? <button onClick={() => ui.edit(false)} disabled={ui.busy}>Cancel</button>
-          : ui.selected ? <button onClick={ui.back} disabled={ui.busy}>Back to polls</button>
+          : ui.selected ? <button onClick={() => { setWinnerOpen(''); ui.back(); }} disabled={ui.busy}>Back to polls</button>
           : <><button onClick={ui.refresh} disabled={ui.loading || ui.busy}>Refresh polls</button>
             {!props.readOnly && <button onClick={() => ui.edit(true)} disabled={ui.busy}>New poll</button>}</>}
       </div>}
@@ -82,6 +88,11 @@ function PollPanel(props: PollProps) {
             <button disabled={ui.busy} onClick={ui.close}>Confirm close</button>
           </div> : canVote(poll, ui.now) && <button ref={closeButton} disabled={ui.busy} onClick={() => ui.askClose(true)}>Close poll</button>}
         </>}
+        {winningOption(poll) && (winnerOpen === poll.id
+          ? <WinnerEvent key={poll.id} props={props} poll={poll}
+              close={() => setWinnerOpen('')} completed={() => completed(poll.id)} denied={ui.refresh} />
+          : !completedPolls.has(poll.id) && <button disabled={ui.busy}
+              onClick={() => setWinnerOpen(poll.id)}>Create event from winner</button>)}
         <button disabled={ui.busy} onClick={ui.refresh}>Refresh results</button>
       </div> : <>
         {!ui.loading && !ui.error && !ui.items.length && <div className="poll-empty">No polls yet</div>}
