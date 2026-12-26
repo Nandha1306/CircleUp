@@ -187,6 +187,7 @@ function Panel({
   const snapshots = useRef(new ConditionalSnapshots());
   const [groups, setGroups] = useState<Group[]>([]);
   const [members, setMembers] = useState<Member[]>([]);
+  const [blocked, setBlocked] = useState<string[]>([]);
   const [id, select] = useState('');
   const [name, setName] = useState('');
   const [contact, setContact] = useState('');
@@ -267,6 +268,12 @@ function Panel({
     const current = list.find((g) => g.id === next);
 
     setMembers(current ? (await api('/' + next + '/members')).items : []);
+
+    // The circle must still open when the block list cannot be read.
+    if (session && current) {
+      const { items } = await api('/blocks').catch(() => ({ items: [] }));
+      setBlocked(items.map((item: { userId: string }) => item.userId));
+    }
     select(current ? next : '');
     setRefreshes(count => count + 1);
   }
@@ -520,7 +527,20 @@ function Panel({
 
             return (
               <React.Fragment key={m.userId}>
-                <Line text={(self ? 'You' : person) + ' · ' + m.role} />
+                <Line text={(self ? 'You' : person) + ' · ' + m.role + (blocked.includes(m.userId) ? ' · blocked' : '')} />
+                {session && !self && action(
+                  (blocked.includes(m.userId) ? 'Unblock ' : 'Block ') + person,
+                  async () => {
+                    const undo = blocked.includes(m.userId);
+                    await api('/blocks/' + m.userId, undo ? 'DELETE' : 'PUT');
+                    await refresh();
+                    say(
+                      undo
+                        ? person + ' is unblocked.'
+                        : person + ' is blocked. You cannot call each other one-to-one, and you get no notifications from them. They are not told.',
+                    );
+                  },
+                )}
                 {owner && m.role === 'member' && (
                   <>
                     {action('Transfer ownership to ' + person, async () => {

@@ -74,6 +74,8 @@ export async function eraseMember(pool: Pool, userId: string, email?: string): P
     await db.query('DELETE FROM memberships WHERE user_id=$1', [userId]);
     await db.query('DELETE FROM group_join_approvals WHERE user_id=$1', [userId]);
 
+    await db.query('DELETE FROM member_blocks WHERE blocker_id=$1 OR blocked_id=$1', [userId]);
+
     if (email) {
       await db.query("DELETE FROM group_invites WHERE channel='email' AND recipient=$1", [
         email.toLowerCase(),
