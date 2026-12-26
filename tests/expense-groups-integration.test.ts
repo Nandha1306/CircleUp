@@ -70,6 +70,10 @@ describe.skipIf(!database)('Expenses with the real Groups membership RPC', () =>
       writeFileSync(join(clientDirectory, target), certificates.read(source));
     }
     vi.stubEnv('GROUPS_MEMBERSHIP_TLS_DIR', serverDirectory);
+    vi.stubEnv(
+      'GROUPS_MEMBERSHIP_CHECK_CLIENT_FINGERPRINTS',
+      certificates.groupsFingerprint,
+    );
     vi.stubEnv('EXPENSES_GROUPS_TLS_DIR', clientDirectory);
     const { startMembership } = await import('../services/groups/src/membership.js');
     membership = await startMembership(0);

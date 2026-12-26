@@ -15,10 +15,16 @@ import { startMembership } from '../services/groups/src/membership.js';
 
 type MemberPage = { userIds: string[]; nextPageToken: string };
 type MemberRequest = { groupId: string; pageSize: number; pageToken: string };
+type Membership = { active: boolean; role: number; revision: number };
+type MembershipRequest = { groupId: string; userId: string };
 
 const service = loadSync('docs v2/internal.proto')[
   'circleup.internal.v1.MembershipService'
 ] as grpc.ServiceDefinition;
+const membershipMethod = service.CheckMembership as grpc.MethodDefinition<
+  MembershipRequest,
+  Membership
+>;
 const memberList = service.ListEligibleGroupMembers as grpc.MethodDefinition<
   MemberRequest,
   MemberPage
@@ -31,6 +37,19 @@ function requestMembers(client: grpc.Client, groupId: string) {
       memberList.requestSerialize,
       memberList.responseDeserialize,
       { groupId, pageSize: 1, pageToken: '' },
+      { deadline: Date.now() + 1200 },
+      (error, value) => (error ? reject(error) : resolve(value!)),
+    );
+  });
+}
+
+function requestMembership(client: grpc.Client, groupId: string, userId: string) {
+  return new Promise<Membership>((resolve, reject) => {
+    client.makeUnaryRequest(
+      membershipMethod.path,
+      membershipMethod.requestSerialize,
+      membershipMethod.responseDeserialize,
+      { groupId, userId },
       { deadline: Date.now() + 1200 },
       (error, value) => (error ? reject(error) : resolve(value!)),
     );
@@ -51,7 +70,7 @@ it('requires a valid member-list allowlist and authorizes only its mTLS certific
     writeFileSync(join(fixtureDirectory, 'key.pem'), certificates.read('server-key.pem'));
     writeFileSync(join(fixtureDirectory, 'cert.pem'), certificates.read('server.pem'));
 
-    function client(port: number, name: 'events' | 'notifications' | 'other') {
+    function client(port: number, name: 'events' | 'location' | 'notifications' | 'other') {
       const result = new grpc.Client(
         `127.0.0.1:${port}`,
         grpc.credentials.createSsl(
@@ -69,22 +88,47 @@ it('requires a valid member-list allowlist and authorizes only its mTLS certific
     vi.stubEnv('NODE_ENV', 'test');
     vi.stubEnv('GROUPS_MEMBERSHIP_TLS_DIR', fixtureDirectory);
     vi.stubEnv(
+      'GROUPS_MEMBERSHIP_CHECK_CLIENT_FINGERPRINTS',
+      certificates.locationFingerprint + ',malformed',
+    );
+    vi.stubEnv(
       'GROUPS_MEMBERSHIP_MEMBER_LIST_CLIENT_FINGERPRINTS',
       certificates.eventsFingerprint + ',malformed',
     );
 
     await expect(startMembership(0)).rejects.toThrow(
-      'Invalid member-list client certificate fingerprint configuration',
+      'Invalid GROUPS_MEMBERSHIP_CHECK_CLIENT_FINGERPRINTS certificate fingerprint configuration',
     );
 
+    vi.stubEnv(
+      'GROUPS_MEMBERSHIP_CHECK_CLIENT_FINGERPRINTS',
+      certificates.locationFingerprint,
+    );
+    vi.stubEnv(
+      'GROUPS_MEMBERSHIP_MEMBER_LIST_CLIENT_FINGERPRINTS',
+      certificates.eventsFingerprint + ',malformed',
+    );
+    await expect(startMembership(0)).rejects.toThrow(
+      'Invalid GROUPS_MEMBERSHIP_MEMBER_LIST_CLIENT_FINGERPRINTS certificate fingerprint configuration',
+    );
+
+    vi.stubEnv('GROUPS_MEMBERSHIP_CHECK_CLIENT_FINGERPRINTS', '');
     vi.stubEnv('GROUPS_MEMBERSHIP_MEMBER_LIST_CLIENT_FINGERPRINTS', '');
     const closedServer = await startMembership(0);
     servers.push(closedServer.server);
     const closedClient = client(closedServer.port, 'events');
+    const closedLocationClient = client(closedServer.port, 'location');
     await expect(requestMembers(closedClient, groupId)).rejects.toMatchObject({
       code: grpc.status.PERMISSION_DENIED,
     });
+    await expect(
+      requestMembership(closedLocationClient, groupId, memberId),
+    ).rejects.toMatchObject({ code: grpc.status.PERMISSION_DENIED });
 
+    vi.stubEnv(
+      'GROUPS_MEMBERSHIP_CHECK_CLIENT_FINGERPRINTS',
+      certificates.locationFingerprint,
+    );
     vi.stubEnv(
       'GROUPS_MEMBERSHIP_MEMBER_LIST_CLIENT_FINGERPRINTS',
       [
@@ -96,12 +140,32 @@ it('requires a valid member-list allowlist and authorizes only its mTLS certific
     servers.push(allowedServer.server);
     const authorizedClient = client(allowedServer.port, 'events');
     const notificationsClient = client(allowedServer.port, 'notifications');
+    const locationClient = client(allowedServer.port, 'location');
     const unauthorizedClient = client(allowedServer.port, 'other');
 
-    database.query.mockResolvedValue({
-      rows: [{ eligible: true, userId: memberId }],
-    });
+    database.query.mockImplementation(async (query: string) => ({
+      rows: query.includes('SELECT g.membership_revision')
+        ? [{
+            revision: '1',
+            region: 'IN',
+            currency: 'INR',
+            organizationId: null,
+            role: 1,
+            enough: true,
+          }]
+        : [{ eligible: true, userId: memberId }],
+    }));
 
+    await expect(
+      requestMembership(locationClient, groupId, memberId),
+    ).resolves.toMatchObject({ active: true, role: 1 });
+    await expect(
+      requestMembership(notificationsClient, groupId, memberId),
+    ).rejects.toMatchObject({ code: grpc.status.PERMISSION_DENIED });
+    await expect(requestMembers(locationClient, groupId)).rejects.toMatchObject({
+      code: grpc.status.PERMISSION_DENIED,
+    });
+    expect(database.query).toHaveBeenCalledTimes(1);
     await expect(requestMembers(authorizedClient, groupId)).resolves.toEqual({
       userIds: [memberId],
       nextPageToken: '',
@@ -110,12 +174,31 @@ it('requires a valid member-list allowlist and authorizes only its mTLS certific
       userIds: [memberId],
       nextPageToken: '',
     });
-    expect(database.query).toHaveBeenCalledTimes(2);
+    expect(database.query).toHaveBeenCalledTimes(3);
 
     await expect(requestMembers(unauthorizedClient, groupId)).rejects.toMatchObject({
       code: grpc.status.PERMISSION_DENIED,
     });
-    expect(database.query).toHaveBeenCalledTimes(2);
+    await expect(
+      requestMembership(unauthorizedClient, groupId, memberId),
+    ).rejects.toMatchObject({ code: grpc.status.PERMISSION_DENIED });
+    expect(database.query).toHaveBeenCalledTimes(3);
+
+    vi.stubEnv(
+      'GROUPS_MEMBERSHIP_CHECK_CLIENT_FINGERPRINTS',
+      certificates.notificationsFingerprint,
+    );
+    const rotatedServer = await startMembership(0);
+    servers.push(rotatedServer.server);
+    const rotatedLocationClient = client(rotatedServer.port, 'location');
+    const rotatedNotificationsClient = client(rotatedServer.port, 'notifications');
+    await expect(
+      requestMembership(rotatedLocationClient, groupId, memberId),
+    ).rejects.toMatchObject({ code: grpc.status.PERMISSION_DENIED });
+    await expect(
+      requestMembership(rotatedNotificationsClient, groupId, memberId),
+    ).resolves.toMatchObject({ active: true });
+    expect(database.query).toHaveBeenCalledTimes(4);
   } finally {
     clients.forEach(client => client.close());
     servers.forEach(server => server.forceShutdown());

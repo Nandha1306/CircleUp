@@ -1,5 +1,7 @@
 import { randomUUID } from 'node:crypto';
-import { readFileSync } from 'node:fs';
+import { mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
 import { WebSocket } from 'ws';
 import { Redis } from 'ioredis';
 import { credentials } from '@grpc/grpc-js';
@@ -12,7 +14,7 @@ import { ValkeyReplay } from '../services/realtime/src/replay.js';
 import { ingestGroupEvent } from '../services/realtime/src/ingestion.js';
 import { getPool } from '../services/groups/src/db.js';
 import { startMembership } from '../services/groups/src/membership.js';
-import { testTokens } from './helpers/identity-fixtures.js';
+import { testCertificates, testTokens } from './helpers/identity-fixtures.js';
 import { createWebClient } from '../packages/realtime-client/web.js';
 import { createNativeClient } from '../packages/realtime-client/native.js';
 import type { RealtimeClient, SocketTransport } from '../packages/realtime-client/client.js';
@@ -30,6 +32,7 @@ describe.skipIf(process.env.REPLAY_TEST !== '1')('replay/client with actual Grou
   let secondAddress: string;
   let token: string;
   let group: string;
+  let tlsDirectory: string;
   const user = randomUUID();
   const clients: RealtimeClient[] = [];
   const schema = 'replay_' + randomUUID().replaceAll('-', '');
@@ -68,6 +71,20 @@ describe.skipIf(process.env.REPLAY_TEST !== '1')('replay/client with actual Grou
 
   beforeAll(async () => {
     vi.stubEnv('CIRCLEUP_LOCAL', '1');
+    const certificates = testCertificates();
+    tlsDirectory = mkdtempSync(join(tmpdir(), 'circleup-realtime-groups-'));
+    for (const [target, source] of [
+      ['key.pem', 'server-key.pem'],
+      ['cert.pem', 'server.pem'],
+      ['ca.pem', 'ca.pem'],
+    ]) {
+      writeFileSync(join(tlsDirectory, target), certificates.read(source));
+    }
+    vi.stubEnv('GROUPS_MEMBERSHIP_TLS_DIR', tlsDirectory);
+    vi.stubEnv(
+      'GROUPS_MEMBERSHIP_CHECK_CLIENT_FINGERPRINTS',
+      certificates.groupsFingerprint,
+    );
     const url = new URL(process.env.GROUPS_TEST_URL!);
     url.searchParams.set('options', '-c search_path=' + schema);
     vi.stubEnv('DATABASE_URL', url.href);
@@ -82,7 +99,14 @@ describe.skipIf(process.env.REPLAY_TEST !== '1')('replay/client with actual Grou
       await database.query('INSERT INTO memberships(group_id,user_id,role) VALUES($1,$2,$3)', [group, userId, index ? 'member' : 'owner']);
     }
     rpc = await startMembership(0);
-    membership = new MembershipClient('127.0.0.1:' + rpc.port, credentials.createInsecure());
+    membership = new MembershipClient(
+      '127.0.0.1:' + rpc.port,
+      credentials.createSsl(
+        certificates.read('ca.pem'),
+        certificates.read('groups-key.pem'),
+        certificates.read('groups.pem'),
+      ),
+    );
     storage = new ValkeyTickets(process.env.REALTIME_TICKETS_URL!); await storage.ready();
     history = new ValkeyReplay(process.env.REALTIME_REPLAY_URL!); await history.ready();
     raw = new Redis(process.env.REALTIME_REPLAY_URL!);
@@ -100,6 +124,7 @@ describe.skipIf(process.env.REPLAY_TEST !== '1')('replay/client with actual Grou
   afterAll(async () => {
     await app?.close(); await second?.close(); membership?.close(); storage?.close(); history?.close(); raw?.disconnect();
     rpc?.server.forceShutdown();
+    if (tlsDirectory) rmSync(tlsDirectory, { recursive: true, force: true });
     if (database) { await database.query('DROP SCHEMA IF EXISTS ' + schema + ' CASCADE'); await database.end(); }
     vi.unstubAllEnvs();
   });
