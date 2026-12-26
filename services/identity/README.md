@@ -193,4 +193,4 @@ and no credentials are needed for the offline tests.
   without email addresses, codes, tokens or raw payloads. Roll back to the
   previous approved image on failure. Never enable a fake mailbox in staging.
 
-[Delivery walkthrough](../../learning/notifications/07-brevo-email.md)
+[Delivery walkthrough](../../learning/notifications/08-brevo-email.md)

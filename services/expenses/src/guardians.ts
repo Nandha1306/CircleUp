@@ -17,7 +17,7 @@ export function createGuardianClient() {
         const path = directory ?? '/run/identity-tls';
         return grpc.credentials.createSsl(readFileSync(join(path, 'ca.pem')), readFileSync(join(path, 'key.pem')), readFileSync(join(path, 'cert.pem')));
     })();
-    const client = new Client(process.env.EXPENSES_IDENTITY_TARGET ?? (local ? '127.0.0.1:9101' : 'identity:9101'), credentials);
+    const client = new Client(process.env.EXPENSES_IDENTITY_TARGET ?? (local ? 'localhost:9101' : 'identity:9101'), credentials);
     function active(guardianId: string, childId: string): Promise<boolean> {
         return new Promise((resolve, reject) => client.CheckGuardian({ guardianId, childId }, { deadline: Date.now() + 1200 }, (error: grpc.ServiceError | null, reply: {
             active?: boolean;

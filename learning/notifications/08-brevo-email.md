@@ -1,4 +1,4 @@
-# 07. Identity OTP email through Brevo
+# 08. Identity OTP email through Brevo
 
 [Previous lesson](06-payment-reminders.md) ? [Index](README.md) ? [Next, Identity startup](../services/identity/02-startup-and-http-flow.md)
 

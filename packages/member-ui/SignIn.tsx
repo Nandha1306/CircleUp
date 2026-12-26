@@ -1,6 +1,7 @@
 import React, { useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import { MemberSession } from './session';
 import { createGuardianApi, ParentLinking } from './guardians';
+import { createDeletionApi, DeleteAccount } from './deletion';
 
 /** The visual controls each platform passes in, so one sign-in form works on web and mobile. */
 export interface SignInControls {
@@ -97,6 +98,19 @@ export function MemberSignIn({
     });
   }, [origin, platform, session, session.sessionEpoch]);
 
+  // A teen waiting for a parent may delete the account, or keep one that is scheduled.
+  const deletionApi = useMemo(() => {
+    const epoch = session.sessionEpoch;
+
+    return createDeletionApi({
+      origin,
+      platform,
+      email: session.waitingIdentity?.email ?? '',
+      access: signal => session.guardianAccess(signal),
+      current: () => session.sessionEpoch === epoch,
+    });
+  }, [origin, platform, session, session.sessionEpoch]);
+
   if (session.waitingIdentity) {
     return <>
       <Line text={'Waiting for parent approval · ' + session.waitingIdentity.email} />
@@ -108,6 +122,16 @@ export function MemberSignIn({
         Field={Field}
         Button={Button}
         onActivated={() => render(value => value + 1)}
+      />
+      <DeleteAccount
+        api={deletionApi}
+        sessionKey={session.sessionEpoch}
+        // A waiting teen cannot join circles; erasure still hands over any they somehow own.
+        ownedCircles={async () => []}
+        signedOut={notice => session.endWithNotice(notice)}
+        Line={Line}
+        Field={Field}
+        Button={Button}
       />
       <Button label="Sign out" disabled={busy} press={() => void run(() => session.logout())} />
     </>;
@@ -126,6 +150,7 @@ export function MemberSignIn({
   return <>
     <Line text="Member sign-in · use your delivered email code" />
     {sessionMessage && <Line text={sessionMessage} />}
+    {session.endedNotice && <Line text={session.endedNotice} />}
     <Field label="Email" value={email} change={setEmail} />
     <Button
       label="Request code"

@@ -21,6 +21,8 @@ import { queueGroupChange, producerEnabled } from '../../../packages/events/prod
 import { MemberError } from '../../../packages/member-auth/server.js';
 import type { PolicyScope } from '../../../packages/member-auth/admin.js';
 import { memberExport } from './export.js';
+import { startErasure } from '../../../packages/member-auth/erasure.js';
+import { eraseMember } from './erasure.js';
 import {
   isQualifyingArrival,
   locationArrivalEvent,
@@ -178,7 +180,7 @@ export function register(app: FastifyInstance) {
         })();
 
   const client = new Client(
-    process.env.LOCATION_GROUPS_TARGET ?? (local ? '127.0.0.1:' + port : 'groups:9102'),
+    process.env.LOCATION_GROUPS_TARGET ?? (local ? 'localhost:' + port : 'groups:9102'),
     credentials,
   );
 
@@ -192,6 +194,9 @@ export function register(app: FastifyInstance) {
     clearInterval(timer);
     client.close();
   });
+
+  // Registered after the pool's close hook, so it finishes before the pool closes.
+  if (pool) startErasure(app, 'location', member => eraseMember(pool, member.userId));
 
   /** Ask Groups whether this person is a current member. */
   function membership(groupId: string, userId: string) {

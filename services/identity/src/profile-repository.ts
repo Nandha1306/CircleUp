@@ -28,6 +28,20 @@ export class PostgresDisplayNames {
 
     return result.rows[0]?.teacher === true;
   }
+
+  /** Report whether this account exists, is not suspended and is not being erased. */
+  async isActive(accountId: string): Promise<boolean> {
+    const result = await this.pool.query(
+      `SELECT 1 FROM identity.accounts a
+       WHERE a.id = $1 AND NOT a.suspended AND NOT EXISTS (
+         SELECT 1 FROM identity.account_deletions d
+         WHERE d.account_id = a.id AND d.status = 'ERASING'
+       )`,
+      [accountId],
+    );
+
+    return Boolean(result.rowCount);
+  }
 }
 
 /** Profile storage in PostgreSQL. */

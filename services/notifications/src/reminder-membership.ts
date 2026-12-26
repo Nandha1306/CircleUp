@@ -24,7 +24,8 @@ export class ReminderMembership {
     ));
   }
 
-  private eligible(groupId: string, userId: string): Promise<boolean> {
+  /** Is this person a current member of an active circle? */
+  eligible(groupId: string, userId: string): Promise<boolean> {
     return new Promise((resolve, reject) => {
       this.client.makeUnaryRequest(
         this.method.path,

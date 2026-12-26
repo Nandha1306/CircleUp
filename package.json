@@ -35,6 +35,7 @@
     "expenses:serve": "node --env-file=.env.expenses.local --import tsx services/expenses/src/server.ts",
     "events:close": "node --env-file=.env.events.local --import tsx services/events/src/closure-worker.ts",
     "notifications:polls": "node --env-file=.env.notifications.local --env-file=.env.events.local --import tsx services/notifications/src/poll-inbox-worker.ts",
+    "notifications:arrivals": "node --import tsx services/notifications/src/arrival-worker.ts",
     "notifications:reminders": "node --import tsx services/notifications/src/payment-reminder-worker.ts",
     "events:publish": "node --env-file=.env.events.local --import tsx packages/events/producer-worker.ts events",
     "expenses:publish": "node --env-file=.env.expenses.local --env-file=.env.events.local --import tsx packages/events/producer-worker.ts expenses",

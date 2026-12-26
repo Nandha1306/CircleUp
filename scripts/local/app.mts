@@ -2,6 +2,8 @@ import { EventAnnouncementOutbox } from '../../services/events/src/outbox';
 import { AnnouncementConsumer } from '../../services/notifications/src/announcements';
 import { PollInboxConsumer } from '../../services/notifications/src/poll-inbox';
 import { EligibleMembersGrpc } from '../../services/notifications/src/eligible-members-grpc';
+import { ArrivalConsumer } from '../../services/notifications/src/arrival-consumer';
+import { ArrivalChecks } from '../../services/notifications/src/arrival-checks';
 import { PaymentReminderConsumer } from '../../services/notifications/src/payment-reminders';
 import { ReminderMembership } from '../../services/notifications/src/reminder-membership';
 import { execFileSync } from 'node:child_process';
@@ -223,6 +225,8 @@ const media = createService('media', app =>
     // Without this store, Media answers every delete request with 503.
     deletions: new DeletionStore(mediaPool),
     folders: new FolderStore(mediaPool),
+    // Download my data and account deletion read this member's photos directly.
+    pool: mediaPool,
     access: memberAccess(peer),
     outbox: dispatcher,
     membershipPeer: peer,
@@ -336,6 +340,19 @@ const inbox = new AnnouncementConsumer(
   data => announcementOutbox.canDeliverReminder(data),
 );
 const pollInbox = new PollInboxConsumer(process.env.EVENTS_VALKEY_URL!, groupId => eligibleMembers.currentMembers(groupId));
+// Local Identity trusts the Groups workload certificate; Groups and Location trust Notifications.
+const arrivalChecks = new ArrivalChecks({
+  location: 'localhost:' + providers.arrivalRpcPort,
+  groups: 'localhost:' + providers.membershipPort,
+  identity: process.env.MEMBER_IDENTITY_TARGET!,
+  tlsDirectory: providers.notificationTls,
+  identityTlsDirectory: providers.memberTls,
+});
+const arrivals = new ArrivalConsumer(
+  process.env.EVENTS_VALKEY_URL!,
+  groupId => eligibleMembers.currentMembers(groupId),
+  arrivalChecks,
+);
 let workerStatus = 'running';
 
 expensePublisherPool.on('error', () => {
@@ -374,6 +391,7 @@ const worker = (async () => {
       });
       await inbox.tick();
       await pollInbox.tick();
+      await arrivals.tick();
       workerStatus = 'running';
     } catch {
       workerStatus = 'retrying a dependency';
@@ -422,12 +440,10 @@ try {
           'media',
           'calls',
           'expenses',
-          ...(process.env.NODE_ENV === 'test' && process.env.ADMIN_USERS_DEMO === '1'
-            ? ['users.read', 'users.moderate']
-            : []),
-          ...(process.env.ADMIN_GROUPS_DEMO === '1'
-            ? ['groups.read', 'groups.moderate']
-            : []),
+          'users.read',
+          'users.moderate',
+          'groups.read',
+          'groups.moderate',
         ].map(domain => ({
           domain,
           type: 'global',
@@ -679,6 +695,8 @@ async function close() {
   reminderMembership.close();
   pollEvents.close();
   await expensePublisherPool.end();
+  arrivals.close();
+  arrivalChecks.close();
   announcements.close(); inbox.close(); pollInbox.close(); eligibleMembers.close();
   await Promise.all([web.close(), admin.close()]);
   await new Promise<void>(resolve => dashboard.close(() => resolve()));

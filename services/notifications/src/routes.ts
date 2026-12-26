@@ -9,6 +9,8 @@ import { registerDocs } from './swagger.js';
 import type { FastifyInstance } from 'fastify';
 import { closePool, getPool } from './db.js';
 import { memberExport } from './export.js';
+import { startErasure } from '../../../packages/member-auth/erasure.js';
+import { eraseMember } from './erasure.js';
 import {
   listNotifications,
   type NotificationCursor,
@@ -70,6 +72,8 @@ export function register(app: FastifyInstance) {
   app.addHook('onClose', async () => {
     await closePool();
   });
+
+  startErasure(app, 'notifications', member => eraseMember(getPool(), member.userId));
 
   // Download everything Notifications stores about this signed-in member.
   app.get('/v1/notifications/export', async (request, reply) => {

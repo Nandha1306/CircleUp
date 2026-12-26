@@ -21,6 +21,7 @@ import { IdentityPolicies } from './policies.js';
 import { GuardianRepository } from './guardians/repository.js';
 import { GuardianService } from './guardians/service.js';
 import { TeacherService } from './teachers.js';
+import { AccountDeletions } from './deletions.js';
 
 // Only a specific private interface may receive non-local workload RPCs.
 const privateAddresses = new BlockList();
@@ -83,6 +84,7 @@ export async function startIdentity(pool: Pool) {
   const tokens = await configuredTokens();
   const sessions = new SessionService(new SessionRepository(pool), tokens);
   const guardians = new GuardianService(new GuardianRepository(pool));
+  const deletions = new AccountDeletions(pool);
 
   await registration.ready();
   await sessions.ready();
@@ -109,6 +111,7 @@ export async function startIdentity(pool: Pool) {
       sessions,
       guardians,
       profiles: new PostgresDisplayNames(pool),
+      erasures: deletions,
       sessionClientFingerprints: process.env.IDENTITY_SESSION_CLIENT_FINGERPRINTS?.split(',').map(
         value => value.trim(),
       ),
@@ -126,6 +129,7 @@ export async function startIdentity(pool: Pool) {
     sessions,
     guardians,
     teachers: new TeacherService(pool),
+    deletions,
     pool,
     webOrigin,
     adminWebOrigin,

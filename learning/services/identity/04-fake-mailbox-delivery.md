@@ -71,7 +71,7 @@ export interface OtpDelivery {
 
 An interface describes what an implementation must provide. OtpEmail contains the minimum delivery data: challenge UUID, destination, digits and expiry in epoch milliseconds. readonly prevents ordinary reassignment through TypeScript; it does not encrypt or erase values.
 
-Promise<void> means send finishes asynchronously without a useful returned value. Successful completion means the adapter accepted its work. A rejected promise signals failure. It does not promise actual receipt by an email user. Identity injects [Brevo](../../notifications/07-brevo-email.md) outside the demo.
+Promise<void> means send finishes asynchronously without a useful returned value. Successful completion means the adapter accepted its work. A rejected promise signals failure. It does not promise actual receipt by an email user. Identity injects [Brevo](../../notifications/08-brevo-email.md) outside the demo.
 
 ## 2. Restrict the fake adapter to local/test use
 

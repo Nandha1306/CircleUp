@@ -163,7 +163,7 @@ export type ArrivalFanoutAdapters = {
   insertInbox(recipientId: string, event: LocationArrivalEvent): Promise<boolean>;
 };
 
-/** Local/testable fanout boundary; no production consumer calls this yet. */
+/** Store one inbox row for each other current member; called by the arrival consumer. */
 export async function fanoutArrivalEvent(
   value: unknown,
   adapters: ArrivalFanoutAdapters,

@@ -123,7 +123,7 @@ The two arrow functions defer work. Only the explicit non-production demo
 creates the fake. The other callback checks the current challenge before
 delivery. Non-local startup validates Brevo and a private bind address.
 Registration and session readiness check storage before any request.
-See [Brevo delivery](../../notifications/07-brevo-email.md).
+See [Brevo delivery](../../notifications/08-brevo-email.md).
 
 ### 6. bootstrap.ts starts the private listener and supplies route dependencies
 
