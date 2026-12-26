@@ -90,6 +90,10 @@ export async function localIdentity(pool: Pool) {
       sessionClientFingerprints: process.env.IDENTITY_SESSION_CLIENT_FINGERPRINTS?.split(',').map(
         value => value.trim(),
       ),
+      guardianClientFingerprints: process.env.IDENTITY_GUARDIAN_CLIENT_FINGERPRINTS
+        ?.split(',')
+        .map(value => value.trim())
+        .filter(Boolean),
     },
   );
 

@@ -1,6 +1,6 @@
 # 11 · Teacher splits
 
-Previous: [10. Payment reminders](10-payment-reminders.md) · [Index](README.md)
+Previous: [10. Payment reminders](10-payment-reminders.md) · [Index](README.md) · Next: [12. Parent payment requests](12-parent-payment-requests.md)
 
 ## Before and after
 

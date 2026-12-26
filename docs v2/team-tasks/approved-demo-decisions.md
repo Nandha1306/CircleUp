@@ -83,6 +83,10 @@ Reviewer: Nandha. After the preceding work is merged, implement in this order:
 4. **APP-US-033 parent payment:** a student requests it and a linked parent
    approves/declines. It records payment only; no real money moves. Parent
    links are a prerequisite.
+   Mohan confirmed that approval records a pending payment from the student to
+   the person owed. Balances change only after that person confirms receipt,
+   using the existing settlement flow. Mohan approved the API contracts,
+   shared screens and private guardian lookup changes needed for this task.
 
 These are approved future tasks, not implemented by this documentation update.
 

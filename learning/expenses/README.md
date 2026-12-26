@@ -13,3 +13,4 @@ Read these in order.
 9. [Edit and delete expenses](09-edit-delete.md)
 10. [Payment reminders](10-payment-reminders.md)
 11. [Teacher splits](11-teacher-splits.md)
+12. [Parent payment requests](12-parent-payment-requests.md)

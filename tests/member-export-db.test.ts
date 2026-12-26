@@ -24,10 +24,16 @@ async function withServiceDb(
   const targetUrl = new URL(testUrl!);
   targetUrl.pathname = `/${dbName}`;
   let db: pg.Pool | undefined;
+  const clientEnds = new Set<Promise<void>>();
 
   try {
     await admin.query(`CREATE DATABASE "${dbName}"`);
     db = new pg.Pool({ connectionString: targetUrl.href });
+    db.on('connect', client => {
+      const ended = new Promise<void>(resolve => client.once('end', () => resolve()));
+      clientEnds.add(ended);
+      void ended.then(() => clientEnds.delete(ended));
+    });
 
     const dir = `services/${service}/migrations`;
     const files = readdirSync(dir)
@@ -41,9 +47,11 @@ async function withServiceDb(
     await run(db);
   } finally {
     await db?.end();
+    // Pool shutdown can finish before its sockets close; never force-drop live clients.
+    await Promise.all(clientEnds);
 
     try {
-      await admin.query(`DROP DATABASE IF EXISTS "${dbName}" WITH (FORCE)`);
+      await admin.query(`DROP DATABASE IF EXISTS "${dbName}"`);
     } finally {
       await admin.end();
     }
@@ -376,6 +384,15 @@ describe.skipIf(!testUrl)('member export across all eight service databases', ()
         [randomUUID(), groupA, userA, userB, idempotencyKey + '-s', fingerprint],
       );
 
+      await db.query(
+        `INSERT INTO expense_parent_payment_requests
+         (id,group_id,currency,child_id,parent_id,to_user_id,amount_minor,status,idempotency_key,fingerprint)
+         VALUES ($1,$2,'INR',$3,$4,$4,250,'pending',$5,$6),
+                ($7,$2,'INR',$4,$3,$3,300,'declined',$8,$6)`,
+        [randomUUID(),groupA,userA,userB,idempotencyKey+'-parent-a',fingerprint,
+          randomUUID(),idempotencyKey+'-parent-b'],
+      );
+
       const exported = await exportExpenses(db, userA);
 
       expect(exported.expenses).toHaveLength(1);
@@ -393,9 +410,18 @@ describe.skipIf(!testUrl)('member export across all eight service databases', ()
         status: 'pending',
         confirmedAt: null,
       });
+      expect(exported.parentPaymentRequests).toHaveLength(2);
+      expect(exported.parentPaymentRequests.find(item => item.direction === 'sent')).toMatchObject({
+        circleId:groupA,currency:'INR',amount:'250',direction:'sent',status:'pending',decidedAt:null,
+      });
+      expect(exported.parentPaymentRequests.find(item => item.direction === 'received')).toMatchObject({
+        circleId:groupA,currency:'INR',amount:'300',direction:'received',status:'declined',
+      });
       expectNoSecrets(exported, [userB, idempotencyKey, fingerprint, 'Ben only']);
 
-      expect(await exportExpenses(db, emptyUser)).toEqual({ expenses: [], repayments: [], paymentReminders: [] });
+      expect(await exportExpenses(db, emptyUser)).toEqual({
+        expenses: [], repayments: [], paymentReminders: [], parentPaymentRequests: [],
+      });
     });
   }, 30_000);
 
