@@ -127,3 +127,9 @@ Both OpenAPI (`Notification.pollId`) and the mobile API parser expose optional
   without emitting `poll.closed`.
 - Physical-phone acceptance for mobile inbox navigation requires an authorized
   Android device and remains pending.
+
+## CI fixture maintenance
+
+The live Notifications acceptance fixture applies `005_poll_inbox.sql` before
+reading inbox responses because those queries now select `poll_id`. A fixture
+with only the earlier schema returns a database error instead of an inbox page.
