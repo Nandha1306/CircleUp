@@ -72,6 +72,9 @@ message CheckAccountStatusRequest {
 message AccountStatus {
   // Always sent. Absent means an older Identity, so callers must not assume true.
   optional bool active = 1;
+  // 18 or older today. Never the birth date itself.
+  optional bool adult = 2;
+  optional bool teacher = 3;
 }
 
 message CheckTeacherRequest {
@@ -186,6 +189,10 @@ message Membership {
   // Filled only when other_user_id was sent. Never show either one to a member.
   bool blocks_other = 8;
   bool blocked_by_other = 9;
+  // A school class: positions there go only to the teacher who owns it.
+  bool school = 10;
+  // A parent agreed to that for this member.
+  bool parent_agreed_location = 11;
 }
 
 // page_size is 1 to 200. An empty page_token starts the first page.

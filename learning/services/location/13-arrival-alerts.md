@@ -2,7 +2,7 @@
 
 Previous: [12 · Location policy invalidation](../realtime/12-policy-invalidation.md)
 
-Next: [Notifications learning path](../../notifications/README.md)
+Next: [14 · A teacher sees a class](14-teacher-sees-a-class.md)
 
 README: [Location learning index](README.md)
 

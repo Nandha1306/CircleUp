@@ -1,3 +1,5 @@
+import { checkRegistrationAge } from './registration-age-policy.js';
+import { ADULT_AGE } from './guardians/rules.js';
 import type { Pool } from 'pg';
 import type { MemberProfile, ProfileRepository } from './profile.js';
 
@@ -29,18 +31,30 @@ export class PostgresDisplayNames {
     return result.rows[0]?.teacher === true;
   }
 
-  /** Report whether this account exists, is not suspended and is not being erased. */
-  async isActive(accountId: string): Promise<boolean> {
-    const result = await this.pool.query(
-      `SELECT 1 FROM identity.accounts a
-       WHERE a.id = $1 AND NOT a.suspended AND NOT EXISTS (
-         SELECT 1 FROM identity.account_deletions d
-         WHERE d.account_id = a.id AND d.status = 'ERASING'
-       )`,
+  /** Report whether this account may still act, is an adult today, and is a teacher. */
+  async accountStatus(
+    accountId: string,
+  ): Promise<{ active: boolean; adult: boolean; teacher: boolean }> {
+    const result = await this.pool.query<{ active: boolean; dateOfBirth: string; teacher: boolean }>(
+      `SELECT NOT a.suspended AND NOT EXISTS (
+                SELECT 1 FROM identity.account_deletions d
+                WHERE d.account_id = a.id AND d.status = 'ERASING'
+              ) AS active,
+              a.date_of_birth::text AS "dateOfBirth",
+              EXISTS (SELECT 1 FROM identity.teachers t WHERE t.account_id = a.id) AS teacher
+       FROM identity.accounts a WHERE a.id = $1`,
       [accountId],
     );
+    const row = result.rows[0];
+    if (!row) return { active: false, adult: false, teacher: false };
 
-    return Boolean(result.rowCount);
+    const today = new Date().toISOString().slice(0, 10);
+    const adult = checkRegistrationAge(row.dateOfBirth, today, {
+      registrationAgeMin: ADULT_AGE,
+      registrationAgeMax: Number.MAX_SAFE_INTEGER,
+    }).eligible;
+
+    return { active: row.active, adult, teacher: row.teacher };
   }
 }
 

@@ -2054,6 +2054,110 @@
         }
       }
     },
+    "/groups/children/{childId}/groups/{groupId}/location": {
+      "put": {
+        "operationId": "allowChildClassLocation",
+        "summary": "Let the teacher of a class see my teen",
+        "tags": [
+          "Groups"
+        ],
+        "x-upstream-port": 8102,
+        "x-use-cases": [
+          "UC-02"
+        ],
+        "description": "Only for a parent with an approved link to the teen, and only for a school class the teen is in; anything else gets 404. The teen still chooses when to share.",
+        "parameters": [
+          {
+            "name": "childId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            },
+            "example": "00000000-0000-4000-8000-000000000002"
+          },
+          {
+            "name": "groupId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            },
+            "example": "00000000-0000-4000-8000-000000000003"
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "Agreement saved"
+          },
+          "400": {
+            "$ref": "#/components/responses/Error400"
+          },
+          "401": {
+            "$ref": "#/components/responses/Error401"
+          },
+          "404": {
+            "$ref": "#/components/responses/Error404"
+          },
+          "503": {
+            "$ref": "#/components/responses/Error503"
+          }
+        }
+      },
+      "delete": {
+        "operationId": "withdrawChildClassLocation",
+        "summary": "Stop the teacher of a class seeing my teen",
+        "tags": [
+          "Groups"
+        ],
+        "x-upstream-port": 8102,
+        "x-use-cases": [
+          "UC-02"
+        ],
+        "description": "A running share ends at the next check. Repeating the request changes nothing.",
+        "parameters": [
+          {
+            "name": "childId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            },
+            "example": "00000000-0000-4000-8000-000000000002"
+          },
+          {
+            "name": "groupId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            },
+            "example": "00000000-0000-4000-8000-000000000003"
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "No agreement remains"
+          },
+          "400": {
+            "$ref": "#/components/responses/Error400"
+          },
+          "401": {
+            "$ref": "#/components/responses/Error401"
+          },
+          "404": {
+            "$ref": "#/components/responses/Error404"
+          },
+          "503": {
+            "$ref": "#/components/responses/Error503"
+          }
+        }
+      }
+    },
     "/groups/blocks": {
       "get": {
         "operationId": "listBlockedMembers",
@@ -13233,6 +13337,10 @@
       "Location": {
         "type": "object",
         "properties": {
+          "school": {
+            "type": "boolean",
+            "description": "Present and true for a school class. Only the teacher who owns the class receives what students share."
+          },
           "shares": {
             "type": "array",
             "items": {
@@ -15376,6 +15484,10 @@
                           "owner",
                           "member"
                         ]
+                      },
+                      "teacherMaySeeLocation": {
+                        "type": "boolean",
+                        "description": "Present only for a school class: a parent agreed that the teacher may see this teen while they share."
                       }
                     }
                   }

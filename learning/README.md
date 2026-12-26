@@ -20,6 +20,7 @@ For a slower introduction, read [how lessons work](HOW-TO-LEARN.md) and the [fun
 | Notifications and delivery | [Notifications](notifications/README.md) |
 | Location lifecycle | [PA-A05](PA-A05-location-policy.md) |
 | Consent-based arrival alerts | [Location lesson 13](services/location/13-arrival-alerts.md) |
+| A teacher sees a class | [Location lesson 14](services/location/14-teacher-sees-a-class.md) |
 | Group maps | [PA-A06](PA-A06-group-maps.md) |
 | Timing and concurrency | [PA-A07](PA-A07-timing.md) |
 

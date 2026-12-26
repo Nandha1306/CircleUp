@@ -27,6 +27,12 @@ export interface SavedLocationPin {
   expiresAt: string;
 }
 
+/** What the start screen needs: active pins, and whether this circle is a school class. */
+export interface ShareChoices {
+  school: boolean;
+  pins: SavedLocationPin[];
+}
+
 export const uuid = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
 // Configuration permits a future verified integration, never an automatic
@@ -92,7 +98,7 @@ export function validPoint(point: Position, now: number) {
 
 /** The three server calls of a share. */
 export interface ShareTransport {
-  savedPins(group: string, credential: Credential): Promise<SavedLocationPin[]>;
+  savedPins(group: string, credential: Credential): Promise<ShareChoices>;
   create(
     group: string,
     seconds: number,
@@ -185,7 +191,7 @@ export function createShareTransport(endpoint: string, fetcher: typeof fetch = f
       if (!value || !Array.isArray(value.pins)) throw new Error('Saved pins are unavailable.');
 
       const now = Date.now();
-      return value.pins.flatMap((pin: unknown) => {
+      const pins = value.pins.flatMap((pin: unknown) => {
         if (!pin || typeof pin !== 'object') return [];
         const row = pin as Record<string, unknown>;
         const position =
@@ -211,6 +217,8 @@ export function createShareTransport(endpoint: string, fetcher: typeof fetch = f
 
         return [{ id: row.id, label, expiresAt }];
       });
+
+      return { school: value.school === true, pins };
     },
 
     /** Create a share on the server. */
