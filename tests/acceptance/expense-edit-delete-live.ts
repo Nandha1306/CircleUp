@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict';
 import { chromium } from 'playwright-core';
 import type { startLocalProviders } from '../../scripts/local/providers';
+import { captureClientLayout, clientViewport } from './client-layout';
 
 type Providers = Awaited<ReturnType<typeof startLocalProviders>>;
 
@@ -67,7 +68,7 @@ export async function verifyExpenseEditDelete(p: Providers, edge: string) {
   // Verify the web UI edit (fixed shares), delete cancel/confirm, history, and balance exclusion.
   const browser = await chromium.launch({ channel: 'chrome', headless: true });
   try {
-    const page = await browser.newPage({ viewport: { width: 1280, height: 900 } });
+    const page = await browser.newPage({ viewport: clientViewport(1280, 900) });
     page.setDefaultTimeout(60000);
     await page.goto('http://localhost:5173');
 
@@ -112,6 +113,7 @@ export async function verifyExpenseEditDelete(p: Providers, edge: string) {
     await page.getByText('No balances yet.', { exact: true }).waitFor();
     assert.equal(await page.getByRole('button', { name: 'Edit · Dinner fixed', exact: true }).count(), 0);
     assert.equal(await page.getByRole('button', { name: 'Delete · Dinner fixed', exact: true }).count(), 0);
+    await captureClientLayout(page, 'app-us-032', 'deleted-history');
 
     // Create a second expense and record a pending settlement after it.
     const tickets = await p.api(creator, edge, base + '/expenses', 'POST', {
@@ -140,6 +142,7 @@ export async function verifyExpenseEditDelete(p: Providers, edge: string) {
     await page.getByText('Tickets · INR 10.00 · Paid by You · Locked (settlement exists)', { exact: true }).waitFor();
     assert.equal(await page.getByRole('button', { name: 'Edit · Tickets', exact: true }).count(), 0);
     assert.equal(await page.getByRole('button', { name: 'Delete · Tickets', exact: true }).count(), 0);
+    await captureClientLayout(page, 'app-us-032', 'locked-expense');
 
     // Confirm settlement: still locked.
     assert.equal(

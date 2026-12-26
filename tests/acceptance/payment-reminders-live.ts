@@ -4,6 +4,7 @@ import { mkdirSync } from 'node:fs';
 import { chromium, type Browser } from 'playwright-core';
 import type { Pool } from 'pg';
 import type { startLocalProviders } from '../../scripts/local/providers';
+import { captureClientLayout, clientViewport } from './client-layout';
 
 type Providers = Awaited<ReturnType<typeof startLocalProviders>>;
 type Session = Awaited<ReturnType<Providers['nativeLogin']>>;
@@ -72,7 +73,7 @@ export async function verifyPaymentReminders(p: Providers, edge: string, notific
     assert.deepEqual((await p.api(owner, edge, apiGroup.base + '/balances')).body, before.body);
 
     async function webLogin(session: Session) {
-      const context = await browser!.newContext({ viewport: { width: 1100, height: 850 } });
+      const context = await browser!.newContext({ viewport: clientViewport(1100, 850) });
       const page = await context.newPage();
       page.setDefaultTimeout(60000);
       await page.goto('http://localhost:5173');
@@ -87,18 +88,32 @@ export async function verifyPaymentReminders(p: Providers, edge: string, notific
     }
 
     const creditorWeb = await webLogin(owner);
+    const expenseResponses: { status: number; resource: string }[] = [];
+    creditorWeb.page.on('response', response => {
+      const resource = new URL(response.url()).pathname.split('/').at(-1);
+      if (['balances', 'expenses', 'settlements', 'members'].includes(resource ?? '')) {
+        expenseResponses.push({ status: response.status(), resource: resource! });
+      }
+    });
     await creditorWeb.page.getByRole('button', { name: 'My circles', exact: true }).click();
     await creditorWeb.page.getByRole('article').filter({
       has: creditorWeb.page.getByRole('heading', { name, exact: true }),
     }).getByRole('button', { name: 'Open circle', exact: true }).click();
     const remind = creditorWeb.page.getByRole('button', { name: /^Remind/ });
-    await remind.waitFor();
+    try {
+      await remind.waitFor();
+    } catch (error) {
+      await captureClientLayout(creditorWeb.page, 'app-us-035', 'missing-remind-diagnostic');
+      console.error('Reminder load response statuses:', JSON.stringify(expenseResponses));
+      throw error;
+    }
     const request = creditorWeb.page.waitForResponse(response =>
       response.url().endsWith(uiGroup.base + '/payment-reminders') &&
       response.request().method() === 'POST');
     await remind.click();
     assert.equal((await request).status(), 201);
     await creditorWeb.page.getByText('Payment reminder sent.', { exact: true }).waitFor();
+    await captureClientLayout(creditorWeb.page, 'app-us-035', 'reminder-sent');
     mkdirSync('.tmp/payment-reminders-evidence', { recursive: true });
     await creditorWeb.page.screenshot({ path: '.tmp/payment-reminders-evidence/creditor-sent.png' });
 
@@ -122,6 +137,7 @@ export async function verifyPaymentReminders(p: Providers, edge: string, notific
     await debtorWeb.page.getByRole('button', { name: 'Notifications', exact: true }).click();
     await debtorWeb.page.getByRole('button', { name: 'Load inbox', exact: true }).click();
     await debtorWeb.page.getByRole('heading', { name: 'Payment reminder', exact: true }).first().waitFor();
+    await captureClientLayout(debtorWeb.page, 'app-us-035', 'recipient-inbox');
     await debtorWeb.page.screenshot({ path: '.tmp/payment-reminders-evidence/debtor-inbox.png' });
     await debtorWeb.context.close();
     await creditorWeb.context.close();

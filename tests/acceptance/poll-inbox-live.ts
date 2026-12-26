@@ -2,6 +2,7 @@ import assert from 'node:assert/strict';
 import { randomUUID } from 'node:crypto';
 import { chromium } from 'playwright-core';
 import type { startLocalProviders } from '../../scripts/local/providers';
+import { captureClientLayout, clientViewport } from './client-layout';
 
 type Providers = Awaited<ReturnType<typeof startLocalProviders>>;
 
@@ -53,7 +54,7 @@ export async function verifyPollInbox(p: Providers, edge: string) {
 
   const browser = await chromium.launch({ channel: 'chrome', headless: true });
   try {
-    const page = await browser.newPage({ viewport: { width: 390, height: 850 } });
+    const page = await browser.newPage({ viewport: clientViewport(390, 850) });
     page.setDefaultTimeout(60000);
     await page.goto('http://localhost:5173');
     const email = member.identity!.email;
@@ -71,6 +72,7 @@ export async function verifyPollInbox(p: Providers, edge: string) {
     const panel = page.getByRole('region', { name: 'Circle polls' });
     await panel.getByRole('heading', { name: 'Open this exact poll', exact: true }).waitFor();
     await panel.getByText('No votes', { exact: true }).waitFor();
+    await captureClientLayout(page, 'cu-075', 'exact-poll-inbox');
     // Reopening the same notification after returning to the list must work.
     await panel.getByRole('button', { name: 'Back to polls', exact: true }).click();
     await page.getByRole('button', { name: 'Notifications', exact: true }).click();
@@ -89,7 +91,7 @@ export async function verifyPollInbox(p: Providers, edge: string) {
   // Verify the remaining member of the forming circle can open the closed result from the inbox.
   const formingBrowser = await chromium.launch({ channel: 'chrome', headless: true });
   try {
-    const page = await formingBrowser.newPage({ viewport: { width: 390, height: 850 } });
+    const page = await formingBrowser.newPage({ viewport: clientViewport(390, 850) });
     page.setDefaultTimeout(60000);
     await page.goto('http://localhost:5173');
     const email = member.identity!.email;
@@ -109,6 +111,7 @@ export async function verifyPollInbox(p: Providers, edge: string) {
     await panel.getByText('No votes', { exact: true }).waitFor();
     await panel.getByRole('button', { name: 'Back to polls', exact: true }).click();
     assert.equal(await panel.getByRole('button', { name: 'New poll', exact: true }).count(), 0);
+    await captureClientLayout(page, 'cu-075', 'forming-poll-readonly');
   } finally { await formingBrowser.close(); }
 
   // Restore an active circle for the automatic closure case.

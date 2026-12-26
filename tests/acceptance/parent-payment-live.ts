@@ -4,6 +4,7 @@ import { mkdirSync } from 'node:fs';
 import type { Pool } from 'pg';
 import { chromium, type Browser } from 'playwright-core';
 import type { startLocalProviders } from '../../scripts/local/providers';
+import { captureClientLayout, clientViewport } from './client-layout';
 
 type Providers = Awaited<ReturnType<typeof startLocalProviders>>;
 type Session = Awaited<ReturnType<Providers['nativeLogin']>>;
@@ -129,7 +130,7 @@ export async function verifyParentPayments(p: Providers, edge: string, expenses:
 
     browser = await chromium.launch({ channel: 'chrome', headless: true });
     async function webLogin(session: Session) {
-      const context = await browser!.newContext({ viewport: { width: 1100, height: 900 } });
+      const context = await browser!.newContext({ viewport: clientViewport(1100, 900) });
       const page = await context.newPage();
       page.setDefaultTimeout(60000);
       await page.goto('http://localhost:5173');
@@ -155,6 +156,7 @@ export async function verifyParentPayments(p: Providers, edge: string, expenses:
     assert.equal((await sent).status(), 201);
     const browserRequest = await (await sent).json();
     await studentPage.getByText('Parent payment request sent.', { exact: true }).waitFor();
+    await captureClientLayout(studentPage, 'app-us-033', 'student-request');
     mkdirSync('.tmp/parent-payment-evidence', { recursive: true });
     await studentPage.screenshot({ path: '.tmp/parent-payment-evidence/student-request.png' });
     const parentPage = await webLogin(parent);
@@ -166,6 +168,7 @@ export async function verifyParentPayments(p: Providers, edge: string, expenses:
     assert.equal((await approvedResponse).status(), 200);
     await parentPage.getByText('Payment recorded as pending. The person owed must confirm receipt.', { exact: true }).waitFor();
     await parentPage.getByText('Student acceptance · INR 1.00 · approved', { exact: true }).waitFor();
+    await captureClientLayout(parentPage, 'app-us-033', 'approved-family');
     await parentPage.screenshot({ path: '.tmp/parent-payment-evidence/parent-pending.png' });
     const finalPayments = await p.api(creditor, edge, base + '/settlements');
     assert.equal(finalPayments.body.items.filter((payment: { status: string }) => payment.status === 'pending').length, 1);
