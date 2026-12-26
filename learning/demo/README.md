@@ -13,6 +13,7 @@ This handbook gets a beginner ready to present CircleUp and answer "what does th
 | [7. Code tour](07-code-tour.md) | Which file and line to open for each topic; use it beside parts 1 to 5 |
 | [8. Line by line](08-line-by-line.md) | The main call, login and gRPC code, explained line by line |
 | [9. Terms](09-terms.md) | Look up any word you do not know |
+| [10. Demo script](10-demo-script.md) | Who shows what, what to click and what to do if it fails |
 
 ## How to answer "what does this line do?"
 
@@ -59,7 +60,9 @@ Local certificates last one day, so restart the app on the morning of the demo.
 
 ## Be honest about
 
-- Local mode uses demo accounts, a local mailbox instead of real email, and photos saved on disk instead of S3-compatible storage.
-- The email delivery worker is built and tested, but not connected to the running services. The demo does not send real emails.
-- Expenses and Media publish `expense.created`, `settlement.confirmed` and `photo.ready`, but on 24 December no service turns them into notifications.
-- Events has web and mobile screens, but no admin screen.
+- Local mode uses demo accounts, a local mailbox for their codes, and photos saved on disk instead of S3-compatible storage.
+- Real sign-in emails go out only when a [Brevo key is set](../notifications/08-brevo-email.md#real-emails-on-the-demo-computer). Addresses ending `@example.test` always use the local mailbox.
+- CircleUp sends no invitation emails. The owner shares the invitation link.
+- Expenses and Media publish `expense.created`, `settlement.confirmed` and `photo.ready`, but in the demo code no service turns them into inbox notices.
+- Events has web and mobile screens; its settings are on the admin site. Admins can also set call limits and remove reported photos.
+- The [demo script](10-demo-script.md) has not been hand-tested yet. Do not say it has.

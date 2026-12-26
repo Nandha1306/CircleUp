@@ -1,6 +1,6 @@
 # 9. Terms
 
-Previous: [Line by line](08-line-by-line.md) · [Index](README.md)
+Previous: [Line by line](08-line-by-line.md) · [Index](README.md) · Next: [Demo script](10-demo-script.md)
 
 Use this when a word is new. If asked "what is X?", say the meaning and then the project example.
 
