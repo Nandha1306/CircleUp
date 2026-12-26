@@ -1,6 +1,7 @@
 import { EventAnnouncementOutbox } from '../../services/events/src/outbox';
 import { AnnouncementConsumer } from '../../services/notifications/src/announcements';
 import { PollInboxConsumer } from '../../services/notifications/src/poll-inbox';
+import { ActivityConsumer } from '../../services/notifications/src/activity';
 import { EligibleMembersGrpc } from '../../services/notifications/src/eligible-members-grpc';
 import { pushIdentity, sendBrowserPushes } from '../../services/notifications/src/browser-push';
 import { ArrivalConsumer } from '../../services/notifications/src/arrival-consumer';
@@ -458,6 +459,12 @@ const inbox = new AnnouncementConsumer(
   data => announcementOutbox.canDeliverReminder(data),
 );
 const pollInbox = new PollInboxConsumer(process.env.EVENTS_VALKEY_URL!, (groupId, causedBy) => eligibleMembers.currentMembers(groupId, causedBy));
+// Media publishes to database 3 in the local app; Expenses publishes to database 0.
+const activity = (['expenses', 'media'] as const).map(source => new ActivityConsumer(
+  source === 'media' ? `${process.env.EVENTS_VALKEY_URL}/3` : process.env.EVENTS_VALKEY_URL!,
+  source,
+  (groupId, causedBy) => eligibleMembers.currentMembers(groupId, causedBy),
+));
 // Local Identity trusts the Groups workload certificate; Groups and Location trust Notifications.
 const arrivalChecks = new ArrivalChecks({
   location: 'localhost:' + providers.arrivalRpcPort,
@@ -510,6 +517,7 @@ const worker = (async () => {
       await inbox.tick();
       await pollInbox.tick();
       await arrivals.tick();
+      for (const consumer of activity) await consumer.tick();
       workerStatus = 'running';
     } catch {
       workerStatus = 'retrying a dependency';
@@ -837,6 +845,7 @@ async function close() {
   arrivals.close();
   arrivalChecks.close();
   announcements.close(); inbox.close(); pollInbox.close(); eligibleMembers.close();
+  for (const consumer of activity) consumer.close();
   await Promise.all([web.close(), admin.close()]);
   await new Promise<void>(resolve => dashboard.close(() => resolve()));
   relay.close();
