@@ -2,13 +2,14 @@ import { EventAnnouncementOutbox } from '../../services/events/src/outbox';
 import { AnnouncementConsumer } from '../../services/notifications/src/announcements';
 import { PollInboxConsumer } from '../../services/notifications/src/poll-inbox';
 import { EligibleMembersGrpc } from '../../services/notifications/src/eligible-members-grpc';
+import { pushIdentity, sendBrowserPushes } from '../../services/notifications/src/browser-push';
 import { ArrivalConsumer } from '../../services/notifications/src/arrival-consumer';
 import { ArrivalChecks } from '../../services/notifications/src/arrival-checks';
 import { PaymentReminderConsumer } from '../../services/notifications/src/payment-reminders';
 import { ReminderMembership } from '../../services/notifications/src/reminder-membership';
 import { execFileSync } from 'node:child_process';
-import { randomBytes, randomUUID } from 'node:crypto';
-import { mkdirSync, readFileSync, readdirSync, writeFileSync } from 'node:fs';
+import { createECDH, randomBytes, randomUUID } from 'node:crypto';
+import { existsSync, mkdirSync, readFileSync, readdirSync, writeFileSync } from 'node:fs';
 import { join, resolve } from 'node:path';
 import { Agent } from 'node:https';
 import { createSocket } from 'node:dgram';
@@ -104,6 +105,22 @@ Object.assign(process.env, {
 
 const directory = resolve('.tmp/local-app');
 mkdirSync(directory, { recursive: true });
+
+// Optional private settings for the demo, such as the Brevo key. Git ignores this file.
+if (existsSync('.env.demo.local')) process.loadEnvFile('.env.demo.local');
+
+// Browsers subscribe to one key, so it must survive a restart.
+if (!process.env.WEB_PUSH_PRIVATE_KEY) {
+  const file = join(directory, 'web-push-key');
+  if (!existsSync(file)) {
+    const pair = createECDH('prime256v1');
+    pair.generateKeys();
+    // Leading zeros can be dropped from a key, so put them back.
+    writeFileSync(file, pair.getPrivateKey('hex').padStart(64, '0'), { mode: 0o600 });
+  }
+  process.env.WEB_PUSH_PRIVATE_KEY = Buffer.from(readFileSync(file, 'utf8'), 'hex').toString('base64url');
+}
+process.env.WEB_PUSH_SUBJECT ??= 'mailto:admin@example.test';
 const temporary = join(directory, 'temp');
 mkdirSync(temporary, { recursive: true });
 process.env.TEMP = temporary;
@@ -502,6 +519,16 @@ const worker = (async () => {
   }
 })();
 
+// Its own loop: a slow or missing internet connection must not hold up the other workers.
+const browserPush = (async () => {
+  const identity = pushIdentity()!;
+
+  while (!stopped) {
+    await sendBrowserPushes(identity).catch(() => {});
+    await new Promise(resolve => setTimeout(resolve, 1000));
+  }
+})();
+
 const accounts = [
   { email: 'nandha.demo@example.test', name: 'Nandha · local admin' },
   { email: 'pavi.demo@example.test', name: 'Pavi · local member' },
@@ -801,6 +828,7 @@ async function close() {
   closing = true;
   stopped = true;
   await worker;
+  await browserPush;
   expenseEvents.close();
   paymentReminders.close();
   reminderMembership.close();

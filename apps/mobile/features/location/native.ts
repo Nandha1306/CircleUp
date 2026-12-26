@@ -11,7 +11,7 @@ import {
   validShare,
   type Credential,
   type LocationGatewayOptions,
-  type SavedLocationPin,
+  type ShareChoices,
   type StoredShare,
 } from './transport';
 
@@ -465,7 +465,7 @@ export function createNativeSharing(source: LocationSessionSource) {
     },
 
     /** Read current saved pins without returning or retaining their coordinates. */
-    async savedPins(group: string): Promise<SavedLocationPin[]> {
+    async savedPins(group: string): Promise<ShareChoices> {
       if (!transport) throw new Error('Verified Location integration is required.');
       return transport.savedPins(group, await source.locationCredential());
     },

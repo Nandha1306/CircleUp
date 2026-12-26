@@ -26,6 +26,7 @@ import { migrateIdentity } from '../../services/identity/src/registration/migrat
 import { IdentityPolicies } from '../../services/identity/src/policies.js';
 import { RegistrationService } from '../../services/identity/src/registration/service.js';
 import { PostgresRegistrationRepository } from '../../services/identity/src/registration/repository.js';
+import { localOtpDelivery } from './otp-delivery.js';
 import { FakeOtpMailbox } from '../../services/identity/src/otp-delivery.js';
 import { SessionService } from '../../services/identity/src/sessions/service.js';
 import { SessionRepository } from '../../services/identity/src/sessions/repository.js';
@@ -205,7 +206,7 @@ export async function startLocalProviders(
   const identity = createService('identity', app =>
     identityRoutes(app, {
       registration,
-      delivery: mailbox,
+      delivery: localOtpDelivery(mailbox, process.env, (email, id) => registration.canDeliver(email, id)),
       profile: new ProfileService(new PostgresProfileRepository(identityPool)),
       sessions,
       guardians,

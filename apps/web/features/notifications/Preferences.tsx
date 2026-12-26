@@ -3,7 +3,7 @@ import { api, feedback } from '../../../../packages/browser/api';
 
 type Group = { id: string; name: string };
 
-import { registerBrowser } from './browserPush';
+import { startBrowserPush, stopBrowserPush } from './browserPush';
 
 /** Form that replaces the member's email, push and muted-circle settings, and registers this browser. */
 export function Preferences() {
@@ -101,14 +101,29 @@ export function Preferences() {
     <button
       disabled={busy}
       onClick={() =>
-        run(async () =>
-          await registerBrowser()
-            ? 'Subscription registered. Push delivery is not connected.'
-            : 'No active push subscription. Browser push is unavailable here.',
-        )
+        run(async () => {
+          try {
+            return await startBrowserPush();
+          } catch (error) {
+            // Browsers name their own failures; HTTP failures keep the usual text.
+            if (error instanceof DOMException) return 'This browser refused notifications here.';
+            throw error;
+          }
+        })
       }
     >
-      Register browser
+      Turn on notifications in this browser
+    </button>
+    <button
+      disabled={busy}
+      onClick={() =>
+        run(async () => {
+          await stopBrowserPush();
+          return 'Notifications are off in this browser.';
+        })
+      }
+    >
+      Turn off
     </button>
   </article>;
 }
