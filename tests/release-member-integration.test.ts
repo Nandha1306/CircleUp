@@ -734,10 +734,10 @@ describe.skipIf(process.env.RELEASE_MEMBER_TEST !== '1')('release member integra
       );
 
       expect(preferences.rows[0]).toMatchObject({ email_enabled: true, push_enabled: false });
-      await page.getByRole('button', { name: 'Register browser', exact: true }).click();
+      await page.getByRole('button', { name: 'Turn on notifications in this browser', exact: true }).click();
 
       await page
-        .getByText('No active push subscription. Browser push is unavailable here.', {
+        .getByText('Notifications are blocked. Allow them in your browser settings and try again.', {
           exact: true,
         })
         .waitFor();
