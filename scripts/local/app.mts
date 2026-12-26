@@ -225,6 +225,8 @@ const media = createService('media', app =>
     // Without this store, Media answers every delete request with 503.
     deletions: new DeletionStore(mediaPool),
     folders: new FolderStore(mediaPool),
+    // Download my data and account deletion read this member's photos directly.
+    pool: mediaPool,
     access: memberAccess(peer),
     outbox: dispatcher,
     membershipPeer: peer,
@@ -438,12 +440,10 @@ try {
           'media',
           'calls',
           'expenses',
-          ...(process.env.NODE_ENV === 'test' && process.env.ADMIN_USERS_DEMO === '1'
-            ? ['users.read', 'users.moderate']
-            : []),
-          ...(process.env.ADMIN_GROUPS_DEMO === '1'
-            ? ['groups.read', 'groups.moderate']
-            : []),
+          'users.read',
+          'users.moderate',
+          'groups.read',
+          'groups.moderate',
         ].map(domain => ({
           domain,
           type: 'global',
