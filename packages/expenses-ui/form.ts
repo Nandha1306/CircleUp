@@ -40,6 +40,14 @@ export function formatCurrency(amount: string, currency: string): string {
   return currency + ' ' + (negative ? '-' : '') + whole + fraction;
 }
 
+/** Render integer minor units as editable decimal text without floating point. */
+export function minorAmountText(amount: string, currency: string): string {
+  const scale = currencyScale(currency);
+  if (!/^[0-9]+$/.test(amount)) throw new Error('Invalid amount');
+  const digits = amount.padStart(scale + 1, '0');
+  return scale ? digits.slice(0, -scale) + '.' + digits.slice(-scale) : digits;
+}
+
 /** Convert a percentage with at most two decimals into integer basis points. */
 export function basisPoints(value: string): number | undefined {
   const match = /^(0|[1-9][0-9]{0,2})(?:\.([0-9]{1,2}))?$/.exec(value.trim());

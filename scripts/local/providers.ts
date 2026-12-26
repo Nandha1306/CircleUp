@@ -153,6 +153,8 @@ export async function startLocalProviders(
       host: '127.0.0.1',
       port: 0,
       allowedClientFingerprint: certificate.groupsFingerprint,
+      // Expenses uses this same synthetic workload identity in the local fixture.
+      guardianClientFingerprints: [certificate.groupsFingerprint],
       sessions,
       guardians,
       profiles: new PostgresDisplayNames(identityPool),
@@ -174,6 +176,8 @@ export async function startLocalProviders(
   setEnvironment('GROUPS_POLICY_TIME_ZONE', 'UTC');
   setEnvironment('MEMBER_IDENTITY_TARGET', 'localhost:' + eligibility.port);
   setEnvironment('MEMBER_IDENTITY_TLS_DIR', groupTls);
+  setEnvironment('EXPENSES_IDENTITY_TARGET', 'localhost:' + eligibility.port);
+  setEnvironment('EXPENSES_IDENTITY_TLS_DIR', groupTls);
 
   const identity = createService('identity', app =>
     identityRoutes(app, {

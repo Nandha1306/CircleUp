@@ -23,6 +23,8 @@ export async function checkExpenseDatabase(pool: pg.Pool) {
       AND to_regclass('expense_event_outbox') IS NOT NULL
       AND to_regclass('expense_settlements') IS NOT NULL
       AND to_regclass('expense_confirmation_receipts') IS NOT NULL
+      AND to_regclass('expense_parent_payment_requests') IS NOT NULL
+      AND to_regclass('expense_parent_decision_receipts') IS NOT NULL
       AND to_regclass('expense_policy_overrides') IS NOT NULL
       AND to_regclass('expense_policy_audit') IS NOT NULL
       AND to_regclass('expense_policy_receipts') IS NOT NULL

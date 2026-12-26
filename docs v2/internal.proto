@@ -21,6 +21,7 @@ service SessionStatusService {
 service GuardianshipService {
   rpc CheckGuardian(CheckGuardianRequest) returns (Guardianship);
   rpc ListChildren(ListChildrenRequest) returns (Children);
+  rpc ListParents(ListParentsRequest) returns (Parents);
 }
 
 // Public display names and teacher status for Groups. Never returns email, birth date or region.
@@ -70,6 +71,12 @@ message Children {
     string display_name = 2;
   }
   repeated Child children = 1;
+}
+
+message ListParentsRequest { string child_id = 1; }
+message Parents {
+  message Parent { string id = 1; string display_name = 2; }
+  repeated Parent parents = 1;
 }
 
 message CheckSessionRequest {

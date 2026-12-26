@@ -16,12 +16,15 @@ import {
 import { normalizedId, parseExpense } from './split.js';
 import { expensePolicyRoutes } from './policy-routes.js';
 import { memberExport } from './export.js';
+import { createGuardianClient, type Parent } from './guardians.js';
+import { parentPaymentRoutes } from './parent-payment-routes.js';
 
 /** Parts that tests may replace; production builds its own. */
 type Dependencies = {
   pool?: pg.Pool;
   membership?: (groupId: string, userId: string) => Promise<ExpenseMember>;
   membershipReady?: () => Promise<void>;
+  guardians?: { active(guardianId: string, childId: string): Promise<boolean>; parents(childId: string): Promise<Parent[]>; ready?: () => Promise<void>; close?: () => void };
   // Explicit test seam. Production registration always installs member verification.
   authenticate?: (request: FastifyRequest) => string | undefined;
 };
@@ -82,7 +85,8 @@ export function register(app: FastifyInstance, dependencies: Dependencies = {}) 
     (dependencies.authenticate ||
       dependencies.pool ||
       dependencies.membership ||
-      dependencies.membershipReady) &&
+      dependencies.membershipReady ||
+      dependencies.guardians) &&
     process.env.NODE_ENV !== 'test'
   ) {
     throw new Error('Expense test dependencies are available only in tests');
@@ -117,6 +121,7 @@ export function register(app: FastifyInstance, dependencies: Dependencies = {}) 
 
         if (client) await client.ready();
         else if (dependencies.membershipReady) await dependencies.membershipReady();
+        if (guardian?.ready) await guardian.ready();
       } catch {
         return failure(reply, new ExpenseError(503, 'EXPENSES_UNAVAILABLE'));
       }
@@ -127,8 +132,20 @@ export function register(app: FastifyInstance, dependencies: Dependencies = {}) 
   expensePolicyRoutes(app, pool);
   const client = dependencies.membership ? undefined : createMembershipClient();
   const membership = dependencies.membership ?? client!.membership;
+  let guardianClient: ReturnType<typeof createGuardianClient> | undefined;
+  const guardian = dependencies.guardians;
+  function guardianService() {
+    if (guardian) return guardian;
+    try {
+      guardianClient ??= createGuardianClient();
+      return guardianClient;
+    } catch {
+      throw new ExpenseError(503, 'GUARDIANSHIP_UNAVAILABLE');
+    }
+  }
 
   app.addHook('onClose', async () => client?.close());
+  app.addHook('onClose', async () => guardianClient?.close());
 
   app.register(cors, {
     origin: [
@@ -175,6 +192,10 @@ export function register(app: FastifyInstance, dependencies: Dependencies = {}) 
   function noQuery(request: FastifyRequest) {
     if (Object.keys(request.query as object).length) throw new ExpenseError(400, 'INVALID_REQUEST');
   }
+
+  parentPaymentRoutes(app, {
+    pool, caller, authorize, key: idempotencyKey, noQuery, guardian: guardianService,
+  });
 
   // Download everything Expenses stores about this signed-in member.
   app.get('/v1/expenses/export', async (request, reply) => {
