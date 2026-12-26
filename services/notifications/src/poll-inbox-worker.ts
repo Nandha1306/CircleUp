@@ -23,7 +23,7 @@ async function main() {
   });
   const consumer = new PollInboxConsumer(
     valkeyUrl,
-    groupId => members.currentMembers(groupId),
+    (groupId, causedBy) => members.currentMembers(groupId, causedBy),
   );
 
   await runWorker(

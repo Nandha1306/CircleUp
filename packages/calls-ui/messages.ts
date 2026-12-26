@@ -14,4 +14,5 @@ export const messages: Record<Exclude<Notice, ''>, string> = {
   end_denied: 'Only the person who started the call or the circle owner can end it for everyone.',
   busy: 'Another call is already running in this circle. Try again when it ends.',
   member_gone: 'This person is no longer in the circle.',
+  cannot_call: 'You cannot call this person one-to-one.',
 };

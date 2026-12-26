@@ -1,6 +1,7 @@
 import { groupPolicyRoutes } from './policies.js';
 import { identityClients } from './eligibility.js';
 import { approvalRoutes, askParent, isWaiting } from './approvals.js';
+import { blockRoutes } from './blocks.js';
 import { childRoutes } from './children.js';
 import { classRoutes } from './classes.js';
 import { addMember, bump, fail, joinPolicy, lock, requireSeat, transaction } from './joining.js';
@@ -83,6 +84,7 @@ export function registerActions(app: FastifyInstance) {
 
   approvalRoutes(app, { userId, children, eligible });
   childRoutes(app, { userId, children });
+  blockRoutes(app, { userId });
   classRoutes(app, { actor: request => actor(request)!, teacher, names });
 
   app.get(base + '/members', async (r) => {

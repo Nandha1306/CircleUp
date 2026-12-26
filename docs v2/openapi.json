@@ -2054,6 +2054,147 @@
         }
       }
     },
+    "/groups/blocks": {
+      "get": {
+        "operationId": "listBlockedMembers",
+        "summary": "List people I blocked",
+        "tags": [
+          "Groups"
+        ],
+        "x-upstream-port": 8102,
+        "description": "Only the caller's own list. Nobody can see who blocked them.",
+        "responses": {
+          "200": {
+            "description": "People the caller blocked",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "additionalProperties": false,
+                  "required": [
+                    "items"
+                  ],
+                  "properties": {
+                    "items": {
+                      "type": "array",
+                      "items": {
+                        "type": "object",
+                        "additionalProperties": false,
+                        "required": [
+                          "userId"
+                        ],
+                        "properties": {
+                          "userId": {
+                            "type": "string",
+                            "format": "uuid"
+                          }
+                        }
+                      }
+                    }
+                  }
+                },
+                "example": {
+                  "items": [
+                    {
+                      "userId": "00000000-0000-4000-8000-000000000002"
+                    }
+                  ]
+                }
+              }
+            }
+          },
+          "401": {
+            "$ref": "#/components/responses/Error401"
+          },
+          "429": {
+            "$ref": "#/components/responses/Error429"
+          },
+          "503": {
+            "$ref": "#/components/responses/Error503"
+          }
+        }
+      }
+    },
+    "/groups/blocks/{userId}": {
+      "put": {
+        "operationId": "blockMember",
+        "summary": "Block a person from my circles",
+        "tags": [
+          "Groups"
+        ],
+        "x-upstream-port": 8102,
+        "description": "Stops one-to-one calls in both directions and notifications caused by that person. Both stay in shared circles and the person is not told. Repeating it is harmless.",
+        "parameters": [
+          {
+            "name": "userId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            },
+            "example": "00000000-0000-4000-8000-000000000002"
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "Blocked"
+          },
+          "400": {
+            "$ref": "#/components/responses/Error400"
+          },
+          "401": {
+            "$ref": "#/components/responses/Error401"
+          },
+          "404": {
+            "$ref": "#/components/responses/Error404"
+          },
+          "429": {
+            "$ref": "#/components/responses/Error429"
+          },
+          "503": {
+            "$ref": "#/components/responses/Error503"
+          }
+        }
+      },
+      "delete": {
+        "operationId": "unblockMember",
+        "summary": "Unblock a person",
+        "tags": [
+          "Groups"
+        ],
+        "x-upstream-port": 8102,
+        "parameters": [
+          {
+            "name": "userId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            },
+            "example": "00000000-0000-4000-8000-000000000002"
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "Unblocked"
+          },
+          "400": {
+            "$ref": "#/components/responses/Error400"
+          },
+          "401": {
+            "$ref": "#/components/responses/Error401"
+          },
+          "429": {
+            "$ref": "#/components/responses/Error429"
+          },
+          "503": {
+            "$ref": "#/components/responses/Error503"
+          }
+        }
+      }
+    },
     "/groups/classes": {
       "get": {
         "operationId": "listClasses",

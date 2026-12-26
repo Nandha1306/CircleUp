@@ -27,7 +27,7 @@ export function getPool(): pg.Pool {
 /** Readiness check: the tables and the group policy are usable. */
 export async function checkDatabaseConnection() {
   await getPool().query(
-    'SELECT g.id,m.role,i.token_hash FROM groups g, memberships m, group_invites i LIMIT 0',
+    'SELECT g.id,m.role,i.token_hash FROM groups g, memberships m, group_invites i, member_blocks b LIMIT 0',
   );
 
   await policy();

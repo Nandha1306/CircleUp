@@ -216,9 +216,11 @@ export function register(app: FastifyInstance, dependencies: CallsDependencies =
         return fail(400, 'INVALID_REQUEST');
       }
 
-      const target = await membership.check(groupId, calleeId);
+      const target = await membership.check(groupId, calleeId, actor.userId.toLowerCase());
 
       if (!target.active) return fail(404, 'UNKNOWN_MEMBER');
+      // The same answer in both directions, so nobody learns who blocked whom.
+      if (target.blocksOther || target.blockedByOther) return fail(409, 'CALL_UNAVAILABLE');
     }
 
     const call = await startCall(pool, rooms, actor, {

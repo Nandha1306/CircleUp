@@ -23,7 +23,7 @@ export class ArrivalConsumer {
 
   constructor(
     url: string,
-    private readonly members: (groupId: string) => Promise<string[]>,
+    private readonly members: (groupId: string, causedBy: string) => Promise<string[]>,
     private readonly checks: Pick<ArrivalChecks, 'isCurrent'>,
   ) {
     this.stream = new EventStream(url, 'location.events', 'notifications-arrivals-v1');

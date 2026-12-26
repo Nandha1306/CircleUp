@@ -166,6 +166,8 @@ message ErasureConfirmed {}
 message CheckMembershipRequest {
   string group_id = 1;
   string user_id = 2;
+  // Optional: also report blocks between user_id and this person.
+  string other_user_id = 3;
 }
 
 message Membership {
@@ -181,6 +183,9 @@ message Membership {
   string region = 5;
   optional string organization_id = 6;
   string currency = 7;
+  // Filled only when other_user_id was sent. Never show either one to a member.
+  bool blocks_other = 8;
+  bool blocked_by_other = 9;
 }
 
 // page_size is 1 to 200. An empty page_token starts the first page.
@@ -190,6 +195,8 @@ message ListEligibleGroupMembersRequest {
   string page_token = 3;
   // Only trusted inbox callers opt in; still requires an enabled group.
   bool include_forming = 4;
+  // Optional: leave out members who blocked the person who caused the notification.
+  string caused_by = 5;
 }
 
 // user_ids contains current active members only; pass next_page_token unchanged.

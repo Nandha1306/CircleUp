@@ -117,7 +117,7 @@ export async function startMembership(port = 9102) {
       }
     },
     CheckMembership: async (
-      call: grpc.ServerUnaryCall<{ groupId: string; userId: string }, unknown>,
+      call: grpc.ServerUnaryCall<{ groupId: string; userId: string; otherUserId?: string }, unknown>,
       done: grpc.sendUnaryData<unknown>,
     ) => {
       const fingerprint = peerFingerprint(call);
@@ -141,9 +141,11 @@ export async function startMembership(port = 9102) {
         } = await getPool().query(
           `SELECT g.membership_revision AS revision,g.region,g.currency,g.organization_id AS "organizationId",
  CASE WHEN g.is_disabled THEN 0 WHEN m.role='owner' THEN 2 WHEN m.role='member' THEN 1 ELSE 0 END AS role,
- (SELECT count(*) FROM memberships WHERE group_id=g.id AND status='active')>=(p.settings->>'groupMin')::int AS enough
+ (SELECT count(*) FROM memberships WHERE group_id=g.id AND status='active')>=(p.settings->>'groupMin')::int AS enough,
+ EXISTS(SELECT 1 FROM member_blocks WHERE blocker_id=$2 AND blocked_id=$3) AS "blocksOther",
+ EXISTS(SELECT 1 FROM member_blocks WHERE blocker_id=$3 AND blocked_id=$2) AS "blockedByOther"
  FROM groups g CROSS JOIN LATERAL group_effective_policy(g.region,g.organization_id::text) p LEFT JOIN memberships m ON m.group_id=g.id AND m.user_id=$2 AND m.status='active' WHERE g.id=$1`,
-          [call.request.groupId, call.request.userId],
+          [call.request.groupId, call.request.userId, call.request.otherUserId || null],
         );
 
         if (!row) {
@@ -167,7 +169,7 @@ export async function startMembership(port = 9102) {
     },
     ListEligibleGroupMembers: async (
       call: grpc.ServerUnaryCall<
-        { groupId: string; pageSize: number; pageToken: string; includeForming: boolean },
+        { groupId: string; pageSize: number; pageToken: string; includeForming: boolean; causedBy?: string },
         unknown
       >,
       done: grpc.sendUnaryData<unknown>,
@@ -186,14 +188,15 @@ export async function startMembership(port = 9102) {
         });
       }
 
-      const { groupId, pageSize, pageToken, includeForming = false } = call.request;
+      const { groupId, pageSize, pageToken, includeForming = false, causedBy = '' } = call.request;
       if (
         typeof groupId !== 'string' ||
         !uuidPattern.test(groupId) ||
         !Number.isInteger(pageSize) ||
         pageSize < 1 ||
         pageSize > maxMemberPageSize ||
-        typeof pageToken !== 'string'
+        typeof pageToken !== 'string' ||
+        (causedBy !== '' && !uuidPattern.test(causedBy))
       ) {
         return done({
           code: grpc.status.INVALID_ARGUMENT,
@@ -230,11 +233,15 @@ export async function startMembership(port = 9102) {
                AND m.status='active'
                AND eligible_group.eligible
                AND ($2::uuid IS NULL OR m.user_id>$2::uuid)
+               AND NOT EXISTS (
+                 SELECT 1 FROM member_blocks b
+                 WHERE b.blocker_id=m.user_id AND b.blocked_id=$5::uuid
+               )
              ORDER BY m.user_id
              LIMIT $3::int
            ) page ON true
            ORDER BY page.user_id NULLS LAST`,
-          [groupId, afterUserId, pageSize + 1, includeForming],
+          [groupId, afterUserId, pageSize + 1, includeForming, causedBy || null],
         );
 
         if (rows.length === 0) {

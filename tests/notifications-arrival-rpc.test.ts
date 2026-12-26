@@ -174,9 +174,9 @@ it('validates pages, follows cursors, and deduplicates members across pages', as
 
   await expect(listEligibleGroupMembers(groupId)).resolves.toEqual([memberA, memberB]);
   expect(requests).toEqual([
-    { groupId, pageSize: 200, pageToken: '' },
-    { groupId, pageSize: 200, pageToken: 'cursor-a' },
-    { groupId, pageSize: 200, pageToken: 'cursor-b' },
+    { groupId, pageSize: 200, pageToken: '', causedBy: '' },
+    { groupId, pageSize: 200, pageToken: 'cursor-a', causedBy: '' },
+    { groupId, pageSize: 200, pageToken: 'cursor-b', causedBy: '' },
   ]);
 
   rpcState.invoke.mockReset();

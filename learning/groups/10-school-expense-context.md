@@ -1,6 +1,6 @@
 # 10 · School expense context
 
-Previous: [Eligible-member RPC](09-eligible-member-list-rpc.md) · [Index](README.md) · Next: [Teacher splits](../expenses/11-teacher-splits.md)
+Previous: [Eligible-member RPC](09-eligible-member-list-rpc.md) · [Index](README.md) · Next: [Blocking a person](11-blocking-a-person.md) · [Teacher splits](../expenses/11-teacher-splits.md)
 
 ## Before and after
 

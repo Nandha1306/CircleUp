@@ -11,11 +11,14 @@ export interface Member {
   groupFeaturesAvailable: boolean;
   region: string;
   organizationId?: string;
+  /** Blocks in either direction, sent only when a second person was named. */
+  blocksOther?: boolean;
+  blockedByOther?: boolean;
 }
 
 /** The Groups check Calls depends on, replaceable in tests. */
 export interface Membership {
-  check(groupId: string, userId: string): Promise<Member>;
+  check(groupId: string, userId: string, otherUserId?: string): Promise<Member>;
   close(): void;
 }
 
@@ -46,10 +49,10 @@ export function groupsMembership(): Membership {
 
   return {
     /** Return the current decision; an unreachable Groups service means 503. */
-    check(groupId, userId) {
+    check(groupId, userId, otherUserId = '') {
       return new Promise((resolve, reject) => {
         client.CheckMembership(
-          { groupId, userId },
+          { groupId, userId, otherUserId },
           { deadline: Date.now() + 1200 },
           (error: grpc.ServiceError | null, member: Member) => {
             if (!error) {
