@@ -39,8 +39,21 @@ export class RegistrationService implements RegistrationOperations {
       if (!issued.issued) return issued;
       await transaction.saveChallenge(key, issued.challenge);
 
-      return { issued: true, code: issued.code, expiresAt: issued.expiresAt };
+      return {
+        issued: true,
+        deliveryId: issued.challenge.id,
+        code: issued.code,
+        expiresAt: issued.expiresAt,
+      };
     });
+  }
+
+  /** Re-read the current challenge under the issuance lock, then release it before network I/O. */
+  async canDeliver(email: string, deliveryId: string): Promise<boolean> {
+    const key = emailKey(email);
+    return this.repository.transaction(key, async transaction =>
+      this.otp.canDeliver(await transaction.findChallenge(key), deliveryId),
+    );
   }
 
   /** Check a new account's profile before any account is inserted. */

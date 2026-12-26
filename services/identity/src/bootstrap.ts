@@ -1,4 +1,5 @@
 import { readFileSync } from 'node:fs';
+import { BlockList, isIP } from 'node:net';
 import { join } from 'node:path';
 import * as grpc from '@grpc/grpc-js';
 import type { Pool } from 'pg';
@@ -9,6 +10,7 @@ import { configuredTokens } from './sessions/configuration.js';
 import { SessionService } from './sessions/service.js';
 import { SessionRepository } from './sessions/repository.js';
 import { FakeOtpMailbox } from './otp-delivery.js';
+import { resolveOtpDelivery } from './brevo-otp.js';
 import { EligibilityService } from './eligibility/service.js';
 import { PostgresEligibilityAccounts } from './eligibility/repository.js';
 import { startEligibility } from './eligibility/server.js';
@@ -21,12 +23,28 @@ import { GuardianService } from './guardians/service.js';
 import { TeacherService } from './teachers.js';
 import { AccountDeletions } from './deletions.js';
 
-/** Compose the guarded local providers; production email delivery remains a separate integration. */
-export async function localIdentity(pool: Pool) {
-  if (process.env.CIRCLEUP_LOCAL !== '1' || process.env.NODE_ENV === 'production') {
-    throw new Error('Local Identity providers require non-production local mode');
-  }
+// Only a specific private interface may receive non-local workload RPCs.
+const privateAddresses = new BlockList();
+privateAddresses.addSubnet('10.0.0.0', 8);
+privateAddresses.addSubnet('172.16.0.0', 12);
+privateAddresses.addSubnet('192.168.0.0', 16);
+privateAddresses.addSubnet('fc00::', 7, 'ipv6');
 
+export function identityGrpcHost(env: NodeJS.ProcessEnv): string {
+  if (env.IDENTITY_DEMO_MODE === '1' && env.CIRCLEUP_LOCAL === '1' && env.NODE_ENV !== 'production') {
+    return '127.0.0.1';
+  }
+  const host = env.IDENTITY_GRPC_BIND_ADDRESS?.trim() ?? '';
+  const family = isIP(host);
+  if (family === 4 && privateAddresses.check(host)) return host;
+  if (family === 6 && !host.includes('%') && /^f[cd]/i.test(host) && privateAddresses.check(host, 'ipv6')) {
+    return `[${host}]`;
+  }
+  throw new Error('IDENTITY_GRPC_BIND_ADDRESS requires an explicit private interface address');
+}
+
+/** Validate delivery and transport before opening the private listener. */
+export async function startIdentity(pool: Pool) {
   const secret = process.env.IDENTITY_OTP_SECRET;
   const webOrigin = process.env.IDENTITY_WEB_ORIGIN;
   const adminWebOrigin = process.env.IDENTITY_ADMIN_WEB_ORIGIN;
@@ -57,6 +75,12 @@ export async function localIdentity(pool: Pool) {
     Buffer.from(secret, 'hex'),
   );
 
+  const delivery = resolveOtpDelivery(
+    process.env,
+    () => new FakeOtpMailbox(),
+    (email, id) => registration.canDeliver(email, id),
+  );
+  const host = identityGrpcHost(process.env);
   const tokens = await configuredTokens();
   const sessions = new SessionService(new SessionRepository(pool), tokens);
   const guardians = new GuardianService(new GuardianRepository(pool));
@@ -64,8 +88,6 @@ export async function localIdentity(pool: Pool) {
 
   await registration.ready();
   await sessions.ready();
-  // Construct guarded delivery before binding RPC so a fixture guard cannot leak a listener.
-  const delivery = new FakeOtpMailbox();
 
   // mTLS authenticates the certificate; the fingerprint authorizes the Groups workload specifically.
   const pem = (name: string) => readFileSync(join(tlsDirectory, `${name}.pem`));
@@ -73,7 +95,7 @@ export async function localIdentity(pool: Pool) {
   const listener = await startEligibility(
     new EligibilityService(new PostgresEligibilityAccounts(pool)),
     {
-      host: '127.0.0.1',
+      host,
       port: 9101,
       credentials: grpc.ServerCredentials.createSsl(
         pem('ca'),

@@ -10,7 +10,7 @@ afterEach(() => vi.unstubAllEnvs());
 it('keeps developer email/MFA tools loopback-only, uncached and unavailable to cross-site requests', async () => {
   vi.stubEnv('CIRCLEUP_LOCAL', '1');
   const mailbox = new FakeOtpMailbox();
-  await mailbox.send({ recipient: 'demo@example.test', code: '123456', expiresAt: Date.now() + 60_000 });
+  await mailbox.send({ deliveryId: 'demo-id', recipient: 'demo@example.test', code: '123456', expiresAt: Date.now() + 60_000 });
   const server = await localDashboard({ port: 0, instance: 'fixture', mailbox,
     authenticator: new TOTP({ secret: new Secret({ size: 20 }) }), accounts: [], workerStatus: () => 'running' });
   const port = (server.address() as AddressInfo).port;

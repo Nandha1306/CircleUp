@@ -34,7 +34,7 @@ export interface OtpOptions {
 
 /** A new code, or how long to wait. */
 export type OtpIssueResult =
-  | { issued: true; code: string; expiresAt: number }
+  | { issued: true; deliveryId: string; code: string; expiresAt: number }
   | { issued: false; reason: 'RESEND_COOLDOWN'; retryAfterMs: number };
 
 /** Success, or why the code was refused. */
@@ -151,6 +151,12 @@ export class OtpRules {
         consumed: false,
       },
     };
+  }
+
+  /** A delivery check must never consume a code or increment the verification counter. */
+  canDeliver(challenge: OtpChallenge | undefined, deliveryId: string): boolean {
+    return !!challenge && challenge.id === deliveryId && !challenge.consumed &&
+      challenge.failedAttempts < this.settings.maxAttempts && this.timestamp() < challenge.expiresAt;
   }
 
   /** Apply lifecycle checks, then change only this challenge's attempts or consumed state. No I/O occurs here. */

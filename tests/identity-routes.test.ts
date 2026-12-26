@@ -13,7 +13,7 @@ function setup(configured = true) {
   const dependencies: IdentityDependencies = {
     registration: {
       ready: vi.fn().mockResolvedValue(undefined),
-      issue: vi.fn().mockResolvedValue({ issued: true, code: '012345', expiresAt: 1_300_000 }),
+      issue: vi.fn().mockResolvedValue({ issued: true, deliveryId: 'test-id', code: '012345', expiresAt: 1_300_000 }),
       verify: vi
         .fn()
         .mockResolvedValue({ accessToken: 'fixture-not-a-jwt', expiresIn: 0, tokenType: 'Bearer' }),
@@ -45,6 +45,7 @@ describe('Identity OTP HTTP contract', () => {
       expect(result.json()).toEqual({ accepted: true });
 
       expect(dependencies.delivery.send).toHaveBeenCalledWith({
+        deliveryId: 'test-id',
         recipient: 'ana@example.org',
         code: '012345',
         expiresAt: 1_300_000,
