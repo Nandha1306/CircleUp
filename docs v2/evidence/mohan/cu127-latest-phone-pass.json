@@ -1,0 +1,74 @@
+{
+  "task": "CU-127",
+  "date": "2026-12-27",
+  "status": "Partially implemented",
+  "branch": "test/cu-127-latest-release-phone-acceptance",
+  "sourceCommit": "72e363df81de676d6967e853517f8950d2f12a0b",
+  "releaseIncluded": "6e62c65",
+  "uncommittedFix": "PhoneRinging cancels vibration when AppState leaves active and rechecks the call deadline before resuming.",
+  "debugApk": {
+    "path": ".tmp/android-device/circleup-debug.apk",
+    "bytes": 60866674,
+    "sha256": "2992A6AA4E87F107028B205AAD5C6A84A44182A5B950B2EC3229D64208A52287",
+    "build": "assembleDebug passed in 9m31s;230 tasks,202 executed/28 up-to-date",
+    "signature": "Verified and matched previous installed test signer; in-place installation succeeded without uninstall/data clearing",
+    "requiresMetro": true,
+    "productionSigned": false,
+    "fixDelivery": "Debug native APK built before the JS vibration correction; corrected source was delivered through restarted Metro and physically retested. Standalone artifact is tracked separately."
+  },
+  "environment": {
+    "device": "I2304 ARM64 Android API36",
+    "project": "circleup-android-latest",
+    "portOffset": 1000,
+    "gateway": "https://localhost:19444/v1 on computer; phone localhost18444 USB-reversed to computer19444",
+    "identity": "Real local Identity/Groups authorization with invented example.test accounts and guarded fake OTP mailbox",
+    "storage": "New isolated PostgreSQL/Valkey/LiveKit project; existing legacy checkout stores were left running and unchanged",
+    "tls": "Original valid public development CA reused with certificate/key checks; Android trusted HTTPS sign-in passed"
+  },
+  "physicalChecks": {
+    "installAndSignIn": "passed: matching signer, in-place update, actual local HTTPS OTP sign-in",
+    "foregroundIncoming": "passed: latest foreground banner showed Answer/Decline from circles and Notifications screens; user confirmed vibration",
+    "answer": "passed: Answer from Notifications opened the circle Calls section and initiated native audio; synthetic caller ended it; Android returned to MODE_NORMAL and call controls recovered",
+    "defectBeforeFix": "Actual native CurrentVibration showed CircleUp running in foreground and still running after Home; this violated foreground-only behavior",
+    "defectRetest": "passed after JS fix: foreground CurrentVibration running, Home/background not running, Decline not running; all synthetic calls ended",
+    "rotation": "passed: actual2800x1260 landscape home and Map rendered; outer-scroll margin exposed sharing-off/duration/Start sharing with valid visible bounds; no GPS started; restored original portrait/auto-rotate preferences",
+    "talkBack": "limited pass: user approved temporary existing TalkBack service, first-use tutorial closed, Notifications button focused and user confirmed its spoken label; original disabled service configuration restored. Full accessibility sign-off remains pending",
+    "signOutAndBack": "passed: sign-out cleared authenticated controls, OTP Back returned to signed-out welcome/email form, email input remained reachable by scrolling; root Back retained normal Android navigation",
+    "privacy": "No camera-feed screenshots, personal files, location coordinates, OTP values or tokens recorded; location collection remained off in this pass"
+  },
+  "standaloneApk": {
+    "status": "passed for standalone startup",
+    "path": ".tmp/android-device/circleup-internal-release.apk",
+    "bytes": 36147137,
+    "sha256": "E6E49F8E32FD190F8944BCD47B7D28C1B3943E9906F107B772B766D14540793E",
+    "build": "assembleRelease passed in13m51s;379 tasks,345executed/34up-to-date",
+    "containsEmbeddedJavaScript": true,
+    "containsVibrationFix": true,
+    "debuggable": false,
+    "debugTrustResource": false,
+    "signerMatchesInstalledTestApp": true,
+    "productionSigned": false,
+    "phoneResult": "In-place installed, opened and welcome UI confirmed with Metro stopped; no debug warning overlay. Fresh debug APK restored afterward preserving data.",
+    "scope": "Internal test-signed release variant verifies bundled startup only. Default-off location and release certificate trust unchanged; deployed gateway and production signing still required for production acceptance."
+  },
+  "verification": {
+    "focusedRingingTests": "5/5 passed",
+    "targetedLint": "passed",
+    "rootAndMobileTypecheck": "passed",
+    "fullCheck": "passed: pnpm check;794 tests passed/330 fixture-dependent skipped;119 test files passed/52 skipped;lint,root+mobile TypeScript,120 API paths/30 event examples,server+web+admin builds"
+  },
+  "remaining": [
+    "Pavi Arrival Alerts acceptance with the approved synthetic movement setup",
+    "Full accessibility review, other screen shapes and iOS acceptance",
+    "Audible ringtone/system push notifications and background/locked-screen call/reconnect acceptance with call/notification owners; another phone needed for Android-to-Android media retests",
+    "Production signing/distribution and deployed provider acceptance; S3 remains on hold",
+    "Remove temporary development CA and USB reverse ports after all local testing"
+  ],
+  "publication": "Mohan subsequently authorized final review, release synchronization, commit, push and a new PR to release. The historical phone/APK checks retain their tested sourceCommit; publication verification is separate.",
+  "publicationReview": {
+    "releaseBase": "a76c4f8",
+    "integration": "Fast-forward to release after PR126 merged, then reapply only the vibration lifecycle delta and evidence without conflicts",
+    "physicalScope": "Recorded device tests/standalone artifact cover72e363d plus the vibration fix, not later merged teacher-tracking or browser-push features",
+    "validation": "pnpm install --frozen-lockfile and pnpm check passed against a76c4f8 plus this fix:799 tests passed/334 fixture-dependent skipped;121 files passed/52 skipped;lint,root+mobile types,122 API paths/30 events,server+web+admin builds"
+  }
+}

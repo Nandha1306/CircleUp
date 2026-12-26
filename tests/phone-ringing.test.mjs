@@ -7,7 +7,7 @@ const hooks = vi.hoisted(() => ({
   cursor: 0,
   cleanups: [],
 }));
-const phone = vi.hoisted(() => ({ vibrate: vi.fn(), cancel: vi.fn() }));
+const phone = vi.hoisted(() => ({ vibrate: vi.fn(), cancel: vi.fn(), change: undefined, currentState: 'active' }));
 const ringer = vi.hoisted(() => ({
   options: undefined,
   handle: vi.fn(),
@@ -52,6 +52,13 @@ vi.mock('../apps/mobile/node_modules/react-native', () => ({
   Text: 'Text',
   View: 'View',
   Vibration: phone,
+  AppState: {
+    get currentState() { return phone.currentState; },
+    addEventListener: (_event, listener) => {
+      phone.change = listener;
+      return { remove: () => { phone.change = undefined; } };
+    },
+  },
 }));
 vi.mock('../apps/mobile/MemberControls', () => ({ memberControls: { Button: 'Button' } }));
 vi.mock('../apps/mobile/features/shell/member-session', () => ({
@@ -78,12 +85,14 @@ import { PhoneRinging } from '../apps/mobile/features/calls/PhoneRinging';
 const incoming = calleeId => ({
   circle: { id: 'circle-1', name: 'Hikers', status: 'active' },
   call: { id: 'call-1', mode: 'audio', status: 'ringing', startedBy: 'ana', response: 'none',
-    declinedCount: 0, expiresAt: '', ringsUntil: '', ...(calleeId ? { calleeId } : {}) },
+    declinedCount: 0, expiresAt: '', ringsUntil: new Date(Date.now() + 60_000).toISOString(), ...(calleeId ? { calleeId } : {}) },
 });
 
 afterEach(() => {
   hooks.slots = [];
   hooks.cleanups = [];
+  phone.currentState = 'active';
+  phone.change = undefined;
   vi.clearAllMocks();
 });
 
@@ -116,6 +125,11 @@ describe('ringing on the phone', () => {
       answer,
       text: () => render().filter(item => item.type === 'Text').map(item => item.props.children).join(' | '),
       press: label => render().find(item => item.props.label === label).props.press(),
+      change: next => {
+        phone.currentState = next;
+        phone.change(next);
+        render();
+      },
       ring: (calls, inCall = false) => {
         ringer.options.update(calls, inCall);
         render();
@@ -148,6 +162,33 @@ describe('ringing on the phone', () => {
     view.press('Decline');
     expect(decline).toHaveBeenCalledWith('call-1');
     expect(view.answer).not.toHaveBeenCalled();
+  });
+
+  it('cancels vibration on background and stays quiet for expired calls on resume', async () => {
+    const view = await mount();
+    view.ring([incoming()]);
+    expect(phone.vibrate).toHaveBeenCalledOnce();
+    view.change('background');
+    expect(phone.cancel).toHaveBeenCalled();
+    view.ring([incoming()]);
+    expect(phone.vibrate).toHaveBeenCalledOnce();
+    const expired = incoming();
+    expired.call.ringsUntil = new Date(Date.now() - 1000).toISOString();
+    view.ring([expired]);
+    view.change('active');
+    expect(phone.vibrate).toHaveBeenCalledOnce();
+    view.unmount();
+    expect(phone.change).toBeUndefined();
+  });
+
+  it('starts vibration on resume only for a current incoming call', async () => {
+    const view = await mount();
+    view.change('inactive');
+    view.ring([incoming()]);
+    expect(phone.vibrate).not.toHaveBeenCalled();
+    view.change('active');
+    expect(phone.vibrate).toHaveBeenCalledOnce();
+    view.unmount();
   });
 
   it('stays silent during another call and stops everything on sign-out', async () => {

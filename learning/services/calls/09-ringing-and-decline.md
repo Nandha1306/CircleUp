@@ -137,6 +137,35 @@ while the person is in another call.
 
 ## Tests
 
+On Android, PhoneRinging uses AppState to cancel vibration as soon as the app
+leaves the active state. Calls received in the background remain quiet. On
+return, the client checks the call deadline before starting vibration again.
+The native component tests cover these transitions with a mocked vibration API.
+Physical vibration and Android lifecycle behavior require device verification.
+
+```tsx
+const [active, setActive] = useState(AppState.currentState === 'active');
+const subscription = AppState.addEventListener('change', next => {
+  if (next !== 'active') Vibration.cancel();
+  setActive(next === 'active');
+});
+```
+
+`AppState` reports whether Android has this app in the foreground. The listener
+cancels vibration immediately, then updates React's boolean state so the effect
+cannot start it again while the app is hidden. Removing the subscription during
+cleanup prevents an old screen from receiving later events. Before restarting
+on resume, `isRinging(call, userId)` checks that the call is still addressed to
+this member, is still ringing and has not passed its deadline.
+
+On 27 December, an I2304 physical phone reproduced the original defect: Android
+reported CircleUp's repeating vibration still running after Home. After the
+fix, foreground vibration still ran, while Home and Decline stopped it. The
+user confirmed the foreground sensation. These checks used a synthetic API
+caller and real local HTTPS authorization; they do not establish background
+push notifications or Android-to-Android media acceptance. See the
+[latest phone record](../../../docs%20v2/evidence/mohan/cu127-latest-phone-pass.json).
+
 - [calls-db.test.ts](../../../tests/calls-db.test.ts): three devices declining at once, changing one's mind, outsiders, ended calls.
 - [calls-ui.test.ts](../../../tests/calls-ui.test.ts): who rings, time running out, outages, reconnecting, the 32 circle limit.
 - [calls-web.test.ts](../../../tests/calls-web.test.ts): real Chrome windows. Rings on the Notifications page, declines in a second tab, then answers and joins. Passed locally on 23 Dec 2026. The ring sound itself was not checked.
