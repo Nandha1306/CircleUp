@@ -79,6 +79,9 @@ export function LiveLocation({
     if (alive.current) setState(runtime.controller?.state ?? 'stopped');
   }, [runtime]);
 
+  // Revoke the authenticated server share before logout makes its access token unusable.
+  useEffect(() => session.onBeforeLogout?.(stop), [session, stop]);
+
   // Leaving the screen closes the client and stops sharing.
   useEffect(() => {
     alive.current = true;

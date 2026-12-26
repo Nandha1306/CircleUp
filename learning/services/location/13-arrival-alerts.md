@@ -43,6 +43,156 @@ After:  point -> locked share -> consented fixed pin snapshot
           membership/account checks -> preferences -> inbox
 ```
 
+Readiness tests now cover two additional boundaries. Before these tests, the
+fanout helper was only exercised with mocked callbacks. Now the test suite also
+starts both private RPC servers and connects the existing Notifications Groups
+client across mTLS, while keeping account state and Groups query rows explicit
+fixtures. Separate disposable-PostgreSQL tests verify the actual Location
+validity query and inbox insertion behavior. This remains test readiness only:
+Notifications still has no production consumer, and Identity still has no
+account-status RPC. Replace the account fixture only when that trusted contract
+and implementation are available; connect the helper to production only when
+the consumer is implemented and its workload certificate is provisioned.
+
+## Stop an active share before logout
+
+Before this change, logout revoked the member session and cleared its access
+credential before React unmounted `LiveLocation`. The unmount cleanup still tried
+to send the authenticated Location DELETE, but the revoked token could no longer
+authorize it. The server share therefore remained until its normal expiry.
+
+`MemberSession` now lets a client register asynchronous work that must finish
+before logout revokes the session. It keeps these callbacks in a `Set`, which
+prevents registering the same function twice. The returned function unregisters
+that callback when its screen unmounts. A callback is a function passed to
+another function. Here `() => Promise<void>` means no inputs and asynchronous
+completion with no returned value. The final `: () => void` means this method
+returns a second function, used to unregister the callback:
+
+```ts
+onBeforeLogout(cleanup: () => Promise<void>): () => void {
+  this.beforeLogout.add(cleanup);
+  return () => {
+    this.beforeLogout.delete(cleanup);
+  };
+}
+```
+
+Before waiting, logout records the session generation plus the user and session
+IDs from the active or parent-approval identity. This lets it recognize whether
+the same login still owns the session after an asynchronous cleanup:
+
+```ts
+const epoch = this.generation;
+const startingIdentity = this.identity ?? this.waitingIdentity;
+const userId = startingIdentity?.userId;
+const sessionId = startingIdentity?.sessionId;
+const isStartingSession = () => {
+  const current = this.identity ?? this.waitingIdentity;
+
+  return (
+    this.generation === epoch &&
+    current?.userId === userId &&
+    current?.sessionId === sessionId
+  );
+};
+```
+
+The logout sequence waits for every registered cleanup, then checks that the
+original login still owns the session before getting a credential and again
+before sending the Identity session DELETE. `Promise.allSettled` waits for all
+callbacks even if one rejects, so a Location network error does not trap the
+member on the sign-out screen:
+
+```ts
+try {
+  await Promise.allSettled(
+    [...this.beforeLogout].map(cleanup => Promise.resolve().then(cleanup)),
+  );
+
+  if (!isStartingSession()) return;
+
+  let token: string;
+
+  try {
+    token = await this.guardianAccess();
+  } catch (error) {
+    if (!isStartingSession()) return;
+    throw error;
+  }
+
+  if (!isStartingSession()) return;
+
+  await this.call(
+    'session',
+    undefined,
+    'DELETE',
+    this.options.platform === 'mobile' ? token : undefined,
+  );
+} finally {
+  if (isStartingSession()) this.dispose();
+}
+```
+
+`[...this.beforeLogout]` copies the callback Set into an array. `map` makes
+one promise per callback; `Promise.resolve().then(cleanup)` also turns a
+synchronous exception into a rejected promise that `allSettled` can collect.
+The surrounding `await` preserves the cleanup-before-revocation order.
+`isStartingSession()` compares the generation, user ID and session ID, so token
+rotation for the same login still passes while an OTP login that replaces it
+does not. The `finally` guard prevents an old logout from clearing replacement
+credentials if the session changes while the DELETE request is in flight. It
+cannot cancel a server request that has already been sent.
+
+A successfully verified replacement advances the generation and detaches the old
+rotation promise before accepting its new credential:
+
+```ts
+this.generation++;
+this.refreshing = undefined;
+this.accept(result);
+```
+
+An older refresh can then neither overwrite the replacement nor remain cached as
+its future refresh promise. If the old logout was waiting for that invalidated
+refresh, its credential error is ignored only when the original login no longer
+owns the session. Real credential errors for the same login still propagate.
+
+`LiveLocation` registers its existing `stop` action with that hook. This keeps
+the same controller path used by the Stop sharing button and screen cleanup:
+
+```ts
+useEffect(() => session.onBeforeLogout?.(stop), [session, stop]);
+```
+
+The method is optional on `MemberSessionAccess`, so older test doubles and
+other session implementations can continue to supply only `identity` and
+`access`. Disposal clears registrations as well, so a later account cannot run
+cleanup callbacks from an earlier login.
+
+```text
+Before: logout -> revoke and clear session -> React unmount -> Location DELETE is unauthorized
+After:  logout -> await Location stop while access works -> revoke and clear session
+```
+
+If the Location stop request itself fails, logout still succeeds. The share may
+then remain on the server until its configured expiry; this hook does not claim
+that a failed network request removed it. The focused regressions check that
+cleanup finishes before the logout DELETE, that unregistering or disposing
+removes handlers, that cleanup failure does not prevent logout, and that a
+replacement login survives both a pending cleanup and an older DELETE response.
+The final review checks passed 31 tests across `member-session.test.ts`
+(23 cases) and `member-waiting-session.test.ts` (8 cases). They cover replacement
+during cleanup, replacement during a pending refresh or logout request, a later
+refresh of the replacement, and same-session rotation during cleanup. The
+earlier member-session and Location client/controller run passed 27 tests and
+skipped one existing opt-in PostgreSQL integration test because `GROUPS_TEST_URL`
+was not supplied:
+
+```sh
+pnpm exec vitest run tests/member-session.test.ts tests/location.test.ts tests/location-client.test.ts
+```
+
 ## Consent and fixed destination
 
 The web screen selects the optional `arrivalAlert` request property only when
@@ -229,10 +379,10 @@ test a same-CA unauthorized caller, and verify certificate rotation by
 restarting with the replacement fingerprint.
 
 The approved team tasks assign Location work to Pavi and put DevOps work on
-hold. They do not name an individual owner for the production Notifications
-consumer or the Identity account-status capability, and they do not assign a
-certificate approver. Those owners must be explicitly assigned; this branch
-does not provision certificates or add another team's production adapter.
+hold. Nandha owns the trusted Identity account-status contract and
+implementation. Niviya owns the production Notifications consumer. The
+production certificate approver still needs to be assigned; this branch does
+not provision certificates or add the production adapter.
 Mobile consent UI is implemented, but Android compilation, permission/device
 acceptance and real-location testing remain pending.
 
@@ -267,6 +417,93 @@ were removed afterward. `pnpm contracts`, `pnpm typecheck`, and targeted
 ESLint passed. These results do not establish production certificate
 provisioning, a running Notifications consumer, Identity account-status
 integration or phone acceptance.
+
+### Cross-service readiness test boundary
+
+The new [arrival integration readiness test](../../../tests/arrival-integration-readiness.test.ts)
+starts the actual Groups membership handler and Location arrival RPC on ephemeral
+ports with disposable mTLS certificates. Notifications' existing
+`listEligibleGroupMembers` client calls the real Groups handler. The Groups
+handler's database query is mocked to return a controlled member list, and the
+inbox adapter uses an in-memory event/recipient set. This verifies RPC wiring,
+workload authorization and fanout ordering; it does not validate production
+Groups SQL or the production inbox insert.
+
+The test's current-user adapter makes the Location RPC call, then combines that
+answer with explicit fixture membership and account flags:
+
+```ts
+const result = await rpc(notificationsClient, locationMethod, {
+  eventId: value.id,
+  groupId: value.data.groupId,
+  shareId: value.data.shareId,
+  alertId: value.data.alertId,
+  arrivingUserId: value.data.arrivedUserId,
+});
+return result.current && membership.get(userId) === true && accountActive.get(userId) === true;
+```
+
+`rpc(...)` is the actual private mTLS call. The two `Map` lookups are synthetic
+fixtures: `true` means the test treats that user as currently eligible, while
+`false` models a stale membership or inactive account. They are not responses
+from Identity or a production account-status RPC. The suite also flips a
+fixture after Groups returns candidates to check that fanout skips a member who
+loses membership before insertion. Consent withdrawal and Location share-session
+expiry are represented by synthetic Location validity responses; the separately tested
+Location SQL boundary checks persisted consent, stopped shares and share expiry.
+
+The direct cross-service test command is:
+
+```powershell
+pnpm exec vitest run tests/arrival-integration-readiness.test.ts
+```
+
+It passed 2 tests: successful fixture fanout and denied workloads at both RPC
+boundaries. The [Location validity readiness test](../../../tests/location-arrival-validity-readiness.test.ts)
+passed 6 tests with actual Location migrations and PostgreSQL queries through
+the real mTLS RPC. That evidence covers Location event/share validity and query
+failure mapping. The [inbox readiness test](../../../tests/arrival-inbox-readiness.test.ts)
+passed 3 tests with actual Notifications migrations and PostgreSQL inserts: a
+concurrent duplicate creates one event/recipient row, redelivery after a
+partial fanout does not duplicate an earlier row, and the insert-time mute
+check suppresses a recipient even when its earlier preference check was stale.
+These SQL tests exercise their adapter functions directly; they do not add the
+missing Notifications production consumer or Identity account-status RPC.
+
+The concurrency assertion in the [inbox readiness test](../../../tests/arrival-inbox-readiness.test.ts)
+collects eight simultaneous insert results:
+
+```ts
+const outcomes = await Promise.all(
+  Array.from({ length: 8 }, () => insertArrivalInboxNotification(recipient, event)),
+);
+expect(outcomes.filter(Boolean)).toHaveLength(1);
+```
+
+`Promise.all` waits for all eight database calls. `filter(Boolean)` keeps only
+the calls that actually inserted a row; the other calls return `false` when
+PostgreSQL's event/recipient unique key rejects their duplicate. This test runs
+the real `insertArrivalInboxNotification` SQL against migrated disposable
+PostgreSQL, while the preceding cross-service test's in-memory key set remains
+only a fixture.
+
+The production insert in
+[`arrival.ts`](../../../services/notifications/src/arrival.ts) also checks
+muted groups inside the SQL statement, so a preference change after a caller's
+precheck still blocks the row:
+
+```sql
+WHERE NOT EXISTS (
+  SELECT 1 FROM notification_preferences
+  WHERE user_id=$2 AND $3=ANY(muted_group_ids)
+)
+ON CONFLICT (event_id,user_id) WHERE event_id IS NOT NULL DO NOTHING
+```
+
+`$2` is the recipient and `$3` is the group. `ON CONFLICT ... DO NOTHING`
+makes the same event/recipient insertion safe on redelivery. The new SQL tests
+verify this adapter behavior only; production event consumption remains a
+separate unfinished flow.
 
 ## Extend safely
 
