@@ -90,7 +90,7 @@ describe.skipIf(process.env.REPLAY_TEST !== '1')('replay/client with actual Grou
     vi.stubEnv('DATABASE_URL', url.href);
     database = getPool();
     await database.query('CREATE SCHEMA ' + schema);
-    for (const file of ['001_group_foundation', '002_invites', '003_policy_version', '004_event_outbox', '005_scoped_policy', '009_member_blocks']) {
+    for (const file of ['001_group_foundation', '002_invites', '003_policy_version', '004_event_outbox', '005_scoped_policy', '007_school_groups', '009_member_blocks', '010_class_location']) {
       await database.query(readFileSync('services/groups/migrations/' + file + '.sql', 'utf8'));
     }
     group = randomUUID();

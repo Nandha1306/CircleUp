@@ -181,7 +181,7 @@ describe('A06 Expo native wiring with synthetic SDK adapters', () => {
     const runtime = createNativeSharing(source());
     const pins = await runtime.savedPins(group);
 
-    expect(pins).toEqual([{ id: pin, label: 'Library gate', expiresAt }]);
+    expect(pins).toEqual({ school: false, pins: [{ id: pin, label: 'Library gate', expiresAt }] });
     expect(JSON.stringify(pins)).not.toMatch(/latitude|longitude|userId/);
     expect(m.fetcher.mock.calls[0][0]).toBe(
       `https://gateway.example.org/v1/groups/${group}/location`,
