@@ -1,5 +1,10 @@
 # Mobile shell and email login — MO-A01
 
+App icon and launch screen artwork are configured through [Expo app config](app.json).
+See [the icon and splash lesson](../../learning/mobile/07-app-icon-splash.md) for
+asset roles, SDK 58 plugin settings and verification limits. Niviya's visual review
+and physical phone/release-build checks are still pending.
+
 Mohan owns this shell; Niviya reviews it. Work is isolated on
 `feat/mo-a01-mobile-login`, based on main `36b9c01`. It does not include the
 independent Media PR changes. Read [the short study guide](STUDY.md) first for
@@ -62,6 +67,10 @@ EXPO_PUBLIC_API_MODE=gateway
 EXPO_PUBLIC_API_BASE_URL=https://your-configured-host/v1
 EXPO_PUBLIC_CONSENT_VERSION=v1
 ```
+
+Optionally set `EXPO_PUBLIC_WEB_ORIGIN` (for example `https://your-web-host`)
+so invitation links show a full URL that can be copied and opened. Without it,
+the phone shows only the `/join#...` path.
 
 Replace the illustrative host and consent version with agreed deployment values.
 All EXPO_PUBLIC settings are included in the bundle: never store secrets there.

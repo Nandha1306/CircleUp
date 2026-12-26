@@ -6,7 +6,10 @@ import { LocationClient } from './client';
 import { geographicMarkersFor } from './geographic';
 import type { MapProps, Snapshot } from './model';
 
+/** Each app supplies its own way of reading the device location. */
 export type LocationBridgeFactory = (failure: (message: string) => void) => LocationBridge;
+
+/** What the live map needs from the circles screen. */
 export type LiveLocationProps = {
   id: string;
   session: MemberSessionAccess;
@@ -15,6 +18,7 @@ export type LiveLocationProps = {
   Line: ComponentType<{ text: string }>;
   Button: ComponentType<{ label: string; press(): void; disabled: boolean }>;
   locationBridge?: LocationBridgeFactory;
+  arrivalAlerts?: boolean;
   liveSnapshot?: Snapshot;
   members?: NamedMember[];
 };
@@ -32,12 +36,16 @@ export function LiveLocation({
   Line,
   Button,
   locationBridge,
+  arrivalAlerts = false,
   liveSnapshot,
 }: LiveLocationProps) {
   const [data, setData] = useState<Snapshot>(empty);
   const [status, setStatus] = useState('Loading group locations…');
   const [message, say] = useState('');
   const [consent, confirm] = useState(false);
+  const [arrivalPinId, selectArrivalPin] = useState('');
+  const [arrivalConsent, confirmArrival] = useState(false);
+  const [arrivalAlertShareId, setArrivalAlertShareId] = useState('');
   const [visible, setVisible] = useState(true);
   const [clock, tick] = useState(Date.now());
   const [state, setState] = useState<SharingController['state']>('stopped');
@@ -45,28 +53,39 @@ export function LiveLocation({
   const alive = useRef(false);
   const epoch = useRef(0);
 
+  // A new client and controller for each group and login.
   const runtime = useMemo(() => {
     const client = new LocationClient(id, locationOrigin, session);
     let controller: SharingController | undefined;
+
     if (locationBridge) {
       const bridge = locationBridge(message => {
         if (alive.current) say(message);
         void controller?.stop();
       });
+
       controller = new SharingController(bridge, client, true);
     }
+
     return { client, controller };
   }, [id, locationOrigin, session, locationBridge]);
 
   /** End collection on this device and cancel the share on the server. */
   const stop = useCallback(async () => {
     confirm(false);
+    confirmArrival(false);
     await runtime.controller?.stop();
+    setArrivalAlertShareId('');
     if (alive.current) setState(runtime.controller?.state ?? 'stopped');
   }, [runtime]);
 
+  // Revoke the authenticated server share before logout makes its access token unusable.
+  useEffect(() => session.onBeforeLogout?.(stop), [session, stop]);
+
+  // Leaving the screen closes the client and stops sharing.
   useEffect(() => {
     alive.current = true;
+
     return () => {
       alive.current = false;
       ++epoch.current;
@@ -75,14 +94,17 @@ export function LiveLocation({
     };
   }, [runtime]);
 
+  // Twice a second: expire old positions and re-check the location permission.
   useEffect(() => {
     const timer = setInterval(() => {
       tick(Date.now());
+
       if (runtime.controller) {
         setState(runtime.controller.state);
         void runtime.controller.checkPermission();
       }
     }, 500);
+
     return () => clearInterval(timer);
   }, [runtime]);
 
@@ -94,12 +116,16 @@ export function LiveLocation({
     }
   }, [liveSnapshot, visible]);
 
+  // Poll the group's locations every two seconds while the page is visible.
   useEffect(() => {
     if (!visible) return;
     let disposed = false;
     let timer: ReturnType<typeof setTimeout>;
+
+    /** Read the snapshot, clearing the map and stopping sharing if that fails. */
     async function read() {
       const version = ++epoch.current;
+
       try {
         const next = await runtime.client.read();
         if (disposed || version !== epoch.current) return;
@@ -115,32 +141,66 @@ export function LiveLocation({
         if (!disposed) timer = setTimeout(() => void read(), 2000);
       }
     }
+
     void read();
-    return () => { disposed = true; ++epoch.current; clearTimeout(timer); };
+
+    return () => {
+      disposed = true;
+      ++epoch.current;
+      clearTimeout(timer);
+    };
   }, [runtime, visible, stop]);
 
   /** Hiding the page clears the map and stops sharing. */
-  const foreground = useCallback((on: boolean) => {
-    if (!on) {
-      ++epoch.current;
-      setData(empty);
-      setStatus('Refreshing group locations…');
-      confirm(false);
-      void stop();
-    }
-    setVisible(on);
-  }, [stop]);
+  const foreground = useCallback(
+    (on: boolean) => {
+      if (!on) {
+        ++epoch.current;
+        setData(empty);
+        setStatus('Refreshing group locations…');
+        confirm(false);
+        void stop();
+      }
+
+      setVisible(on);
+    },
+    [stop],
+  );
 
   /** Start one two-minute share after the member confirms. */
   async function start() {
     if (!consent || !runtime.controller || busy) return;
+    const selectedPin = data.pins.find(
+      pin => pin.id === arrivalPinId && Date.parse(pin.expiresAt) > clock,
+    );
+    if (arrivalConsent && !selectedPin) {
+      say('Choose a current saved pin before enabling an arrival alert.');
+      return;
+    }
+
+    const alertConsent = arrivalConsent;
     setBusy(true);
     confirm(false);
+    confirmArrival(false);
     say('');
+
     try {
-      await runtime.controller.start(id, 120, false, true);
+      const share = await runtime.controller.start(
+        id,
+        120,
+        false,
+        true,
+        alertConsent && selectedPin ? { pinId: selectedPin.id, consent: true } : undefined,
+      );
+
       if (alive.current && runtime.controller.state === 'sharing') {
-        say('Sharing your location for up to two minutes.');
+        if (alertConsent && selectedPin && share) {
+          setArrivalAlertShareId(share.id);
+          say('Sharing for up to two minutes with an arrival alert for ' +
+            (selectedPin.position.label || 'Saved pin') + '.');
+        } else {
+          say('Sharing your location for up to two minutes.');
+        }
       }
     } catch (error) {
       if (alive.current) say(error instanceof Error ? error.message : 'Location permission is required.');
@@ -155,27 +215,40 @@ export function LiveLocation({
   /** Stop sharing, also when the share was started before this page was opened. */
   async function end() {
     setBusy(true);
+
     try {
       await stop();
       const previous = data.shares.find(share => share.userId === session.identity?.userId);
+
       if (previous) await runtime.client.stop(id, previous.id);
+      setArrivalAlertShareId('');
       ++epoch.current;
       const next = await runtime.client.read();
+
       if (alive.current) {
         setData(next);
-        say(runtime.controller?.state === 'stop-pending'
-          ? 'Collection stopped where possible. Retry Stop sharing to confirm server cancellation.' : 'Sharing stopped.');
+
+        say(
+          runtime.controller?.state === 'stop-pending'
+            ? 'Collection stopped where possible. Retry Stop sharing to confirm server cancellation.'
+            : 'Sharing stopped.',
+        );
       }
     } catch {
-      if (alive.current) { setData(empty); say('Stop confirmation pending. Retry Stop sharing.'); }
-    } finally { if (alive.current) setBusy(false); }
+      if (alive.current) {
+        setData(empty);
+        say('Stop confirmation pending. Retry Stop sharing.');
+      }
+    } finally {
+      if (alive.current) setBusy(false);
+    }
   }
 
   const identity = session.identity?.userId;
-  const labels = Object.fromEntries(members.map(member => [
-    member.userId,
-    memberName(members, member.userId),
-  ]));
+
+  const labels = Object.fromEntries(
+    members.map(member => [member.userId, memberName(members, member.userId)]),
+  );
 
   // The member list can still be loading, so the reader's own marker is named separately.
   if (identity) labels[identity] = 'You';
@@ -183,34 +256,145 @@ export function LiveLocation({
 
   const ownShare = data.shares.find(share => share.userId === identity && Date.parse(share.endsAt) > clock);
   const sharing = state !== 'stopped' || !!ownShare;
-  const ownPoint = ownShare && Date.parse(ownShare.latestPointExpiresAt ?? '') > clock
-    ? ownShare.latestPoint : undefined;
+
+  const ownPoint =
+    ownShare && Date.parse(ownShare.latestPointExpiresAt ?? '') > clock ? ownShare.latestPoint : undefined;
+  const selectedArrivalPin = data.pins.find(
+    pin => pin.id === arrivalPinId && Date.parse(pin.expiresAt) > clock,
+  );
+  const activeArrivalLabel =
+    ownShare?.arrivalAlert?.label ||
+    (arrivalAlertShareId ? selectedArrivalPin?.position.label || 'Saved pin' : '');
+  const revokableAlertId = arrivalAlertShareId || (ownShare?.arrivalAlert ? ownShare.id : '');
 
   return <>
     <Line text="Group location map · Location is off until you confirm sharing." />
-    <Line text="Map tiles come from OpenFreeMap. The provider can see the area you view, but receives no group credentials or member markers." />
+    <Line
+      text="Map tiles come from OpenFreeMap. The provider can see the area you view, but receives no group credentials or member markers."
+    />
     <MapView mode="real" foreground={foreground} markers={markers} />
-    <Line text={status || (markers.length ? 'Blue · member     Orange · pin' : 'No current shared positions or pins.')} />
+    <Line
+      text={
+        status ||
+        (markers.length ? 'Blue · member     Orange · pin' : 'No current shared positions or pins.')
+      }
+    />
     {markers.map(marker => <Line key={marker.key} text={(marker.pin ? 'Pin · ' : '') + marker.label} />)}
     {message && <Line text={message} />}
     {visible && runtime.controller && <>
-      <Line text={state === 'sharing' ? 'Location sharing is on.' : state === 'starting'
-        ? 'Waiting for location permission or a position…' : state === 'stop-pending'
-          ? 'Stop confirmation pending.' : 'Location sharing is off.'} />
-      {sharing || busy ? <Button label="Stop sharing" press={() => void end()} disabled={false} /> : consent ? <>
-        <Line text="Share your device location with current members of this group for 120 seconds? Sharing stops when you leave this screen or hide the app. You can stop at any time." />
-        <Button label="Confirm real location sharing" press={() => void start()} disabled={busy || !!status} />
-        <Button label="Cancel location sharing" press={() => confirm(false)} disabled={busy} />
+      <Line
+        text={
+          state === 'sharing'
+            ? 'Location sharing is on.'
+            : state === 'starting'
+              ? 'Waiting for location permission or a position…'
+              : state === 'stop-pending'
+                ? 'Stop confirmation pending.'
+                : 'Location sharing is off.'
+        }
+      />
+      {sharing || busy
+        ? <Button label="Stop sharing" press={() => void end()} disabled={false} />
+        : consent ? <>
+        <Line
+          text="Share your device location with current members of this group for 120 seconds? Sharing stops when you leave this screen or hide the app. You can stop at any time."
+        />
+        {arrivalAlerts && <fieldset>
+          <legend>Optional arrival alert</legend>
+          <label>
+            Saved pin
+            <select
+              value={arrivalPinId}
+              disabled={busy}
+              onChange={event => {
+                selectArrivalPin(event.target.value);
+                confirmArrival(false);
+              }}
+            >
+              <option value="">No arrival alert</option>
+              {data.pins
+                .filter(pin => Date.parse(pin.expiresAt) > clock)
+                .map(pin => (
+                  <option key={pin.id} value={pin.id}>
+                    {pin.position.label || 'Saved pin'}
+                  </option>
+                ))}
+            </select>
+          </label>
+          <label>
+            <input
+              type="checkbox"
+              checked={arrivalConsent}
+              disabled={busy || !selectedArrivalPin}
+              onChange={event => confirmArrival(event.target.checked)}
+            />
+            I agree to notify eligible members when I arrive at this pin.
+          </label>
+          {arrivalConsent && selectedArrivalPin && <Line
+            text={`Arrival alert for ${selectedArrivalPin.position.label || 'Saved pin'}: other current eligible members of this circle may receive one in-app inbox notice unless they muted this circle. The notice contains no location coordinates.`}
+          />}
+        </fieldset>}
+        <Button
+          label="Confirm real location sharing"
+          press={() => void start()}
+          disabled={busy || !!status || (arrivalConsent && !selectedArrivalPin)}
+        />
+        <Button
+          label="Cancel location sharing"
+          press={() => {
+            confirm(false);
+            confirmArrival(false);
+          }}
+          disabled={busy}
+        />
       </> : <Button label="Share my real location" press={() => confirm(true)} disabled={!!status} />}
+      {arrivalAlerts && revokableAlertId && activeArrivalLabel && <>
+        <Line
+          text={`Arrival alert for ${activeArrivalLabel}. Other current eligible members of this circle may receive one in-app notice unless they muted it.`}
+        />
+        <Button
+          label="Revoke arrival alert"
+          disabled={busy}
+          press={() => {
+            setBusy(true);
+            void runtime.client
+              .revokeArrivalAlert(id, revokableAlertId)
+              .then(() => {
+                if (alive.current) {
+                  setArrivalAlertShareId('');
+                  say('Arrival alert revoked. Location sharing remains active.');
+                }
+              })
+              .catch(() => {
+                if (alive.current) say('Could not confirm arrival alert revocation.');
+              })
+              .finally(() => {
+                if (alive.current) setBusy(false);
+              });
+          }}
+        />
+      </>}
       {ownPoint && <>
         <Line text="A pin is separate from live sharing and remains until its own expiry." />
-        <Button label="Pin my shared position" disabled={busy || !!status} press={() => {
-          setBusy(true);
-          void runtime.client.pin({ latitude: ownPoint.latitude, longitude: ownPoint.longitude })
-            .then(() => { if (alive.current) say('Pin posted. It expires separately from sharing.'); })
-            .catch(() => { if (alive.current) say('Could not post the pin.'); })
-            .finally(() => { if (alive.current) setBusy(false); });
-        }} />
+        <Button
+          label="Pin my shared position"
+          disabled={busy || !!status}
+          press={() => {
+            setBusy(true);
+
+            void runtime.client
+              .pin({ latitude: ownPoint.latitude, longitude: ownPoint.longitude })
+              .then(() => {
+                if (alive.current) say('Pin posted. It expires separately from sharing.');
+              })
+              .catch(() => {
+                if (alive.current) say('Could not post the pin.');
+              })
+              .finally(() => {
+                if (alive.current) setBusy(false);
+              });
+          }}
+        />
       </>}
     </>}
   </>;

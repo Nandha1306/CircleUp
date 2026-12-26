@@ -11,6 +11,7 @@ export interface CallRow {
   mode: 'audio' | 'video';
   status: 'ringing' | 'active' | 'ended';
   started_by: string;
+  callee_id: string | null;
   max_participants: number;
   created_at: Date;
   expires_at: Date;
@@ -22,7 +23,14 @@ export const RING_SECONDS = 60;
 /** How long a person may be missing from the room before the sweeper marks them left. */
 export const ABSENT_SECONDS = 30;
 
-export type EndReason = 'ended_by_user' | 'empty' | 'expired' | 'unanswered';
+export type EndReason = 'ended_by_user' | 'empty' | 'expired' | 'unanswered' | 'declined';
+
+/** True for any member in a group call, or either of the two people in a one-to-one call. */
+function canAccess(call: CallRow, userId: string): boolean {
+  const actor = userId.toLowerCase();
+
+  return !call.callee_id || call.started_by === actor || call.callee_id === actor;
+}
 
 /** Run work in one database transaction and undo all of it on any error. */
 export async function transaction<T>(pool: Pool, work: (db: PoolClient) => Promise<T>): Promise<T> {
@@ -31,6 +39,7 @@ export async function transaction<T>(pool: Pool, work: (db: PoolClient) => Promi
   try {
     await db.query('BEGIN');
     const result = await work(db);
+
     await db.query('COMMIT');
 
     return result;
@@ -44,7 +53,9 @@ export async function transaction<T>(pool: Pool, work: (db: PoolClient) => Promi
 
 /** Describe a call to one member, with only the public fields and their own answer. */
 async function callView(db: Pool | PoolClient, call: CallRow, userId: string) {
-  const { rows: [answers] } = await db.query<{
+  const {
+    rows: [answers],
+  } = await db.query<{
     present: boolean | null;
     declined: boolean;
     declines: number;
@@ -54,10 +65,15 @@ async function callView(db: Pool | PoolClient, call: CallRow, userId: string) {
      FROM call_declines WHERE call_id=$1`,
     [call.id, userId],
   );
+
   // "present" is null when this person never joined.
-  const response = answers.present ? 'joined'
-    : answers.declined ? 'declined'
-      : answers.present === false ? 'left' : 'none';
+  const response = answers.present
+    ? 'joined'
+    : answers.declined
+      ? 'declined'
+      : answers.present === false
+        ? 'left'
+        : 'none';
 
   return {
     id: call.id,
@@ -68,6 +84,7 @@ async function callView(db: Pool | PoolClient, call: CallRow, userId: string) {
     ringsUntil: new Date(call.created_at.getTime() + RING_SECONDS * 1000).toISOString(),
     response,
     declinedCount: answers.declines,
+    ...(call.callee_id ? { calleeId: call.callee_id } : {}),
   };
 }
 
@@ -107,10 +124,13 @@ async function receipt(
   await db.query('SELECT pg_advisory_xact_lock(hashtext($1))', [
     JSON.stringify(['calls', actor, operation, key]),
   ]);
-  const prior = (await db.query(
-    'SELECT hash,call_id FROM call_receipts WHERE actor=$1 AND operation=$2 AND key=$3',
-    [actor, operation, key],
-  )).rows[0];
+
+  const prior = (
+    await db.query(
+      'SELECT hash,call_id FROM call_receipts WHERE actor=$1 AND operation=$2 AND key=$3',
+      [actor, operation, key],
+    )
+  ).rows[0];
 
   if (prior && prior.hash !== hash) return fail(409, 'IDEMPOTENCY_CONFLICT');
 
@@ -118,22 +138,34 @@ async function receipt(
     callId: prior?.call_id,
     /** Remember which call this key produced. */
     async save(callId: string) {
-      await db.query(
-        'INSERT INTO call_receipts VALUES($1,$2,$3,$4,$5) ON CONFLICT DO NOTHING',
-        [actor, operation, key, hash, callId],
-      );
+      await db.query('INSERT INTO call_receipts VALUES($1,$2,$3,$4,$5) ON CONFLICT DO NOTHING', [
+        actor,
+        operation,
+        key,
+        hash,
+        callId,
+      ]);
     },
   };
 }
 
 /** Lock one call row so that joins, leaves and endings happen one at a time. */
-async function lockCall(db: PoolClient, groupId: string, callId: string): Promise<CallRow> {
-  const call = (await db.query<CallRow>(
-    'SELECT * FROM calls WHERE id=$1 AND group_id=$2 FOR UPDATE',
-    [callId, groupId],
-  )).rows[0];
+async function lockCall(
+  db: PoolClient,
+  groupId: string,
+  callId: string,
+  userId: string,
+): Promise<CallRow> {
+  const call = (
+    await db.query<CallRow>('SELECT * FROM calls WHERE id=$1 AND group_id=$2 FOR UPDATE', [
+      callId,
+      groupId,
+    ])
+  ).rows[0];
 
-  return call ?? fail(404, 'UNKNOWN_CALL');
+  if (!call || !canAccess(call, userId)) return fail(404, 'UNKNOWN_CALL');
+
+  return call;
 }
 
 /** Mark a call ended and queue its single call.ended event; false if it already ended. */
@@ -151,27 +183,42 @@ export async function endInTransaction(
 
   if (!ended.rowCount) return false;
 
-  await db.query('UPDATE call_participants SET left_at=now() WHERE call_id=$1 AND left_at IS NULL', [call.id]);
+  await db.query(
+    'UPDATE call_participants SET left_at=now() WHERE call_id=$1 AND left_at IS NULL',
+    [call.id],
+  );
+
   await queueEvent(db, 'call.ended', call, requestId);
 
   return true;
 }
 
 /** Lock a call that is still live and run one change on it. */
-export function onLiveCall<T>(pool: Pool, callId: string, work: (db: PoolClient, call: CallRow) => Promise<T>) {
+export function onLiveCall<T>(
+  pool: Pool,
+  callId: string,
+  work: (db: PoolClient, call: CallRow) => Promise<T>,
+) {
   return transaction(pool, async db => {
-    const call = (await db.query<CallRow>(
-      `SELECT * FROM calls WHERE id=$1 AND status<>'ended' FOR UPDATE`,
-      [callId],
-    )).rows[0];
+    const call = (
+      await db.query<CallRow>(`SELECT * FROM calls WHERE id=$1 AND status<>'ended' FOR UPDATE`, [
+        callId,
+      ])
+    ).rows[0];
 
     return call ? work(db, call) : undefined;
   });
 }
 
 /** End the call when people had joined it and none of them is still in it. */
-export async function endIfEmpty(db: PoolClient, call: CallRow, requestId: string): Promise<boolean> {
-  const { rows: [count] } = await db.query(
+export async function endIfEmpty(
+  db: PoolClient,
+  call: CallRow,
+  requestId: string,
+): Promise<boolean> {
+  const {
+    rows: [count],
+  } = await db.query(
     `SELECT count(*)::int AS joined,count(*) FILTER (WHERE left_at IS NULL)::int AS present
      FROM call_participants WHERE call_id=$1`,
     [call.id],
@@ -202,53 +249,72 @@ export function startCall(
   pool: Pool,
   liveKit: LiveKit,
   actor: Actor,
-  input: { groupId: string; mode: 'audio' | 'video'; key: string; requestId: string },
+  input: {
+    groupId: string;
+    mode: 'audio' | 'video';
+    calleeId?: string;
+    key: string;
+    requestId: string;
+  },
 ) {
-  const { groupId, mode, key, requestId } = input;
+  const { groupId, mode, calleeId, key, requestId } = input;
+  const payload = calleeId ? [groupId, mode, calleeId] : [groupId, mode];
 
   return transaction(pool, async db => {
-    const retry = await receipt(db, actor.userId, 'start', key, [groupId, mode]);
+    const retry = await receipt(db, actor.userId, 'start', key, payload);
 
     if (retry.callId) {
-      const call = (await db.query<CallRow>('SELECT * FROM calls WHERE id=$1', [retry.callId])).rows[0];
+      const call = (await db.query<CallRow>('SELECT * FROM calls WHERE id=$1', [retry.callId]))
+        .rows[0];
 
       return callView(db, call, actor.userId);
     }
 
-    const { rows: [policy] } = await db.query(
-      'SELECT settings FROM call_effective_policy($1,$2)',
-      [actor.member.region, actor.member.organizationId ?? null],
-    );
+    const {
+      rows: [policy],
+    } = await db.query('SELECT settings FROM call_effective_policy($1,$2)', [
+      actor.member.region,
+      actor.member.organizationId ?? null,
+    ]);
 
     if (!policy.settings.enabled) return fail(403, 'CALLS_DISABLED');
 
     // Lock order is always retry key, then group, so two starts cannot deadlock.
     await db.query('SELECT pg_advisory_xact_lock(hashtext($1))', ['calls:group:' + groupId]);
-    const live = (await db.query<CallRow & { expired: boolean }>(
-      `SELECT *,expires_at<=now() AS expired FROM calls WHERE group_id=$1 AND status<>'ended' FOR UPDATE`,
-      [groupId],
-    )).rows[0];
 
-    if (live && !live.expired) return fail(409, 'CALL_ALREADY_ACTIVE');
+    const live = (
+      await db.query<CallRow & { expired: boolean }>(
+        `SELECT *,expires_at<=now() AS expired FROM calls WHERE group_id=$1 AND status<>'ended' FOR UPDATE`,
+        [groupId],
+      )
+    ).rows[0];
+
+    if (live && !live.expired) {
+      return fail(409, canAccess(live, actor.userId) ? 'CALL_ALREADY_ACTIVE' : 'CIRCLE_BUSY');
+    }
 
     // An expired call the sweeper has not reached yet must not block a new one.
     // Its room stays marked as not deleted, so the sweeper removes it.
     if (live) await endInTransaction(db, live, 'expired', requestId);
 
-    const call = (await db.query<CallRow>(
-      `INSERT INTO calls(id,group_id,region,organization_id,mode,status,started_by,max_participants,expires_at)
-       VALUES($1,$2,$3,$4,$5,'ringing',$6,$7,now()+make_interval(secs=>$8)) RETURNING *`,
-      [
-        randomUUID(),
-        groupId,
-        actor.member.region,
-        actor.member.organizationId ?? null,
-        mode,
-        actor.userId,
-        policy.settings.callMaxParticipants,
-        policy.settings.callMaxSeconds,
-      ],
-    )).rows[0];
+    const call = (
+      await db.query<CallRow>(
+        `INSERT INTO calls(id,group_id,region,organization_id,mode,status,started_by,callee_id,max_participants,expires_at)
+       VALUES($1,$2,$3,$4,$5,'ringing',$6,$7,$8,now()+make_interval(secs=>$9)) RETURNING *`,
+        [
+          randomUUID(),
+          groupId,
+          actor.member.region,
+          actor.member.organizationId ?? null,
+          mode,
+          actor.userId,
+          calleeId ?? null,
+          calleeId ? 2 : policy.settings.callMaxParticipants,
+          policy.settings.callMaxSeconds,
+        ],
+      )
+    ).rows[0];
+
     await retry.save(call.id);
     await queueEvent(db, 'call.ringing', call, requestId);
 
@@ -263,12 +329,16 @@ export function startCall(
   });
 }
 
-/** Return the group's live call, or 404 when there is none. */
+/** Return the group's live call visible to this member, or 404 when there is none. */
 export async function activeCall(pool: Pool, groupId: string, userId: string) {
-  const call = (await pool.query<CallRow>(
-    `SELECT * FROM calls WHERE group_id=$1 AND status<>'ended' AND expires_at>now()`,
-    [groupId],
-  )).rows[0];
+  const call = (
+    await pool.query<CallRow>(
+      `SELECT * FROM calls
+       WHERE group_id=$1::uuid AND status<>'ended' AND expires_at>now()
+         AND (callee_id IS NULL OR started_by=$2::uuid OR callee_id=$2::uuid)`,
+      [groupId, userId],
+    )
+  ).rows[0];
 
   return call ? callView(pool, call, userId) : fail(404, 'NO_ACTIVE_CALL');
 }
@@ -285,13 +355,15 @@ export async function joinCall(
   await transaction(pool, async db => {
     const retry = await receipt(db, actor.userId, 'join', key, [groupId, callId]);
     // The row lock makes the count below safe when many people join together.
-    const call = await lockCall(db, groupId, callId);
+    const call = await lockCall(db, groupId, callId, actor.userId);
 
     if (call.status === 'ended' || call.expires_at.getTime() <= Date.now()) {
       return fail(409, 'CALL_ENDED');
     }
 
-    const { rows: [present] } = await db.query(
+    const {
+      rows: [present],
+    } = await db.query(
       `SELECT count(*)::int AS total,count(*) FILTER (WHERE user_id=$2)::int AS mine
        FROM call_participants WHERE call_id=$1 AND left_at IS NULL`,
       [callId, actor.userId],
@@ -304,13 +376,19 @@ export async function joinCall(
        ON CONFLICT(call_id,user_id) DO UPDATE SET left_at=NULL,joined_at=now(),last_seen_at=now()`,
       [callId, actor.userId],
     );
+
     await db.query(
       `UPDATE calls SET status='active' WHERE id=$1 AND status='ringing'
        AND (SELECT count(*) FROM call_participants WHERE call_id=$1)>=2`,
       [callId],
     );
+
     // Joining replaces an earlier "no".
-    await db.query('DELETE FROM call_declines WHERE call_id=$1 AND user_id=$2', [callId, actor.userId]);
+    await db.query('DELETE FROM call_declines WHERE call_id=$1 AND user_id=$2', [
+      callId,
+      actor.userId,
+    ]);
+
     // Tells this person's other devices to stop ringing.
     if (!present.mine) await queueEvent(db, 'call.changed', call, requestId);
 
@@ -321,17 +399,18 @@ export async function joinCall(
   return liveKit.grant(actor.userId, callId);
 }
 
-/** Say no to a call: stop ringing this person everywhere while the call goes on for others. */
-export function declineCall(
+/** Say no to a call: stop ringing this person, or end a one-to-one call immediately. */
+export async function declineCall(
   pool: Pool,
+  liveKit: LiveKit,
   actor: Actor,
   input: { groupId: string; callId: string; requestId: string },
 ): Promise<void> {
-  return transaction(pool, async db => {
-    const call = await lockCall(db, input.groupId, input.callId);
+  const ended = await transaction(pool, async db => {
+    const call = await lockCall(db, input.groupId, input.callId, actor.userId);
 
     // Nothing rings any more, so there is nothing to refuse.
-    if (call.status === 'ended') return;
+    if (call.status === 'ended') return false;
 
     const present = await db.query(
       'SELECT 1 FROM call_participants WHERE call_id=$1 AND user_id=$2 AND left_at IS NULL',
@@ -345,12 +424,19 @@ export function declineCall(
       [call.id, actor.userId],
     );
 
+    // Declining a one-to-one call ends it with only call.ended.
+    if (call.callee_id) return endInTransaction(db, call, 'declined', input.requestId);
+
     // A repeated press changes nothing, so nobody needs to hear about it.
     if (declined.rowCount) await queueEvent(db, 'call.changed', call, input.requestId);
+
+    return false;
   });
+
+  if (ended) await deleteRoom(pool, liveKit, input.callId);
 }
 
-/** Leave a call; repeating it is harmless and the last person ends the call. */
+/** Leave a call; repeating it is harmless and ends a one-to-one call or an empty group call. */
 export async function leaveCall(
   pool: Pool,
   liveKit: LiveKit,
@@ -358,7 +444,7 @@ export async function leaveCall(
   input: { groupId: string; callId: string; requestId: string },
 ): Promise<void> {
   const ended = await transaction(pool, async db => {
-    const call = await lockCall(db, input.groupId, input.callId);
+    const call = await lockCall(db, input.groupId, input.callId, actor.userId);
 
     if (call.status === 'ended') return false;
 
@@ -367,17 +453,22 @@ export async function leaveCall(
       [call.id, actor.userId],
     );
 
-    return left.rowCount ? endIfEmpty(db, call, input.requestId) : false;
+    if (!left.rowCount) return false;
+
+    return call.callee_id
+      ? endInTransaction(db, call, 'ended_by_user', input.requestId)
+      : endIfEmpty(db, call, input.requestId);
   });
 
   // The database is already correct; a failure here is repaired by the sweeper.
-  await liveKit.removeParticipant(input.callId, actor.userId)
+  await liveKit
+    .removeParticipant(input.callId, actor.userId)
     .catch(() => console.warn('Call participant removal will be retried'));
 
   if (ended) await deleteRoom(pool, liveKit, input.callId);
 }
 
-/** End a call for everyone; only its starter or the group owner may do this. */
+/** End a call for everyone; either person may end a one-to-one call. */
 export async function endCall(
   pool: Pool,
   liveKit: LiveKit,
@@ -385,10 +476,12 @@ export async function endCall(
   input: { groupId: string; callId: string; requestId: string },
 ): Promise<void> {
   const ended = await transaction(pool, async db => {
-    const call = await lockCall(db, input.groupId, input.callId);
+    const call = await lockCall(db, input.groupId, input.callId, actor.userId);
 
     // Role 2 is ROLE_OWNER in the internal protobuf contract.
-    if (call.started_by !== actor.userId && actor.member.role !== 2) return fail(403, 'END_DENIED');
+    if (!call.callee_id && call.started_by !== actor.userId && actor.member.role !== 2) {
+      return fail(403, 'END_DENIED');
+    }
 
     return endInTransaction(db, call, 'ended_by_user', input.requestId);
   });

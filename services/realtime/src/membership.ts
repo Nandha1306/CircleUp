@@ -3,6 +3,7 @@ import { loadSync } from '@grpc/proto-loader';
 import { readFileSync } from 'node:fs';
 import { RealtimeError } from './auth.js';
 
+/** Groups' decision about one user in one group. */
 export interface Membership {
   active: boolean;
   role: number;
@@ -12,6 +13,7 @@ export interface Membership {
   organizationId?: string;
 }
 
+/** What Realtime needs from a membership source. */
 export interface MembershipProvider {
   check(groupId: string, userId: string): Promise<Membership>;
   ready(): Promise<void>;
@@ -28,6 +30,7 @@ export class MembershipClient implements MembershipProvider {
     const service = loadSync('docs v2/internal.proto')[
       'circleup.internal.v1.MembershipService'
     ] as grpc.ServiceDefinition;
+
     this.definition = service.CheckMembership;
     this.client = new grpc.Client(target, credentials);
   }
@@ -35,21 +38,31 @@ export class MembershipClient implements MembershipProvider {
   /** Production requires mutual TLS; insecure fixtures are restricted to loopback. */
   static configured(): MembershipClient {
     const target = process.env.REALTIME_MEMBERSHIP_TARGET ?? '';
-    const local = process.env.REALTIME_LOCAL_FIXTURE === '1' && process.env.NODE_ENV !== 'production' &&
+
+    const local =
+      process.env.REALTIME_LOCAL_FIXTURE === '1' &&
+      process.env.NODE_ENV !== 'production' &&
       /^(127\.0\.0\.1|localhost):\d+$/.test(target);
-    const credentials = local ? grpc.credentials.createInsecure() : grpc.credentials.createSsl(
-      readFileSync(process.env.REALTIME_RPC_CA_FILE ?? '/run/tls/ca.pem'),
-      readFileSync(process.env.REALTIME_RPC_KEY_FILE ?? '/run/tls/key.pem'),
-      readFileSync(process.env.REALTIME_RPC_CERT_FILE ?? '/run/tls/cert.pem'),
-    );
+
+    const credentials = local
+      ? grpc.credentials.createInsecure()
+      : grpc.credentials.createSsl(
+          readFileSync(process.env.REALTIME_RPC_CA_FILE ?? '/run/tls/ca.pem'),
+          readFileSync(process.env.REALTIME_RPC_KEY_FILE ?? '/run/tls/key.pem'),
+          readFileSync(process.env.REALTIME_RPC_CERT_FILE ?? '/run/tls/cert.pem'),
+        );
+
     if (!target) throw new Error('Membership target missing');
+
     return new MembershipClient(target, credentials);
   }
 
   /** Connectivity is bounded and separate from any user's authorization decision. */
   async ready(): Promise<void> {
     await new Promise<void>((resolve, reject) => {
-      this.client.waitForReady(Date.now() + 1200, error => error ? reject(error) : resolve());
+      this.client.waitForReady(Date.now() + 1200, error =>
+        error ? reject(error) : resolve()
+      );
     });
   }
 
@@ -64,14 +77,27 @@ export class MembershipClient implements MembershipProvider {
         { deadline: Date.now() + 1200 },
         (error, value) => {
           if (error) {
-            const denied = [grpc.status.NOT_FOUND, grpc.status.PERMISSION_DENIED].includes(error.code);
-            reject(new RealtimeError(denied ? 403 : 503, denied ? 'SUBSCRIPTION_DENIED' : 'DEPENDENCY_UNAVAILABLE'));
-          } else resolve(value as Membership);
+            const denied = [
+              grpc.status.NOT_FOUND,
+              grpc.status.PERMISSION_DENIED
+            ].includes(error.code);
+
+            reject(
+              new RealtimeError(
+                denied ? 403 : 503,
+                denied ? 'SUBSCRIPTION_DENIED' : 'DEPENDENCY_UNAVAILABLE'
+              )
+            );
+          } else {
+            resolve(value as Membership);
+          }
         },
       );
     });
   }
 
   /** Release the channel during service shutdown. */
-  close(): void { this.client.close(); }
+  close(): void {
+    this.client.close();
+  }
 }

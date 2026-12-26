@@ -1,3 +1,4 @@
+import { ConnectedPolls } from './features/shell/ConnectedPolls';
 import { ConnectedEvents } from './features/shell/ConnectedEvents';
 import { ConnectedGroups } from './features/shell/ConnectedGroups';
 import { createNativeSharing } from './features/location/native';
@@ -122,6 +123,17 @@ export default function App() {
         ) : undefined
       }
       slots={{
+        polls: setup.config.mode === 'gateway' ? (group, openPoll) => (
+          <ConnectedPolls
+            key={group.id}
+            controller={setup.controller}
+            origin={new URL(setup.config.baseUrl).origin}
+            group={group}
+            initialPollId={openPoll?.groupId === group.id ? openPoll.pollId : undefined}
+            initialPollRequest={openPoll?.groupId === group.id ? openPoll.requestId : undefined}
+            readOnly={group.status !== 'active'}
+          />
+        ) : undefined,
         events:
           setup.config.mode === 'gateway'
             ? group => (

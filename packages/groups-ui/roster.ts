@@ -4,7 +4,12 @@ export function rosterEmails(value: unknown): string[] {
     throw new Error('Paste a roster of at most 100 email addresses.');
   }
 
-  const emails = value.trim().split(/[\s,;]+/).filter(Boolean).map(email => email.toLowerCase());
+  const emails = value
+    .trim()
+    .split(/[\s,;]+/)
+    .filter(Boolean)
+    .map(email => email.toLowerCase());
+
   if (!emails.length || emails.length > 100) {
     throw new Error('Enter between 1 and 100 email addresses.');
   }

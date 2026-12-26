@@ -2,9 +2,15 @@
 
 Previous: [Try the screens](04-acceptance.md) · [Index](README.md)
 
-CU-074 adds poll APIs to Events. CU-075 will finalize polls and notify members.
+CU-074 adds poll APIs to Events. [CU-075](06-poll-closing.md) finalizes polls and sends live invalidations.
 CU-123 will add the poll screens. The API reports an expired deadline today.
 It does not choose a winner or send a notification.
+
+The approved next behavior is recorded in
+[Nandha's demo decisions](../../docs%20v2/team-tasks/approved-demo-decisions.md).
+CU-075 must retain ties without choosing a tied winner, close zero-vote polls
+without a winner, and keep results final. Inbox delivery waits for Pavi's
+member-list RPC; closing and live updates are the first implementation step.
 
 ## Before and after
 
@@ -57,7 +63,7 @@ From [polls.ts](../../services/events/src/polls.ts):
 const locked = await client.query('SELECT id FROM group_polls WHERE group_id=$1 AND id=$2 FOR UPDATE', [groupId, pollId]);
 if (!locked.rowCount) throw new Error('poll_not_found');
 const status = await client.query<{ expired: boolean }>(
-  'SELECT closes_at<=clock_timestamp() AS expired FROM group_polls WHERE id=$1', [pollId],
+  'SELECT closes_at<=clock_timestamp() OR closed_at IS NOT NULL AS expired FROM group_polls WHERE id=$1', [pollId],
 );
 if (status.rows[0].expired) throw new Error('poll_expired');
 ```
@@ -161,9 +167,10 @@ acceptance remain separate. Existing Events acceptance still checks its four
 event paths separately from the three new poll paths in Swagger.
 
 Use `pnpm contracts` to validate the shared contract. Run `pnpm local:up` with
-Docker for the local gateway and Events Swagger. Poll screens and final winner
-acceptance remain future tasks. For deployment and publisher commands see
+Docker for the local gateway and Events Swagger. Poll screens remain a future task. For deployment and publisher commands see
 [Events service](../../services/events/README.md).
 
 Exercise: after a member changes from Park to Cafe, explain why the total
 number of voters stays the same and why a retry of the old key cannot undo it.
+
+Next: [Close polls and update live views](06-poll-closing.md).

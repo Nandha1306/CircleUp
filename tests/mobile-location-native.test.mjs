@@ -153,6 +153,141 @@ describe('A06 Expo native wiring with synthetic SDK adapters', () => {
     await runtime.dispose();
   });
 
+  it('loads safe pin choices, sends measured accuracy, and revokes only alert consent', async () => {
+    const pin = '00000000-0000-4000-8000-000000000005';
+    const expiresAt = new Date(Date.now() + 60_000).toISOString();
+    m.fetcher.mockResolvedValueOnce(
+      new Response(
+        JSON.stringify({
+          pins: [
+            {
+              id: pin,
+              userId: '00000000-0000-4000-8000-000000000006',
+              position: { latitude: 10, longitude: 20, label: 'Library gate' },
+              expiresAt,
+            },
+            {
+              id: '00000000-0000-4000-8000-000000000007',
+              position: { latitude: 10, longitude: 20, label: 'Expired pin' },
+              expiresAt: new Date(Date.now() - 1000).toISOString(),
+            },
+          ],
+        }),
+        { status: 200 },
+      ),
+    );
+
+    const { createNativeSharing } = await import('../apps/mobile/features/location/native');
+    const runtime = createNativeSharing(source());
+    const pins = await runtime.savedPins(group);
+
+    expect(pins).toEqual([{ id: pin, label: 'Library gate', expiresAt }]);
+    expect(JSON.stringify(pins)).not.toMatch(/latitude|longitude|userId/);
+    expect(m.fetcher.mock.calls[0][0]).toBe(
+      `https://gateway.example.org/v1/groups/${group}/location`,
+    );
+    expect(m.fetcher.mock.calls[0][1]?.method).toBe('GET');
+    expect(m.fetcher.mock.calls[0][1]?.headers.Authorization).toBe(
+      'Bearer synthetic-access-token-not-real',
+    );
+    expect(m.fetcher.mock.calls[0][1]?.cache).toBe('no-store');
+
+    m.fetcher.mockResolvedValueOnce(response());
+    const consent = { pinId: pin, consent: true };
+    await runtime.start(group, 60, false, consent);
+
+    const create = m.fetcher.mock.calls.find(([, options]) => options?.method === 'POST');
+    expect(JSON.parse(String(create?.[1]?.body))).toEqual({
+      durationSeconds: 60,
+      arrivalAlert: consent,
+    });
+    expect(runtime.arrivalAlertActive()).toBe(true);
+
+    m.watch({
+      coords: { latitude: 10, longitude: 20, accuracy: 18 },
+      timestamp: Date.now(),
+    });
+    await vi.waitFor(() =>
+      expect(m.fetcher.mock.calls.filter(([, options]) => options?.method === 'PUT')).toHaveLength(1),
+    );
+    const firstPoint = m.fetcher.mock.calls.find(([, options]) => options?.method === 'PUT');
+    expect(JSON.parse(String(firstPoint?.[1]?.body)).accuracyMeters).toBe(18);
+
+    await runtime.revokeArrivalAlert();
+
+    expect(runtime.state()).toBe('sharing');
+    expect(runtime.arrivalAlertActive()).toBe(false);
+    expect(m.fetcher.mock.calls.some(([url, options]) =>
+      String(url).endsWith('/arrival-alert') && options?.method === 'DELETE',
+    )).toBe(true);
+
+    m.watch({
+      coords: { latitude: 10, longitude: 20, accuracy: 12 },
+      timestamp: Date.now(),
+    });
+    await vi.waitFor(() =>
+      expect(m.fetcher.mock.calls.filter(([, options]) => options?.method === 'PUT')).toHaveLength(2),
+    );
+    const points = m.fetcher.mock.calls.filter(([, options]) => options?.method === 'PUT');
+    expect(JSON.parse(String(points[1][1]?.body))).not.toHaveProperty('accuracyMeters');
+
+    await runtime.dispose();
+  });
+
+  it('keeps only the alert flag for opted-in background shares and clears it on revocation', async () => {
+    const pin = '00000000-0000-4000-8000-000000000005';
+    m.fetcher.mockResolvedValueOnce(response());
+    const { createNativeSharing } = await import('../apps/mobile/features/location/native');
+    const runtime = createNativeSharing(source());
+
+    await runtime.start(group, 60, true, { pinId: pin, consent: true });
+
+    const stored = JSON.parse([...m.vault.values()][0]);
+    expect(stored.arrivalAlertEnabled).toBe(true);
+    expect(JSON.stringify(stored)).not.toMatch(/pinId|latitude|longitude/);
+
+    const event = {
+      data: {
+        locations: [
+          { coords: { latitude: 10, longitude: 20, accuracy: 18 }, timestamp: Date.now() },
+        ],
+      },
+    };
+    await m.task(event);
+    const firstPoint = m.fetcher.mock.calls.find(([, options]) => options?.method === 'PUT');
+    expect(JSON.parse(String(firstPoint?.[1]?.body)).accuracyMeters).toBe(18);
+
+    await runtime.revokeArrivalAlert();
+
+    const afterRevocation = JSON.parse([...m.vault.values()][0]);
+    expect(afterRevocation.arrivalAlertEnabled).toBe(false);
+    await m.task(event);
+    await vi.waitFor(() =>
+      expect(m.fetcher.mock.calls.filter(([, options]) => options?.method === 'PUT')).toHaveLength(2),
+    );
+    const points = m.fetcher.mock.calls.filter(([, options]) => options?.method === 'PUT');
+    expect(JSON.parse(String(points[1][1]?.body))).not.toHaveProperty('accuracyMeters');
+    await runtime.dispose();
+  });
+
+  it('keeps alert consent active when server revocation fails, then allows a retry', async () => {
+    const pin = '00000000-0000-4000-8000-000000000005';
+    m.fetcher.mockResolvedValueOnce(response());
+    const { createNativeSharing } = await import('../apps/mobile/features/location/native');
+    const runtime = createNativeSharing(source());
+
+    await runtime.start(group, 60, false, { pinId: pin, consent: true });
+    m.fetcher.mockRejectedValueOnce(new Error('Network unavailable'));
+
+    await expect(runtime.revokeArrivalAlert()).rejects.toThrow('Network unavailable');
+    expect(runtime.arrivalAlertActive()).toBe(true);
+
+    await runtime.revokeArrivalAlert();
+    expect(runtime.arrivalAlertActive()).toBe(false);
+
+    await runtime.dispose();
+  });
+
   it('background service has a visible notification and withdrawal prevents later emissions', async () => {
     m.fetcher.mockResolvedValueOnce(response());
     const { createNativeSharing } = await import('../apps/mobile/features/location/native');

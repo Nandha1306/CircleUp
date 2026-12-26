@@ -35,6 +35,30 @@ HTTP, loopback/demo configuration and known local identity tokens are refused.
 Default configuration shows sharing unavailable and never requests permission.
 No synthetic fallback or insecure native TLS bypass is added.
 
+## Arrival Alerts (APP-US-024)
+
+The Map screen loads the current circle's unexpired saved pins using the signed-in
+Location session. The mobile choice contains only the pin ID, display label and
+expiry; coordinates stay in the Location response and are not copied into UI
+state or SecureStore. An optional switch and destination radio list are separate
+from ordinary location sharing.
+
+Starting an alert share shows a second confirmation naming the chosen pin and
+explaining that one inbox notice may go to current eligible circle members,
+excluding the sharer and respecting mute preferences. The selected pin ID and
+explicit consent are sent with share creation. The server fixes the destination
+for that timed share. The mobile client sends reported GPS accuracy only for an
+alert-enabled share; Location decides whether the point meets the approved
+50m-accuracy and 100m distance-plus-accuracy thresholds.
+
+While the share is active, **Withdraw arrival-alert consent** revokes only the
+alert; location sharing continues. **Stop sharing** ends both. Background
+collection remains a separate, default-off opt-in. For background shares,
+SecureStore keeps only an alert-enabled flag; the destination ID and coordinates
+are not stored there. The Android build and physical-device acceptance are still
+pending; JavaScript tests do not prove permission prompts, real GPS accuracy,
+background lifecycle or native behavior.
+
 ## Runtime and privacy
 
 - controller.ts: consent generation, admission before collection, permission/
@@ -43,7 +67,8 @@ No synthetic fallback or insecure native TLS bypass is added.
   task, serialized SecureStore access, service notification and logout cleanup.
 - background.ts: restart-safe sequence persistence and bounded headless delivery.
 - transport.ts: verified HTTPS paths and the existing Pavi create/point/stop
-  contract. A stored credential cannot be sent to another configured gateway.
+  contract, active-pin selection and alert revocation. A stored credential
+  cannot be sent to another configured gateway.
 - LocationScreen.tsx: consent explanation, controls and lifecycle integration.
 
 Foreground credentials remain in memory. Only an explicitly consented background
@@ -79,6 +104,12 @@ pnpm --filter @circleup/mobile exec expo export --platform android --output-dir 
 pnpm --filter @circleup/mobile exec expo config --type introspect
 ```
 
+Arrival-alert mobile regression coverage is included in the focused Vitest
+command above. The updated focused run passed 38/38 tests, covering active-pin
+sanitization, explicit pin-bound consent, accuracy propagation, background
+metadata and revocation without ending the share, alongside ordinary
+background/stop behavior. Do not treat this as Android device acceptance.
+
 On 21 December, pnpm check passed lint, server/mobile types, contracts, 239 tests
 and web/admin builds. A06 contributes 26 controller/background/native-mock tests;
 two additional tests cover access credentials, shared refresh and logout races.
@@ -90,8 +121,10 @@ global type declarations from server TypeScript; app types still check normally.
 
 Device permission/settings/notification, background delivery, stop/expiry,
 process death, accessibility, offline/reconnect and real deployed authorization
-remain pending. Mobile testing and DevOps handoff remain deferred by Mohan.
-No push or PR was performed. The tracker must not mark native acceptance Done.
+remain pending. The APP-US-024 mobile consent changes are included in draft
+PR #97; this does not establish native or device acceptance. Mobile testing and
+DevOps handoff remain deferred by Mohan, and the tracker must not mark native
+acceptance Done.
 
 Read the [learning lesson](../../../../learning/mobile/02-android-location-sharing.md)
 for code-by-code explanations and before/after flow.

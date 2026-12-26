@@ -285,6 +285,7 @@ describe.skipIf(process.env.IDENTITY_DB_TEST !== '1')('teen accounts and parent 
     const parent = await person(adultBirthDate);
     const { link } = await guardians.request(teen.id, parent.email);
     await guardians.answer(parent.id, link.id, 'accept', 'v1', 'r');
+    expect((await guardians.overview(teen.id)).guardians).toHaveLength(1);
     const waiting = await person('2008-12-25');
     expect(waiting.session.accountState).toBe('WAITING_FOR_PARENT');
 
@@ -292,6 +293,7 @@ describe.skipIf(process.env.IDENTITY_DB_TEST !== '1')('teen accounts and parent 
     expect(await sessions.refresh(waiting.session.refreshToken!)).not.toHaveProperty('accountState');
     expect(await guardians.isGuardian(parent.id, teen.id)).toBe(false);
     expect((await guardians.overview(parent.id)).children).toEqual([]);
+    expect(await guardians.overview(teen.id)).toMatchObject({ accountState: 'ACTIVE', guardians: [] });
   });
 
   it('reads only the id and display name of known accounts', async () => {
@@ -312,6 +314,7 @@ describe.skipIf(process.env.IDENTITY_DB_TEST !== '1')('teen accounts and parent 
       }], true),
       allowedClientFingerprint: certificates.groupsFingerprint,
       guardians,
+      profiles: new PostgresDisplayNames(pool),
     });
     const Client = grpc.makeClientConstructor(loadSync('docs v2/internal.proto')[
       'circleup.internal.v1.GuardianshipService'] as grpc.ServiceDefinition, 'GuardianshipService');
@@ -337,6 +340,30 @@ describe.skipIf(process.env.IDENTITY_DB_TEST !== '1')('teen accounts and parent 
       expect(await ask('other', parent.id)).toBe(grpc.status.PERMISSION_DENIED);
       expect(await ask('groups', 'not-an-id', teen.id)).toBe(grpc.status.INVALID_ARGUMENT);
       expect(await ask('other', parent.id, teen.id)).toBe(grpc.status.PERMISSION_DENIED);
+
+      await pool.query('INSERT INTO identity.teachers(account_id,granted_by) VALUES($1,$2)', [
+        parent.id,
+        randomUUID(),
+      ]);
+      const ProfileClient = grpc.makeClientConstructor(loadSync('docs v2/internal.proto')[
+        'circleup.internal.v1.ProfileService'] as grpc.ServiceDefinition, 'ProfileService');
+
+      /** Ask CheckTeacher as one named workload and return the reply or gRPC error code. */
+      async function askTeacher(workload: string, userId: string) {
+        const client = new ProfileClient(`localhost:${listener.port}`, grpc.credentials.createSsl(
+          certificates.read('ca.pem'), certificates.read(`${workload}-key.pem`), certificates.read(`${workload}.pem`)));
+        try {
+          return await new Promise(resolve => client.CheckTeacher({ userId },
+            (error: grpc.ServiceError | null, reply: unknown) => resolve(error ? error.code : reply)));
+        } finally {
+          client.close();
+        }
+      }
+
+      expect(await askTeacher('groups', parent.id)).toEqual({ teacher: true });
+      expect(await askTeacher('groups', teen.id)).toEqual({ teacher: false });
+      expect(await askTeacher('other', parent.id)).toBe(grpc.status.PERMISSION_DENIED);
+      expect(await askTeacher('groups', 'not-an-id')).toBe(grpc.status.INVALID_ARGUMENT);
     } finally {
       listener.server.forceShutdown();
       rmSync(certificates.directory, { recursive: true, force: true });

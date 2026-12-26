@@ -4,6 +4,7 @@ import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { fail } from './errors.js';
 
+/** What Groups says about a user; role 2 is owner. */
 export interface Member {
   active: boolean;
   role: number;
@@ -12,6 +13,7 @@ export interface Member {
   organizationId?: string;
 }
 
+/** The Groups check Calls depends on, replaceable in tests. */
 export interface Membership {
   check(groupId: string, userId: string): Promise<Member>;
   close(): void;
@@ -21,17 +23,22 @@ export interface Membership {
 export function groupsMembership(): Membership {
   const local = process.env.CIRCLEUP_LOCAL === '1' && process.env.NODE_ENV !== 'production';
   const tlsDirectory = process.env.CALLS_GROUPS_TLS_DIR;
-  const credentials = local && !tlsDirectory
-    ? grpc.credentials.createInsecure()
-    : grpc.credentials.createSsl(
-        readFileSync(join(tlsDirectory ?? '/run/tls', 'ca.pem')),
-        readFileSync(join(tlsDirectory ?? '/run/tls', 'key.pem')),
-        readFileSync(join(tlsDirectory ?? '/run/tls', 'cert.pem')),
-      );
+
+  const credentials =
+    local && !tlsDirectory
+      ? grpc.credentials.createInsecure()
+      : grpc.credentials.createSsl(
+          readFileSync(join(tlsDirectory ?? '/run/tls', 'ca.pem')),
+          readFileSync(join(tlsDirectory ?? '/run/tls', 'key.pem')),
+          readFileSync(join(tlsDirectory ?? '/run/tls', 'cert.pem')),
+        );
+
   const service = loadSync('docs v2/internal.proto')[
     'circleup.internal.v1.MembershipService'
   ] as grpc.ServiceDefinition;
+
   const Client = grpc.makeGenericClientConstructor(service, 'MembershipService');
+
   const client = new Client(
     process.env.CALLS_GROUPS_TARGET ?? (local ? '127.0.0.1:9102' : 'groups:9102'),
     credentials,
@@ -51,10 +58,12 @@ export function groupsMembership(): Membership {
 
             const unknown = error.code === grpc.status.NOT_FOUND;
 
-            reject(Object.assign(new Error('Membership check failed'), {
-              statusCode: unknown ? 404 : 503,
-              code: unknown ? 'UNKNOWN_GROUP' : 'DEPENDENCY_UNAVAILABLE',
-            }));
+            reject(
+              Object.assign(new Error('Membership check failed'), {
+                statusCode: unknown ? 404 : 503,
+                code: unknown ? 'UNKNOWN_GROUP' : 'DEPENDENCY_UNAVAILABLE',
+              }),
+            );
           },
         );
       });

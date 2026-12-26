@@ -1,20 +1,36 @@
 import { it, expect, vi } from 'vitest';
-import { readFileSync } from 'node:fs';
+import { mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { randomUUID } from 'node:crypto';
+import { tmpdir } from 'node:os';
+import { join as pathJoin } from 'node:path';
 import * as grpc from '@grpc/grpc-js';
 import { createService } from '../../../packages/server/index.js';
+import { localCertificates } from '../../../scripts/local/certificates.js';
 import { register } from './routes.js';
 import { getPool } from './db.js';
 import { membershipService, startMembership } from './membership.js';
 
+type MemberListRpcClient = grpc.Client & {
+  ListEligibleGroupMembers(
+    request: { groupId: string; pageSize: number; pageToken: string; includeForming?: boolean },
+    options: grpc.CallOptions,
+    callback: (
+      error: grpc.ServiceError | null,
+      value?: { userIds: string[]; nextPageToken: string },
+    ) => void,
+  ): grpc.ClientUnaryCall;
+};
+
 it.skipIf(!process.env.GROUPS_TEST_URL)(
-  'tests readiness, access, invitations, concurrent joins, RPC and transfer on PostgreSQL',
+  'tests readiness, membership paging, invitations, concurrent joins and transfer on PostgreSQL',
   async () => {
     const schema = 'test_' + randomUUID().replaceAll('-', '');
     const url = new URL(process.env.GROUPS_TEST_URL!);
     url.searchParams.set('options', '-c search_path=' + schema);
     vi.stubEnv('DATABASE_URL', url.href);
     vi.stubEnv('CIRCLEUP_LOCAL', '1');
+    vi.stubEnv('GROUPS_MEMBERSHIP_TLS_DIR', '');
+    vi.stubEnv('GROUPS_MEMBERSHIP_MEMBER_LIST_CLIENT_FINGERPRINTS', '');
     const app = createService('groups', register),
       db = getPool();
     const api = (
@@ -44,6 +60,7 @@ it.skipIf(!process.env.GROUPS_TEST_URL)(
         '004_event_outbox',
         '005_scoped_policy',
         '006_join_approvals',
+        '007_school_groups',
       ])
         await db.query(
           readFileSync('services/groups/migrations/' + file + '.sql', 'utf8'),
@@ -261,6 +278,16 @@ it.skipIf(!process.env.GROUPS_TEST_URL)(
       const newOwnerId = members.find(
         (m: { role: string }) => m.role === 'member',
       ).userId;
+      const checkTlsDirectory = mkdtempSync(pathJoin(tmpdir(), 'circleup-groups-check-'));
+      const checkCertificates = localCertificates(checkTlsDirectory);
+      writeFileSync(pathJoin(checkTlsDirectory, 'key.pem'), checkCertificates.read('server-key.pem'));
+      writeFileSync(pathJoin(checkTlsDirectory, 'cert.pem'), checkCertificates.read('server.pem'));
+      writeFileSync(pathJoin(checkTlsDirectory, 'ca.pem'), checkCertificates.read('ca.pem'));
+      vi.stubEnv('GROUPS_MEMBERSHIP_TLS_DIR', checkTlsDirectory);
+      vi.stubEnv(
+        'GROUPS_MEMBERSHIP_CHECK_CLIENT_FINGERPRINTS',
+        checkCertificates.groupsFingerprint,
+      );
       const { server, port } = await startMembership(0);
       const Client = grpc.makeGenericClientConstructor(
         membershipService(),
@@ -268,9 +295,27 @@ it.skipIf(!process.env.GROUPS_TEST_URL)(
       );
       const client = new Client(
         '127.0.0.1:' + port,
-        grpc.credentials.createInsecure(),
+        grpc.credentials.createSsl(
+          checkCertificates.read('ca.pem'),
+          checkCertificates.read('groups-key.pem'),
+          checkCertificates.read('groups.pem'),
+        ),
+        { 'grpc.ssl_target_name_override': 'localhost' },
       );
       try {
+        const list = (
+          rpcClient: grpc.Client,
+          groupId: string,
+          pageSize: number,
+          pageToken = '',
+        ) =>
+          new Promise<{ userIds: string[]; nextPageToken: string }>((resolve, reject) =>
+            (rpcClient as unknown as MemberListRpcClient).ListEligibleGroupMembers(
+              { groupId, pageSize, pageToken },
+              { deadline: Date.now() + 1200 },
+              (err, value) => (err ? reject(err) : resolve(value!)),
+            ),
+          );
         const check = (userId: string, groupId = group.id) =>
           new Promise<Record<string, unknown>>((resolve, reject) =>
             client.CheckMembership(
@@ -307,10 +352,273 @@ it.skipIf(!process.env.GROUPS_TEST_URL)(
         });
         await db.query('UPDATE groups SET is_disabled=false WHERE id=$1', [group.id]);
         await expect(check(newOwnerId, randomUUID())).rejects.toMatchObject({ code: grpc.status.NOT_FOUND });
+        await expect(list(client, group.id, 1)).rejects.toMatchObject({
+          code: grpc.status.PERMISSION_DENIED,
+        });
       } finally {
         client.close();
         server.forceShutdown();
+        rmSync(checkTlsDirectory, { recursive: true, force: true });
       }
+
+      const requestMembers = (
+        target: MemberListRpcClient,
+        groupId: string,
+        pageSize: number,
+        pageToken = '',
+        includeForming = false,
+      ) =>
+        new Promise<{ userIds: string[]; nextPageToken: string }>((resolve, reject) =>
+          target.ListEligibleGroupMembers(
+            { groupId, pageSize, pageToken, includeForming },
+            { deadline: Date.now() + 1200 },
+            (err, value) => (err ? reject(err) : resolve(value!)),
+          ),
+        );
+      const fixtureDirectory = mkdtempSync(pathJoin(tmpdir(), 'circleup-groups-members-'));
+        let certificates: ReturnType<typeof localCertificates>;
+        try {
+          certificates = localCertificates(fixtureDirectory);
+        } catch (error) {
+          rmSync(fixtureDirectory, { recursive: true, force: true });
+          throw error;
+        }
+      const tlsChannelOptions = {
+        'grpc.ssl_target_name_override': 'localhost',
+      };
+      let mtlsServer: grpc.Server | undefined;
+      let mtlsPort: number;
+      try {
+        writeFileSync(pathJoin(fixtureDirectory, 'key.pem'), certificates.read('server-key.pem'));
+        writeFileSync(pathJoin(fixtureDirectory, 'cert.pem'), certificates.read('server.pem'));
+        writeFileSync(pathJoin(fixtureDirectory, 'ca.pem'), certificates.read('ca.pem'));
+        vi.stubEnv('GROUPS_MEMBERSHIP_TLS_DIR', fixtureDirectory);
+        vi.stubEnv(
+          'GROUPS_MEMBERSHIP_MEMBER_LIST_CLIENT_FINGERPRINTS',
+          certificates.eventsFingerprint + ',not-a-fingerprint',
+        );
+        await expect(startMembership(0)).rejects.toThrow(
+          'Invalid GROUPS_MEMBERSHIP_MEMBER_LIST_CLIENT_FINGERPRINTS certificate fingerprint configuration',
+        );
+        vi.stubEnv(
+          'GROUPS_MEMBERSHIP_MEMBER_LIST_CLIENT_FINGERPRINTS',
+          '',
+        );
+        const emptyAllowlistServer = await startMembership(0);
+        const emptyAllowlistClient = new Client(
+          '127.0.0.1:' + emptyAllowlistServer.port,
+          grpc.credentials.createSsl(
+            certificates.read('ca.pem'),
+            certificates.read('events-key.pem'),
+            certificates.read('events.pem'),
+          ),
+          tlsChannelOptions,
+        ) as unknown as MemberListRpcClient;
+        try {
+          await expect(
+            requestMembers(emptyAllowlistClient, group.id, 1),
+          ).rejects.toMatchObject({ code: grpc.status.PERMISSION_DENIED });
+        } finally {
+          emptyAllowlistClient.close();
+          emptyAllowlistServer.server.forceShutdown();
+        }
+        vi.stubEnv(
+          'GROUPS_MEMBERSHIP_MEMBER_LIST_CLIENT_FINGERPRINTS',
+          [
+            certificates.eventsFingerprint,
+            certificates.notificationsFingerprint,
+          ].join(','),
+        );
+        const membershipServer = await startMembership(0);
+        mtlsServer = membershipServer.server;
+        mtlsPort = membershipServer.port;
+      } catch (error) {
+        if (mtlsServer) mtlsServer.forceShutdown();
+        rmSync(fixtureDirectory, { recursive: true, force: true });
+        throw error;
+      }
+
+      const rpcClient = (
+        key: Buffer | undefined,
+        cert: Buffer | undefined,
+      ) =>
+        new Client(
+          '127.0.0.1:' + mtlsPort,
+          grpc.credentials.createSsl(certificates.read('ca.pem'), key, cert),
+          tlsChannelOptions,
+        ) as unknown as MemberListRpcClient;
+      const eventsClient = rpcClient(
+        certificates.read('events-key.pem'),
+        certificates.read('events.pem'),
+      );
+      const notificationsClient = rpcClient(
+        certificates.read('notifications-key.pem'),
+        certificates.read('notifications.pem'),
+      );
+      const otherClient = rpcClient(
+        certificates.read('other-key.pem'),
+        certificates.read('other.pem'),
+      );
+      const noCertificateClient = new Client(
+        '127.0.0.1:' + mtlsPort,
+        grpc.credentials.createSsl(certificates.read('ca.pem')),
+        tlsChannelOptions,
+      ) as unknown as ReturnType<typeof rpcClient>;
+      try {
+        const orderedFixtures = [
+          '00000000-0000-4000-8000-000000000101',
+          '00000000-0000-4000-8000-000000000103',
+        ];
+        const leftFixture = '00000000-0000-4000-8000-000000000102';
+        const removedFixture = '00000000-0000-4000-8000-000000000104';
+        await db.query(
+          `INSERT INTO memberships(group_id,user_id,role,status)
+           VALUES ($1,$2,'member','active'),($1,$3,'member','left'),
+                  ($1,$4,'member','active'),($1,$5,'member','removed')`,
+          [group.id, orderedFixtures[0], leftFixture, orderedFixtures[1], removedFixture],
+        );
+
+        const pages: string[] = [];
+        let nextPageToken = '';
+        do {
+          const page = await requestMembers(eventsClient, group.id, 1, nextPageToken);
+          expect(page.userIds).toHaveLength(1);
+          pages.push(page.userIds[0]);
+          nextPageToken = page.nextPageToken;
+        } while (nextPageToken);
+        expect(pages).toEqual(
+          [group.ownerId, newOwnerId, ...orderedFixtures].sort(),
+        );
+        expect(pages).not.toContain(leftFixture);
+        expect(pages).not.toContain(removedFixture);
+        expect(
+          (await requestMembers(notificationsClient, group.id, 1)).userIds,
+        ).toEqual([pages[0]]);
+
+        const firstPage = await requestMembers(eventsClient, group.id, 1);
+        expect(Object.keys(firstPage).sort()).toEqual([
+          'nextPageToken',
+          'userIds',
+        ]);
+        expect(firstPage.nextPageToken).toBeTruthy();
+        expect(firstPage.nextPageToken).not.toContain(firstPage.userIds[0]);
+        await expect(
+          requestMembers(eventsClient, group.id, 0),
+        ).rejects.toMatchObject({ code: grpc.status.INVALID_ARGUMENT });
+        await expect(
+          requestMembers(eventsClient, group.id, 201),
+        ).rejects.toMatchObject({ code: grpc.status.INVALID_ARGUMENT });
+        await expect(
+          requestMembers(eventsClient, '', 1),
+        ).rejects.toMatchObject({ code: grpc.status.INVALID_ARGUMENT });
+        await expect(
+          requestMembers(eventsClient, 'not-a-uuid', 1),
+        ).rejects.toMatchObject({ code: grpc.status.INVALID_ARGUMENT });
+        await expect(
+          requestMembers(eventsClient, group.id, 1, '!'),
+        ).rejects.toMatchObject({ code: grpc.status.INVALID_ARGUMENT });
+        await expect(
+          requestMembers(eventsClient, randomUUID(), 1),
+        ).rejects.toMatchObject({ code: grpc.status.NOT_FOUND });
+        await expect(
+          requestMembers(
+            eventsClient,
+            randomUUID(),
+            1,
+            firstPage.nextPageToken,
+          ),
+        ).rejects.toMatchObject({ code: grpc.status.INVALID_ARGUMENT });
+
+        const { rows: [originalPolicy] } = await db.query(
+          "SELECT settings FROM group_scoped_policy WHERE scope='global'",
+        );
+        await db.query('UPDATE groups SET is_disabled=true WHERE id=$1', [group.id]);
+        const disabledPage = await requestMembers(eventsClient, group.id, 1);
+        expect(disabledPage.userIds ?? []).toEqual([]);
+        expect(disabledPage.nextPageToken ?? '').toBe('');
+        const disabledFormingPage = await requestMembers(notificationsClient, group.id, 1, '', true);
+        expect(disabledFormingPage.userIds ?? []).toEqual([]);
+        expect(disabledFormingPage.nextPageToken ?? '').toBe('');
+        await db.query('UPDATE groups SET is_disabled=false WHERE id=$1', [group.id]);
+        await db.query(
+          `UPDATE group_scoped_policy
+           SET settings=jsonb_set(settings,'{groupMin}','100'::jsonb)
+           WHERE scope='global'`,
+        );
+        const formingPage = await requestMembers(eventsClient, group.id, 1);
+        expect(formingPage.userIds ?? []).toEqual([]);
+        expect(formingPage.nextPageToken ?? '').toBe('');
+        const formingFirst = await requestMembers(notificationsClient, group.id, 1, '', true);
+        expect(formingFirst.userIds).toHaveLength(1);
+        expect(formingFirst.nextPageToken).not.toBe('');
+        await expect(
+          requestMembers(eventsClient, group.id, 1, formingFirst.nextPageToken, false),
+        ).rejects.toMatchObject({ code: grpc.status.INVALID_ARGUMENT });
+        const formingSecond = await requestMembers(
+          notificationsClient,
+          group.id,
+          1,
+          formingFirst.nextPageToken,
+          true,
+        );
+        expect(formingSecond.userIds).toHaveLength(1);
+        expect(formingSecond.userIds[0]).not.toBe(formingFirst.userIds[0]);
+        await db.query(
+          "UPDATE group_scoped_policy SET settings=$1 WHERE scope='global'",
+          [originalPolicy.settings],
+        );
+        const activeV1 = await requestMembers(eventsClient, group.id, 1, '', false);
+        expect(activeV1.nextPageToken).not.toBe('');
+        await expect(
+          requestMembers(notificationsClient, group.id, 1, activeV1.nextPageToken, true),
+        ).rejects.toMatchObject({ code: grpc.status.INVALID_ARGUMENT });
+
+        const failedQuery = vi.spyOn(db, 'query').mockRejectedValueOnce(
+          new Error('internal database details'),
+        );
+        try {
+          await expect(requestMembers(eventsClient, group.id, 1)).rejects.toMatchObject({
+            code: grpc.status.UNAVAILABLE,
+            details: 'Member list unavailable',
+          });
+        } finally {
+          failedQuery.mockRestore();
+        }
+
+        await expect(
+          requestMembers(otherClient, group.id, 1),
+        ).rejects.toMatchObject({ code: grpc.status.PERMISSION_DENIED });
+        let noCertificateError: grpc.ServiceError | undefined;
+        try {
+          await requestMembers(noCertificateClient, group.id, 1);
+        } catch (error) {
+          noCertificateError = error as grpc.ServiceError;
+        }
+        expect([
+          grpc.status.UNAUTHENTICATED,
+          grpc.status.UNAVAILABLE,
+        ]).toContain(noCertificateError?.code);
+      } finally {
+        eventsClient.close();
+        notificationsClient.close();
+        otherClient.close();
+        noCertificateClient.close();
+        if (mtlsServer) mtlsServer.forceShutdown();
+        rmSync(fixtureDirectory, { recursive: true, force: true });
+      }
+      await db.query(
+        'DELETE FROM memberships WHERE group_id=$1 AND user_id=ANY($2::uuid[])',
+        [
+          group.id,
+          [
+            '00000000-0000-4000-8000-000000000101',
+            '00000000-0000-4000-8000-000000000102',
+            '00000000-0000-4000-8000-000000000103',
+            '00000000-0000-4000-8000-000000000104',
+          ],
+        ],
+      );
+
       expect((await api(1, 'DELETE', path + '/membership')).statusCode).toBe(
         409,
       );

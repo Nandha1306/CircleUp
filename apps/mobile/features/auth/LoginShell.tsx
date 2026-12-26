@@ -16,12 +16,13 @@ import {
 } from 'react-native';
 import { LoginController } from './controller';
 import type { MobileConfig } from './config';
-import { GroupScreen, type GroupSlots } from '../shell/GroupScreen';
+import { GroupScreen, type GroupPollTarget, type GroupSlots } from '../shell/GroupScreen';
 import { ParentLinking } from '../../../../packages/member-ui/guardians';
 import { memberControls } from '../../MemberControls';
 import { controllerGuardianApi } from './parent-links';
 import { backAction, subscribeBack } from './backPolicy';
 import { MobileInbox } from './MobileInbox';
+import { createPollTarget, shouldClearSelectedGroup } from './pollNavigation';
 
 /** Draw the shared button style. */
 function Button({
@@ -98,6 +99,9 @@ export function LoginShell({
   const [inboxOpen, setInboxOpen] = useState(false);
   const [communityOpen, setCommunityOpen] = useState(false);
   const [selectedId, setSelectedId] = useState<string>();
+  const [pollTarget, setPollTarget] = useState<GroupPollTarget>();
+  const [pollRequest, setPollRequest] = useState(0);
+  const [awaitingPollGroup, setAwaitingPollGroup] = useState(false);
 
   // The countdown is display-only. Identity remains responsible for OTP expiry,
   // attempts and server throttling. Clear codes/profile inputs after sign-in.
@@ -120,6 +124,8 @@ export function LoginShell({
   useEffect(() => {
     if (state.screen !== 'groups') {
       setSelectedId(undefined);
+      setPollTarget(undefined);
+      setAwaitingPollGroup(false);
       setCommunityOpen(false);
       setInboxOpen(false);
     }
@@ -153,8 +159,18 @@ export function LoginShell({
   const selected = state.groups.find(group => group.id === selectedId);
 
   useEffect(() => {
-    if (selectedId && !selected) setSelectedId(undefined);
-  }, [selectedId, selected]);
+    if (
+      shouldClearSelectedGroup({
+        selectedId,
+        found: Boolean(selected),
+        refreshing: state.busy || awaitingPollGroup,
+        pendingPollGroupId: pollTarget?.groupId,
+      })
+    ) {
+      setSelectedId(undefined);
+      setPollTarget(undefined);
+    }
+  }, [awaitingPollGroup, pollTarget?.groupId, selected, selectedId, state.busy]);
 
   useEffect(() => {
     if (Platform.OS !== 'android') return;
@@ -253,7 +269,21 @@ export function LoginShell({
                     baseUrl={config.baseUrl}
                     close={() => {
                       setInboxOpen(false);
+                      setPollTarget(undefined);
                       void controller.loadGroups();
+                    }}
+                    openPoll={({ groupId, pollId }) => {
+                      const target = createPollTarget(groupId, pollId, pollRequest);
+                      if (!target) return;
+                      setPollRequest(target.requestId);
+                      setPollTarget(target);
+                      setAwaitingPollGroup(true);
+                      setInboxOpen(false);
+                      setCommunityOpen(false);
+                      setSelectedId(groupId);
+                      void controller.loadGroups().finally(() => {
+                        setAwaitingPollGroup(false);
+                      });
                     }}
                   />
                 ) : communityOpen && community ? (
@@ -264,6 +294,7 @@ export function LoginShell({
                       disabled={false}
                       onPress={() => {
                         setCommunityOpen(false);
+                        setPollTarget(undefined);
                         void controller.loadGroups();
                       }}
                     />
@@ -273,8 +304,12 @@ export function LoginShell({
                   <GroupScreen
                     key={selected.id}
                     group={selected}
-                    onBack={() => setSelectedId(undefined)}
+                    onBack={() => {
+                      setSelectedId(undefined);
+                      setPollTarget(undefined);
+                    }}
                     slots={slots}
+                    openPoll={pollTarget?.groupId === selected.id ? pollTarget : undefined}
                   />
                 ) : (
                   <>
@@ -307,7 +342,10 @@ export function LoginShell({
                         key={group.id}
                         accessibilityRole="button"
                         accessibilityLabel={`Open ${group.name}`}
-                        onPress={() => setSelectedId(group.id)}
+                        onPress={() => {
+                          setPollTarget(undefined);
+                          setSelectedId(group.id);
+                        }}
                         style={styles.groupCard}
                       >
                         <View style={styles.groupIcon}>

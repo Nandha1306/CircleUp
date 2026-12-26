@@ -14,6 +14,7 @@ Group audio and video calls (backend). Read in order.
 10. [LiveKit webhooks](10-livekit-webhooks.md)
 11. [Starting calls for events](11-event-calls.md)
 12. [Mobile call screen](12-mobile-calls.md)
+13. [One-to-one calls](13-one-to-one-calls.md)
 
 Source: [services/calls](../../../services/calls). Contract:
 [openapi.json](../../../docs%20v2/openapi.json) (operations on port 8109).
@@ -33,3 +34,4 @@ the Android build and a real-phone test are still pending. See
 | Local stack: PostgreSQL and Valkey | Also a LiveKit server |
 | Circle screen without calls | Start, join and take part in calls on the web and, not yet tried on a device, on the phone |
 | An incoming call showed only inside its open circle | It rings on every page, and people can decline |
+| Every call rang the whole circle | A member can call one other member privately (still one live call per circle) |

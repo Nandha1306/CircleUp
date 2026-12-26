@@ -310,6 +310,24 @@ export function ParentLinking({
     }
   };
 
+  // Used by a waiting teen and by an approved teen who adds a second parent.
+  const requestForm = (
+    <>
+      <Field label="Parent email" value={email} change={setEmail} />
+      <Button
+        label="Save parent request"
+        disabled={busy}
+        press={() =>
+          void run(async signal => {
+            await api.request(email, signal);
+            if (!signal.aborted)
+              setMessage('Request saved. Ask your parent to sign in with that email.');
+          })
+        }
+      />
+    </>
+  );
+
   if (waiting)
     return (
       <>
@@ -330,18 +348,7 @@ export function ParentLinking({
             )}
           </React.Fragment>
         ))}
-        <Field label="Parent email" value={email} change={setEmail} />
-        <Button
-          label="Save parent request"
-          disabled={busy}
-          press={() =>
-            void run(async signal => {
-              await api.request(email, signal);
-              if (!signal.aborted)
-                setMessage('Request saved. Ask your parent to sign in with that email.');
-            })
-          }
-        />
+        {requestForm}
         <Button label="Check approval" disabled={busy} press={() => void run(async () => {})} />
         {data?.guardians.length === 0 && <Line text="No open parent requests yet." />}
         {message && <Line text={message} />}
@@ -395,6 +402,13 @@ export function ParentLinking({
           )}
         </React.Fragment>
       ))}
+      {/* The server lists parents only for under-18s, and allows at most two. */}
+      {data?.guardians.length === 1 && (
+        <>
+          <Line text="Add a second parent. No email is sent; ask them to sign in with this address." />
+          {requestForm}
+        </>
+      )}
       {data?.children.map(item => (
         <React.Fragment key={item.id}>
           <Line

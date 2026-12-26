@@ -1,5 +1,6 @@
 import { createHash, randomUUID } from 'node:crypto';
 import type { Pool, PoolClient } from 'pg';
+import { closeLocked, lockPoll, type Closure } from './poll-closing.js';
 import { validateEventEnvelope } from '../../../packages/events/contract.js';
 
 export type PollInput = { question: string; options: string[]; closesAt: string };
@@ -9,7 +10,11 @@ export type Poll = {
   question: string;
   closesAt: string;
   createdAt: string;
-  state: 'open' | 'expired';
+  state: 'open' | 'expired' | 'closed';
+  closedAt?: string;
+  result?: Closure['result'];
+  winnerOptionId?: string | null;
+  tiedOptionIds?: string[];
   options: PollOption[];
   totalVotes: number;
   myOptionId: string | null;
@@ -20,6 +25,8 @@ export type PollVote = { optionId: string };
 type PollRow = {
   id: string; question: string; closes_at: string; created_at: string;
   cursor_time: string; expired: boolean; options: PollOption[]; my_option_id: string | null;
+  closed_at: string | null; final_result: Closure['result'] | null;
+  winner_option_id: string | null; tied_option_ids: string[] | null;
 };
 type Db = Pool | PoolClient;
 const uuid = /^[0-9a-f]{8}-(?:[0-9a-f]{4}-){3}[0-9a-f]{12}$/i;
@@ -38,7 +45,9 @@ const selection = `SELECT p.id, p.question,
   to_char(p.created_at AT TIME ZONE 'UTC','YYYY-MM-DD"T"HH24:MI:SS.MS"Z"') AS created_at,
   to_char(p.created_at AT TIME ZONE 'UTC','YYYY-MM-DD"T"HH24:MI:SS.US"Z"') AS cursor_time,
   p.closes_at <= clock_timestamp() AS expired, v.option_id AS my_option_id,
-  COALESCE(o.options, '[]'::jsonb) AS options
+  to_char(p.closed_at AT TIME ZONE 'UTC','YYYY-MM-DD"T"HH24:MI:SS.MS"Z"') AS closed_at,
+  p.final_result,p.winner_option_id,p.tied_option_ids,
+  COALESCE(p.final_options,o.options,'[]'::jsonb) AS options
   FROM group_polls p
   LEFT JOIN group_poll_votes v ON v.poll_id=p.id AND v.user_id=$2
   LEFT JOIN LATERAL (
@@ -53,15 +62,29 @@ const selection = `SELECT p.id, p.question,
 function encode(row: PollRow): Poll {
   return {
     id: row.id, question: row.question, closesAt: row.closes_at, createdAt: row.created_at,
-    state: row.expired ? 'expired' : 'open', options: row.options,
+    state: row.closed_at ? 'closed' : row.expired ? 'expired' : 'open', options: row.options,
+    ...(row.closed_at ? {
+      closedAt: row.closed_at, result: row.final_result!,
+      winnerOptionId: row.winner_option_id, tiedOptionIds: row.tied_option_ids!,
+    } : {}),
     totalVotes: row.options.reduce((sum, option) => sum + option.votes, 0),
     myOptionId: row.my_option_id,
   };
 }
 
-async function read(db: Db, groupId: string, pollId: string, userId: string): Promise<Poll> {
-  const result = await db.query<PollRow>(selection + ' WHERE p.group_id=$1 AND p.id=$3', [groupId, userId, pollId]);
+async function read(
+  db: Db,
+  groupId: string,
+  pollId: string,
+  userId: string,
+  closedOnly = false,
+): Promise<Poll> {
+  const result = await db.query<PollRow>(
+    selection + ' WHERE p.group_id=$1 AND p.id=$3',
+    [groupId, userId, pollId],
+  );
   if (!result.rowCount) throw new Error('poll_not_found');
+  if (closedOnly && !result.rows[0].closed_at) throw new Error('denied');
   return encode(result.rows[0]);
 }
 
@@ -97,16 +120,24 @@ async function queue(client: PoolClient, type: 'poll.created' | 'poll.vote.chang
 export class PollRepository {
   constructor(private readonly pool: Pool) {}
 
-  get(groupId: string, pollId: string, userId: string) {
-    return read(this.pool, groupId, pollId, userId);
+  get(groupId: string, pollId: string, userId: string, closedOnly = false) {
+    return read(this.pool, groupId, pollId, userId, closedOnly);
   }
 
-  async list(groupId: string, userId: string, limit: number, cursor?: string): Promise<PollPage> {
+  async list(
+    groupId: string,
+    userId: string,
+    limit: number,
+    cursor?: string,
+    closedOnly = false,
+  ): Promise<PollPage> {
     if (!Number.isInteger(limit) || limit < 1 || limit > 100) throw new Error('invalid_input');
     const [time, id] = cursor === undefined ? [null, null] : parseCursor(cursor, groupId);
     const result = await this.pool.query<PollRow>(selection + `
-      WHERE p.group_id=$1 AND ($3::timestamptz IS NULL OR (p.created_at,p.id)>($3::timestamptz,$4::uuid))
-      ORDER BY p.created_at,p.id LIMIT $5`, [groupId, userId, time, id, limit + 1]);
+      WHERE p.group_id=$1
+        AND (NOT $6::boolean OR p.closed_at IS NOT NULL)
+        AND ($3::timestamptz IS NULL OR (p.created_at,p.id)>($3::timestamptz,$4::uuid))
+      ORDER BY p.created_at,p.id LIMIT $5`, [groupId, userId, time, id, limit + 1, closedOnly]);
     const rows = result.rows.slice(0, limit);
     const last = rows.at(-1);
     return {
@@ -117,6 +148,7 @@ export class PollRepository {
 
   private async write(
     userId: string, key: string, payload: unknown, action: (client: PoolClient) => Promise<Poll>,
+    authorizeLocked?: (client: PoolClient) => Promise<void>,
   ): Promise<Poll> {
     if (key.length < 16 || key.length > 512 || key.includes('\0')) throw new Error('invalid_input');
     const hash = createHash('sha256').update(JSON.stringify(payload)).digest('hex');
@@ -124,6 +156,7 @@ export class PollRepository {
     try {
       await client.query('BEGIN');
       await client.query('SELECT pg_advisory_xact_lock(hashtextextended($1,0))', ['poll:' + userId + ':' + key]);
+      if (authorizeLocked) await authorizeLocked(client);
       const prior = await client.query<{ request_hash: string; response: Poll }>(
         'SELECT request_hash,response FROM group_poll_receipts WHERE user_id=$1 AND idempotency_key=$2', [userId, key],
       );
@@ -161,13 +194,23 @@ export class PollRepository {
     });
   }
 
+  close(groupId: string, pollId: string, userId: string, role: string, key: string): Promise<Poll> {
+    return this.write(userId, key, ['close', groupId, pollId], async client => {
+      await closeLocked(client, groupId, pollId, userId);
+      return read(client, groupId, pollId, userId);
+    }, async client => {
+      const poll = await lockPoll(client, groupId, pollId);
+      if (role !== 'owner' && poll.creator_id !== userId) throw Error('denied');
+    });
+  }
+
   vote(groupId: string, pollId: string, userId: string, key: string, optionId: string): Promise<Poll> {
     return this.write(userId, key, ['vote', groupId, pollId, optionId], async client => {
       const locked = await client.query('SELECT id FROM group_polls WHERE group_id=$1 AND id=$2 FOR UPDATE', [groupId, pollId]);
       if (!locked.rowCount) throw new Error('poll_not_found');
       // Check wall-clock time after acquiring the lock, including time spent waiting.
       const status = await client.query<{ expired: boolean }>(
-        'SELECT closes_at<=clock_timestamp() AS expired FROM group_polls WHERE id=$1', [pollId],
+        'SELECT closes_at<=clock_timestamp() OR closed_at IS NOT NULL AS expired FROM group_polls WHERE id=$1', [pollId],
       );
       if (status.rows[0].expired) throw new Error('poll_expired');
       const option = await client.query('SELECT id FROM group_poll_options WHERE poll_id=$1 AND id=$2', [pollId, optionId]);

@@ -1,0 +1,6 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1024" height="1024" viewBox="0 0 1024 1024">
+  <title>CircleUp launcher mark</title>
+  <desc>An open circle and a raised dot, using the existing black brand color.</desc>
+  <path d="M636 388 A176 176 0 1 0 636 636" fill="none" stroke="#181818" stroke-width="72" stroke-linecap="round"/>
+  <circle cx="688" cy="336" r="36" fill="#181818"/>
+</svg>

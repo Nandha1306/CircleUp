@@ -10,8 +10,12 @@ export function minorUnits(value: string, allowZero = false): string | undefined
 /** Read the currency's standard fraction digits from the platform's currency data. */
 export function currencyScale(currency: string): number {
   if (!/^[A-Z]{3}$/.test(currency)) throw new Error('Invalid currency');
-  const scale = new Intl.NumberFormat('en', { style: 'currency', currency }).resolvedOptions().maximumFractionDigits;
+
+  const scale = new Intl.NumberFormat('en', { style: 'currency', currency }).resolvedOptions()
+    .maximumFractionDigits;
+
   if (scale === undefined) throw new Error('Currency precision unavailable');
+
   return scale;
 }
 
@@ -32,7 +36,13 @@ export function formatCurrency(amount: string, currency: string): string {
   const digits = (negative ? amount.slice(1) : amount).padStart(scale + 1, '0');
   const whole = scale ? digits.slice(0, -scale) : digits;
   const fraction = scale ? '.' + digits.slice(-scale) : '';
+
   return currency + ' ' + (negative ? '-' : '') + whole + fraction;
+}
+
+/** Format a non-negative integer amount without the currency prefix for form inputs. */
+export function formatInputAmount(amount: string, currency: string): string {
+  return formatCurrency(amount, currency).slice(currency.length + 1);
 }
 
 /** Convert a percentage with at most two decimals into integer basis points. */
@@ -43,6 +53,7 @@ export function basisPoints(value: string): number | undefined {
   return points <= 10000 ? points : undefined;
 }
 
+/** What the add-expense form currently holds, as typed text. */
 export type ExpenseDraft = {
   description: string;
   payerId: string;
@@ -53,35 +64,60 @@ export type ExpenseDraft = {
 
 /** Build exactly the payload accepted by the service, or return a safe validation message. */
 export function expenseInput(
-  draft: ExpenseDraft, members: ExpenseMember[], currency: string,
+  draft: ExpenseDraft,
+  members: Pick<ExpenseMember, 'userId'>[],
+  currency: string,
 ): { input: ExpenseInput } | { error: string } {
   const description = draft.description.trim();
   const totalMinor = currencyMinor(draft.total, currency);
   const ids = new Set(members.map(member => member.userId));
+
   if (!description || description.length > 200 || !totalMinor || !ids.has(draft.payerId)) {
     return { error: 'Enter a description, a positive total in the group currency, and a payer.' };
   }
+
   const selected = Object.entries(draft.participants).filter(([, row]) => row.selected);
+
   if (!selected.length || selected.some(([id]) => !ids.has(id))) {
     return { error: 'Select at least one current member.' };
   }
+
   let split: Split;
+
   if (draft.mode === 'equal') {
     split = { mode: 'equal', userIds: selected.map(([userId]) => userId) };
   } else if (draft.mode === 'fixed') {
-    const shares = selected.map(([userId, row]) => ({ userId, amountMinor: currencyMinor(row.value, currency, true) }));
-    if (shares.some(row => row.amountMinor === undefined) ||
-        shares.reduce((sum, row) => sum + BigInt(row.amountMinor ?? '0'), 0n) !== BigInt(totalMinor)) {
+    const shares = selected.map(([userId, row]) => ({
+      userId,
+      amountMinor: currencyMinor(row.value, currency, true),
+    }));
+
+    if (
+      shares.some(row => row.amountMinor === undefined) ||
+      shares.reduce((sum, row) => sum + BigInt(row.amountMinor ?? '0'), 0n) !== BigInt(totalMinor)
+    ) {
       return { error: 'Fixed shares must use the currency precision and add up to the total.' };
     }
-    split = { mode: 'fixed', shares: shares.map(row => ({ userId: row.userId, amountMinor: row.amountMinor! })) };
+
+    split = {
+      mode: 'fixed',
+      shares: shares.map(row => ({ userId: row.userId, amountMinor: row.amountMinor! })),
+    };
   } else {
     const shares = selected.map(([userId, row]) => ({ userId, basisPoints: basisPoints(row.value) }));
-    if (shares.some(row => row.basisPoints === undefined) ||
-        shares.reduce((sum, row) => sum + (row.basisPoints ?? 0), 0) !== 10000) {
+
+    if (
+      shares.some(row => row.basisPoints === undefined) ||
+      shares.reduce((sum, row) => sum + (row.basisPoints ?? 0), 0) !== 10000
+    ) {
       return { error: 'Percentages must have at most two decimal places and add up to 100.' };
     }
-    split = { mode: 'percent', shares: shares.map(row => ({ userId: row.userId, basisPoints: row.basisPoints! })) };
+
+    split = {
+      mode: 'percent',
+      shares: shares.map(row => ({ userId: row.userId, basisPoints: row.basisPoints! })),
+    };
   }
+
   return { input: { description, payerId: draft.payerId, totalMinor, split } };
 }

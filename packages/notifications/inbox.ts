@@ -1,3 +1,4 @@
+/** One notification shown in the inbox. */
 export type InboxItem = {
   id: string;
   kind: string;
@@ -5,19 +6,24 @@ export type InboxItem = {
   read: boolean;
   createdAt: string;
   groupId?: string;
+  pollId?: string;
 };
 
 export type InboxFilter = 'all' | 'read' | 'unread';
 
+/** Join two pages by id; a notification already marked read here stays read. */
 export function mergeInbox(previous: InboxItem[], incoming: InboxItem[]): InboxItem[] {
   const merged = new Map(previous.map(item => [item.id, item]));
+
   for (const item of incoming) {
     const prior = merged.get(item.id);
     merged.set(item.id, prior?.read ? { ...item, read: true } : item);
   }
+
   return [...merged.values()];
 }
 
+/** Keep only the notifications the chosen filter asks for. */
 export function filterInbox(items: InboxItem[], filter: InboxFilter): InboxItem[] {
   if (filter === 'read') return items.filter(item => item.read);
   if (filter === 'unread') return items.filter(item => !item.read);

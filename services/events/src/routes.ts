@@ -5,6 +5,7 @@ import { registerPolls } from './poll-routes.js';
 import type { EventCalls } from './calls.js';
 import { installMembers, memberFor } from '../../../packages/member-auth/requests.js';
 import { EventRepository, type EventInput } from './repository.js';
+import { memberExport } from './export.js';
 import { Ajv } from 'ajv';
 import formats from 'ajv-formats';
 import { readFileSync } from 'node:fs';
@@ -17,6 +18,7 @@ const schemas = JSON.parse(readFileSync('docs v2/openapi.json', 'utf8')).compone
 const validEvent = ajv.compile<EventInput>(schemas.EventInput);
 const validAnswer = ajv.compile<{ choice: 'yes' | 'no' | 'maybe' }>(schemas.Rsvp);
 const validCall = ajv.compile<{ mode: 'audio' | 'video' }>(schemas.CallInput);
+const validAnnounce = ajv.compile<{ action: 'call' | 'notify' }>(schemas.Announce);
 const uuid = /^[0-9a-f]{8}-(?:[0-9a-f]{4}-){3}[0-9a-f]{12}$/i;
 const collection = '/v1/groups/:groupId/events';
 const item = collection + '/:eventId';
@@ -26,7 +28,7 @@ type Params = { groupId: string; eventId: string };
 
 export function readiness(pool: Pool, peer: Peer) {
   return async () => {
-    await Promise.all([peer.ready(), pool.query('SELECT 1 FROM events, event_rsvps, event_idempotency, group_polls, group_poll_options, group_poll_votes, group_poll_receipts, event_event_outbox LIMIT 0')]);
+    await Promise.all([peer.ready(), pool.query('SELECT events.source_poll_id FROM events, event_rsvps, event_idempotency, events_policy, event_announce_idempotency, event_announce_outbox, event_reminder_schedule, group_polls, group_poll_options, group_poll_votes, group_poll_receipts, event_event_outbox, poll_closure_deployment LIMIT 0')]);
   };
 }
 
@@ -59,8 +61,11 @@ export function register(
     });
     return;
   }
-  app.addHook('onSend', async (_, reply, payload) => {
-    reply.header('Cache-Control', 'private, no-store');
+  app.addHook('onSend', async (request, reply, payload) => {
+    reply.header(
+      'Cache-Control',
+      request.url.split('?')[0] === '/v1/events/export' ? 'no-store' : 'private, no-store',
+    );
     return payload;
   });
   const membership = peer;
@@ -78,9 +83,13 @@ export function register(
       ['poll_not_found', [404, 'POLL_NOT_FOUND']],
       ['poll_option_not_found', [404, 'POLL_OPTION_NOT_FOUND']],
       ['poll_expired', [409, 'POLL_EXPIRED']],
+      ['poll_winner_required', [409, 'POLL_WINNER_REQUIRED']],
+      ['poll_event_exists', [409, 'POLL_EVENT_EXISTS']],
       ['poll_conflict', [409, 'IDEMPOTENCY_CONFLICT']],
       ['call_already_active', [409, 'CALL_ALREADY_ACTIVE']],
       ['idempotency_conflict', [409, 'IDEMPOTENCY_CONFLICT']],
+      ['policy_disabled', [403, 'FEATURE_DISABLED']],
+      ['rate_limited', [429, 'RATE_LIMITED']],
     ]);
     const badRequest = error instanceof Error && 'statusCode' in error &&
       typeof error.statusCode === 'number' && error.statusCode >= 400 && error.statusCode < 500;
@@ -92,19 +101,49 @@ export function register(
   });
 
   // Recheck before every operation, including retries of previously authorized writes.
-  async function authorize(request: FastifyRequest) {
+  async function authorize(request: FastifyRequest, closing = false, closedRead = false) {
     const userId = memberFor(request)?.userId;
     if (!userId) throw Error('denied');
     const { groupId, eventId } = request.params as Params;
     if (!uuid.test(groupId) || (eventId !== undefined && !uuid.test(eventId))) throw Error('invalid_input');
     const member = await membership.membership(userId, groupId);
-    if (!member.active || !member.groupFeaturesAvailable || !['owner', 'member'].includes(member.role)) {
+    if (
+      !member.active ||
+      (!closing && !closedRead && !member.groupFeaturesAvailable) ||
+      !['owner', 'member'].includes(member.role)
+    ) {
       throw Error('denied');
     }
-    return { userId, groupId: groupId.toLowerCase(), eventId };
+    return {
+      userId,
+      groupId: groupId.toLowerCase(),
+      eventId,
+      role: member.role,
+      region: member.region,
+      organizationId: member.organizationId,
+      groupFeaturesAvailable: member.groupFeaturesAvailable,
+    };
   }
 
   registerPolls(app, pool, authorize);
+
+  // Download everything Events stores about this signed-in member.
+  app.get('/v1/events/export', async (request, reply) => {
+    reply.header('Cache-Control', 'no-store');
+    const userId = memberFor(request)?.userId;
+
+    if (!userId) {
+      return reply.code(401).type('application/problem+json').send({
+        type: 'urn:circleup:error:401',
+        status: 401,
+        code: 'INVALID_SESSION',
+        title: 'Member authentication required',
+        requestId: request.id,
+      });
+    }
+
+    return memberExport(pool, userId);
+  });
 
   app.post(collection, async (request, reply) => {
     const { groupId, userId } = await authorize(request);
@@ -113,6 +152,7 @@ export function register(
     if (typeof key !== 'string' || key.length < 16 || key.length > 512 ||
         !validEvent(input) || !input.title.trim() || !input.place.trim() ||
         input.title.includes('\0') || input.place.includes('\0') ||
+        (input.sourcePollId !== undefined && !uuid.test(input.sourcePollId)) ||
         !validZone(input.timeZone) || !validStart(input.startsAt)) {
       throw Error('invalid_input');
     }
@@ -164,5 +204,14 @@ export function register(
     const { groupId, eventId, userId } = await authorize(request);
     if (!validAnswer(request.body)) throw Error('invalid_input');
     return repository.rsvp(groupId, eventId, userId, request.body.choice);
+  });
+
+  app.post(item + '/announce', async (request, reply) => {
+    const { groupId, eventId, userId, region, organizationId } = await authorize(request);
+    const key = request.headers['idempotency-key'];
+    if (typeof key !== 'string' || key.length < 16 || key.length > 512 ||
+        !validAnnounce(request.body) || request.body.action !== 'notify') throw Error('invalid_input');
+    const result = await repository.announce(groupId, eventId, userId, key, region, organizationId);
+    return reply.code(202).send(result);
   });
 }

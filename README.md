@@ -76,6 +76,8 @@ MO-A05: [Album, upload and download guide](services/media/album/README.md) and [
 
 [Local Location service setup and verification](services/location/README.md)
 
+[Consent-based arrival alerts and current delivery limits](learning/services/location/13-arrival-alerts.md)
+
 [How organization IDs affect location sharing](learning/PA-A05-location-policy.md)
 
 [Group map demo and testing guide](learning/PA-A06-group-maps.md)

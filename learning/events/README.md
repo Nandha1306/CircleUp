@@ -15,6 +15,9 @@ and passes its address to APISIX. Existing Groups and Identity data stay in thei
 
 [04. Try the screens and see browser evidence](04-acceptance.md)
 
+[Notify everyone](../notifications/04-announcements.md) explains how a saved
+request reaches another member’s inbox and how retries avoid duplicate rows.
+
 ## Running alongside Calls
 
 The release integration keeps Calls on port 8109 and Events on 8110 in
@@ -26,3 +29,10 @@ APISIX. Local Calls also starts LiveKit, so keep ports 7880 through 7882 free.
 
 5. [Create and vote in group polls](05-polls.md) covers CU-074, its database
    transactions, safe realtime invalidations and verification.
+
+6. [Close polls and update live views](06-poll-closing.md) covers CU-075,
+   final snapshots, automatic closure and the inbox dependency.
+7. [Poll screens](07-poll-screens.md) covers CU-123 and uses the poll closure from lesson 06.
+8. [Create an event from a winner](08-event-from-winner.md) covers CU-060 and the editable draft.
+
+[Event reminders](02-reminders.md) explains how scheduled times reach the inbox.

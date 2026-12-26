@@ -30,7 +30,8 @@ export function groupInvalidation(input: unknown): {
       | 'call.changed'
       | 'call.ended'
       | 'poll.created'
-      | 'poll.vote.changed';
+      | 'poll.vote.changed'
+      | 'poll.closed';
     source: string;
     subject: string;
     data: { groupId: string; pollId?: string };
@@ -41,7 +42,7 @@ export function groupInvalidation(input: unknown): {
     (['share.stopped', 'location.changed'].includes(event.type) && event.source === 'location') ||
     (['call.ringing', 'call.changed', 'call.ended'].includes(event.type) &&
       event.source === 'calls') ||
-    (['poll.created', 'poll.vote.changed'].includes(event.type) &&
+    (['poll.created', 'poll.vote.changed', 'poll.closed'].includes(event.type) &&
       event.source === 'events' &&
       event.subject === event.data.pollId)
   ) {

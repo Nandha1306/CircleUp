@@ -6,6 +6,7 @@ For a slower introduction, read [how lessons work](HOW-TO-LEARN.md) and the [fun
 
 | Existing area guide | Reading path |
 | --- | --- |
+| Demo preparation: whole project, code explanations and questions | [Demo handbook](demo/README.md) |
 | Identity self-profile, DOB protection and closeout | [Identity increment](tasks/07-identity-closeout.md) |
 | Pending delivery contracts and team decisions | [Decision register](tasks/08-delivery-decisions.md) |
 | Browser sessions, navigation and policies | [Browser](browser/README.md) |
@@ -17,6 +18,7 @@ For a slower introduction, read [how lessons work](HOW-TO-LEARN.md) and the [fun
 | Mobile auth and background location | [Mobile](mobile/README.md) |
 | Notifications and delivery | [Notifications](notifications/README.md) |
 | Location lifecycle | [PA-A05](PA-A05-location-policy.md) |
+| Consent-based arrival alerts | [Location lesson 13](services/location/13-arrival-alerts.md) |
 | Group maps | [PA-A06](PA-A06-group-maps.md) |
 | Timing and concurrency | [PA-A07](PA-A07-timing.md) |
 

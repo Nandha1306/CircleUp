@@ -22,11 +22,12 @@ describe.skipIf(process.env.EVENTS_DB_TEST !== '1' || !process.env.POLL_EVENTS_V
       const replay = new ValkeyReplay(url);
       try {
         await pool.query('CREATE SCHEMA ' + schema);
-        for (const file of ['001_events.sql', '002_polls.sql']) {
+        for (const file of ['001_events.sql', '002_polls.sql', '003_poll_closing.sql']) {
           await pool.query(readFileSync(new URL('../services/events/migrations/' + file, import.meta.url), 'utf8'));
         }
         const repo = new PollRepository(pool);
-        await repo.create(group, randomUUID(), randomUUID(), {
+        const creator = randomUUID();
+        const poll = await repo.create(group, creator, randomUUID(), {
           question: 'Where?', options: ['Park', 'Cafe'], closesAt: '2099-01-01T00:00:00.000Z',
         });
         await stream.ready(); await stream.group();
@@ -47,6 +48,18 @@ describe.skipIf(process.env.EVENTS_DB_TEST !== '1' || !process.env.POLL_EVENTS_V
         const page = await replay.read(group, cursor);
         expect(page.events).toHaveLength(1);
         expect(page.events[0]).toMatchObject({ id: JSON.parse(body).id, kind: 'snapshot.changed', groupId: group });
+        await repo.close(group, poll.id, creator, 'member', randomUUID());
+        let closedBody = '';
+        await publisher.tick(async value => { closedBody = value; await stream.publish(value); });
+        expect(JSON.parse(closedBody).type).toBe('poll.closed');
+        await feed.tick();
+        await stream.publish(closedBody);
+        await feed.tick();
+        const closedPage = await replay.read(group, page.cursor);
+        expect(closedPage.events).toHaveLength(1);
+        expect(closedPage.events[0]).toMatchObject({
+          id: JSON.parse(closedBody).id, kind: 'snapshot.changed', groupId: group,
+        });
       } finally {
         await redis.del(name, name + '.dead-letter', 'realtime:replay:{' + group + '}');
         redis.disconnect(); stream.close(); replay.close();

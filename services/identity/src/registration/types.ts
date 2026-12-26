@@ -2,6 +2,7 @@
 import type { OtpChallenge, OtpIssuer } from '../otp-rules.js';
 import type { SessionWriter } from '../sessions/types.js';
 
+/** Details a new member supplies. */
 export interface RegistrationProfile {
   displayName: string;
   dateOfBirth: string;
@@ -9,14 +10,18 @@ export interface RegistrationProfile {
   consentVersion: string;
 }
 
+/** An account's id and email. */
 export interface AccountIdentity {
   id: string;
   email: string;
 }
 
+/** An account whose email was just proved. */
 export interface VerifiedAccount extends AccountIdentity {
   emailVerified: true;
 }
+
+/** Tokens returned after sign-in. */
 export interface SessionResponse {
   accessToken: string;
   // Present only while a teen still needs a parent's approval.
@@ -27,10 +32,14 @@ export interface SessionResponse {
   // Internal transport metadata; HTTP JSON must omit this field.
   refreshExpiresIn?: number;
 }
+
+/** Creates a login inside the registration transaction. */
 export type SessionFactory = (
   account: VerifiedAccount,
   transaction: SessionWriter,
 ) => SessionResponse | Promise<SessionResponse>;
+
+/** The age limits and their version. */
 export interface RegistrationPolicy {
   ageMin: number;
   ageMax: number;
@@ -45,16 +54,30 @@ export interface RegistrationTransaction extends SessionWriter {
   consumeChallenge(email: string): Promise<void>;
   findAccount(email: string): Promise<AccountIdentity | undefined>;
   readPolicy(region?: string): Promise<RegistrationPolicy>;
-  insertAccount(account: AccountIdentity, profile: RegistrationProfile, now: Date, policyVersion: number): Promise<void>;
+  insertAccount(
+    account: AccountIdentity,
+    profile: RegistrationProfile,
+    now: Date,
+    policyVersion: number,
+  ): Promise<void>;
 }
 
+/** Storage that can run a locked transaction per email. */
 export interface RegistrationRepository {
   ready(): Promise<void>;
-  transaction<T>(email: string, work: (transaction: RegistrationTransaction) => Promise<T>): Promise<T>;
+  transaction<T>(
+    email: string,
+    work: (transaction: RegistrationTransaction) => Promise<T>,
+  ): Promise<T>;
 }
 
 /** Public application operations consumed by routes; storage remains an implementation detail. */
 export interface RegistrationOperations extends OtpIssuer {
   ready(): Promise<void>;
-  verify(email: string, code: string, profile: RegistrationProfile | undefined, session: SessionFactory): Promise<SessionResponse>;
+  verify(
+    email: string,
+    code: string,
+    profile: RegistrationProfile | undefined,
+    session: SessionFactory,
+  ): Promise<SessionResponse>;
 }

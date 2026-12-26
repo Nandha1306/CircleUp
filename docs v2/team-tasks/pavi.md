@@ -6,6 +6,12 @@ Hi Pavi, here is the plan to finish CircleUp for the demo on 28 December.
 
 **Your area:** groups, location and the real map.
 
+Follow [the approved demo decisions](approved-demo-decisions.md) where these
+older allocations differ. You own the member-list RPC required by CU-075
+inbox notifications and review CU-123. Confirm radius, accuracy and consent
+before building arrival alerts or teacher tracking. Help the first-priority
+two-phone app/location/call test on 25 December morning.
+
 **Tonight (23 Dec)**
 - APP-US-019: fix the group size limit bug in roster creation.
 - Start CU-116: the real map and real browser location. Help Mohan with map access (CU-134).
@@ -43,6 +49,15 @@ Hi Pavi, here is the plan to finish CircleUp for the demo on 28 December.
 - If a task will be late, tell the team and change its end date in "Remaining Work". Do not change the old 18-21 December dates.
 
 **Security:** never put keys, passwords or tokens in Git, the sheet, the chat or an agent prompt. Keep them in your ignored `.env` files.
+
+[26 December isolated acceptance record](pavi-acceptance-2026-12-26.md): automated browser results recorded; local fixes await review and Notifications/device limits remain.
+
+## Current decision record — 26 Dec 2026
+
+- **APP-US-023 Teacher Tracking:** blocked pending school-governance approval and separate implementation authorization. Requirements review only; do not implement tracking endpoints, schemas or migrations.
+- **Identity `CheckAccountStatus`:** request/response requirements are agreed. Nandha owns the final proto, service name, port and implementation; do not change the shared contract or implement the RPC.
+- **APP-US-024 Arrival Alerts:** Niviya owns production Notifications consumer integration. Keep production delivery disabled until integration and end-to-end acceptance pass.
+- **CU-145 Android:** Mohan owns Android compilation and device setup. Do not retry compilation or claim device acceptance until that work is verified.
 
 ---
 

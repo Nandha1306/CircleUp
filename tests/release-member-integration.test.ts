@@ -799,6 +799,7 @@ describe.skipIf(process.env.RELEASE_MEMBER_TEST !== '1')('release member integra
       displayName: 'Persisted profile',
       region: 'IN',
       dateOfBirthLocked: true,
+      teacher: false,
     });
 
     const locked = await env.trustedFetch(path, {

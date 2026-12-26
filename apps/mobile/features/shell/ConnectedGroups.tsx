@@ -1,40 +1,111 @@
 import React, { useEffect, useMemo, useState } from 'react';
 import { Text } from 'react-native';
 import { GroupEvents } from '../GroupEvents';
+import { GroupPolls } from '../GroupPolls';
 import { Groups } from '../../../../packages/groups-ui/Groups';
 import { Family } from '../../../../packages/groups-ui/Family';
+import { Classes } from '../../../../packages/groups-ui/Classes';
+import { TeacherSplit } from '../../../../packages/expenses-ui/TeacherSplit';
 import type { MemberSessionAccess } from '../../../../packages/member-ui/session';
 import type { LoginController } from '../auth/controller';
 import { memberControls } from '../../MemberControls';
 import { Park } from '../../Park';
+import { openUrl } from '../../openUrl';
 import { controllerMemberSession } from './member-session';
 import { GroupExpenses } from './GroupExpenses';
 import { GroupCalls } from '../calls/GroupCalls';
 import { ParentLinking } from '../../../../packages/member-ui/guardians';
 import { controllerGuardianApi } from '../auth/parent-links';
+import { ExportMyData } from './ExportMyData';
 
+/** The circles area for a signed-in member, with parent links and the family list below it. */
 export function ConnectedGroups({ controller, baseUrl }: { controller: LoginController; baseUrl: string }) {
   const [session, setSession] = useState<MemberSessionAccess>();
   const [failed, setFailed] = useState(false);
   const guardianEpoch = controller.sessionEpoch;
-  const guardianApi = useMemo(() => controllerGuardianApi(controller, baseUrl), [controller, baseUrl, guardianEpoch]);
+
+  const guardianApi = useMemo(
+    () => controllerGuardianApi(controller, baseUrl),
+    [controller, baseUrl, guardianEpoch],
+  );
 
   useEffect(() => {
     let active = true;
+
     void controllerMemberSession(controller)
-      .then(session => { if (active) setSession(session); })
-      .catch(() => { if (active) setFailed(true); });
-    return () => { active = false; };
+      .then(session => {
+        if (active) setSession(session);
+      })
+      .catch(() => {
+        if (active) setFailed(true);
+      });
+
+    return () => {
+      active = false;
+    };
   }, [controller]);
 
   if (failed) return <Text accessibilityRole="alert">Your session is unavailable. Sign in again.</Text>;
   if (!session) return <Text accessibilityLiveRegion="polite">Opening your circles…</Text>;
 
   const origin = baseUrl.replace(/\/v1$/, '');
-  return <><Groups Events={GroupEvents} {...memberControls} MapView={Park} session={session} Expenses={GroupExpenses}
-    Calls={GroupCalls}
-    origin={origin} locationOrigin={origin}
-    feed={{ platform: 'mobile', origin, socketUrl: origin.replace(/^https:/, 'wss:') + '/v1/realtime/socket' }} />
+
+  return <>
+    <Groups
+      Events={GroupEvents}
+      Polls={GroupPolls}
+      {...memberControls}
+      MapView={Park}
+      session={session}
+      Expenses={GroupExpenses}
+      Calls={GroupCalls}
+      openUrl={openUrl}
+      origin={origin}
+      webOrigin={process.env.EXPO_PUBLIC_WEB_ORIGIN}
+      locationOrigin={origin}
+      feed={{
+        platform: 'mobile',
+        origin,
+        socketUrl: origin.replace(/^https:/, 'wss:') + '/v1/realtime/socket',
+      }}
+    />
     <ParentLinking key={guardianEpoch} {...memberControls} api={guardianApi} waiting={false} />
-    <Family embedded Button={memberControls.Button} Line={memberControls.Line} session={session} origin={origin} /></>;
+    <ExportMyData
+      sessionKey={guardianEpoch}
+      access={signal => session.access(signal)}
+      current={() => controller.sessionEpoch === guardianEpoch}
+      origins={{
+        identity: origin,
+        groups: origin,
+        location: origin,
+        media: origin,
+        notifications: origin,
+        expenses: origin,
+        calls: origin,
+        events: origin,
+      }}
+    />
+    <Family
+      embedded
+      Button={memberControls.Button}
+      Line={memberControls.Line}
+      session={session}
+      origin={origin}
+      expensesOrigin={process.env.EXPO_PUBLIC_EXPENSES_ORIGIN ?? origin}
+    />
+    <Classes
+      renderSplit={groupId => <TeacherSplit
+        {...memberControls}
+        groupId={groupId}
+        session={session}
+        origin={process.env.EXPO_PUBLIC_EXPENSES_ORIGIN ?? origin}
+      />}
+      embedded
+      Button={memberControls.Button}
+      Line={memberControls.Line}
+      session={session}
+      origin={origin}
+      webOrigin={process.env.EXPO_PUBLIC_WEB_ORIGIN}
+    />
+  </>;
 }

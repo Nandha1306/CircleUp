@@ -20,6 +20,12 @@ import {
 import { queueGroupChange, producerEnabled } from '../../../packages/events/producer.js';
 import { MemberError } from '../../../packages/member-auth/server.js';
 import type { PolicyScope } from '../../../packages/member-auth/admin.js';
+import { memberExport } from './export.js';
+import {
+  isQualifyingArrival,
+  locationArrivalEvent,
+  type LocationArrivalEvent,
+} from './arrival-alert.js';
 
 type Member = {
   active: boolean;
@@ -87,6 +93,13 @@ async function cleanup(db: pg.Pool | pg.PoolClient) {
   );
 
   await db.query(
+    `UPDATE location_arrival_alerts a SET revoked_at=clock_timestamp()
+     FROM location_shares s
+     WHERE a.share_id=s.id AND a.revoked_at IS NULL
+       AND (s.stopped OR s.ends<=clock_timestamp())`,
+  );
+
+  await db.query(
     'DELETE FROM location_points WHERE expires<=clock_timestamp() OR share IN (SELECT id FROM location_shares WHERE stopped)',
   );
 
@@ -111,7 +124,7 @@ export function register(app: FastifyInstance) {
         if (!pool) throw Error();
 
         const ready = await pool.query(
-          "SELECT 1 FROM location_policy WHERE scope='global' AND to_regclass('location_shares') IS NOT NULL AND to_regclass('location_points') IS NOT NULL AND to_regclass('location_pins') IS NOT NULL",
+          "SELECT 1 FROM location_policy WHERE scope='global' AND to_regclass('location_shares') IS NOT NULL AND to_regclass('location_points') IS NOT NULL AND to_regclass('location_pins') IS NOT NULL AND to_regclass('location_event_outbox') IS NOT NULL AND to_regclass('location_arrival_alerts') IS NOT NULL",
         );
 
         if (!ready.rowCount || (!realMembers && process.env.CIRCLEUP_LOCAL !== '1')) throw Error();
@@ -308,10 +321,42 @@ export function register(app: FastifyInstance) {
   app.get(admin + '/history', (request, reply) => policyHistory(request, reply, false));
   app.post(admin + '/rollback', (request, reply) => policyHistory(request, reply, true));
 
+  // Download everything Location stores about this signed-in member.
+  app.get('/v1/location/export', async (req, reply) => {
+    reply.header('Cache-Control', 'no-store');
+    const auth = req.headers.authorization;
+    const n = /^Bearer local-([1-4])$/.exec(auth ?? '')?.[1];
+
+    const uid = realMembers
+      ? (memberFor(req)?.userId ?? '')
+      : n
+        ? 'xxxxxxxx-xxxx-4xxx-8xxx-xxxxxxxxxxxx'.replaceAll('x', n)
+        : '';
+
+    try {
+      if (!uid) throw new Failure(auth ? 403 : 401, 'Access denied');
+      if (!pool) throw Error();
+
+      return await memberExport(pool, uid);
+    } catch (e) {
+      const status =
+        e instanceof Failure ? e.code : e instanceof MemberError ? e.status : 503;
+
+      return reply
+        .code(status)
+        .type('application/problem+json')
+        .send({
+          status,
+          title: e instanceof Failure ? e.message : 'Location unavailable',
+        });
+    }
+  });
+
   const routes = [
     ['POST', base + '/shares', 'ShareInput'],
     ['PUT', base + '/shares/:shareId/point', 'Point'],
     ['DELETE', base + '/shares/:shareId'],
+    ['DELETE', base + '/shares/:shareId/arrival-alert'],
     ['GET', base],
     ['POST', base + '/pins', 'PinInput'],
     ['GET', admin],
@@ -401,14 +446,31 @@ export function register(app: FastifyInstance) {
               }
             }
           } else if (method === 'DELETE') {
-            const stopped = await db.query(
-              'UPDATE location_shares SET stopped=true WHERE gid=$1 AND id=$2 AND uid=$3',
-              [gid, sid, uid],
-            );
+            if (path.endsWith('/arrival-alert')) {
+              const share = await db.query(
+                'SELECT 1 FROM location_shares WHERE gid=$1 AND id=$2 AND uid=$3',
+                [gid, sid, uid],
+              );
 
-            if (!stopped.rowCount) throw new Failure(404, 'Unknown share');
-            await db.query('DELETE FROM location_points WHERE share=$1', [sid]);
-            await queueGroupChange(db, 'location', gid);
+              if (!share.rowCount) throw new Failure(404, 'Unknown share');
+              await db.query(
+                'UPDATE location_arrival_alerts SET revoked_at=clock_timestamp() WHERE share_id=$1 AND revoked_at IS NULL',
+                [sid],
+              );
+            } else {
+              const stopped = await db.query(
+                'UPDATE location_shares SET stopped=true WHERE gid=$1 AND id=$2 AND uid=$3',
+                [gid, sid, uid],
+              );
+
+              if (!stopped.rowCount) throw new Failure(404, 'Unknown share');
+              await db.query(
+                'UPDATE location_arrival_alerts SET revoked_at=clock_timestamp() WHERE share_id=$1 AND revoked_at IS NULL',
+                [sid],
+              );
+              await db.query('DELETE FROM location_points WHERE share=$1', [sid]);
+              await queueGroupChange(db, 'location', gid);
+            }
           } else if (member) {
             if (!member.active || !member.groupFeaturesAvailable) {
               await revoke(db, gid, uid);
@@ -444,8 +506,16 @@ export function register(app: FastifyInstance) {
               }
 
               const shares = await db.query(
-                'SELECT id,uid AS "userId",ends AS "endsAt",point AS "latestPoint",location_points.expires AS "latestPointExpiresAt" FROM location_shares LEFT JOIN location_points ON share=id AND expires>clock_timestamp() WHERE gid=$1 AND NOT stopped AND ends>clock_timestamp()',
-                [gid],
+                `SELECT s.id,s.uid AS "userId",s.ends AS "endsAt",
+                        p.point AS "latestPoint",p.expires AS "latestPointExpiresAt",
+                        CASE WHEN s.uid=$2 AND a.share_id IS NOT NULL AND a.revoked_at IS NULL
+                          THEN jsonb_build_object('pinId',a.pin_id,'label',a.destination_label)
+                          ELSE NULL END AS "arrivalAlert"
+                 FROM location_shares s
+                 LEFT JOIN location_points p ON p.share=s.id AND p.expires>clock_timestamp()
+                 LEFT JOIN location_arrival_alerts a ON a.share_id=s.id
+                 WHERE s.gid=$1 AND NOT s.stopped AND s.ends>clock_timestamp()`,
+                [gid, uid],
               );
 
               const pins = await db.query(
@@ -460,6 +530,7 @@ export function register(app: FastifyInstance) {
                     ...r,
                     latestPoint: r.latestPoint ?? undefined,
                     latestPointExpiresAt: r.latestPointExpiresAt ?? undefined,
+                    arrivalAlert: r.arrivalAlert ?? undefined,
                   })),
                 pins: pins.rows.filter(r => owners.some(o => o.uid === r.userId)),
               };
@@ -494,6 +565,62 @@ export function register(app: FastifyInstance) {
                   [sid, req.body, row.ends],
                 );
 
+                const point = req.body as {
+                  latitude: number;
+                  longitude: number;
+                  capturedAt: string;
+                  accuracyMeters?: number;
+                };
+                const alert = (
+                  await db.query<{
+                    groupId: string;
+                    ownerId: string;
+                    destination: { latitude: number; longitude: number };
+                  }>(
+                    `SELECT group_id AS "groupId",owner_id AS "ownerId",destination
+                     FROM location_arrival_alerts
+                     WHERE share_id=$1 AND reached_at IS NULL AND revoked_at IS NULL
+                     FOR UPDATE`,
+                    [sid],
+                  )
+                ).rows[0];
+
+                if (
+                  alert &&
+                  isQualifyingArrival(point, alert.destination, Date.now())
+                ) {
+                  const eventId = randomUUID();
+                  const event = locationArrivalEvent({
+                    id: eventId,
+                    type: 'location.arrival',
+                    version: 1,
+                    source: 'location',
+                    occurredAt: new Date().toISOString(),
+                    subject: eventId,
+                    requestId: randomUUID(),
+                    data: {
+                      groupId: gid,
+                      shareId: sid,
+                      alertId: eventId,
+                      arrivedUserId: alert.ownerId,
+                    },
+                  }) satisfies LocationArrivalEvent;
+
+                  const claimed = await db.query(
+                    `UPDATE location_arrival_alerts
+                     SET reached_at=clock_timestamp(),event_id=$2
+                     WHERE share_id=$1 AND reached_at IS NULL AND revoked_at IS NULL`,
+                    [sid, eventId],
+                  );
+
+                  if (claimed.rowCount) {
+                    await db.query(
+                      'INSERT INTO location_event_outbox(id,payload) VALUES($1,$2)',
+                      [event.id, event],
+                    );
+                  }
+                }
+
                 await queueGroupChange(db, 'location', gid);
               }
             } else {
@@ -522,15 +649,64 @@ export function register(app: FastifyInstance) {
                   [gid, uid],
                 );
 
-                const result = (
+                await db!.query(
+                  `UPDATE location_arrival_alerts a SET revoked_at=clock_timestamp()
+                   FROM location_shares s
+                   WHERE a.share_id=s.id AND s.gid=$1 AND s.uid=$2
+                     AND s.stopped AND a.revoked_at IS NULL`,
+                  [gid, uid],
+                );
+
+                const share = (
                   await db!.query(
                     `INSERT INTO location_shares(gid,uid,region,org,ends) VALUES($1,$2,$3,$4,clock_timestamp()+$5*interval '1 second') RETURNING id,uid AS "userId",ends AS "endsAt"`,
                     [...args, duration],
                   )
                 ).rows[0];
 
+                const arrivalAlert = (req.body as {
+                  arrivalAlert?: { pinId: string; consent: true };
+                }).arrivalAlert;
+
+                if (arrivalAlert) {
+                  const pin = (
+                    await db!.query<{
+                      ownerId: string;
+                      position: { latitude: number; longitude: number; label?: string };
+                    }>(
+                      `SELECT uid AS "ownerId",position FROM location_pins
+                       WHERE id=$1 AND gid=$2 AND expires>clock_timestamp()
+                       FOR SHARE`,
+                      [arrivalAlert.pinId, gid],
+                    )
+                  ).rows[0];
+
+                  if (!pin) throw new Failure(404, 'Current group pin required');
+                  const pinOwner = await membership(gid, pin.ownerId);
+
+                  if (!pinOwner.active || !pinOwner.groupFeaturesAvailable) {
+                    await revoke(db!, gid, pin.ownerId);
+                    throw new Failure(404, 'Current group pin required');
+                  }
+
+                  const position = pin.position;
+                  await db!.query(
+                    `INSERT INTO location_arrival_alerts(
+                       share_id,group_id,owner_id,pin_id,destination,destination_label
+                     ) VALUES($1,$2,$3,$4,$5,$6)`,
+                    [
+                      share.id,
+                      gid,
+                      uid,
+                      arrivalAlert.pinId,
+                      { latitude: position.latitude, longitude: position.longitude },
+                      position.label ?? 'Saved pin',
+                    ],
+                  );
+                }
+
                 await queueGroupChange(db!, 'location', gid);
-                return result;
+                return share;
               });
 
               if (pin) result = { ...(result as object), position: req.body };
@@ -577,6 +753,13 @@ export function register(app: FastifyInstance) {
 async function revoke(db: pg.PoolClient, gid: string, uid: string) {
   await db.query(
     'WITH revoked AS (UPDATE location_shares SET stopped=true WHERE gid=$1 AND uid=$2 AND NOT stopped RETURNING id) DELETE FROM location_points WHERE share IN (SELECT id FROM revoked)',
+    [gid, uid],
+  );
+
+  await db.query(
+    `UPDATE location_arrival_alerts a SET revoked_at=clock_timestamp()
+     FROM location_shares s
+     WHERE a.share_id=s.id AND s.gid=$1 AND s.uid=$2 AND a.revoked_at IS NULL`,
     [gid, uid],
   );
 

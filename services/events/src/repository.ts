@@ -1,14 +1,17 @@
-import { createHash } from 'node:crypto';
+import { createHash, randomUUID } from 'node:crypto';
 import type { Pool } from 'pg';
 
+/** The fields a member supplies when creating an event. */
 export type EventInput = {
   title: string;
   startsAt: string;
   timeZone: string;
   place: string;
   reminderMinutes?: number[];
+  sourcePollId?: string;
 };
 
+/** An event as the API returns it, with RSVP totals. */
 export type Event = {
   id: string;
   organizerId: string;
@@ -16,6 +19,7 @@ export type Event = {
   rsvpCounts: { yes: number; no: number; maybe: number };
 };
 
+/** The same event as the database returns it, in snake_case. */
 type EventRow = {
   id: string;
   organizer_id: string;
@@ -24,26 +28,35 @@ type EventRow = {
   time_zone: string;
   place: string;
   reminder_minutes: number[];
+  source_poll_id: string | null;
   yes_count: number | string;
   no_count: number | string;
   maybe_count: number | string;
 };
 
-const cursorPattern = /^(\d{4}-\d\d-\d\dT\d\d:\d\d:\d\d\.\d{3,6}Z)\|([0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12})$/i;
+// A page cursor is "<start time>|<event id>" of the last item seen.
+const cursorPattern =
+  /^(\d{4}-\d\d-\d\dT\d\d:\d\d:\d\d\.\d{3,6}Z)\|([0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12})$/i;
 
+/** Reject impossible dates such as 30 February, which Date would silently roll over. */
 function validCursorTime(value: string): boolean {
   const parsed = new Date(value);
+
   return parsed.getUTCFullYear() >= 1 && parsed.toISOString() === value.slice(0, 23) + 'Z';
 }
 
 // Date handles offsets but only retains milliseconds. Preserve the fractional tail.
+/** Normalise a timestamp to UTC text without losing microseconds. */
 function utcStart(value: string) {
   const fraction = /\.(\d+)/.exec(value)?.[1] ?? '';
+
   return new Date(value).toISOString().slice(0, 23) + fraction.slice(3).replace(/0+$/, '') + 'Z';
 }
 
+/** Convert a database row into the API shape. */
 function encodeEvent(row: EventRow): Event {
   const startsAt = utcStart(row.starts_at);
+
   return {
     id: row.id,
     organizerId: row.organizer_id,
@@ -53,6 +66,7 @@ function encodeEvent(row: EventRow): Event {
       timeZone: row.time_zone,
       place: row.place,
       reminderMinutes: row.reminder_minutes,
+      ...(row.source_poll_id ? { sourcePollId: row.source_poll_id } : {}),
     },
     rsvpCounts: {
       yes: Number(row.yes_count),
@@ -62,106 +76,282 @@ function encodeEvent(row: EventRow): Event {
   };
 }
 
+// Shared SELECT: the event plus its yes/no/maybe counts.
 const selection = `SELECT e.id, e.organizer_id, e.title,
   to_char(e.starts_at AT TIME ZONE 'UTC', 'YYYY-MM-DD"T"HH24:MI:SS.US"Z"') AS starts_at,
   e.time_zone, e.place,
-  e.reminder_minutes,
+  e.reminder_minutes, e.source_poll_id,
   count(r.user_id) FILTER (WHERE r.choice = 'yes')::int AS yes_count,
   count(r.user_id) FILTER (WHERE r.choice = 'no')::int AS no_count,
   count(r.user_id) FILTER (WHERE r.choice = 'maybe')::int AS maybe_count
   FROM events e LEFT JOIN event_rsvps r ON r.event_id = e.id`;
 
+/** All SQL for events and RSVPs. */
 export class EventRepository {
   constructor(private readonly pool: Pool) {}
 
+  /** Create an event once per idempotency key; a retry returns the first result. */
   async create(groupId: string, userId: string, key: string, input: EventInput): Promise<Event> {
     if (!key || key.length > 512) throw new Error('invalid_input');
+
     const details: EventInput = {
       title: input.title,
       startsAt: utcStart(input.startsAt),
       timeZone: input.timeZone,
       place: input.place,
-      reminderMinutes: input.reminderMinutes ?? [],
+      reminderMinutes: input.reminderMinutes ?? (input.sourcePollId ? [60] : []),
+      ...(input.sourcePollId ? { sourcePollId: input.sourcePollId.toLowerCase() } : {}),
     };
-    const requestHash = createHash('sha256').update(JSON.stringify({ groupId, details })).digest('hex');
+
+    const requestHash = createHash('sha256')
+      .update(JSON.stringify({ groupId, details }))
+      .digest('hex');
+
     const client = await this.pool.connect();
+
     try {
       await client.query('BEGIN');
-      await client.query('SELECT pg_advisory_xact_lock(hashtextextended($1,0))', [`events:create:${userId}:${key}`]);
-      const prior = await client.query<{ request_hash: string; event_id: string; group_id: string }>(
+
+      // Make concurrent retries of the same key wait for each other.
+      await client.query('SELECT pg_advisory_xact_lock(hashtextextended($1,0))', [
+        `events:create:${userId}:${key}`,
+      ]);
+
+      if (details.sourcePollId) {
+        // Serialize different members and keys attempting to create from one poll.
+        const poll = await client.query<{ closed_at: string | null; final_result: string | null; winner_option_id: string | null }>(
+          'SELECT closed_at,final_result,winner_option_id FROM group_polls WHERE id=$1 AND group_id=$2 FOR UPDATE',
+          [details.sourcePollId, groupId],
+        );
+        if (!poll.rowCount) throw new Error('poll_not_found');
+        const result = poll.rows[0];
+        if (!result.closed_at || result.final_result !== 'winner' || !result.winner_option_id) {
+          throw new Error('poll_winner_required');
+        }
+      }
+
+      const prior = await client.query<{
+        request_hash: string;
+        event_id: string;
+        group_id: string;
+      }>(
         `SELECT request_hash, event_id, group_id FROM event_idempotency
          WHERE organizer_id=$1 AND idempotency_key=$2`,
         [userId, key],
       );
+
       if (prior.rowCount) {
-        if (prior.rows[0].group_id !== groupId || prior.rows[0].request_hash !== requestHash) throw new Error('conflict');
-        const result = await client.query<EventRow>(`${selection} WHERE e.group_id=$1 AND e.id=$2 GROUP BY e.id`, [groupId, prior.rows[0].event_id]);
+        if (prior.rows[0].group_id !== groupId || prior.rows[0].request_hash !== requestHash) {
+          throw new Error('conflict');
+        }
+
+        const result = await client.query<EventRow>(
+          `${selection} WHERE e.group_id=$1 AND e.id=$2 GROUP BY e.id`,
+          [groupId, prior.rows[0].event_id],
+        );
+
         if (!result.rowCount) throw new Error('not_found');
         await client.query('COMMIT');
+
         return encodeEvent(result.rows[0]);
       }
+
+      if (details.sourcePollId) {
+        const existing = await client.query('SELECT id FROM events WHERE source_poll_id=$1', [details.sourcePollId]);
+        if (existing.rowCount) throw new Error('poll_event_exists');
+      }
+
       const inserted = await client.query<{ id: string }>(
-        `INSERT INTO events (group_id, organizer_id, title, starts_at, time_zone, place, reminder_minutes)
-         VALUES ($1,$2,$3,$4,$5,$6,$7) RETURNING id`,
-        [groupId, userId, details.title, details.startsAt.slice(0, -1).slice(0, 26) + 'Z', details.timeZone, details.place, details.reminderMinutes],
+        `INSERT INTO events (group_id, organizer_id, title, starts_at, time_zone, place, reminder_minutes, source_poll_id)
+         VALUES ($1,$2,$3,$4,$5,$6,$7,$8) RETURNING id`,
+        [
+          groupId,
+          userId,
+          details.title,
+          details.startsAt.slice(0, -1).slice(0, 26) + 'Z',
+          details.timeZone,
+          details.place,
+          details.reminderMinutes,
+          details.sourcePollId ?? null,
+        ],
+      );
+
+      await client.query(
+        `INSERT INTO event_reminder_schedule(event_id,reminder_minutes,group_id,due_at)
+         SELECT e.id,reminder.minutes,e.group_id,e.starts_at - reminder.minutes * interval '1 minute'
+         FROM events e CROSS JOIN unnest(e.reminder_minutes) AS reminder(minutes)
+         WHERE e.id=$1 ON CONFLICT (event_id,reminder_minutes) DO NOTHING`,
+        [inserted.rows[0].id],
       );
       await client.query(
         `INSERT INTO event_idempotency (group_id, organizer_id, idempotency_key, request_hash, event_id)
-         VALUES ($1,$2,$3,$4,$5)`, [groupId, userId, key, requestHash, inserted.rows[0].id],
+         VALUES ($1,$2,$3,$4,$5)`,
+        [groupId, userId, key, requestHash, inserted.rows[0].id],
       );
-      const result = await client.query<EventRow>(`${selection} WHERE e.group_id=$1 AND e.id=$2 GROUP BY e.id`, [groupId, inserted.rows[0].id]);
+
+      const result = await client.query<EventRow>(
+        `${selection} WHERE e.group_id=$1 AND e.id=$2 GROUP BY e.id`,
+        [groupId, inserted.rows[0].id],
+      );
+
       await client.query('COMMIT');
+
       return encodeEvent(result.rows[0]);
     } catch (error) {
       await client.query('ROLLBACK');
       throw error;
-    } finally { client.release(); }
+    } finally {
+      client.release();
+    }
   }
 
-  async list(groupId: string, limit: number, cursor?: string): Promise<{ items: Event[]; nextCursor?: string }> {
+  /** One page of a group's events in start-time order. */
+  async list(
+    groupId: string,
+    limit: number,
+    cursor?: string,
+  ): Promise<{ items: Event[]; nextCursor?: string }> {
     if (!Number.isInteger(limit) || limit < 1 || limit > 100) throw new Error('invalid_input');
     let cursorTime: string | undefined;
     let cursorId: string | undefined;
+
     if (cursor !== undefined) {
       const match = cursorPattern.exec(cursor);
       if (!match || !validCursorTime(match[1])) throw new Error('invalid_cursor');
-      cursorTime = match[1]; cursorId = match[2];
+      cursorTime = match[1];
+      cursorId = match[2];
     }
+
     const result = await this.pool.query<EventRow>(
       `${selection} WHERE e.group_id=$1 AND ($2::timestamptz IS NULL OR (e.starts_at,e.id)>($2::timestamptz,$3::uuid))
        GROUP BY e.id ORDER BY e.starts_at,e.id LIMIT $4`,
       [groupId, cursorTime ?? null, cursorId ?? null, limit + 1],
     );
+
     const hasMore = result.rows.length > limit;
     const rows = result.rows.slice(0, limit);
     const last = rows.at(-1);
+
     return {
       items: rows.map(encodeEvent),
       ...(hasMore && last ? { nextCursor: `${utcStart(last.starts_at)}|${last.id}` } : {}),
     };
   }
 
+  /** One event; the group id in the query stops reading another group's event. */
   async get(groupId: string, eventId: string): Promise<Event> {
-    const result = await this.pool.query<EventRow>(`${selection} WHERE e.group_id=$1 AND e.id=$2 GROUP BY e.id`, [groupId, eventId]);
+    const result = await this.pool.query<EventRow>(
+      `${selection} WHERE e.group_id=$1 AND e.id=$2 GROUP BY e.id`,
+      [groupId, eventId],
+    );
+
     if (!result.rowCount) throw new Error('not_found');
+
     return encodeEvent(result.rows[0]);
   }
 
-  async rsvp(groupId: string, eventId: string, userId: string, choice: 'yes' | 'no' | 'maybe'): Promise<Event> {
+  /** Save or change the caller's answer and return the fresh counts. */
+  async rsvp(
+    groupId: string,
+    eventId: string,
+    userId: string,
+    choice: 'yes' | 'no' | 'maybe',
+  ): Promise<Event> {
     if (!['yes', 'no', 'maybe'].includes(choice)) throw new Error('invalid_input');
     const client = await this.pool.connect();
+
     try {
       await client.query('BEGIN');
-      const event = await client.query('SELECT id FROM events WHERE group_id=$1 AND id=$2 FOR UPDATE', [groupId, eventId]);
+
+      // Lock the event row so concurrent answers give consistent counts.
+      const event = await client.query(
+        'SELECT id FROM events WHERE group_id=$1 AND id=$2 FOR UPDATE',
+        [groupId, eventId],
+      );
+
       if (!event.rowCount) throw new Error('not_found');
+
       await client.query(
         `INSERT INTO event_rsvps (event_id,user_id,choice) VALUES ($1,$2,$3)
          ON CONFLICT (event_id,user_id) DO UPDATE SET choice=EXCLUDED.choice,updated_at=now()`,
         [eventId, userId, choice],
       );
-      const result = await client.query<EventRow>(`${selection} WHERE e.group_id=$1 AND e.id=$2 GROUP BY e.id`, [groupId, eventId]);
+
+      const result = await client.query<EventRow>(
+        `${selection} WHERE e.group_id=$1 AND e.id=$2 GROUP BY e.id`,
+        [groupId, eventId],
+      );
+
       await client.query('COMMIT');
+
       return encodeEvent(result.rows[0]);
+    } catch (error) {
+      await client.query('ROLLBACK');
+      throw error;
+    } finally {
+      client.release();
+    }
+  }
+
+  async announce(
+    groupId: string, eventId: string, userId: string, key: string, region: string, organizationId?: string,
+  ): Promise<{ action: 'notify' }> {
+    groupId = groupId.toLowerCase();
+    eventId = eventId.toLowerCase();
+    const requestHash = createHash('sha256').update(JSON.stringify({ action: 'notify', groupId, eventId })).digest('hex');
+    const client = await this.pool.connect();
+    try {
+      await client.query('BEGIN');
+      // Serialize reuse of one caller's key even if competing requests name
+      // different groups. Take this lock before the separate group lock.
+      await client.query('SELECT pg_advisory_xact_lock(hashtextextended($1,0))',
+        [`events:announce:${userId}:${key}`]);
+      const policy = await client.query<{ enabled: boolean }>(
+        `SELECT (settings->>'enabled')::boolean AS enabled FROM events_policy
+         WHERE scope IN ('global',$1,$2)
+         ORDER BY CASE scope WHEN 'global' THEN 0 WHEN $1 THEN 1 ELSE 2 END DESC LIMIT 1`,
+        [`region:${region}`, organizationId ? `organization:${organizationId.toLowerCase()}` : null],
+      );
+      if (!policy.rowCount || !policy.rows[0].enabled) throw new Error('policy_disabled');
+      const prior = await client.query<{ request_hash: string; response: { action: 'notify' } }>(
+        'SELECT request_hash,response FROM event_announce_idempotency WHERE caller_id=$1 AND idempotency_key=$2', [userId, key],
+      );
+      if (prior.rowCount) {
+        if (prior.rows[0].request_hash !== requestHash) throw new Error('conflict');
+        await client.query('COMMIT');
+        return prior.rows[0].response;
+      }
+      const event = await client.query('SELECT id FROM events WHERE group_id=$1 AND id=$2 FOR SHARE', [groupId, eventId]);
+      if (!event.rowCount) throw new Error('not_found');
+      // All instances share this transaction lock. Count committed requests
+      // in a new statement after the wait, using the database's current time.
+      await client.query('SELECT pg_advisory_xact_lock(59,hashtext($1))', [groupId]);
+      const throttled = await client.query<{ limited: boolean }>(
+        `SELECT count(*) >= 5 AS limited FROM event_announce_outbox
+         WHERE payload->>'type'='event.announce_requested'
+           AND payload->'data'->>'groupId'=$1
+           AND created_at > statement_timestamp()-interval '1 minute'`, [groupId],
+      );
+      if (throttled.rows[0].limited) throw new Error('rate_limited');
+      const response = { action: 'notify' as const };
+      const occurrenceId = randomUUID();
+      const occurredAt = new Date().toISOString();
+      const outboxId = randomUUID();
+      const payload = {
+        id: outboxId, type: 'event.announce_requested', version: 1, source: 'events', occurredAt,
+        subject: userId, requestId: randomUUID(),
+        data: { groupId, eventId, occurrenceId },
+      };
+      await client.query(
+        'INSERT INTO event_announce_idempotency(caller_id,idempotency_key,request_hash,response) VALUES($1,$2,$3,$4)',
+        [userId, key, requestHash, response],
+      );
+      await client.query(
+        'INSERT INTO event_announce_outbox(id,payload,created_at) VALUES($1,$2,statement_timestamp())',
+        [outboxId, payload],
+      );
+      await client.query('COMMIT');
+      return response;
     } catch (error) {
       await client.query('ROLLBACK');
       throw error;

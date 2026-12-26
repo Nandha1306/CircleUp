@@ -18,7 +18,7 @@ function fixture() {
     clear: vi.fn(async expected => { if (!expected || record?.id === expected) record = undefined; }),
     permission: vi.fn(async () => true), stopNative: vi.fn(async () => {}),
   };
-  const transport: ShareTransport = {
+  const transport: Pick<ShareTransport, 'create' | 'point' | 'stop'> = {
     create: vi.fn(), point: vi.fn(async () => {}), stop: vi.fn(async () => {}),
   };
   return {now, ports, transport, delivery: new BackgroundDelivery(ports, transport, () => now),

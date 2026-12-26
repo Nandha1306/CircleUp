@@ -5,6 +5,7 @@ import {
 } from '../../../packages/server/policy-http.js';
 import { installMembers, memberMode } from '../../../packages/member-auth/requests.js';
 import type { FastifyInstance, FastifyReply, FastifyRequest } from 'fastify';
+import type { Pool } from 'pg';
 import { MediaError, type PhotoInput, type ReservationStore } from './reservations.js';
 import { parseScope, parseUpdate, uuidPattern, type PolicyStore } from './policies.js';
 import { membershipContext, peerCall, type MediaAccess } from './access.js';
@@ -15,11 +16,13 @@ import type { AlbumStore } from './albums.js';
 import type { DeletionStore } from './deletions.js';
 import type { OutboxDispatcher } from './outbox.js';
 import type { FolderStore } from './folders.js';
+import { memberExport } from './export.js';
 
 export interface MediaDependencies {
   store: ReservationStore;
   policies: PolicyStore;
   access: MediaAccess;
+  pool?: Pool;
   uploads?: UploadStore;
   albums?: AlbumStore;
   folders?: FolderStore;
@@ -120,6 +123,29 @@ export function register(app: FastifyInstance, dependencies?: MediaDependencies)
     { parseAs: 'buffer', bodyLimit: uploadBodyLimit },
     (_request, body, done) => done(null, body),
   );
+
+  // Download metadata for non-deleted photos uploaded by this signed-in member.
+  app.get('/v1/media/export', async (request, reply) => {
+    reply.header('Cache-Control', 'no-store');
+
+    try {
+      if (!dependencies) {
+        throw new MediaError(503, 'DEPENDENCY_UNAVAILABLE', 'Media export is unavailable');
+      }
+
+      const user = await peerCall(() =>
+        dependencies.access.authenticate(request.headers.authorization, request),
+      );
+
+      if (!dependencies.pool) {
+        throw new MediaError(503, 'DEPENDENCY_UNAVAILABLE', 'Media export is unavailable');
+      }
+
+      return await memberExport(dependencies.pool, user);
+    } catch (error) {
+      return fail(error, request, reply);
+    }
+  });
 
   type PhotoRequest = FastifyRequest<{ Params: { groupId: string; photoId: string } }>;
   const callers = new WeakMap<FastifyRequest, { user: string; context: PolicyContext }>();

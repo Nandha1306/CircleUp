@@ -1,7 +1,7 @@
 import { describe, expect, it, vi } from 'vitest';
 import { createExpenseApi } from '../packages/expenses-ui/api';
 import { ExpenseController } from '../packages/expenses-ui/controller';
-import { basisPoints, currencyMinor, expenseInput, formatCurrency } from '../packages/expenses-ui/form';
+import { basisPoints, currencyMinor, expenseInput, formatCurrency, formatInputAmount } from '../packages/expenses-ui/form';
 import { ExpenseRequestError, type ExpenseApi, type ExpenseInput, type ExpensePage } from '../packages/expenses-ui/model';
 import type { MemberSessionAccess } from '../packages/member-ui/session';
 
@@ -17,10 +17,13 @@ const settlement = { id: 's', fromUserId: 'a', toUserId: 'b', amountMinor: '100'
 
 function setup() {
   const api = {
+    remind: vi.fn<ExpenseApi['remind']>(async () => ({ id: 'r', recipientId: 'b', createdAt: '', nextAllowedAt: '' })),
     balances: vi.fn(async () => ({ currency: 'GBP', balances: [], suggestedPayments: [] })),
     list: vi.fn<ExpenseApi['list']>(async (): Promise<ExpensePage> => ({ items: [expense] })),
     settlements: vi.fn(async () => ({ items: [settlement] })),
     create: vi.fn(async () => expense),
+    edit: vi.fn(async () => expense),
+    remove: vi.fn(async () => ({ ...expense, deletedAt: '2026-01-02T00:00:00Z' })),
     settle: vi.fn(async () => settlement),
     confirm: vi.fn(async () => ({ ...settlement, status: 'confirmed' as const })),
   } satisfies ExpenseApi;
@@ -277,4 +280,75 @@ it('ignores a page that arrives after a refresh', async () => {
   late.resolve({ items: [{ ...expense, id: 'stale' }] });
   await more;
   expect(controller.getState().items).toEqual([expense]);
+});
+
+it('formats editable amounts and keeps screen state on edit/delete permission or lock errors', async () => {
+  expect(formatInputAmount('1001', 'GBP')).toBe('10.01');
+  expect(formatInputAmount('12', 'JPY')).toBe('12');
+
+  const { api, controller } = setup();
+  await controller.start();
+
+  api.edit.mockRejectedValueOnce(new ExpenseRequestError(403, 'EXPENSE_ACCESS_DENIED'));
+  expect(await controller.edit('e', input)).toBe(false);
+  expect(controller.getState().items).toEqual([expense]);
+  expect(controller.getState().notice).toContain('creator or circle owner');
+
+  api.remove.mockRejectedValueOnce(new ExpenseRequestError(409, 'EXPENSE_LOCKED'));
+  expect(await controller.remove('e')).toBe(false);
+  expect(controller.getState().items).toEqual([expense]);
+  expect(controller.getState().notice).toContain('locked');
+  expect(api.balances).toHaveBeenCalledTimes(2);
+
+  expect(await controller.remove('e')).toBe(true);
+  expect(controller.getState().notice).toBe('Expense deleted and kept in history.');
+});
+
+it('sends PUT and DELETE with idempotency keys and reads problem error codes', async () => {
+  const session: MemberSessionAccess = {
+    identity: { userId: 'a', sessionId: 's', email: '', expiresAt: 0 }, access: async () => 'token',
+  };
+  const send = vi.fn(async () => new Response(JSON.stringify(expense), { status: 200 }));
+  const api = createExpenseApi({ origin: '', groupId: 'g', session, fetch: send });
+  const signal = new AbortController().signal;
+
+  await api.edit('e', input, 'edit-key-00000001', signal);
+  expect((send.mock.calls[0] as unknown as [string, RequestInit])[0]).toBe('/v1/groups/g/expenses/e');
+  expect((send.mock.calls[0] as unknown as [string, RequestInit])[1]).toMatchObject({ method: 'PUT' });
+
+  send.mockResolvedValueOnce(
+    new Response(JSON.stringify({ code: 'EXPENSE_LOCKED' }), { status: 409 }),
+  );
+  await expect(api.remove('e', 'del-key-000000001', signal)).rejects.toMatchObject({
+    status: 409,
+    code: 'EXPENSE_LOCKED',
+  });
+});
+
+describe('payment reminder screen state', () => {
+  it('keeps balances and reuses the key after an uncertain response', async () => {
+    const { api, controller } = setup();
+    await controller.start();
+    const balances = controller.getState().balances;
+    api.remind.mockRejectedValueOnce(new ExpenseRequestError(503));
+    expect(await controller.remind('b')).toBe(false);
+    expect(controller.getState().balances).toBe(balances);
+    expect(controller.getState().notice).toContain('uncertain');
+    expect(await controller.remind('b')).toBe(true);
+    expect(api.remind.mock.calls[0][1]).toBe(api.remind.mock.calls[1][1]);
+    expect(controller.getState().notice).toBe('Payment reminder sent.');
+  });
+
+  it('keeps the ledger visible on cooldown and denial', async () => {
+    const { api, controller } = setup();
+    await controller.start();
+    const balances = controller.getState().balances;
+    api.remind.mockRejectedValueOnce(new ExpenseRequestError(429));
+    expect(await controller.remind('b')).toBe(false);
+    expect(controller.getState().notice).toContain('24 hours');
+    api.remind.mockRejectedValueOnce(new ExpenseRequestError(403));
+    expect(await controller.remind('b')).toBe(false);
+    expect(controller.getState().balances).toBe(balances);
+    expect(controller.getState().notice).toContain('rejected');
+  });
 });

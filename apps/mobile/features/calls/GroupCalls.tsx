@@ -12,6 +12,7 @@ import { createNativeRoom } from './native-room';
 
 const { Button, Line } = memberControls;
 
+/** The circle and signed-in member the calls panel works for. */
 type Props = {
   groupId: string;
   members: NamedMember[];
@@ -21,19 +22,10 @@ type Props = {
 };
 
 /** Connect the shared call logic to this phone and this circle. */
-export function GroupCalls({
-  groupId,
-  members,
-  version,
-  session,
-  origin = '',
-}: Props) {
+export function GroupCalls({ groupId, members, version, session, origin = '' }: Props) {
   const [controller, setController] = useState<CallController>();
 
-  const api = useMemo(
-    () => createCallApi({ origin, groupId, session }),
-    [origin, groupId, session],
-  );
+  const api = useMemo(() => createCallApi({ origin, groupId, session }), [origin, groupId, session]);
 
   useEffect(() => {
     const next = new CallController(api, createNativeRoom);
@@ -58,11 +50,7 @@ export function GroupCalls({
   if (!controller) return null;
 
   return (
-    <CallPanel
-      controller={controller}
-      members={members}
-      selfId={session.identity?.userId ?? ''}
-    />
+    <CallPanel controller={controller} members={members} selfId={session.identity?.userId ?? ''} />
   );
 }
 
@@ -81,20 +69,24 @@ function CallPanel({
 
   const ringing = useRinging(call, selfId) && !state.declined;
   const joined = phase === 'in-call' || phase === 'reconnecting';
+  const [picking, setPicking] = useState(false);
+  const [picked, setPicked] = useState('');
+  const others = members.filter(person => person.userId !== selfId);
+  // Treat a person who left the member list as no longer chosen.
+  const calleeId = others.some(person => person.userId === picked) ? picked : '';
+  const direct = Boolean(call?.calleeId);
 
   return (
     <View style={styles.panel}>
-      <Text accessibilityRole="header" style={styles.heading}>Calls</Text>
+      <Text accessibilityRole="header" style={styles.heading}>
+        Calls
+      </Text>
 
       {/* An empty string outside <Text> can crash React Native, so compare it. */}
       {notice !== '' && <Text accessibilityRole="alert">{messages[notice]}</Text>}
 
       {notice === 'unavailable' && !joined && (
-        <Button
-          label="Try again"
-          disabled={busy}
-          press={() => void controller.refresh()}
-        />
+        <Button label="Try again" disabled={busy} press={() => void controller.refresh()} />
       )}
 
       {phase === 'loading' && <Line text="Checking for a call…" />}
@@ -102,49 +94,77 @@ function CallPanel({
       {phase === 'connecting' && (
         <>
           <Line text="Connecting…" />
-          <Button
-            label="Cancel"
-            disabled={false}
-            press={() => void controller.leave()}
-          />
+          <Button label="Cancel" disabled={false} press={() => void controller.leave()} />
         </>
       )}
 
       {phase === 'idle' && !call && (
         <>
-          <Button
-            label="Start audio call"
-            disabled={busy}
-            press={() => void controller.start('audio')}
-          />
-          <Button
-            label="Start video call"
-            disabled={busy}
-            press={() => void controller.start('video')}
-          />
+          <Button label="Start audio call" disabled={busy} press={() => void controller.start('audio')} />
+          <Button label="Start video call" disabled={busy} press={() => void controller.start('video')} />
+
+          {others.length > 0 && calleeId === '' && !picking && (
+            <Button label="Call one person" disabled={busy} press={() => setPicking(true)} />
+          )}
+
+          {others.length > 0 && calleeId === '' && picking && (
+            <>
+              {others.map(person => (
+                <Button
+                  key={person.userId}
+                  label={memberName(members, person.userId)}
+                  disabled={busy}
+                  press={() => setPicked(person.userId)}
+                />
+              ))}
+
+              <Button label="Back" disabled={false} press={() => setPicking(false)} />
+            </>
+          )}
+
+          {others.length > 0 && calleeId !== '' && (
+            <>
+              <Button
+                label={'Audio call ' + memberName(members, calleeId)}
+                disabled={busy}
+                press={() => {
+                  setPicking(false);
+                  setPicked('');
+                  void controller.start('audio', calleeId);
+                }}
+              />
+
+              <Button
+                label={'Video call ' + memberName(members, calleeId)}
+                disabled={busy}
+                press={() => {
+                  setPicking(false);
+                  setPicked('');
+                  void controller.start('video', calleeId);
+                }}
+              />
+
+              <Button label="Back" disabled={false} press={() => setPicked('')} />
+            </>
+          )}
         </>
       )}
 
       {phase === 'idle' && call && (
         <>
           <Line
-            text={ringing
-              ? 'Incoming call from ' + memberName(members, call.startedBy)
-              : 'Call in progress'}
+            text={
+              ringing
+                ? (direct ? 'Incoming one-to-one call from ' : 'Incoming call from ') +
+                  memberName(members, call.startedBy)
+                : 'Call in progress'
+            }
           />
 
-          <Button
-            label="Join"
-            disabled={busy}
-            press={() => void controller.join()}
-          />
+          <Button label="Join" disabled={busy} press={() => void controller.join()} />
 
           {ringing && (
-            <Button
-              label="Decline"
-              disabled={busy}
-              press={() => void controller.decline()}
-            />
+            <Button label="Decline" disabled={busy} press={() => void controller.decline()} />
           )}
         </>
       )}
@@ -152,7 +172,13 @@ function CallPanel({
       {joined && (
         <>
           {phase === 'reconnecting' && <Line text="Reconnecting…" />}
-          {call?.status === 'ringing' && <Line text="Ringing your circle…" />}
+          {call?.status === 'ringing' && (
+            <Line
+              text={
+                call.calleeId ? `Ringing ${memberName(members, call.calleeId)}…` : 'Ringing your circle…'
+              }
+            />
+          )}
 
           {state.micBlocked && (
             <Line text="Microphone blocked. Allow it in Settings. You can still listen." />
@@ -185,15 +211,14 @@ function CallPanel({
           )}
 
           <Button
-            label="Leave call"
+            label={direct ? 'Hang up' : 'Leave call'}
             disabled={false}
             press={() => void controller.leave()}
           />
-          <Button
-            label="End for everyone"
-            disabled={busy}
-            press={() => void controller.end()}
-          />
+
+          {!direct && (
+            <Button label="End for everyone" disabled={busy} press={() => void controller.end()} />
+          )}
         </>
       )}
     </View>

@@ -1,6 +1,11 @@
 # Notifications learning path
 
-Start with the [service setup](../../services/notifications/README.md) and both migrations.
+Start with the [service setup](../../services/notifications/README.md) and the numbered migrations.
 Then follow [01. Inbox requests and database readiness](01-inbox.md).
 This lesson covers the NI-A02 API increment. Continue to [02. Delivery and retries](02-delivery.md).
 Then follow [03. One inbox on web and mobile](03-inbox-clients.md).
+
+Next, follow [04. Group event announcements](04-announcements.md).
+
+Then follow [05. Poll closure inbox notifications](05-poll-inbox.md).
+Then follow [06. Payment reminders](06-payment-reminders.md).

@@ -18,12 +18,14 @@ import { PostgresDisplayNames, PostgresProfileRepository } from './profile-repos
 import { IdentityPolicies } from './policies.js';
 import { GuardianRepository } from './guardians/repository.js';
 import { GuardianService } from './guardians/service.js';
+import { TeacherService } from './teachers.js';
 
 /** Compose the guarded local providers; production email delivery remains a separate integration. */
 export async function localIdentity(pool: Pool) {
   if (process.env.CIRCLEUP_LOCAL !== '1' || process.env.NODE_ENV === 'production') {
     throw new Error('Local Identity providers require non-production local mode');
   }
+
   const secret = process.env.IDENTITY_OTP_SECRET;
   const webOrigin = process.env.IDENTITY_WEB_ORIGIN;
   const adminWebOrigin = process.env.IDENTITY_ADMIN_WEB_ORIGIN;
@@ -33,9 +35,11 @@ export async function localIdentity(pool: Pool) {
   if (!secret || !/^[0-9a-f]{64}$/i.test(secret)) {
     throw new Error('Identity OTP secret configuration is invalid');
   }
+
   if (!webOrigin || new URL(webOrigin).origin !== webOrigin || !webOrigin.startsWith('https://')) {
     throw new Error('Identity requires an exact HTTPS web origin');
   }
+
   if (
     adminWebOrigin &&
     (new URL(adminWebOrigin).origin !== adminWebOrigin || !adminWebOrigin.startsWith('https://'))
@@ -51,9 +55,11 @@ export async function localIdentity(pool: Pool) {
     new PostgresRegistrationRepository(pool),
     Buffer.from(secret, 'hex'),
   );
+
   const tokens = await configuredTokens();
   const sessions = new SessionService(new SessionRepository(pool), tokens);
   const guardians = new GuardianService(new GuardianRepository(pool));
+
   await registration.ready();
   await sessions.ready();
   // Construct guarded delivery before binding RPC so a fixture guard cannot leak a listener.
@@ -61,19 +67,35 @@ export async function localIdentity(pool: Pool) {
 
   // mTLS authenticates the certificate; the fingerprint authorizes the Groups workload specifically.
   const pem = (name: string) => readFileSync(join(tlsDirectory, `${name}.pem`));
-  const listener = await startEligibility(new EligibilityService(new PostgresEligibilityAccounts(pool)), {
-    host: '127.0.0.1',
-    port: 9101,
-    credentials: grpc.ServerCredentials.createSsl(pem('ca'), [{
-      private_key: pem('key'),
-      cert_chain: pem('cert'),
-    }], true),
-    allowedClientFingerprint: fingerprint,
-    sessions,
-    guardians,
-    profiles: new PostgresDisplayNames(pool),
-    sessionClientFingerprints: process.env.IDENTITY_SESSION_CLIENT_FINGERPRINTS?.split(',').map(value => value.trim()),
-  });
+
+  const listener = await startEligibility(
+    new EligibilityService(new PostgresEligibilityAccounts(pool)),
+    {
+      host: '127.0.0.1',
+      port: 9101,
+      credentials: grpc.ServerCredentials.createSsl(
+        pem('ca'),
+        [
+          {
+            private_key: pem('key'),
+            cert_chain: pem('cert'),
+          },
+        ],
+        true,
+      ),
+      allowedClientFingerprint: fingerprint,
+      sessions,
+      guardians,
+      profiles: new PostgresDisplayNames(pool),
+      sessionClientFingerprints: process.env.IDENTITY_SESSION_CLIENT_FINGERPRINTS?.split(',').map(
+        value => value.trim(),
+      ),
+      guardianClientFingerprints: process.env.IDENTITY_GUARDIAN_CLIENT_FINGERPRINTS
+        ?.split(',')
+        .map(value => value.trim())
+        .filter(Boolean),
+    },
+  );
 
   const dependencies: IdentityDependencies = {
     policies: new IdentityPolicies(pool),
@@ -81,13 +103,17 @@ export async function localIdentity(pool: Pool) {
     registration,
     sessions,
     guardians,
+    teachers: new TeacherService(pool),
+    pool,
     webOrigin,
     adminWebOrigin,
     delivery,
     session: (account, transaction) => sessions.create(account, transaction),
-    ...(process.env.IDENTITY_ADMIN_GRANTS_FILE ? {
-      admin: new AdminService(pool, sessions, tokens, process.env.IDENTITY_ADMIN_GRANTS_FILE),
-    } : {}),
+    ...(process.env.IDENTITY_ADMIN_GRANTS_FILE
+      ? {
+          admin: new AdminService(pool, sessions, tokens, process.env.IDENTITY_ADMIN_GRANTS_FILE),
+        }
+      : {}),
   };
 
   return { dependencies, listener };

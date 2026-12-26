@@ -1,5 +1,6 @@
 export type CallMode = 'audio' | 'video';
 
+/** A call as the Calls service returns it. */
 export interface Call {
   id: string;
   mode: CallMode;
@@ -10,16 +11,19 @@ export interface Call {
   /** This member's own answer. */
   response: 'none' | 'joined' | 'left' | 'declined';
   declinedCount: number;
+  /** Present only for a one-to-one call: the member who was called. */
+  calleeId?: string;
 }
 
 /** True while this member should be rung: not their call, not answered, and still in time. */
 export function isRinging(call: Call, selfId: string, now = Date.now()): boolean {
-  return call.status !== 'ended'
-    && call.startedBy !== selfId
-    && call.response === 'none'
-    && now < Date.parse(call.ringsUntil);
+  return call.status !== 'ended' &&
+    call.startedBy !== selfId &&
+    call.response === 'none' &&
+    now < Date.parse(call.ringsUntil);
 }
 
+/** Where to connect and the short-lived room token. */
 export interface Grant {
   signalingUrl: string;
   token: string;
@@ -29,14 +33,18 @@ export interface Grant {
 /** A refused or failed Calls request, carrying the server's status and code. */
 export class CallError extends Error {
   /** Keep the status and code so the screen can choose a message. */
-  constructor(readonly status: number, readonly code: string) {
+  constructor(
+    readonly status: number,
+    readonly code: string,
+  ) {
     super(code);
   }
 }
 
+/** The Calls server requests the screens make. */
 export interface CallApi {
   active(signal?: AbortSignal): Promise<Call | undefined>;
-  start(mode: CallMode): Promise<Call>;
+  start(mode: CallMode, calleeId?: string): Promise<Call>;
   join(callId: string): Promise<Grant>;
   decline(callId: string): Promise<void>;
   leave(callId: string, closing?: boolean): Promise<void>;
@@ -49,6 +57,7 @@ export interface VideoHandle {
   detach(element: unknown): void;
 }
 
+/** One person in the media room. */
 export interface Participant {
   id: string;
   self: boolean;
@@ -57,6 +66,7 @@ export interface Participant {
   video?: VideoHandle;
 }
 
+/** What a room reports back to the controller. */
 export interface RoomEvents {
   changed(): void;
   reconnecting(): void;
@@ -75,4 +85,5 @@ export interface CallRoom {
   disconnect(): Promise<void>;
 }
 
+/** Creates a platform room that sends its events to the controller. */
 export type RoomFactory = (events: RoomEvents) => Promise<CallRoom>;

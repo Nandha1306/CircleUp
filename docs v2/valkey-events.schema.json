@@ -635,6 +635,76 @@
           "format": "uuid"
         },
         "type": {
+          "const": "expense.reminder_requested"
+        },
+        "version": {
+          "const": 1
+        },
+        "source": {
+          "const": "expenses"
+        },
+        "occurredAt": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "subject": {
+          "type": "string",
+          "format": "uuid"
+        },
+        "requestId": {
+          "type": "string",
+          "minLength": 1
+        },
+        "data": {
+          "type": "object",
+          "properties": {
+            "groupId": {
+              "type": "string",
+              "format": "uuid"
+            },
+            "reminderId": {
+              "type": "string",
+              "format": "uuid"
+            },
+            "senderId": {
+              "type": "string",
+              "format": "uuid"
+            },
+            "recipientId": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          "required": [
+            "groupId",
+            "reminderId",
+            "senderId",
+            "recipientId"
+          ],
+          "additionalProperties": false
+        }
+      },
+      "required": [
+        "id",
+        "type",
+        "version",
+        "source",
+        "occurredAt",
+        "subject",
+        "requestId",
+        "data"
+      ],
+      "additionalProperties": false,
+      "description": "A creditor requested an inbox reminder for a current suggested payment."
+    },
+    {
+      "type": "object",
+      "properties": {
+        "id": {
+          "type": "string",
+          "format": "uuid"
+        },
+        "type": {
           "const": "settlement.confirmed"
         },
         "version": {
@@ -1885,6 +1955,76 @@
           "format": "uuid"
         },
         "type": {
+          "const": "location.arrival"
+        },
+        "version": {
+          "const": 1
+        },
+        "source": {
+          "const": "location"
+        },
+        "occurredAt": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "subject": {
+          "type": "string",
+          "format": "uuid"
+        },
+        "requestId": {
+          "type": "string",
+          "minLength": 1
+        },
+        "data": {
+          "type": "object",
+          "properties": {
+            "groupId": {
+              "type": "string",
+              "format": "uuid"
+            },
+            "shareId": {
+              "type": "string",
+              "format": "uuid"
+            },
+            "alertId": {
+              "type": "string",
+              "format": "uuid"
+            },
+            "arrivedUserId": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          "required": [
+            "groupId",
+            "shareId",
+            "alertId",
+            "arrivedUserId"
+          ],
+          "additionalProperties": false
+        }
+      },
+      "required": [
+        "id",
+        "type",
+        "version",
+        "source",
+        "occurredAt",
+        "subject",
+        "requestId",
+        "data"
+      ],
+      "additionalProperties": false,
+      "description": "location.events -> Notifications handoff metadata only; no coordinates or destination"
+    },
+    {
+      "type": "object",
+      "properties": {
+        "id": {
+          "type": "string",
+          "format": "uuid"
+        },
+        "type": {
           "const": "media.folder.changed"
         },
         "version": {
@@ -2107,6 +2247,105 @@
       ],
       "additionalProperties": false,
       "description": "events.events -> Realtime snapshot invalidation"
+    },
+    {
+      "type": "object",
+      "properties": {
+        "id": {
+          "type": "string",
+          "format": "uuid"
+        },
+        "type": {
+          "const": "poll.closed"
+        },
+        "version": {
+          "const": 1
+        },
+        "source": {
+          "const": "events"
+        },
+        "occurredAt": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "subject": {
+          "type": "string",
+          "format": "uuid"
+        },
+        "requestId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 200
+        },
+        "data": {
+          "type": "object",
+          "properties": {
+            "groupId": {
+              "type": "string",
+              "format": "uuid"
+            },
+            "pollId": {
+              "type": "string",
+              "format": "uuid"
+            },
+            "closedAt": {
+              "type": "string",
+              "format": "date-time"
+            },
+            "result": {
+              "type": "string",
+              "enum": [
+                "winner",
+                "tie",
+                "no_votes"
+              ]
+            },
+            "winnerOptionId": {
+              "anyOf": [
+                {
+                  "type": "string",
+                  "format": "uuid"
+                },
+                {
+                  "type": "null"
+                }
+              ]
+            },
+            "closedBy": {
+              "anyOf": [
+                {
+                  "type": "string",
+                  "format": "uuid"
+                },
+                {
+                  "type": "null"
+                }
+              ]
+            }
+          },
+          "required": [
+            "groupId",
+            "pollId",
+            "closedAt",
+            "result",
+            "winnerOptionId",
+            "closedBy"
+          ],
+          "additionalProperties": false
+        }
+      },
+      "required": [
+        "id",
+        "type",
+        "version",
+        "source",
+        "occurredAt",
+        "subject",
+        "requestId",
+        "data"
+      ],
+      "additionalProperties": false,
+      "description": "events.events -> Realtime snapshot invalidation and future inbox delivery"
     }
   ],
   "examples": [
@@ -2467,6 +2706,53 @@
       "data": {
         "groupId": "00000000-0000-4000-8000-000000000001",
         "pollId": "00000000-0000-4000-8000-000000000002"
+      }
+    },
+    {
+      "id": "00000000-0000-4000-8000-000000000122",
+      "type": "location.arrival",
+      "version": 1,
+      "source": "location",
+      "occurredAt": "2027-01-15T12:00:00Z",
+      "subject": "00000000-0000-4000-8000-000000000122",
+      "requestId": "demo-123",
+      "data": {
+        "groupId": "00000000-0000-4000-8000-000000000123",
+        "shareId": "00000000-0000-4000-8000-000000000124",
+        "alertId": "00000000-0000-4000-8000-000000000122",
+        "arrivedUserId": "00000000-0000-4000-8000-000000000125"
+      }
+    },
+    {
+      "id": "00000000-0000-4000-8000-000000000104",
+      "type": "poll.closed",
+      "version": 1,
+      "source": "events",
+      "occurredAt": "2027-01-15T12:00:00Z",
+      "subject": "00000000-0000-4000-8000-000000000001",
+      "requestId": "demo-closed",
+      "data": {
+        "groupId": "00000000-0000-4000-8000-000000000002",
+        "pollId": "00000000-0000-4000-8000-000000000001",
+        "closedAt": "2027-01-15T12:00:00Z",
+        "result": "winner",
+        "winnerOptionId": "00000000-0000-4000-8000-000000000003",
+        "closedBy": null
+      }
+    },
+    {
+      "id": "00000000-0000-4000-8000-000000000112",
+      "type": "expense.reminder_requested",
+      "version": 1,
+      "source": "expenses",
+      "occurredAt": "2027-01-15T12:00:00Z",
+      "subject": "00000000-0000-4000-8000-000000000003",
+      "requestId": "demo-123",
+      "data": {
+        "groupId": "00000000-0000-4000-8000-000000000001",
+        "reminderId": "00000000-0000-4000-8000-000000000003",
+        "senderId": "00000000-0000-4000-8000-000000000004",
+        "recipientId": "00000000-0000-4000-8000-000000000005"
       }
     }
   ]

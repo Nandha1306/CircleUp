@@ -1,4 +1,12 @@
-import React, { createContext, useContext, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
+import React, {
+  createContext,
+  useContext,
+  useEffect,
+  useMemo,
+  useRef,
+  useState,
+  type ReactNode,
+} from 'react';
 import { createPortal } from 'react-dom';
 import { WorkspaceNavigation } from '../../../packages/browser/Workspace';
 import { createCallApi } from '../../../packages/calls-ui/api';
@@ -8,6 +16,7 @@ import type { MemberSessionAccess } from '../../../packages/member-ui/session';
 import { ConditionalSnapshots } from '../../../packages/realtime-client/snapshots';
 import { createWebClient } from '../../../packages/realtime-client/web';
 
+/** The shared ringing state and actions. */
 interface Ringing {
   ringing: RingingCall[];
   inCall: boolean;
@@ -28,12 +37,20 @@ const CallRinging = createContext<Ringing | undefined>(undefined);
 export const useCallRinging = () => useContext(CallRinging);
 
 /** Watch all circles of the signed-in member for incoming calls. */
-export function CallRingingProvider({ session, feed, children }: {
+export function CallRingingProvider({
+  session,
+  feed,
+  children,
+}: {
   session: MemberSessionAccess;
   feed: { origin: string; socketUrl: string };
   children: ReactNode;
 }) {
-  const [state, setState] = useState<{ ringing: RingingCall[]; inCall: boolean }>({ ringing: [], inCall: false });
+  const [state, setState] = useState<{ ringing: RingingCall[]; inCall: boolean }>({
+    ringing: [],
+    inCall: false,
+  });
+
   const [answering, setAnswering] = useState<Ringing['answering']>();
   const ringer = useRef<Ringer | undefined>(undefined);
   const identity = session.identity;
@@ -43,52 +60,70 @@ export function CallRingingProvider({ session, feed, children }: {
 
     const snapshots = new ConditionalSnapshots();
     const origin = import.meta.env.VITE_CALLS_ORIGIN ?? '';
+
     const next = new Ringer({
       selfId: identity.userId,
       active: (groupId, signal) => createCallApi({ origin, groupId, session }).active(signal),
-      circles: async signal => (await snapshots.json<{ items: Circle[] }>(
-        (import.meta.env.VITE_GROUPS_ORIGIN ?? '') + '/v1/groups',
-        { signal, credentials: 'omit', headers: { Authorization: 'Bearer ' + (await session.access(signal)) } },
-      )).items,
-      feed: ({ changed, denied }) => createWebClient({
-        actorKey: identity.userId + '/' + identity.sessionId,
-        apiOrigin: feed.origin,
-        socketUrl: feed.socketUrl,
-        token: signal => session.access(signal),
-        // The read itself updates the ringer, so there is nothing left to apply.
-        snapshot: changed,
-        apply: () => {},
-        clear: () => {},
-        state: status => { if (status === 'denied') denied(); },
-      }),
+      circles: async signal =>
+        (
+          await snapshots.json<{ items: Circle[] }>(
+            (import.meta.env.VITE_GROUPS_ORIGIN ?? '') + '/v1/groups',
+            {
+              signal,
+              credentials: 'omit',
+              headers: { Authorization: 'Bearer ' + (await session.access(signal)) },
+            },
+          )
+        ).items,
+      feed: ({ changed, denied }) =>
+        createWebClient({
+          actorKey: identity.userId + '/' + identity.sessionId,
+          apiOrigin: feed.origin,
+          socketUrl: feed.socketUrl,
+          token: signal => session.access(signal),
+          // The read itself updates the ringer, so there is nothing left to apply.
+          snapshot: changed,
+          apply: () => {},
+          clear: () => {},
+          state: status => {
+            if (status === 'denied') denied();
+          },
+        }),
       update: (ringing, inCall) => setState({ ringing, inCall }),
     });
+
     ringer.current = next;
     next.start();
 
     return () => next.close();
   }, [session, identity?.userId, identity?.sessionId, feed.origin, feed.socketUrl]);
 
-  const value = useMemo<Ringing>(() => ({
-    ...state,
-    answering,
-    joinStarted: (groupId, callId) => {
-      ringer.current?.handle(callId);
-      setAnswering({ groupId, callId });
-    },
-    answer: ({ circle, call }) => {
-      ringer.current?.handle(call.id);
-      setAnswering({ groupId: circle.id, callId: call.id });
-    },
-    decline: ({ circle, call }) => {
-      ringer.current?.handle(call.id);
-      // If this fails the call still stays quiet here; only other devices keep ringing.
-      void createCallApi({ origin: import.meta.env.VITE_CALLS_ORIGIN ?? '', groupId: circle.id, session })
-        .decline(call.id).catch(() => {});
-    },
-    handled: callId => ringer.current?.handle(callId),
-    answered: () => setAnswering(undefined),
-  }), [state, answering, session]);
+  // The actions used by the ringing bar and by the circle screen.
+  const value = useMemo<Ringing>(
+    () => ({
+      ...state,
+      answering,
+      joinStarted: (groupId, callId) => {
+        ringer.current?.handle(callId);
+        setAnswering({ groupId, callId });
+      },
+      answer: ({ circle, call }) => {
+        ringer.current?.handle(call.id);
+        setAnswering({ groupId: circle.id, callId: call.id });
+      },
+      decline: ({ circle, call }) => {
+        ringer.current?.handle(call.id);
+
+        // If this fails the call still stays quiet here; only other devices keep ringing.
+        void createCallApi({ origin: import.meta.env.VITE_CALLS_ORIGIN ?? '', groupId: circle.id, session })
+          .decline(call.id)
+          .catch(() => {});
+      },
+      handled: callId => ringer.current?.handle(callId),
+      answered: () => setAnswering(undefined),
+    }),
+    [state, answering, session],
+  );
 
   return <CallRinging.Provider value={value}>{children}</CallRinging.Provider>;
 }

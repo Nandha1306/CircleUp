@@ -150,6 +150,189 @@
         }
       }
     },
+    "/auth/export": {
+      "get": {
+        "operationId": "exportIdentityData",
+        "summary": "Download the authenticated member's Identity data",
+        "tags": [
+          "Identity"
+        ],
+        "x-upstream-port": 8101,
+        "description": "Same live-session check and client transport as GET /auth/profile. Returns only this member's profile (including dateOfBirth as YYYY-MM-DD), session times without session ids or credentials, and answered parent links without the other person's id or email. Unanswered incoming parent-link requests are omitted. Waiting teen tokens are refused. Responses are no-store.",
+        "security": [
+          {
+            "bearerAuth": []
+          },
+          {
+            "webSession": []
+          }
+        ],
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/ProfileClient"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Own Identity data export; Cache-Control: no-store",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "additionalProperties": false,
+                  "required": [
+                    "profile",
+                    "sessions",
+                    "parentLinks"
+                  ],
+                  "properties": {
+                    "profile": {
+                      "type": "object",
+                      "additionalProperties": false,
+                      "required": [
+                        "id",
+                        "email",
+                        "displayName",
+                        "dateOfBirth",
+                        "region",
+                        "consentVersion",
+                        "createdAt",
+                        "teacher"
+                      ],
+                      "properties": {
+                        "id": {
+                          "type": "string",
+                          "format": "uuid"
+                        },
+                        "email": {
+                          "type": "string",
+                          "format": "email"
+                        },
+                        "displayName": {
+                          "type": "string"
+                        },
+                        "dateOfBirth": {
+                          "type": "string",
+                          "format": "date"
+                        },
+                        "region": {
+                          "type": "string",
+                          "pattern": "^[A-Z]{2}$"
+                        },
+                        "consentVersion": {
+                          "type": "string"
+                        },
+                        "createdAt": {
+                          "type": "string",
+                          "format": "date-time"
+                        },
+                        "teacher": {
+                          "type": "boolean"
+                        }
+                      }
+                    },
+                    "sessions": {
+                      "type": "array",
+                      "items": {
+                        "type": "object",
+                        "additionalProperties": false,
+                        "required": [
+                          "createdAt",
+                          "expiresAt",
+                          "revokedAt"
+                        ],
+                        "properties": {
+                          "createdAt": {
+                            "type": "string",
+                            "format": "date-time"
+                          },
+                          "expiresAt": {
+                            "type": "string",
+                            "format": "date-time"
+                          },
+                          "revokedAt": {
+                            "type": [
+                              "string",
+                              "null"
+                            ],
+                            "format": "date-time"
+                          }
+                        }
+                      }
+                    },
+                    "parentLinks": {
+                      "type": "array",
+                      "items": {
+                        "type": "object",
+                        "additionalProperties": false,
+                        "required": [
+                          "role",
+                          "status",
+                          "createdAt",
+                          "endedAt"
+                        ],
+                        "properties": {
+                          "role": {
+                            "type": "string",
+                            "enum": [
+                              "teen",
+                              "parent"
+                            ]
+                          },
+                          "status": {
+                            "type": "string"
+                          },
+                          "createdAt": {
+                            "type": "string",
+                            "format": "date-time"
+                          },
+                          "endedAt": {
+                            "type": [
+                              "string",
+                              "null"
+                            ],
+                            "format": "date-time"
+                          }
+                        }
+                      }
+                    }
+                  }
+                },
+                "example": {
+                  "profile": {
+                    "id": "00000000-0000-4000-8000-000000000001",
+                    "email": "ana@example.org",
+                    "displayName": "Ana",
+                    "dateOfBirth": "2000-01-01",
+                    "region": "IN",
+                    "consentVersion": "v1",
+                    "createdAt": "2026-12-20T09:00:00.000Z",
+                    "teacher": false
+                  },
+                  "sessions": [
+                    {
+                      "createdAt": "2026-12-24T09:00:00.000Z",
+                      "expiresAt": "2027-01-23T09:00:00.000Z",
+                      "revokedAt": null
+                    }
+                  ],
+                  "parentLinks": []
+                }
+              }
+            }
+          },
+          "401": {
+            "$ref": "#/components/responses/Error401"
+          },
+          "429": {
+            "$ref": "#/components/responses/Error429"
+          },
+          "503": {
+            "$ref": "#/components/responses/Error503"
+          }
+        }
+      }
+    },
     "/auth/guardianship": {
       "get": {
         "operationId": "getGuardianship",
@@ -947,7 +1130,7 @@
         "x-use-cases": [
           "UC-02"
         ],
-        "description": "Creates the owner membership and email invitations atomically. Recipients must accept under the current joining policy. Email delivery is not performed. The roster is an email list, not a school-role or guardian authorization.",
+        "description": "Creates the owner membership and email invitations atomically. A circle created by a teacher becomes a school class. Recipients must accept under the current joining policy. Email delivery is not performed. The roster is an email list, not a guardian authorization.",
         "requestBody": {
           "required": true,
           "content": {
@@ -1692,6 +1875,267 @@
         }
       }
     },
+    "/groups/classes": {
+      "get": {
+        "operationId": "listClasses",
+        "summary": "List school classes I own and student join progress",
+        "tags": [
+          "Groups"
+        ],
+        "x-upstream-port": 8102,
+        "description": "Only for accounts currently marked as teachers in Identity; everyone else receives 403. Lists active school classes owned by the caller with one status per invited email address. Birth dates, parent links and student user ids are never returned. Responses are no-store.",
+        "responses": {
+          "200": {
+            "description": "School classes owned by the caller",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "additionalProperties": false,
+                  "required": [
+                    "items"
+                  ],
+                  "properties": {
+                    "items": {
+                      "type": "array",
+                      "items": {
+                        "type": "object",
+                        "additionalProperties": false,
+                        "required": [
+                          "id",
+                          "name",
+                          "status",
+                          "memberCount",
+                          "students"
+                        ],
+                        "properties": {
+                          "id": {
+                            "type": "string",
+                            "format": "uuid"
+                          },
+                          "name": {
+                            "type": "string"
+                          },
+                          "status": {
+                            "type": "string",
+                            "enum": [
+                              "forming",
+                              "active",
+                              "disabled"
+                            ]
+                          },
+                          "memberCount": {
+                            "type": "integer",
+                            "minimum": 1
+                          },
+                          "students": {
+                            "type": "array",
+                            "items": {
+                              "type": "object",
+                              "additionalProperties": false,
+                              "required": [
+                                "email",
+                                "status"
+                              ],
+                              "properties": {
+                                "email": {
+                                  "type": "string",
+                                  "format": "email"
+                                },
+                                "displayName": {
+                                  "type": "string"
+                                },
+                                "status": {
+                                  "type": "string",
+                                  "enum": [
+                                    "invited",
+                                    "expired",
+                                    "declined",
+                                    "joined",
+                                    "waiting_for_parent",
+                                    "left"
+                                  ]
+                                }
+                              }
+                            }
+                          }
+                        }
+                      }
+                    }
+                  }
+                },
+                "example": {
+                  "items": [
+                    {
+                      "id": "00000000-0000-4000-8000-000000000003",
+                      "name": "Class A",
+                      "status": "active",
+                      "memberCount": 2,
+                      "students": [
+                        {
+                          "email": "ana@example.org",
+                          "displayName": "Ana",
+                          "status": "joined"
+                        },
+                        {
+                          "email": "bob@example.org",
+                          "status": "invited"
+                        }
+                      ]
+                    }
+                  ]
+                }
+              }
+            }
+          },
+          "401": {
+            "$ref": "#/components/responses/Error401"
+          },
+          "403": {
+            "$ref": "#/components/responses/Error403"
+          },
+          "503": {
+            "$ref": "#/components/responses/Error503"
+          }
+        }
+      }
+    },
+    "/groups/export": {
+      "get": {
+        "operationId": "exportGroupsData",
+        "summary": "Download the authenticated member's Groups data",
+        "tags": [
+          "Groups"
+        ],
+        "x-upstream-port": 8102,
+        "description": "Returns only this member's circle memberships (including left and removed) and own join-approval requests without other people's ids or invitation tokens. Responses are no-store.",
+        "responses": {
+          "200": {
+            "description": "Own Groups data export; Cache-Control: no-store",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "additionalProperties": false,
+                  "required": [
+                    "circles",
+                    "joinRequests"
+                  ],
+                  "properties": {
+                    "circles": {
+                      "type": "array",
+                      "items": {
+                        "type": "object",
+                        "additionalProperties": false,
+                        "required": [
+                          "id",
+                          "name",
+                          "role",
+                          "status",
+                          "joinedAt"
+                        ],
+                        "properties": {
+                          "id": {
+                            "type": "string",
+                            "format": "uuid"
+                          },
+                          "name": {
+                            "type": "string"
+                          },
+                          "role": {
+                            "type": "string",
+                            "enum": [
+                              "owner",
+                              "member"
+                            ]
+                          },
+                          "status": {
+                            "type": "string",
+                            "enum": [
+                              "active",
+                              "left",
+                              "removed"
+                            ]
+                          },
+                          "joinedAt": {
+                            "type": "string",
+                            "format": "date-time"
+                          }
+                        }
+                      }
+                    },
+                    "joinRequests": {
+                      "type": "array",
+                      "items": {
+                        "type": "object",
+                        "additionalProperties": false,
+                        "required": [
+                          "circleName",
+                          "status",
+                          "createdAt",
+                          "expiresAt",
+                          "decidedAt"
+                        ],
+                        "properties": {
+                          "circleName": {
+                            "type": "string"
+                          },
+                          "status": {
+                            "type": "string",
+                            "enum": [
+                              "pending",
+                              "approved",
+                              "declined",
+                              "expired"
+                            ]
+                          },
+                          "createdAt": {
+                            "type": "string",
+                            "format": "date-time"
+                          },
+                          "expiresAt": {
+                            "type": "string",
+                            "format": "date-time"
+                          },
+                          "decidedAt": {
+                            "type": [
+                              "string",
+                              "null"
+                            ],
+                            "format": "date-time"
+                          }
+                        }
+                      }
+                    }
+                  }
+                },
+                "example": {
+                  "circles": [
+                    {
+                      "id": "00000000-0000-4000-8000-000000000003",
+                      "name": "Weekend crew",
+                      "role": "member",
+                      "status": "active",
+                      "joinedAt": "2026-12-20T10:00:00.000Z"
+                    }
+                  ],
+                  "joinRequests": []
+                }
+              }
+            }
+          },
+          "401": {
+            "$ref": "#/components/responses/Error401"
+          },
+          "429": {
+            "$ref": "#/components/responses/Error429"
+          },
+          "503": {
+            "$ref": "#/components/responses/Error503"
+          }
+        }
+      }
+    },
     "/groups/{groupId}/members/{userId}": {
       "delete": {
         "operationId": "removeMember",
@@ -2064,7 +2508,11 @@
                 "$ref": "#/components/schemas/ShareInput"
               },
               "example": {
-                "durationSeconds": 900
+                "durationSeconds": 900,
+                "arrivalAlert": {
+                  "pinId": "00000000-0000-4000-8000-000000000004",
+                  "consent": true
+                }
               }
             }
           }
@@ -2108,7 +2556,7 @@
             "$ref": "#/components/responses/Error503"
           }
         },
-        "description": "Ignore older sequences. Repeated sequences are safe. Reject stopped shares.",
+        "description": "Ignore older sequences. Repeated sequences are safe. Reject stopped shares. Arrival alerts evaluate only points captured within the last 60 seconds, not in the future, with accuracyMeters present and at most 50m; distance plus accuracy must be at most 100m. These checks do not change sharing for sessions without an alert.",
         "parameters": [
           {
             "name": "groupId",
@@ -2203,6 +2651,57 @@
             },
             "required": true,
             "example": "00000000-0000-4000-8000-000000000004"
+          }
+        ]
+      }
+    },
+    "/groups/{groupId}/location/shares/{shareId}/arrival-alert": {
+      "delete": {
+        "operationId": "revokeArrivalAlertConsent",
+        "summary": "Revoke arrival-alert consent",
+        "description": "Stops future arrival-alert evaluation without stopping the timed Location share. Any pending inbox handoff must recheck current eligibility before insertion.",
+        "tags": [
+          "Location"
+        ],
+        "x-upstream-port": 8105,
+        "responses": {
+          "204": {
+            "description": "Consent revoked; the Location share remains active"
+          },
+          "400": {
+            "$ref": "#/components/responses/Error400"
+          },
+          "401": {
+            "$ref": "#/components/responses/Error401"
+          },
+          "403": {
+            "$ref": "#/components/responses/Error403"
+          },
+          "404": {
+            "$ref": "#/components/responses/Error404"
+          },
+          "503": {
+            "$ref": "#/components/responses/Error503"
+          }
+        },
+        "parameters": [
+          {
+            "name": "groupId",
+            "in": "path",
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            },
+            "required": true
+          },
+          {
+            "name": "shareId",
+            "in": "path",
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            },
+            "required": true
           }
         ]
       }
@@ -2382,6 +2881,253 @@
                 "longitude": 77.59
               }
             }
+          }
+        }
+      }
+    },
+    "/location/export": {
+      "get": {
+        "operationId": "exportLocationData",
+        "summary": "Download the authenticated member's Location data",
+        "tags": [
+          "Location"
+        ],
+        "x-upstream-port": 8105,
+        "description": "Returns only this member's own shares, unexpired points from live shares, unexpired pins and consented arrival-alert destination snapshots. Only coordinate, time, accuracy and label fields are copied from stored JSON objects. This authenticated export is the only added response containing the alert's saved destination coordinates. Responses are no-store.",
+        "responses": {
+          "200": {
+            "description": "Own Location data export; Cache-Control: no-store",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "additionalProperties": false,
+                  "required": [
+                    "shares",
+                    "currentPoints",
+                    "pins",
+                    "arrivalAlerts"
+                  ],
+                  "properties": {
+                    "shares": {
+                      "type": "array",
+                      "items": {
+                        "type": "object",
+                        "additionalProperties": false,
+                        "required": [
+                          "id",
+                          "circleId",
+                          "endsAt",
+                          "stopped"
+                        ],
+                        "properties": {
+                          "id": {
+                            "type": "string",
+                            "format": "uuid"
+                          },
+                          "circleId": {
+                            "type": "string",
+                            "format": "uuid"
+                          },
+                          "endsAt": {
+                            "type": "string",
+                            "format": "date-time"
+                          },
+                          "stopped": {
+                            "type": "boolean"
+                          }
+                        }
+                      }
+                    },
+                    "currentPoints": {
+                      "type": "array",
+                      "items": {
+                        "type": "object",
+                        "additionalProperties": false,
+                        "required": [
+                          "shareId",
+                          "position",
+                          "expiresAt"
+                        ],
+                        "properties": {
+                          "shareId": {
+                            "type": "string",
+                            "format": "uuid"
+                          },
+                          "position": {
+                            "type": "object",
+                            "additionalProperties": false,
+                            "required": [
+                              "latitude",
+                              "longitude",
+                              "capturedAt"
+                            ],
+                            "properties": {
+                              "latitude": {
+                                "type": "number"
+                              },
+                              "longitude": {
+                                "type": "number"
+                              },
+                              "capturedAt": {
+                                "type": "string",
+                                "format": "date-time"
+                              },
+                              "accuracyMeters": {
+                                "type": "number"
+                              }
+                            }
+                          },
+                          "expiresAt": {
+                            "type": "string",
+                            "format": "date-time"
+                          }
+                        }
+                      }
+                    },
+                    "pins": {
+                      "type": "array",
+                      "items": {
+                        "type": "object",
+                        "additionalProperties": false,
+                        "required": [
+                          "id",
+                          "circleId",
+                          "position",
+                          "expiresAt"
+                        ],
+                        "properties": {
+                          "id": {
+                            "type": "string",
+                            "format": "uuid"
+                          },
+                          "circleId": {
+                            "type": "string",
+                            "format": "uuid"
+                          },
+                          "position": {
+                            "type": "object",
+                            "additionalProperties": false,
+                            "required": [
+                              "latitude",
+                              "longitude"
+                            ],
+                            "properties": {
+                              "latitude": {
+                                "type": "number"
+                              },
+                              "longitude": {
+                                "type": "number"
+                              },
+                              "label": {
+                                "type": "string"
+                              }
+                            }
+                          },
+                          "expiresAt": {
+                            "type": "string",
+                            "format": "date-time"
+                          }
+                        }
+                      },
+                      "arrivalAlerts": {
+                        "type": "array",
+                        "items": {
+                          "type": "object",
+                          "required": [
+                            "shareId",
+                            "circleId",
+                            "pinId",
+                            "destination",
+                            "destinationLabel",
+                            "consentedAt"
+                          ],
+                          "additionalProperties": false,
+                          "properties": {
+                            "shareId": {
+                              "type": "string",
+                              "format": "uuid"
+                            },
+                            "circleId": {
+                              "type": "string",
+                              "format": "uuid"
+                            },
+                            "pinId": {
+                              "type": "string",
+                              "format": "uuid"
+                            },
+                            "destination": {
+                              "type": "object",
+                              "required": [
+                                "latitude",
+                                "longitude"
+                              ],
+                              "additionalProperties": false,
+                              "properties": {
+                                "latitude": {
+                                  "type": "number"
+                                },
+                                "longitude": {
+                                  "type": "number"
+                                }
+                              }
+                            },
+                            "destinationLabel": {
+                              "type": "string"
+                            },
+                            "consentedAt": {
+                              "type": "string",
+                              "format": "date-time"
+                            },
+                            "reachedAt": {
+                              "type": "string",
+                              "format": "date-time"
+                            },
+                            "revokedAt": {
+                              "type": "string",
+                              "format": "date-time"
+                            }
+                          }
+                        }
+                      }
+                    }
+                  }
+                },
+                "example": {
+                  "shares": [
+                    {
+                      "id": "00000000-0000-4000-8000-000000000004",
+                      "circleId": "00000000-0000-4000-8000-000000000003",
+                      "endsAt": "2027-01-16T12:00:00.000Z",
+                      "stopped": false
+                    }
+                  ],
+                  "currentPoints": [],
+                  "arrivalAlerts": [],
+                  "pins": [
+                    {
+                      "id": "00000000-0000-4000-8000-000000000005",
+                      "circleId": "00000000-0000-4000-8000-000000000003",
+                      "position": {
+                        "latitude": 12.97,
+                        "longitude": 77.59,
+                        "label": "Park gate"
+                      },
+                      "expiresAt": "2027-01-16T12:00:00.000Z"
+                    }
+                  ]
+                }
+              }
+            }
+          },
+          "401": {
+            "$ref": "#/components/responses/Error401"
+          },
+          "429": {
+            "$ref": "#/components/responses/Error429"
+          },
+          "503": {
+            "$ref": "#/components/responses/Error503"
           }
         }
       }
@@ -3011,6 +3757,286 @@
         ]
       }
     },
+    "/media/export": {
+      "get": {
+        "operationId": "exportMediaData",
+        "summary": "Download metadata for the authenticated member's photos",
+        "tags": [
+          "Media"
+        ],
+        "x-upstream-port": 8106,
+        "description": "Lists metadata for non-deleted photos uploaded by the caller. Image files, object keys and upload tokens are never included. Responses are no-store.",
+        "responses": {
+          "200": {
+            "description": "Own Media metadata export; Cache-Control: no-store",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "additionalProperties": false,
+                  "required": [
+                    "photos"
+                  ],
+                  "properties": {
+                    "photos": {
+                      "type": "array",
+                      "items": {
+                        "type": "object",
+                        "additionalProperties": false,
+                        "required": [
+                          "id",
+                          "circleId",
+                          "bytes",
+                          "contentType",
+                          "caption",
+                          "status",
+                          "createdAt"
+                        ],
+                        "properties": {
+                          "id": {
+                            "type": "string",
+                            "format": "uuid"
+                          },
+                          "circleId": {
+                            "type": "string",
+                            "format": "uuid"
+                          },
+                          "bytes": {
+                            "type": "integer",
+                            "minimum": 1
+                          },
+                          "contentType": {
+                            "type": "string",
+                            "enum": [
+                              "image/jpeg",
+                              "image/png",
+                              "image/webp"
+                            ]
+                          },
+                          "caption": {
+                            "type": [
+                              "string",
+                              "null"
+                            ]
+                          },
+                          "status": {
+                            "type": "string",
+                            "enum": [
+                              "reserved",
+                              "expired",
+                              "submitted",
+                              "ready",
+                              "rejected"
+                            ]
+                          },
+                          "createdAt": {
+                            "type": "string",
+                            "format": "date-time"
+                          }
+                        }
+                      }
+                    }
+                  }
+                },
+                "example": {
+                  "photos": [
+                    {
+                      "id": "00000000-0000-4000-8000-000000000004",
+                      "circleId": "00000000-0000-4000-8000-000000000003",
+                      "bytes": 245760,
+                      "contentType": "image/jpeg",
+                      "caption": "Picnic lunch",
+                      "status": "ready",
+                      "createdAt": "2026-12-20T12:00:00.000Z"
+                    }
+                  ]
+                }
+              }
+            }
+          },
+          "401": {
+            "$ref": "#/components/responses/Error401"
+          },
+          "429": {
+            "$ref": "#/components/responses/Error429"
+          },
+          "503": {
+            "$ref": "#/components/responses/Error503"
+          }
+        }
+      }
+    },
+    "/expenses/export": {
+      "get": {
+        "operationId": "exportExpensesData",
+        "summary": "Download the authenticated member's Expenses data",
+        "tags": [
+          "Expenses"
+        ],
+        "x-upstream-port": 8108,
+        "description": "Returns expenses this member created, paid or shared in, plus repayments sent or received. Other people's user ids and retry keys are omitted. Money is returned as integer minor-unit strings. Responses are no-store.",
+        "responses": {
+          "200": {
+            "description": "Own Expenses data export; Cache-Control: no-store",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "additionalProperties": false,
+                  "required": [
+                    "expenses",
+                    "repayments"
+                  ],
+                  "properties": {
+                    "expenses": {
+                      "type": "array",
+                      "items": {
+                        "type": "object",
+                        "additionalProperties": false,
+                        "required": [
+                          "id",
+                          "circleId",
+                          "description",
+                          "total",
+                          "currency",
+                          "createdAt",
+                          "paidByMe",
+                          "createdByMe",
+                          "myShare"
+                        ],
+                        "properties": {
+                          "id": {
+                            "type": "string",
+                            "format": "uuid"
+                          },
+                          "circleId": {
+                            "type": "string",
+                            "format": "uuid"
+                          },
+                          "description": {
+                            "type": "string"
+                          },
+                          "total": {
+                            "type": "string",
+                            "pattern": "^[1-9][0-9]{0,17}$"
+                          },
+                          "currency": {
+                            "type": "string",
+                            "pattern": "^[A-Z]{3}$"
+                          },
+                          "createdAt": {
+                            "type": "string",
+                            "format": "date-time"
+                          },
+                          "paidByMe": {
+                            "type": "boolean"
+                          },
+                          "createdByMe": {
+                            "type": "boolean"
+                          },
+                          "myShare": {
+                            "type": [
+                              "string",
+                              "null"
+                            ],
+                            "pattern": "^(0|[1-9][0-9]{0,17})$"
+                          }
+                        }
+                      }
+                    },
+                    "repayments": {
+                      "type": "array",
+                      "items": {
+                        "type": "object",
+                        "additionalProperties": false,
+                        "required": [
+                          "id",
+                          "circleId",
+                          "currency",
+                          "amount",
+                          "direction",
+                          "status",
+                          "createdAt",
+                          "confirmedAt"
+                        ],
+                        "properties": {
+                          "id": {
+                            "type": "string",
+                            "format": "uuid"
+                          },
+                          "circleId": {
+                            "type": "string",
+                            "format": "uuid"
+                          },
+                          "currency": {
+                            "type": "string",
+                            "pattern": "^[A-Z]{3}$"
+                          },
+                          "amount": {
+                            "type": "string",
+                            "pattern": "^[1-9][0-9]{0,17}$"
+                          },
+                          "direction": {
+                            "type": "string",
+                            "enum": [
+                              "paid",
+                              "received"
+                            ]
+                          },
+                          "status": {
+                            "type": "string",
+                            "enum": [
+                              "pending",
+                              "confirmed"
+                            ]
+                          },
+                          "createdAt": {
+                            "type": "string",
+                            "format": "date-time"
+                          },
+                          "confirmedAt": {
+                            "type": [
+                              "string",
+                              "null"
+                            ],
+                            "format": "date-time"
+                          }
+                        }
+                      }
+                    }
+                  }
+                },
+                "example": {
+                  "expenses": [
+                    {
+                      "id": "00000000-0000-4000-8000-000000000007",
+                      "circleId": "00000000-0000-4000-8000-000000000003",
+                      "description": "Lunch",
+                      "total": "1000",
+                      "currency": "INR",
+                      "createdAt": "2026-12-20T12:00:00.000Z",
+                      "paidByMe": true,
+                      "createdByMe": true,
+                      "myShare": "500"
+                    }
+                  ],
+                  "repayments": []
+                }
+              }
+            }
+          },
+          "401": {
+            "$ref": "#/components/responses/Error401"
+          },
+          "429": {
+            "$ref": "#/components/responses/Error429"
+          },
+          "503": {
+            "$ref": "#/components/responses/Error503"
+          }
+        }
+      }
+    },
     "/groups/{groupId}/expenses": {
       "post": {
         "operationId": "createExpense",
@@ -3192,6 +4218,214 @@
             "$ref": "#/components/parameters/Limit"
           }
         ]
+      }
+    },
+    "/groups/{groupId}/expenses/{expenseId}": {
+      "put": {
+        "operationId": "updateExpense",
+        "summary": "Edit an unlocked expense",
+        "description": "Only the expense creator or circle owner may edit. Rejected with 409 EXPENSE_LOCKED once any later pending or confirmed settlement exists in the circle.",
+        "tags": [
+          "Expenses"
+        ],
+        "x-upstream-port": 8108,
+        "x-use-cases": [
+          "APP-US-032"
+        ],
+        "parameters": [
+          {
+            "name": "groupId",
+            "in": "path",
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            },
+            "required": true,
+            "example": "00000000-0000-4000-8000-000000000003"
+          },
+          {
+            "name": "expenseId",
+            "in": "path",
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            },
+            "required": true,
+            "example": "00000000-0000-4000-8000-000000000007"
+          },
+          {
+            "$ref": "#/components/parameters/IdempotencyKey"
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ExpenseInput"
+              },
+              "example": {
+                "description": "Lunch updated",
+                "payerId": "00000000-0000-4000-8000-000000000001",
+                "totalMinor": "1200",
+                "split": {
+                  "mode": "equal",
+                  "userIds": [
+                    "00000000-0000-4000-8000-000000000001",
+                    "00000000-0000-4000-8000-000000000002"
+                  ]
+                }
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Updated",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Expense"
+                },
+                "example": {
+                  "id": "00000000-0000-4000-8000-000000000007",
+                  "actorId": "00000000-0000-4000-8000-000000000001",
+                  "description": "Lunch updated",
+                  "payerId": "00000000-0000-4000-8000-000000000001",
+                  "totalMinor": "1200",
+                  "currency": "INR",
+                  "shares": [
+                    {
+                      "userId": "00000000-0000-4000-8000-000000000001",
+                      "amountMinor": "600"
+                    },
+                    {
+                      "userId": "00000000-0000-4000-8000-000000000002",
+                      "amountMinor": "600"
+                    }
+                  ],
+                  "createdAt": "2027-01-15T12:00:00Z",
+                  "updatedAt": "2027-01-15T12:05:00Z",
+                  "deletedAt": null,
+                  "locked": false
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/Error400"
+          },
+          "401": {
+            "$ref": "#/components/responses/Error401"
+          },
+          "403": {
+            "$ref": "#/components/responses/Error403"
+          },
+          "404": {
+            "$ref": "#/components/responses/Error404"
+          },
+          "409": {
+            "$ref": "#/components/responses/Error409"
+          },
+          "429": {
+            "$ref": "#/components/responses/Error429"
+          },
+          "503": {
+            "$ref": "#/components/responses/Error503"
+          }
+        }
+      },
+      "delete": {
+        "operationId": "deleteExpense",
+        "summary": "Soft-delete an unlocked expense",
+        "description": "Only the expense creator or circle owner may delete. Retains the expense in history with deletedAt set and excludes it from balances. Rejected with 409 EXPENSE_LOCKED once any later pending or confirmed settlement exists in the circle.",
+        "tags": [
+          "Expenses"
+        ],
+        "x-upstream-port": 8108,
+        "x-use-cases": [
+          "APP-US-032"
+        ],
+        "parameters": [
+          {
+            "name": "groupId",
+            "in": "path",
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            },
+            "required": true,
+            "example": "00000000-0000-4000-8000-000000000003"
+          },
+          {
+            "name": "expenseId",
+            "in": "path",
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            },
+            "required": true,
+            "example": "00000000-0000-4000-8000-000000000007"
+          },
+          {
+            "$ref": "#/components/parameters/IdempotencyKey"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Deleted",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Expense"
+                },
+                "example": {
+                  "id": "00000000-0000-4000-8000-000000000007",
+                  "actorId": "00000000-0000-4000-8000-000000000001",
+                  "description": "Lunch",
+                  "payerId": "00000000-0000-4000-8000-000000000001",
+                  "totalMinor": "1000",
+                  "currency": "INR",
+                  "shares": [
+                    {
+                      "userId": "00000000-0000-4000-8000-000000000001",
+                      "amountMinor": "500"
+                    },
+                    {
+                      "userId": "00000000-0000-4000-8000-000000000002",
+                      "amountMinor": "500"
+                    }
+                  ],
+                  "createdAt": "2027-01-15T12:00:00Z",
+                  "updatedAt": "2027-01-15T12:10:00Z",
+                  "deletedAt": "2027-01-15T12:10:00Z",
+                  "locked": false
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/Error400"
+          },
+          "401": {
+            "$ref": "#/components/responses/Error401"
+          },
+          "403": {
+            "$ref": "#/components/responses/Error403"
+          },
+          "404": {
+            "$ref": "#/components/responses/Error404"
+          },
+          "409": {
+            "$ref": "#/components/responses/Error409"
+          },
+          "429": {
+            "$ref": "#/components/responses/Error429"
+          },
+          "503": {
+            "$ref": "#/components/responses/Error503"
+          }
+        }
       }
     },
     "/groups/{groupId}/balances": {
@@ -3503,7 +4737,7 @@
     "/groups/{groupId}/calls": {
       "post": {
         "operationId": "startCall",
-        "summary": "Start and ring a group call",
+        "summary": "Start and ring a group or one-to-one call",
         "tags": [
           "Calls"
         ],
@@ -3902,10 +5136,149 @@
         ]
       }
     },
+    "/calls/export": {
+      "get": {
+        "operationId": "exportCallsData",
+        "summary": "Download the authenticated member's Calls data",
+        "tags": [
+          "Calls"
+        ],
+        "x-upstream-port": 8109,
+        "description": "Returns calls this member started, joined, declined or was called in one-to-one, without other people's user ids or room tokens. Does not require current group membership. Responses are no-store.",
+        "responses": {
+          "200": {
+            "description": "Own Calls data export; Cache-Control: no-store",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "additionalProperties": false,
+                  "required": [
+                    "calls"
+                  ],
+                  "properties": {
+                    "calls": {
+                      "type": "array",
+                      "items": {
+                        "type": "object",
+                        "additionalProperties": false,
+                        "required": [
+                          "id",
+                          "circleId",
+                          "mode",
+                          "status",
+                          "oneToOne",
+                          "startedByMe",
+                          "createdAt",
+                          "endedAt",
+                          "joinedAt",
+                          "leftAt",
+                          "declinedAt"
+                        ],
+                        "properties": {
+                          "id": {
+                            "type": "string",
+                            "format": "uuid"
+                          },
+                          "circleId": {
+                            "type": "string",
+                            "format": "uuid"
+                          },
+                          "mode": {
+                            "type": "string",
+                            "enum": [
+                              "audio",
+                              "video"
+                            ]
+                          },
+                          "status": {
+                            "type": "string",
+                            "enum": [
+                              "ringing",
+                              "active",
+                              "ended"
+                            ]
+                          },
+                          "oneToOne": {
+                            "type": "boolean"
+                          },
+                          "startedByMe": {
+                            "type": "boolean"
+                          },
+                          "createdAt": {
+                            "type": "string",
+                            "format": "date-time"
+                          },
+                          "endedAt": {
+                            "type": [
+                              "string",
+                              "null"
+                            ],
+                            "format": "date-time"
+                          },
+                          "joinedAt": {
+                            "type": [
+                              "string",
+                              "null"
+                            ],
+                            "format": "date-time"
+                          },
+                          "leftAt": {
+                            "type": [
+                              "string",
+                              "null"
+                            ],
+                            "format": "date-time"
+                          },
+                          "declinedAt": {
+                            "type": [
+                              "string",
+                              "null"
+                            ],
+                            "format": "date-time"
+                          }
+                        }
+                      }
+                    }
+                  }
+                },
+                "example": {
+                  "calls": [
+                    {
+                      "id": "00000000-0000-4000-8000-000000000004",
+                      "circleId": "00000000-0000-4000-8000-000000000003",
+                      "mode": "audio",
+                      "status": "ended",
+                      "oneToOne": false,
+                      "startedByMe": true,
+                      "createdAt": "2026-12-20T12:00:00.000Z",
+                      "endedAt": "2026-12-20T12:05:00.000Z",
+                      "joinedAt": "2026-12-20T12:00:05.000Z",
+                      "leftAt": "2026-12-20T12:05:00.000Z",
+                      "declinedAt": null
+                    }
+                  ]
+                }
+              }
+            }
+          },
+          "401": {
+            "$ref": "#/components/responses/Error401"
+          },
+          "429": {
+            "$ref": "#/components/responses/Error429"
+          },
+          "503": {
+            "$ref": "#/components/responses/Error503"
+          }
+        }
+      }
+    },
     "/groups/{groupId}/events": {
       "post": {
         "operationId": "createEvent",
         "summary": "Schedule an event",
+        "description": "An active circle member may optionally link a closed poll with a unique winner using sourcePollId. Only one event may link to a poll. A missing or foreign poll returns POLL_NOT_FOUND (404). An unfinished or non-winning poll returns POLL_WINNER_REQUIRED (409). An existing linked event returns POLL_EVENT_EXISTS (409). Retry the same request with the same idempotency key.",
         "tags": [
           "Events"
         ],
@@ -4333,6 +5706,199 @@
         }
       }
     },
+    "/events/export": {
+      "get": {
+        "operationId": "exportEventsData",
+        "summary": "Download the authenticated member's Events and Polls data",
+        "tags": [
+          "Events"
+        ],
+        "x-upstream-port": 8110,
+        "description": "Returns events created, event RSVPs, polls created and poll votes for this member only. Responses are no-store.",
+        "responses": {
+          "200": {
+            "description": "Own Events data export; Cache-Control: no-store",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "additionalProperties": false,
+                  "required": [
+                    "eventsCreated",
+                    "replies",
+                    "pollsCreated",
+                    "votes"
+                  ],
+                  "properties": {
+                    "eventsCreated": {
+                      "type": "array",
+                      "items": {
+                        "type": "object",
+                        "additionalProperties": false,
+                        "required": [
+                          "id",
+                          "circleId",
+                          "title",
+                          "startsAt",
+                          "timeZone",
+                          "place",
+                          "createdAt"
+                        ],
+                        "properties": {
+                          "id": {
+                            "type": "string",
+                            "format": "uuid"
+                          },
+                          "circleId": {
+                            "type": "string",
+                            "format": "uuid"
+                          },
+                          "title": {
+                            "type": "string"
+                          },
+                          "startsAt": {
+                            "type": "string",
+                            "format": "date-time"
+                          },
+                          "timeZone": {
+                            "type": "string"
+                          },
+                          "place": {
+                            "type": "string"
+                          },
+                          "createdAt": {
+                            "type": "string",
+                            "format": "date-time"
+                          }
+                        }
+                      }
+                    },
+                    "replies": {
+                      "type": "array",
+                      "items": {
+                        "type": "object",
+                        "additionalProperties": false,
+                        "required": [
+                          "eventId",
+                          "eventTitle",
+                          "choice",
+                          "updatedAt"
+                        ],
+                        "properties": {
+                          "eventId": {
+                            "type": "string",
+                            "format": "uuid"
+                          },
+                          "eventTitle": {
+                            "type": "string"
+                          },
+                          "choice": {
+                            "type": "string",
+                            "enum": [
+                              "yes",
+                              "no",
+                              "maybe"
+                            ]
+                          },
+                          "updatedAt": {
+                            "type": "string",
+                            "format": "date-time"
+                          }
+                        }
+                      }
+                    },
+                    "pollsCreated": {
+                      "type": "array",
+                      "items": {
+                        "type": "object",
+                        "additionalProperties": false,
+                        "required": [
+                          "id",
+                          "circleId",
+                          "question",
+                          "closesAt",
+                          "createdAt"
+                        ],
+                        "properties": {
+                          "id": {
+                            "type": "string",
+                            "format": "uuid"
+                          },
+                          "circleId": {
+                            "type": "string",
+                            "format": "uuid"
+                          },
+                          "question": {
+                            "type": "string"
+                          },
+                          "closesAt": {
+                            "type": "string",
+                            "format": "date-time"
+                          },
+                          "createdAt": {
+                            "type": "string",
+                            "format": "date-time"
+                          }
+                        }
+                      }
+                    },
+                    "votes": {
+                      "type": "array",
+                      "items": {
+                        "type": "object",
+                        "additionalProperties": false,
+                        "required": [
+                          "question",
+                          "choice",
+                          "updatedAt"
+                        ],
+                        "properties": {
+                          "question": {
+                            "type": "string"
+                          },
+                          "choice": {
+                            "type": "string"
+                          },
+                          "updatedAt": {
+                            "type": "string",
+                            "format": "date-time"
+                          }
+                        }
+                      }
+                    }
+                  }
+                },
+                "example": {
+                  "eventsCreated": [
+                    {
+                      "id": "00000000-0000-4000-8000-000000000004",
+                      "circleId": "00000000-0000-4000-8000-000000000003",
+                      "title": "Saturday picnic",
+                      "startsAt": "2027-01-16T06:30:00.000Z",
+                      "timeZone": "Asia/Kolkata",
+                      "place": "City park",
+                      "createdAt": "2026-12-20T12:00:00.000Z"
+                    }
+                  ],
+                  "replies": [],
+                  "pollsCreated": [],
+                  "votes": []
+                }
+              }
+            }
+          },
+          "401": {
+            "$ref": "#/components/responses/Error401"
+          },
+          "429": {
+            "$ref": "#/components/responses/Error429"
+          },
+          "503": {
+            "$ref": "#/components/responses/Error503"
+          }
+        }
+      }
+    },
     "/reports": {
       "post": {
         "operationId": "createReport",
@@ -4576,7 +6142,7 @@
         "tags": [
           "Administration"
         ],
-        "x-upstream-port": 8111,
+        "x-upstream-port": 8101,
         "x-use-cases": [
           "UC-08"
         ],
@@ -4641,7 +6207,7 @@
         "tags": [
           "Administration"
         ],
-        "x-upstream-port": 8111,
+        "x-upstream-port": 8101,
         "x-use-cases": [
           "UC-08"
         ],
@@ -4726,7 +6292,7 @@
         "tags": [
           "Administration"
         ],
-        "x-upstream-port": 8111,
+        "x-upstream-port": 8102,
         "x-use-cases": [
           "UC-08"
         ],
@@ -4794,7 +6360,7 @@
         "tags": [
           "Administration"
         ],
-        "x-upstream-port": 8111,
+        "x-upstream-port": 8102,
         "x-use-cases": [
           "UC-08"
         ],
@@ -5181,6 +6747,139 @@
         }
       }
     },
+    "/notifications/export": {
+      "get": {
+        "operationId": "exportNotificationsData",
+        "summary": "Download the authenticated member's Notifications data",
+        "tags": [
+          "Notifications"
+        ],
+        "x-upstream-port": 8107,
+        "description": "Returns this member's notifications, notification preferences (or null) and device platforms without push tokens, endpoints or encryption keys. Responses are no-store.",
+        "responses": {
+          "200": {
+            "description": "Own Notifications data export; Cache-Control: no-store",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "additionalProperties": false,
+                  "required": [
+                    "notifications",
+                    "preferences",
+                    "devices"
+                  ],
+                  "properties": {
+                    "notifications": {
+                      "type": "array",
+                      "items": {
+                        "type": "object",
+                        "additionalProperties": false,
+                        "required": [
+                          "kind",
+                          "title",
+                          "circleId",
+                          "isRead",
+                          "createdAt"
+                        ],
+                        "properties": {
+                          "kind": {
+                            "type": "string"
+                          },
+                          "title": {
+                            "type": "string"
+                          },
+                          "circleId": {
+                            "type": [
+                              "string",
+                              "null"
+                            ],
+                            "format": "uuid"
+                          },
+                          "isRead": {
+                            "type": "boolean"
+                          },
+                          "createdAt": {
+                            "type": "string",
+                            "format": "date-time"
+                          }
+                        }
+                      }
+                    },
+                    "preferences": {
+                      "anyOf": [
+                        {
+                          "$ref": "#/components/schemas/Prefs"
+                        },
+                        {
+                          "type": "null"
+                        }
+                      ]
+                    },
+                    "devices": {
+                      "type": "array",
+                      "items": {
+                        "type": "object",
+                        "additionalProperties": false,
+                        "required": [
+                          "platform",
+                          "updatedAt"
+                        ],
+                        "properties": {
+                          "platform": {
+                            "type": "string",
+                            "enum": [
+                              "web",
+                              "android",
+                              "ios"
+                            ]
+                          },
+                          "updatedAt": {
+                            "type": "string",
+                            "format": "date-time"
+                          }
+                        }
+                      }
+                    }
+                  }
+                },
+                "example": {
+                  "notifications": [
+                    {
+                      "kind": "invite.created",
+                      "title": "Saturday picnic",
+                      "circleId": "00000000-0000-4000-8000-000000000003",
+                      "isRead": false,
+                      "createdAt": "2026-12-20T12:00:00.000Z"
+                    }
+                  ],
+                  "preferences": {
+                    "email": false,
+                    "push": true,
+                    "mutedGroupIds": []
+                  },
+                  "devices": [
+                    {
+                      "platform": "android",
+                      "updatedAt": "2026-12-20T12:00:00.000Z"
+                    }
+                  ]
+                }
+              }
+            }
+          },
+          "401": {
+            "$ref": "#/components/responses/Error401"
+          },
+          "429": {
+            "$ref": "#/components/responses/Error429"
+          },
+          "503": {
+            "$ref": "#/components/responses/Error503"
+          }
+        }
+      }
+    },
     "/auth/phone/request": {
       "post": {
         "operationId": "requestPhoneVerification",
@@ -5487,6 +7186,185 @@
             "description": "Strong validator list or wildcard; expectedVersion still guards the atomic write."
           }
         ]
+      }
+    },
+    "/admin/teachers": {
+      "get": {
+        "operationId": "listTeachers",
+        "summary": "List accounts marked as teachers",
+        "tags": [
+          "Identity"
+        ],
+        "x-upstream-port": 8101,
+        "security": [
+          {
+            "adminBearer": []
+          }
+        ],
+        "description": "Requires an elevated admin token with a global Identity grant. Returns up to 200 current teachers ordered by displayName, then id. Responses are no-store.",
+        "responses": {
+          "200": {
+            "description": "Current teachers",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "additionalProperties": false,
+                  "required": [
+                    "items"
+                  ],
+                  "properties": {
+                    "items": {
+                      "type": "array",
+                      "items": {
+                        "type": "object",
+                        "additionalProperties": false,
+                        "required": [
+                          "id",
+                          "email",
+                          "displayName"
+                        ],
+                        "properties": {
+                          "id": {
+                            "type": "string",
+                            "format": "uuid"
+                          },
+                          "email": {
+                            "type": "string",
+                            "format": "email"
+                          },
+                          "displayName": {
+                            "type": "string"
+                          }
+                        }
+                      }
+                    }
+                  }
+                },
+                "example": {
+                  "items": [
+                    {
+                      "id": "00000000-0000-4000-8000-000000000001",
+                      "email": "ana@example.org",
+                      "displayName": "Ana"
+                    }
+                  ]
+                }
+              }
+            }
+          },
+          "401": {
+            "$ref": "#/components/responses/Error401"
+          },
+          "403": {
+            "$ref": "#/components/responses/Error403"
+          },
+          "503": {
+            "$ref": "#/components/responses/Error503"
+          }
+        }
+      },
+      "put": {
+        "operationId": "setTeacher",
+        "summary": "Grant or remove teacher status for an adult account",
+        "tags": [
+          "Identity"
+        ],
+        "x-upstream-port": 8101,
+        "security": [
+          {
+            "adminBearer": []
+          }
+        ],
+        "description": "Requires an elevated admin token with a global Identity grant. Normalises the email before lookup. Granting requires the account to be 18 or older; removing is allowed at any age. Repeating the same state adds no audit row. Responses are no-store.",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "additionalProperties": false,
+                "required": [
+                  "email",
+                  "teacher"
+                ],
+                "properties": {
+                  "email": {
+                    "type": "string",
+                    "minLength": 3,
+                    "maxLength": 254
+                  },
+                  "teacher": {
+                    "type": "boolean"
+                  }
+                }
+              },
+              "example": {
+                "email": "ana@example.org",
+                "teacher": true
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Updated teacher status",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "additionalProperties": false,
+                  "required": [
+                    "id",
+                    "email",
+                    "displayName",
+                    "teacher"
+                  ],
+                  "properties": {
+                    "id": {
+                      "type": "string",
+                      "format": "uuid"
+                    },
+                    "email": {
+                      "type": "string",
+                      "format": "email"
+                    },
+                    "displayName": {
+                      "type": "string"
+                    },
+                    "teacher": {
+                      "type": "boolean"
+                    }
+                  }
+                },
+                "example": {
+                  "id": "00000000-0000-4000-8000-000000000001",
+                  "email": "ana@example.org",
+                  "displayName": "Ana",
+                  "teacher": true
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/Error400"
+          },
+          "401": {
+            "$ref": "#/components/responses/Error401"
+          },
+          "403": {
+            "$ref": "#/components/responses/Error403"
+          },
+          "404": {
+            "$ref": "#/components/responses/Error404"
+          },
+          "409": {
+            "$ref": "#/components/responses/Error409"
+          },
+          "503": {
+            "$ref": "#/components/responses/Error503"
+          }
+        }
       }
     },
     "/admin/policies/groups": {
@@ -8617,6 +10495,742 @@
           }
         }
       }
+    },
+    "/groups/{groupId}/polls/{pollId}/close": {
+      "post": {
+        "operationId": "closePoll",
+        "summary": "Close a poll as its active creator or circle owner",
+        "tags": [
+          "Events"
+        ],
+        "x-upstream-port": 8110,
+        "responses": {
+          "200": {
+            "description": "Final immutable poll result",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ClosedPoll"
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/Error400"
+          },
+          "401": {
+            "$ref": "#/components/responses/Error401"
+          },
+          "403": {
+            "$ref": "#/components/responses/Error403"
+          },
+          "404": {
+            "$ref": "#/components/responses/Error404"
+          },
+          "409": {
+            "$ref": "#/components/responses/Error409"
+          },
+          "503": {
+            "$ref": "#/components/responses/Error503"
+          }
+        },
+        "parameters": [
+          {
+            "name": "groupId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          {
+            "name": "pollId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          {
+            "$ref": "#/components/parameters/IdempotencyKey"
+          }
+        ]
+      }
+    },
+    "/groups/{groupId}/payment-reminders": {
+      "post": {
+        "operationId": "requestPaymentReminder",
+        "summary": "Remind a member who owes the caller",
+        "tags": [
+          "Expenses"
+        ],
+        "x-upstream-port": 8108,
+        "x-use-cases": [
+          "UC-05"
+        ],
+        "responses": {
+          "201": {
+            "description": "Created",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "additionalProperties": false,
+                  "required": [
+                    "id",
+                    "recipientId",
+                    "createdAt",
+                    "nextAllowedAt"
+                  ],
+                  "properties": {
+                    "id": {
+                      "type": "string",
+                      "format": "uuid"
+                    },
+                    "recipientId": {
+                      "type": "string",
+                      "format": "uuid"
+                    },
+                    "createdAt": {
+                      "type": "string",
+                      "format": "date-time"
+                    },
+                    "nextAllowedAt": {
+                      "type": "string",
+                      "format": "date-time"
+                    }
+                  }
+                },
+                "example": {
+                  "id": "00000000-0000-4000-8000-000000000004",
+                  "recipientId": "00000000-0000-4000-8000-000000000002",
+                  "createdAt": "2027-01-15T12:00:00Z",
+                  "nextAllowedAt": "2027-01-16T12:00:00Z"
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/Error400"
+          },
+          "401": {
+            "$ref": "#/components/responses/Error401"
+          },
+          "403": {
+            "$ref": "#/components/responses/Error403"
+          },
+          "404": {
+            "$ref": "#/components/responses/Error404"
+          },
+          "409": {
+            "$ref": "#/components/responses/Error409"
+          },
+          "429": {
+            "$ref": "#/components/responses/Error429"
+          },
+          "503": {
+            "$ref": "#/components/responses/Error503"
+          }
+        },
+        "parameters": [
+          {
+            "name": "groupId",
+            "in": "path",
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            },
+            "required": true,
+            "example": "00000000-0000-4000-8000-000000000003"
+          },
+          {
+            "$ref": "#/components/parameters/IdempotencyKey"
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "additionalProperties": false,
+                "required": [
+                  "recipientId"
+                ],
+                "properties": {
+                  "recipientId": {
+                    "type": "string",
+                    "format": "uuid"
+                  }
+                }
+              },
+              "example": {
+                "recipientId": "00000000-0000-4000-8000-000000000002"
+              }
+            }
+          }
+        },
+        "description": "Active creditors may remind a current debtor once per group and pair every 24 hours. Delivery is inbox only. A repeated key returns the original result."
+      }
+    },
+    "/groups/{groupId}/teacher-splits/context": {
+      "get": {
+        "operationId": "getTeacherSplitContext",
+        "summary": "Read the current school expense roster",
+        "tags": [
+          "Expenses"
+        ],
+        "x-upstream-port": 8108,
+        "x-use-cases": [
+          "APP-US-034"
+        ],
+        "parameters": [
+          {
+            "name": "groupId",
+            "in": "path",
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            },
+            "required": true,
+            "example": "00000000-0000-4000-8000-000000000003"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Current joined students and group currency",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/TeacherSplitContext"
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/Error400"
+          },
+          "401": {
+            "$ref": "#/components/responses/Error401"
+          },
+          "403": {
+            "$ref": "#/components/responses/Error403"
+          },
+          "404": {
+            "$ref": "#/components/responses/Error404"
+          },
+          "503": {
+            "$ref": "#/components/responses/Error503"
+          }
+        }
+      }
+    },
+    "/groups/{groupId}/teacher-splits": {
+      "post": {
+        "operationId": "createTeacherSplit",
+        "summary": "Split a school class cost",
+        "tags": [
+          "Expenses"
+        ],
+        "x-upstream-port": 8108,
+        "x-use-cases": [
+          "APP-US-034"
+        ],
+        "responses": {
+          "201": {
+            "description": "Created",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Expense"
+                },
+                "example": {
+                  "id": "00000000-0000-4000-8000-000000000007",
+                  "description": "Lunch",
+                  "payerId": "00000000-0000-4000-8000-000000000001",
+                  "totalMinor": "1000",
+                  "currency": "INR",
+                  "shares": [
+                    {
+                      "userId": "00000000-0000-4000-8000-000000000001",
+                      "amountMinor": "500"
+                    },
+                    {
+                      "userId": "00000000-0000-4000-8000-000000000002",
+                      "amountMinor": "500"
+                    }
+                  ],
+                  "createdAt": "2027-01-15T12:00:00Z"
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/Error400"
+          },
+          "401": {
+            "$ref": "#/components/responses/Error401"
+          },
+          "403": {
+            "$ref": "#/components/responses/Error403"
+          },
+          "404": {
+            "$ref": "#/components/responses/Error404"
+          },
+          "409": {
+            "$ref": "#/components/responses/Error409"
+          },
+          "429": {
+            "$ref": "#/components/responses/Error429"
+          },
+          "503": {
+            "$ref": "#/components/responses/Error503"
+          }
+        },
+        "description": "A current teacher may split a cost equally or by fixed amounts among selected joined roster students. Access and roster are checked on every request.",
+        "parameters": [
+          {
+            "name": "groupId",
+            "in": "path",
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            },
+            "required": true,
+            "example": "00000000-0000-4000-8000-000000000003"
+          },
+          {
+            "$ref": "#/components/parameters/IdempotencyKey"
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/TeacherSplitInput"
+              },
+              "example": {
+                "description": "Lunch",
+                "payerId": "00000000-0000-4000-8000-000000000001",
+                "totalMinor": "1000",
+                "split": {
+                  "mode": "equal",
+                  "userIds": [
+                    "00000000-0000-4000-8000-000000000002"
+                  ]
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/groups/{groupId}/parent-payment-context": {
+      "get": {
+        "operationId": "parentPaymentContext",
+        "summary": "List my currently linked parents for a payment request",
+        "description": "Current active membership and enabled expense policy required. Only active approved parents of this signed-in account under 18 are returned. No birth dates or email addresses are returned. Responses are no-store.",
+        "tags": [
+          "Expenses"
+        ],
+        "x-upstream-port": 8108,
+        "x-use-cases": [
+          "UC-05"
+        ],
+        "parameters": [
+          {
+            "name": "groupId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Success",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ParentPaymentContext"
+                },
+                "example": {
+                  "currency": "INR",
+                  "parents": [
+                    {
+                      "id": "00000000-0000-4000-8000-000000000003",
+                      "displayName": "Example parent"
+                    }
+                  ]
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/Error400"
+          },
+          "401": {
+            "$ref": "#/components/responses/Error401"
+          },
+          "403": {
+            "$ref": "#/components/responses/Error403"
+          },
+          "404": {
+            "$ref": "#/components/responses/Error404"
+          },
+          "409": {
+            "$ref": "#/components/responses/Error409"
+          },
+          "429": {
+            "$ref": "#/components/responses/Error429"
+          },
+          "503": {
+            "$ref": "#/components/responses/Error503"
+          }
+        }
+      }
+    },
+    "/groups/{groupId}/parent-payment-requests": {
+      "post": {
+        "operationId": "createParentPaymentRequest",
+        "summary": "Ask a linked parent to record my payment",
+        "description": "Requires verified student identity, current student/creditor group membership and an active guardian link. Amount is a positive string of whole minor units, bounded by the current suggested pair debt after pending payments and active-parent requests. Retries with the same key and payload return the existing request, changed payload returns 409 IDEMPOTENCY_CONFLICT. No real money moves. Parent approval creates a pending student-to-creditor settlement and the creditor must confirm receipt before balances change.",
+        "tags": [
+          "Expenses"
+        ],
+        "x-upstream-port": 8108,
+        "x-use-cases": [
+          "UC-05"
+        ],
+        "parameters": [
+          {
+            "name": "groupId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          {
+            "$ref": "#/components/parameters/IdempotencyKey"
+          }
+        ],
+        "responses": {
+          "201": {
+            "description": "Success",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ParentPaymentRequest"
+                },
+                "example": {
+                  "id": "00000000-0000-4000-8000-000000000010",
+                  "groupId": "00000000-0000-4000-8000-000000000001",
+                  "childId": "00000000-0000-4000-8000-000000000002",
+                  "parentId": "00000000-0000-4000-8000-000000000003",
+                  "toUserId": "00000000-0000-4000-8000-000000000004",
+                  "amountMinor": "500",
+                  "currency": "INR",
+                  "status": "pending",
+                  "createdAt": "2026-12-26T06:00:00.000Z"
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/Error400"
+          },
+          "401": {
+            "$ref": "#/components/responses/Error401"
+          },
+          "403": {
+            "$ref": "#/components/responses/Error403"
+          },
+          "404": {
+            "$ref": "#/components/responses/Error404"
+          },
+          "409": {
+            "$ref": "#/components/responses/Error409"
+          },
+          "429": {
+            "$ref": "#/components/responses/Error429"
+          },
+          "503": {
+            "$ref": "#/components/responses/Error503"
+          }
+        },
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ParentPaymentInput"
+              }
+            }
+          }
+        }
+      },
+      "get": {
+        "operationId": "listMyParentPaymentRequests",
+        "summary": "List my parent payment requests in this circle",
+        "description": "Current member identity and expense policy required. Returns only this student's own requests. Cursor is bound to the authenticated student and circle. Responses are no-store.",
+        "tags": [
+          "Expenses"
+        ],
+        "x-upstream-port": 8108,
+        "x-use-cases": [
+          "UC-05"
+        ],
+        "parameters": [
+          {
+            "name": "groupId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          {
+            "name": "limit",
+            "in": "query",
+            "schema": {
+              "type": "integer",
+              "minimum": 1,
+              "maximum": 100,
+              "default": 25
+            }
+          },
+          {
+            "name": "cursor",
+            "in": "query",
+            "schema": {
+              "type": "string",
+              "maxLength": 512
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Success",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ParentPaymentPage"
+                },
+                "example": {
+                  "items": [
+                    {
+                      "id": "00000000-0000-4000-8000-000000000010",
+                      "groupId": "00000000-0000-4000-8000-000000000001",
+                      "childId": "00000000-0000-4000-8000-000000000002",
+                      "parentId": "00000000-0000-4000-8000-000000000003",
+                      "toUserId": "00000000-0000-4000-8000-000000000004",
+                      "amountMinor": "500",
+                      "currency": "INR",
+                      "status": "pending",
+                      "createdAt": "2026-12-26T06:00:00.000Z"
+                    }
+                  ]
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/Error400"
+          },
+          "401": {
+            "$ref": "#/components/responses/Error401"
+          },
+          "403": {
+            "$ref": "#/components/responses/Error403"
+          },
+          "404": {
+            "$ref": "#/components/responses/Error404"
+          },
+          "409": {
+            "$ref": "#/components/responses/Error409"
+          },
+          "429": {
+            "$ref": "#/components/responses/Error429"
+          },
+          "503": {
+            "$ref": "#/components/responses/Error503"
+          }
+        }
+      }
+    },
+    "/parent-payment-requests": {
+      "get": {
+        "operationId": "listParentPaymentInbox",
+        "summary": "List payment requests addressed to me",
+        "description": "Returns only the authenticated target parent's requests while the guardian link remains active and the student/creditor remain eligible circle members. The parent need not belong to the circle. This grants no general circle/expense access. Pages may be empty with a nextCursor when older links or memberships no longer qualify. Dependency errors fail closed. Responses are no-store.",
+        "tags": [
+          "Expenses"
+        ],
+        "x-upstream-port": 8108,
+        "x-use-cases": [
+          "UC-05"
+        ],
+        "parameters": [
+          {
+            "name": "limit",
+            "in": "query",
+            "schema": {
+              "type": "integer",
+              "minimum": 1,
+              "maximum": 100,
+              "default": 25
+            }
+          },
+          {
+            "name": "cursor",
+            "in": "query",
+            "schema": {
+              "type": "string",
+              "maxLength": 512
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Success",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ParentPaymentPage"
+                },
+                "example": {
+                  "items": [
+                    {
+                      "id": "00000000-0000-4000-8000-000000000010",
+                      "groupId": "00000000-0000-4000-8000-000000000001",
+                      "childId": "00000000-0000-4000-8000-000000000002",
+                      "parentId": "00000000-0000-4000-8000-000000000003",
+                      "toUserId": "00000000-0000-4000-8000-000000000004",
+                      "amountMinor": "500",
+                      "currency": "INR",
+                      "status": "pending",
+                      "createdAt": "2026-12-26T06:00:00.000Z"
+                    }
+                  ]
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/Error400"
+          },
+          "401": {
+            "$ref": "#/components/responses/Error401"
+          },
+          "403": {
+            "$ref": "#/components/responses/Error403"
+          },
+          "404": {
+            "$ref": "#/components/responses/Error404"
+          },
+          "409": {
+            "$ref": "#/components/responses/Error409"
+          },
+          "429": {
+            "$ref": "#/components/responses/Error429"
+          },
+          "503": {
+            "$ref": "#/components/responses/Error503"
+          }
+        }
+      }
+    },
+    "/parent-payment-requests/{requestId}/decision": {
+      "post": {
+        "operationId": "decideParentPaymentRequest",
+        "summary": "Approve or decline a payment request addressed to me",
+        "description": "Only the target parent with a currently active guardian link can decide, including on retries. Current student/creditor membership, currency and expense policy are rechecked. Approve creates exactly one pending settlement from the student to the creditor, with no real transfer and no balance change before creditor confirmation. Decline creates no settlement. Concurrent decisions serialize, conflicting final decisions return 409 PARENT_PAYMENT_REQUEST_DECIDED, and changing a decision under the same key returns 409 IDEMPOTENCY_CONFLICT. Keys are scoped to this request and parent. Decreased debt or reserved capacity can return 409 PAYMENT_EXCEEDS_SUGGESTED_DEBT. Responses are no-store.",
+        "tags": [
+          "Expenses"
+        ],
+        "x-upstream-port": 8108,
+        "x-use-cases": [
+          "UC-05"
+        ],
+        "parameters": [
+          {
+            "name": "requestId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          {
+            "$ref": "#/components/parameters/IdempotencyKey"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Success",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ParentPaymentRequest"
+                },
+                "example": {
+                  "id": "00000000-0000-4000-8000-000000000010",
+                  "groupId": "00000000-0000-4000-8000-000000000001",
+                  "childId": "00000000-0000-4000-8000-000000000002",
+                  "parentId": "00000000-0000-4000-8000-000000000003",
+                  "toUserId": "00000000-0000-4000-8000-000000000004",
+                  "amountMinor": "500",
+                  "currency": "INR",
+                  "status": "approved",
+                  "createdAt": "2026-12-26T06:00:00.000Z",
+                  "settlementId": "00000000-0000-4000-8000-000000000011",
+                  "decidedAt": "2026-12-26T06:05:00.000Z"
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/Error400"
+          },
+          "401": {
+            "$ref": "#/components/responses/Error401"
+          },
+          "403": {
+            "$ref": "#/components/responses/Error403"
+          },
+          "404": {
+            "$ref": "#/components/responses/Error404"
+          },
+          "409": {
+            "$ref": "#/components/responses/Error409"
+          },
+          "429": {
+            "$ref": "#/components/responses/Error429"
+          },
+          "503": {
+            "$ref": "#/components/responses/Error503"
+          }
+        },
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ParentPaymentDecision"
+              }
+            }
+          }
+        }
+      }
     }
   },
   "components": {
@@ -8629,7 +11243,8 @@
           "email",
           "displayName",
           "region",
-          "dateOfBirthLocked"
+          "dateOfBirthLocked",
+          "teacher"
         ],
         "properties": {
           "id": {
@@ -8654,6 +11269,9 @@
             "enum": [
               true
             ]
+          },
+          "teacher": {
+            "type": "boolean"
           }
         }
       },
@@ -9110,6 +11728,23 @@
             "type": "integer",
             "minimum": 60,
             "maximum": 28800
+          },
+          "arrivalAlert": {
+            "type": "object",
+            "properties": {
+              "pinId": {
+                "type": "string",
+                "format": "uuid"
+              },
+              "consent": {
+                "const": true
+              }
+            },
+            "required": [
+              "pinId",
+              "consent"
+            ],
+            "additionalProperties": false
           }
         },
         "required": [
@@ -9225,6 +11860,24 @@
             "type": "string",
             "format": "date-time",
             "description": "Deadline of the returned latest point, allowing clients to hide stale coordinates while disconnected. Present only when latestPoint is present."
+          },
+          "arrivalAlert": {
+            "type": "object",
+            "required": [
+              "pinId",
+              "label"
+            ],
+            "additionalProperties": false,
+            "properties": {
+              "pinId": {
+                "type": "string",
+                "format": "uuid"
+              },
+              "label": {
+                "type": "string"
+              }
+            },
+            "description": "Returned only to the share owner while consent is active; destination coordinates are never included."
           }
         },
         "required": [
@@ -9533,6 +12186,24 @@
           "createdAt": {
             "type": "string",
             "format": "date-time"
+          },
+          "actorId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "updatedAt": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "deletedAt": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "date-time"
+          },
+          "locked": {
+            "type": "boolean"
           }
         },
         "required": [
@@ -9671,6 +12342,11 @@
               "audio",
               "video"
             ]
+          },
+          "calleeId": {
+            "type": "string",
+            "format": "uuid",
+            "description": "When set, calls only this member of the group instead of the whole circle."
           }
         },
         "required": [
@@ -9726,6 +12402,11 @@
           "declinedCount": {
             "type": "integer",
             "minimum": 0
+          },
+          "calleeId": {
+            "type": "string",
+            "format": "uuid",
+            "description": "Present only for a one-to-one call: the member who was called."
           }
         },
         "required": [
@@ -9785,6 +12466,11 @@
             "type": "string",
             "minLength": 1,
             "maxLength": 200
+          },
+          "sourcePollId": {
+            "type": "string",
+            "format": "uuid",
+            "description": "Optional closed poll with a unique winner. Only one event can be created per poll."
           },
           "reminderMinutes": {
             "type": "array",
@@ -10176,6 +12862,11 @@
           "groupId": {
             "type": "string",
             "format": "uuid"
+          },
+          "pollId": {
+            "type": "string",
+            "format": "uuid",
+            "description": "Present with groupId for an in-app poll closure target."
           }
         },
         "required": [
@@ -11508,7 +14199,8 @@
             "type": "string",
             "enum": [
               "open",
-              "expired"
+              "expired",
+              "closed"
             ]
           },
           "options": {
@@ -11533,6 +14225,37 @@
                 "type": "null"
               }
             ]
+          },
+          "closedAt": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "result": {
+            "type": "string",
+            "enum": [
+              "winner",
+              "tie",
+              "no_votes"
+            ]
+          },
+          "winnerOptionId": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "uuid"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "tiedOptionIds": {
+            "type": "array",
+            "items": {
+              "type": "string",
+              "format": "uuid"
+            },
+            "maxItems": 10
           }
         },
         "required": [
@@ -11578,6 +14301,391 @@
           "optionId"
         ],
         "additionalProperties": false
+      },
+      "ClosedPoll": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "question": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 200
+          },
+          "closesAt": {
+            "type": "string",
+            "format": "date-time",
+            "pattern": "^\\d{4}-\\d\\d-\\d\\dT\\d\\d:\\d\\d:\\d\\d\\.\\d{3}Z$",
+            "description": "UTC timestamp with exactly three fractional digits, year 0001–9999."
+          },
+          "createdAt": {
+            "type": "string",
+            "format": "date-time",
+            "pattern": "^\\d{4}-\\d\\d-\\d\\dT\\d\\d:\\d\\d:\\d\\d\\.\\d{3}Z$",
+            "description": "UTC timestamp with exactly three fractional digits, year 0001–9999."
+          },
+          "state": {
+            "type": "string",
+            "enum": [
+              "closed"
+            ]
+          },
+          "options": {
+            "type": "array",
+            "minItems": 2,
+            "maxItems": 10,
+            "items": {
+              "$ref": "#/components/schemas/PollOption"
+            }
+          },
+          "totalVotes": {
+            "type": "integer",
+            "minimum": 0
+          },
+          "myOptionId": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "uuid"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "closedAt": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "result": {
+            "type": "string",
+            "enum": [
+              "winner",
+              "tie",
+              "no_votes"
+            ]
+          },
+          "winnerOptionId": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "uuid"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "tiedOptionIds": {
+            "type": "array",
+            "items": {
+              "type": "string",
+              "format": "uuid"
+            },
+            "maxItems": 10
+          }
+        },
+        "required": [
+          "id",
+          "question",
+          "closesAt",
+          "createdAt",
+          "state",
+          "options",
+          "totalVotes",
+          "myOptionId",
+          "closedAt",
+          "result",
+          "winnerOptionId",
+          "tiedOptionIds"
+        ],
+        "additionalProperties": false
+      },
+      "TeacherSplitInput": {
+        "type": "object",
+        "properties": {
+          "description": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 200
+          },
+          "payerId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "totalMinor": {
+            "type": "string",
+            "pattern": "^[1-9][0-9]{0,17}$"
+          },
+          "split": {
+            "oneOf": [
+              {
+                "type": "object",
+                "properties": {
+                  "mode": {
+                    "type": "string",
+                    "enum": [
+                      "equal"
+                    ]
+                  },
+                  "userIds": {
+                    "type": "array",
+                    "items": {
+                      "type": "string",
+                      "format": "uuid"
+                    },
+                    "minItems": 1,
+                    "uniqueItems": true
+                  }
+                },
+                "required": [
+                  "mode",
+                  "userIds"
+                ],
+                "additionalProperties": false
+              },
+              {
+                "type": "object",
+                "properties": {
+                  "mode": {
+                    "type": "string",
+                    "enum": [
+                      "fixed"
+                    ]
+                  },
+                  "shares": {
+                    "type": "array",
+                    "items": {
+                      "type": "object",
+                      "properties": {
+                        "userId": {
+                          "type": "string",
+                          "format": "uuid"
+                        },
+                        "amountMinor": {
+                          "type": "string",
+                          "pattern": "^(0|[1-9][0-9]{0,17})$"
+                        }
+                      },
+                      "required": [
+                        "userId",
+                        "amountMinor"
+                      ],
+                      "additionalProperties": false
+                    },
+                    "minItems": 1
+                  }
+                },
+                "required": [
+                  "mode",
+                  "shares"
+                ],
+                "additionalProperties": false
+              }
+            ]
+          }
+        },
+        "required": [
+          "description",
+          "payerId",
+          "totalMinor",
+          "split"
+        ],
+        "additionalProperties": false
+      },
+      "TeacherSplitContext": {
+        "type": "object",
+        "properties": {
+          "currency": {
+            "type": "string",
+            "pattern": "^[A-Z]{3}$"
+          },
+          "students": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "userId": {
+                  "type": "string",
+                  "format": "uuid"
+                },
+                "displayName": {
+                  "type": "string",
+                  "minLength": 1
+                }
+              },
+              "required": [
+                "userId",
+                "displayName"
+              ],
+              "additionalProperties": false
+            }
+          }
+        },
+        "required": [
+          "currency",
+          "students"
+        ],
+        "additionalProperties": false
+      },
+      "ParentPaymentRequest": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "id",
+          "groupId",
+          "childId",
+          "parentId",
+          "toUserId",
+          "amountMinor",
+          "currency",
+          "status",
+          "createdAt"
+        ],
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "groupId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "childId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "parentId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "toUserId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "amountMinor": {
+            "type": "string",
+            "pattern": "^[1-9][0-9]{0,17}$"
+          },
+          "currency": {
+            "type": "string",
+            "pattern": "^[A-Z]{3}$"
+          },
+          "status": {
+            "type": "string",
+            "enum": [
+              "pending",
+              "approved",
+              "declined"
+            ]
+          },
+          "settlementId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "createdAt": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "decidedAt": {
+            "type": "string",
+            "format": "date-time"
+          }
+        }
+      },
+      "ParentPaymentInput": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "parentId",
+          "toUserId",
+          "amountMinor"
+        ],
+        "properties": {
+          "parentId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "toUserId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "amountMinor": {
+            "type": "string",
+            "pattern": "^[1-9][0-9]{0,17}$"
+          }
+        }
+      },
+      "ParentPaymentDecision": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "decision"
+        ],
+        "properties": {
+          "decision": {
+            "type": "string",
+            "enum": [
+              "approve",
+              "decline"
+            ]
+          }
+        }
+      },
+      "ParentPaymentContext": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "parents",
+          "currency"
+        ],
+        "properties": {
+          "currency": {
+            "type": "string",
+            "pattern": "^[A-Z]{3}$"
+          },
+          "parents": {
+            "type": "array",
+            "maxItems": 2,
+            "items": {
+              "type": "object",
+              "additionalProperties": false,
+              "required": [
+                "id",
+                "displayName"
+              ],
+              "properties": {
+                "id": {
+                  "type": "string",
+                  "format": "uuid"
+                },
+                "displayName": {
+                  "type": "string"
+                }
+              }
+            }
+          }
+        }
+      },
+      "ParentPaymentPage": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "items"
+        ],
+        "properties": {
+          "items": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/ParentPaymentRequest"
+            }
+          },
+          "nextCursor": {
+            "type": "string"
+          }
+        }
       }
     },
     "responses": {
@@ -11593,7 +14701,8 @@
               "email": "ana@example.org",
               "displayName": "Ana",
               "region": "IN",
-              "dateOfBirthLocked": true
+              "dateOfBirthLocked": true,
+              "teacher": false
             }
           }
         }

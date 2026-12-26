@@ -1,0 +1,94 @@
+{
+  "releaseCommit": "7bac1bcf3f4bd63a0868e0c893dbf076081c17d9",
+  "branch": "test/arrival-integration-readiness",
+  "productionDeliveryEnabled": false,
+  "implementationChanges": [],
+  "dependencies": {
+    "identityCheckAccountStatus": {
+      "status": "BLOCKED",
+      "owner": "Nandha",
+      "reason": "RPC contract and implementation absent from inspected release"
+    },
+    "notificationsArrivalConsumer": {
+      "status": "BLOCKED",
+      "owner": "Niviya",
+      "reason": "Existing stream/consumer do not accept location.events/location.arrival"
+    }
+  },
+  "suites": [
+    {
+      "file": "tests/location-arrival-validity-readiness.test.ts",
+      "passed": 6,
+      "failed": 0,
+      "skipped": 0,
+      "boundary": "Actual Location migrations, SQL validity and mTLS handler",
+      "fixture": {
+        "test": "tests/location-arrival-validity-readiness.test.ts",
+        "exitCode": 0,
+        "fixtureDatabase": "arrival_readiness_91be1869c76047369d39fa4c7df3ffc8",
+        "fixtureDatabaseRemoved": true,
+        "existingRuntimeRestarted": false,
+        "existingServiceDatabasesUntouched": true,
+        "at": "2026-12-26T10:52:11.841Z"
+      }
+    },
+    {
+      "file": "tests/arrival-inbox-readiness.test.ts",
+      "passed": 3,
+      "failed": 0,
+      "skipped": 0,
+      "boundary": "Actual Notifications foundation/index migrations and inbox insert SQL; eligibility and failure-injection adapters synthetic",
+      "fixture": {
+        "test": "tests/arrival-inbox-readiness.test.ts",
+        "exitCode": 0,
+        "fixtureDatabase": "arrival_readiness_245863ca3cf84c1cb32d272f2049a746",
+        "fixtureDatabaseRemoved": true,
+        "existingRuntimeRestarted": false,
+        "existingServiceDatabasesUntouched": true,
+        "at": "2026-12-26T10:57:28.204Z"
+      }
+    },
+    {
+      "file": "tests/arrival-integration-readiness.test.ts",
+      "passed": 2,
+      "failed": 0,
+      "skipped": 0,
+      "boundary": "Actual Groups and Location mTLS handlers plus existing Notifications Groups list client/fanout helper; Groups database rows, account/current-membership and Location validity and inbox adapters synthetic"
+    }
+  ],
+  "testsTotal": 11,
+  "identityAccountRpcTested": false,
+  "identityLoginExpiryTested": false,
+  "locationShareExpiryTested": true,
+  "streamAcknowledgementAndReclaimTested": false,
+  "existingSuccessfulSuitesRepeated": false,
+  "checks": {
+    "rootTypecheck": "PASS",
+    "newTestFilesLint": "PASS",
+    "diffCheck": "PASS"
+  },
+  "preservation": {
+    "checkedAt": "2026-12-26T11:02:12.560Z",
+    "existingContainersPreserved": 24,
+    "existingStartTimesAndStatesUnchanged": true,
+    "existingVolumesPreserved": 10,
+    "mountComparison": "Matched after normalizing non-ASCII characters lost by the original PowerShell capture",
+    "runtimeRestarted": false,
+    "runtimePid": 30632,
+    "project": "circleup-pavi-acceptance-20261226"
+  },
+  "crossBoundaryFinalRun": {
+    "localStart": "2026-12-26 16:31:30 Asia/Calcutta",
+    "passed": 2,
+    "failed": 0,
+    "skipped": 0,
+    "reasonForFocusedRerun": "Added separate consent-withdrawal and share-expiry fixture assertions after the initial preparation run",
+    "warning": "Node DEP0123 on the synthetic IP-address Groups RPC target; no TLS verification disabled"
+  },
+  "reviewDelivery": {
+    "branch": "test/arrival-integration-readiness",
+    "base": "release",
+    "draft": true,
+    "testSourceChangedDuringPublication": false
+  }
+}

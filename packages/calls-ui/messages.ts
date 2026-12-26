@@ -12,4 +12,6 @@ export const messages: Record<Exclude<Notice, ''>, string> = {
   connect_failed: 'Could not connect to the call. Check your network and join again.',
   disconnected: 'You were disconnected. Join again to continue.',
   end_denied: 'Only the person who started the call or the circle owner can end it for everyone.',
+  busy: 'Another call is already running in this circle. Try again when it ends.',
+  member_gone: 'This person is no longer in the circle.',
 };

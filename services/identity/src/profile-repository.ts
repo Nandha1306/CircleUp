@@ -2,9 +2,10 @@ import type { Pool } from 'pg';
 import type { MemberProfile, ProfileRepository } from './profile.js';
 
 // Never select DOB or consent metadata into a public profile response.
-const publicColumns = `id, email, display_name AS "displayName", region, true AS "dateOfBirthLocked"`;
+const publicColumns = `id, email, display_name AS "displayName", region, true AS "dateOfBirthLocked",
+  EXISTS (SELECT 1 FROM identity.teachers t WHERE t.account_id = accounts.id) AS teacher`;
 
-/** Read the only two account fields another service may show to circle members. */
+/** Read the account fields another service may check: public display names and teacher status. */
 export class PostgresDisplayNames {
   constructor(private readonly pool: Pool) {}
 
@@ -14,27 +15,43 @@ export class PostgresDisplayNames {
       'SELECT id, display_name AS "displayName" FROM identity.accounts WHERE id = ANY($1::uuid[])',
       [accountIds],
     );
+
     return result.rows;
+  }
+
+  /** Report whether this account is currently marked as a teacher. */
+  async isTeacher(accountId: string): Promise<boolean> {
+    const result = await this.pool.query<{ teacher: boolean }>(
+      'SELECT EXISTS (SELECT 1 FROM identity.teachers WHERE account_id = $1) AS teacher',
+      [accountId],
+    );
+
+    return result.rows[0]?.teacher === true;
   }
 }
 
+/** Profile storage in PostgreSQL. */
 export class PostgresProfileRepository implements ProfileRepository {
   constructor(private readonly pool: Pool) {}
 
+  /** Read one profile. */
   async find(accountId: string): Promise<MemberProfile | undefined> {
     const result = await this.pool.query<MemberProfile>(
       `SELECT ${publicColumns} FROM identity.accounts WHERE id=$1`,
       [accountId],
     );
+
     return result.rows[0];
   }
 
+  /** Update only the display name. */
   async rename(accountId: string, displayName: string): Promise<MemberProfile | undefined> {
     // A fixed column assignment prevents profile requests from changing DOB or account authority.
     const result = await this.pool.query<MemberProfile>(
       `UPDATE identity.accounts SET display_name=$2 WHERE id=$1 RETURNING ${publicColumns}`,
       [accountId, displayName],
     );
+
     return result.rows[0];
   }
 }

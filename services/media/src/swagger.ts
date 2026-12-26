@@ -21,6 +21,7 @@ export function registerSwagger(app: FastifyInstance) {
   const photo = '/groups/{groupId}/photos/{photoId}';
 
   spec.paths = {
+    '/media/export': spec.paths['/media/export'],
     [path]: { post: reservation, get: spec.paths[path].get },
     '/admin/policies/media': spec.paths['/admin/policies/media'],
     [`${photo}/upload`]: spec.paths[`${photo}/upload`],

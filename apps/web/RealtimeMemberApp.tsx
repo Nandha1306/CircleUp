@@ -6,48 +6,84 @@ import { Inbox } from './features/notifications/Inbox';
 import { Park } from './Park';
 import { browserLocationBridge } from './location-bridge';
 import { GroupEvents } from './features/GroupEvents';
+import { GroupPolls } from './features/GroupPolls';
 import { GroupCalls } from './features/GroupCalls';
 import { CallRingingProvider, RingingBar, useCallRinging } from './features/CallRinging';
 import { GroupExpenses } from './features/GroupExpenses';
-import React, { useEffect, useMemo, useState } from 'react';
+import React, { useContext, useEffect, useMemo, useState } from 'react';
 import { createGuardianApi, ParentLinking } from '../../packages/member-ui/guardians';
 import { Groups } from '../../packages/groups-ui/Groups';
 import { Family } from '../../packages/groups-ui/Family';
+import { Classes } from '../../packages/groups-ui/Classes';
+import { TeacherSplit } from '../../packages/expenses-ui/TeacherSplit';
 import './groups.css';
 import './member.css';
-import { Workspace, takeInvite } from '../../packages/browser/Workspace';
+import { Workspace, WorkspacePollTarget, takeInvite } from '../../packages/browser/Workspace';
 import { MemberSignIn, type SignInControls } from '../../packages/member-ui/SignIn';
 
+/** The web versions of the text, input and button that the shared screens expect. */
 const controls: SignInControls = {
   Line: ({ text }) => <p aria-live="polite">{text}</p>,
-  Field: ({ label, value, change }) => <label>{label}<input value={value} onChange={event => change(event.target.value)} /></label>,
-  Button: ({ label, press, disabled }) => <button disabled={disabled} onClick={press}>{label}</button>,
+  Field: ({ label, value, change }) => <label>
+    {label}
+    <input value={value} onChange={event => change(event.target.value)} />
+  </label>,
+  Button: ({ label, press, disabled }) => <button disabled={disabled} onClick={press}>
+    {label}
+  </button>,
 };
 
+/** The parent-link section for the signed-in web member. */
 function MemberParentLinks({ session }: { session: MemberSession }) {
   const epoch = session.sessionEpoch;
-  const api = useMemo(() => createGuardianApi({
-    origin: import.meta.env.VITE_IDENTITY_ORIGIN ?? '', platform: 'web',
-    access: signal => session.guardianAccess(signal),
-    refresh: async signal => { await session.refresh(signal); },
-    current: () => session.sessionEpoch === epoch && Boolean(session.identity),
-    unauthorized: () => session.dispose(),
-  }), [session, epoch]);
+
+  const api = useMemo(
+    () =>
+      createGuardianApi({
+        origin: import.meta.env.VITE_IDENTITY_ORIGIN ?? '',
+        platform: 'web',
+        access: signal => session.guardianAccess(signal),
+        refresh: async signal => {
+          await session.refresh(signal);
+        },
+        current: () => session.sessionEpoch === epoch && Boolean(session.identity),
+        unauthorized: () => session.dispose(),
+      }),
+    [session, epoch],
+  );
+
   return <ParentLinking key={epoch} {...controls} api={api} waiting={false} />;
 }
-const GroupCard = ({ name, memberCount, status, disabled, open }: {
+
+/** The web card for one circle in the list. */
+const GroupCard = ({
+  name,
+  memberCount,
+  status,
+  disabled,
+  open,
+}: {
   name: string;
   memberCount: number;
   status: string;
   disabled: boolean;
   open(): void;
 }) => <article className="member-circle-card">
-  <h2>{name}</h2><p>{memberCount} members · {status}</p>
-  <button disabled={disabled} onClick={open}>Open circle</button>
-  {status === 'forming' && <p>Events will appear when this circle reaches its minimum membership. The owner can open the circle to invite more members.</p>}
+  <h2>{name}</h2>
+  <p>
+    {memberCount} members · {status}
+  </p>
+  <button disabled={disabled} onClick={open}>
+    Open circle
+  </button>
+  {status === 'forming' && <p>
+    Events will appear when this circle reaches its minimum membership. The owner can open the circle to
+    invite more members.
+  </p>}
   {status === 'active' && <p>Open this circle to see Events below the circle list.</p>}
 </article>;
 
+/** Home page: a summary of your circles. */
 function Home() {
   const [groups, setGroups] = useState<{ id: string; name: string; memberCount: number }[]>();
   const [error, setError] = useState('');
@@ -55,21 +91,44 @@ function Home() {
 
   useEffect(() => {
     let active = true;
+
     void api<{ items: { id: string; name: string; memberCount: number }[] }>('/groups')
-      .then(page => { if (active) setGroups(page.items); })
-      .catch(error => { if (active) setError(feedback(error)); });
-    return () => { active = false; };
+      .then(page => {
+        if (active) setGroups(page.items);
+      })
+      .catch(error => {
+        if (active) setError(feedback(error));
+      });
+
+    return () => {
+      active = false;
+    };
   }, [attempt]);
 
   return <>
-    <div className="member-hero"><h2>Your people. Your circle.</h2><p>Good things happen together.</p></div>
-    {error ? <div role="alert">{error}<button onClick={() => { setError(''); retry(value => value + 1); }}>Try again</button></div>
-      : !groups ? <p role="status">Loading your circles…</p>
-      : groups.length === 0 ? <p>Your next circle starts here. Open My circles to create or join one.</p>
-      : <div className="circle-cards">{groups.map(group => <article key={group.id}>
-        <h2>{group.name}</h2><p>{group.memberCount} members</p>
+    <div className="member-hero">
+      <h2>Your people. Your circle.</h2>
+      <p>Good things happen together.</p>
+    </div>
+    {error ? <div role="alert">
+      {error}
+      <button
+        onClick={() => {
+          setError('');
+          retry(value => value + 1);
+        }}
+      >
+        Try again
+      </button>
+    </div> : !groups ? <p role="status">Loading your circles…</p> : groups.length === 0 ? <p>
+      Your next circle starts here. Open My circles to create or join one.
+    </p> : <div className="circle-cards">
+      {groups.map(group => <article key={group.id}>
+        <h2>{group.name}</h2>
+        <p>{group.memberCount} members</p>
         <p>Open My circles to view members and share your location.</p>
-      </article>)}</div>}
+      </article>)}
+    </div>}
   </>;
 }
 
@@ -77,22 +136,51 @@ function Home() {
 const liveFeed = () => ({
   platform: 'web' as const,
   origin: import.meta.env.VITE_REALTIME_ORIGIN ?? window.location.origin,
-  socketUrl: import.meta.env.VITE_REALTIME_SOCKET
-    ?? new URL('/v1/realtime/socket', location.href).href.replace(/^http/, 'ws'),
+  socketUrl:
+    import.meta.env.VITE_REALTIME_SOCKET ??
+    new URL('/v1/realtime/socket', location.href).href.replace(/^http/, 'ws'),
 });
+
+/** Open WhatsApp links in a new tab and hand mailto or sms links to the device app without leaving this page. */
+function openUrl(url: string) {
+  if (url.startsWith('https://')) {
+    window.open(url, '_blank', 'noopener,noreferrer');
+    return;
+  }
+
+  if (url.startsWith('mailto:') || url.startsWith('sms:')) {
+    location.assign(url);
+  }
+}
 
 /** The circles screen, which also opens the circle of a call that was just answered. */
 function MemberGroups({ session, token }: { session: MemberSession; token: string }) {
   const openGroup = useCallRinging()?.answering?.groupId;
+  const openPoll = useContext(WorkspacePollTarget);
 
-  return <Groups {...controls} MapView={Park}
+  return <Groups
+    {...controls}
+    MapView={Park}
     locationBridge={browserLocationBridge}
-    GroupCard={GroupCard} initial={token} session={session} Calls={GroupCalls} Expenses={GroupExpenses} Events={GroupEvents} openGroup={openGroup}
+    arrivalAlerts
+    GroupCard={GroupCard}
+    initial={token}
+    session={session}
+    Calls={GroupCalls}
+    Expenses={GroupExpenses}
+    Events={GroupEvents}
+    Polls={GroupPolls}
+    openGroup={openGroup}
+    openPoll={openPoll}
+    openUrl={openUrl}
     origin={import.meta.env.VITE_GROUPS_ORIGIN ?? ''}
+    webOrigin={location.origin}
     locationOrigin={import.meta.env.VITE_LOCATION_ORIGIN ?? ''}
-    feed={liveFeed()} />;
+    feed={liveFeed()}
+  />;
 }
 
+/** The signed-in web app: all menu pages plus incoming-call ringing. */
 function MemberWorkspace({ session, token }: { session: MemberSession; token: string }) {
   const [ready, setReady] = useState(false);
 
@@ -106,30 +194,92 @@ function MemberWorkspace({ session, token }: { session: MemberSession; token: st
 
   const groups = <MemberGroups session={session} token={token} />;
 
-  return <div className="member-workspace"><CallRingingProvider session={session} feed={liveFeed()}>
-    <Workspace actions={<RingingBar />} initial={token ? 'Groups' : 'Home'} labels={{
-    Groups: 'My circles', Location: 'Live location', Albums: 'Memories', Inbox: 'Notifications',
-  }} pages={{
-    Home: <Home />,
-    Groups: <><div className="member-hero"><h2>My circles</h2><p>Every connection starts here.</p></div>{groups}</>,
-    Location: <><div className="member-hero"><h2>Live location</h2><p>Share your whereabouts on your terms.</p></div>{groups}</>,
-    Family: <><div className="member-hero"><h2>Family</h2><p>See the circles your teens are in and answer their requests.</p></div>
-      <MemberParentLinks session={session} />
-      <Family Button={controls.Button} Line={controls.Line} session={session} origin={import.meta.env.VITE_GROUPS_ORIGIN ?? ''} /></>,
-    Albums: <MemberAlbums />,
-    Inbox: <Inbox />,
-    Profile: <MemberProfile session={session} />,
-  }} /></CallRingingProvider></div>;
+  return <div className="member-workspace">
+    <CallRingingProvider session={session} feed={liveFeed()}>
+      <Workspace
+        actions={<RingingBar />}
+        initial={token ? 'Groups' : 'Home'}
+        labels={{
+          Groups: 'My circles',
+          Location: 'Live location',
+          Albums: 'Memories',
+          Inbox: 'Notifications',
+        }}
+        pages={{
+          Home: <Home />,
+          Groups: <>
+            <div className="member-hero">
+              <h2>My circles</h2>
+              <p>Every connection starts here.</p>
+            </div>
+            {groups}
+          </>,
+          Location: <>
+            <div className="member-hero">
+              <h2>Live location</h2>
+              <p>Share your whereabouts on your terms.</p>
+            </div>
+            {groups}
+          </>,
+          Family: <>
+            <div className="member-hero">
+              <h2>Family</h2>
+              <p>See the circles your teens are in and answer their requests.</p>
+            </div>
+            <MemberParentLinks session={session} />
+            <Family
+              Button={controls.Button}
+              Line={controls.Line}
+              session={session}
+              origin={import.meta.env.VITE_GROUPS_ORIGIN ?? ''}
+              expensesOrigin={import.meta.env.VITE_EXPENSES_ORIGIN ?? ''}
+            />
+          </>,
+          Classes: <>
+            <div className="member-hero">
+              <h2>Classes</h2>
+              <p>See who has joined your school classes and who is still waiting.</p>
+            </div>
+            <Classes
+              renderSplit={groupId => <TeacherSplit
+                {...controls}
+                groupId={groupId}
+                session={session}
+                origin={import.meta.env.VITE_EXPENSES_ORIGIN ?? ''}
+              />}
+              Button={controls.Button}
+              Line={controls.Line}
+              session={session}
+              origin={import.meta.env.VITE_GROUPS_ORIGIN ?? ''}
+              webOrigin={location.origin}
+            />
+          </>,
+          Albums: <MemberAlbums />,
+          Inbox: <Inbox />,
+          Profile: <MemberProfile session={session} />,
+        }}
+      />
+    </CallRingingProvider>
+  </div>;
 }
 
+/** Root of the member web app: sign in first, then show the workspace. */
 export function RealtimeMemberApp() {
   const [token, setToken] = useState(() =>
-    takeInvite(new URL(location.href), () => history.replaceState(null, '', '/'))
+    takeInvite(new URL(location.href), () => history.replaceState(null, '', '/')),
   );
 
   return <main className="cu-shell member-app">
-    <header><strong>circleup.</strong><span>Your private space</span></header>
-    <MemberSignIn {...controls} ended={() => setToken('')} platform="web" origin={import.meta.env.VITE_IDENTITY_ORIGIN ?? ''}>
+    <header>
+      <strong>circleup.</strong>
+      <span>Your private space</span>
+    </header>
+    <MemberSignIn
+      {...controls}
+      ended={() => setToken('')}
+      platform="web"
+      origin={import.meta.env.VITE_IDENTITY_ORIGIN ?? ''}
+    >
       {session => <MemberWorkspace session={session} token={token} />}
     </MemberSignIn>
   </main>;

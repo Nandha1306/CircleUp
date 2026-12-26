@@ -1,5 +1,6 @@
 import { getPool } from '../db.js';
 
+/** One notification as the API returns it. */
 export interface Notification {
   id: string;
   kind: string;
@@ -7,18 +8,22 @@ export interface Notification {
   createdAt: string;
   read: boolean;
   groupId?: string;
+  pollId?: string;
 }
 
+/** One page of notifications. */
 export interface NotificationPage {
   items: Notification[];
   nextCursor?: string;
 }
 
+/** Position of the last item already shown. */
 export interface NotificationCursor {
   createdAt: string;
   id: string;
 }
 
+/** One row as the database returns it. */
 interface NotificationRow {
   id: string;
   kind: string;
@@ -26,8 +31,10 @@ interface NotificationRow {
   created_at: string;
   is_read: boolean;
   group_id: string | null;
+  poll_id: string | null;
 }
 
+/** Return a user's notifications, newest first, one page at a time. */
 export async function listNotifications(
   userId: string,
   limit = 25,
@@ -45,6 +52,7 @@ export async function listNotifications(
       ) AS created_at,
       is_read,
       group_id
+      ,poll_id
     FROM notifications
     WHERE user_id = $1
       AND (
@@ -74,6 +82,9 @@ export async function listNotifications(
     read: row.is_read,
     ...(row.group_id !== null
       ? { groupId: row.group_id }
+      : {}),
+    ...(row.group_id !== null && row.poll_id !== null
+      ? { pollId: row.poll_id }
       : {}),
   }));
 

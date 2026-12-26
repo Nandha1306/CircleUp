@@ -1,4 +1,4 @@
-import React, { useEffect, useRef, useState, useSyncExternalStore } from 'react';
+import React, { useEffect, useId, useRef, useState, useSyncExternalStore } from 'react';
 import { CallController, type CallState } from './controller';
 import { messages } from './messages';
 import type { CallApi, Participant, RoomFactory } from './model';
@@ -6,6 +6,7 @@ import { useRinging } from './useRinging';
 import { memberName, type NamedMember } from '../member-ui/names';
 import './calls.css';
 
+/** A circle member as the call screen needs them. */
 export type CallMember = NamedMember;
 export { memberName };
 
@@ -23,9 +24,15 @@ function Tile({ person, name }: { person: Participant; name: string }) {
 
   return (
     <li className="call-tile" data-speaking={person.speaking} data-mic={person.micOn ? 'on' : 'off'}>
-      {person.video
-        ? <video ref={element} autoPlay playsInline muted aria-label={`Video of ${name}`} />
-        : <span className="call-avatar" aria-hidden="true">{name.slice(0, 1)}</span>}
+      {person.video ? <video
+        ref={element}
+        autoPlay
+        playsInline
+        muted
+        aria-label={`Video of ${name}`}
+      /> : <span className="call-avatar" aria-hidden="true">
+        {name.slice(0, 1)}
+      </span>}
       <strong>{name}</strong>
       <span>{person.micOn ? (person.speaking ? 'Speaking' : 'Microphone on') : 'Muted'}</span>
     </li>
@@ -43,7 +50,16 @@ function announcement({ call, phase, notice }: CallState, ringing: boolean): str
 }
 
 /** The call area of one circle. The parent must key it by group. */
-export function Calls({ api, createRoom, members, selfId, version, answering, answered, handled }: {
+export function Calls({
+  api,
+  createRoom,
+  members,
+  selfId,
+  version,
+  answering,
+  answered,
+  handled,
+}: {
   api: CallApi;
   createRoom: RoomFactory;
   members: CallMember[];
@@ -62,9 +78,15 @@ export function Calls({ api, createRoom, members, selfId, version, answering, an
     setController(next);
 
     /** Check again when the user comes back to the tab. */
-    const focus = () => { void next.refresh(); };
+    const focus = () => {
+      void next.refresh();
+    };
+
     /** Leave while the page is closing; the server sweeper is the backup. */
-    const hide = () => { void next.leave(true); };
+    const hide = () => {
+      void next.leave(true);
+    };
+
     window.addEventListener('focus', focus);
     window.addEventListener('pagehide', hide);
     window.addEventListener('pageshow', focus);
@@ -78,7 +100,9 @@ export function Calls({ api, createRoom, members, selfId, version, answering, an
   }, [api, createRoom]);
 
   // The version rises with every live group update, including call start and end.
-  useEffect(() => { void controller?.refresh(); }, [controller, version]);
+  useEffect(() => {
+    void controller?.refresh();
+  }, [controller, version]);
 
   useEffect(() => {
     if (!controller || !answering) return;
@@ -93,7 +117,12 @@ export function Calls({ api, createRoom, members, selfId, version, answering, an
 }
 
 /** Draw the controller's state and forward button presses to it. */
-function CallPanel({ controller, members, selfId, handled }: {
+function CallPanel({
+  controller,
+  members,
+  selfId,
+  handled,
+}: {
   controller: CallController;
   members: CallMember[];
   selfId: string;
@@ -103,38 +132,81 @@ function CallPanel({ controller, members, selfId, handled }: {
   const { call, phase, notice, busy } = state;
   const ringing = useRinging(call, selfId) && !state.declined;
   const joined = phase === 'in-call' || phase === 'reconnecting';
+  const selectId = useId();
+  const [picked, setPicked] = useState('');
+  const others = members.filter(person => person.userId !== selfId);
+  // Treat a person who left the member list as no longer chosen.
+  const calleeId = others.some(person => person.userId === picked) ? picked : '';
+  const direct = Boolean(call?.calleeId);
 
   return (
     <article className="call-panel" aria-label="Calls">
       <h2>Calls</h2>
-      <p role="status" aria-live="polite" className="call-sr">{announcement(state, ringing)}</p>
+      <p role="status" aria-live="polite" className="call-sr">
+        {announcement(state, ringing)}
+      </p>
       {notice && <p role="alert">{messages[notice]}</p>}
       {notice === 'unavailable' && !joined && (
-        <button type="button" onClick={() => void controller.refresh()}>Try again</button>
+        <button type="button" onClick={() => void controller.refresh()}>
+          Try again
+        </button>
       )}
       {phase === 'loading' && <p>Checking for a call…</p>}
       {phase === 'connecting' && (
         <>
           <p>Connecting…</p>
-          <button type="button" onClick={() => void controller.leave()}>Cancel</button>
+          <button type="button" onClick={() => void controller.leave()}>
+            Cancel
+          </button>
         </>
       )}
 
       {phase === 'idle' && !call && (
-        <div className="call-actions">
-          <button type="button" disabled={busy} onClick={() => void controller.start('audio')}>
-            Start audio call
-          </button>
-          <button type="button" disabled={busy} onClick={() => void controller.start('video')}>
-            Start video call
-          </button>
-        </div>
+        <>
+          <div className="call-actions">
+            <button type="button" disabled={busy} onClick={() => void controller.start('audio')}>
+              Start audio call
+            </button>
+            <button type="button" disabled={busy} onClick={() => void controller.start('video')}>
+              Start video call
+            </button>
+          </div>
+          {others.length > 0 && (
+            <div className="call-actions">
+              <label htmlFor={selectId}>Call one person</label>
+              <select id={selectId} value={calleeId} onChange={event => setPicked(event.target.value)}>
+                <option value="">Choose a member…</option>
+                {others.map(person => (
+                  <option key={person.userId} value={person.userId}>
+                    {memberName(members, person.userId)}
+                  </option>
+                ))}
+              </select>
+              <button
+                type="button"
+                disabled={busy || !calleeId}
+                onClick={() => void controller.start('audio', calleeId)}
+              >
+                Audio call
+              </button>
+              <button
+                type="button"
+                disabled={busy || !calleeId}
+                onClick={() => void controller.start('video', calleeId)}
+              >
+                Video call
+              </button>
+            </div>
+          )}
+        </>
       )}
 
       {phase === 'idle' && call && (
         <div className={state.declined ? 'call-actions' : 'call-banner'}>
           <p>
-            <strong>{ringing ? 'Incoming call' : 'Call in progress'}</strong>
+            <strong>
+              {ringing ? (direct ? 'Incoming one-to-one call' : 'Incoming call') : 'Call in progress'}
+            </strong>
             {' · ' + call.mode}
             {ringing && ' · from ' + memberName(members, call.startedBy)}
           </p>
@@ -165,14 +237,24 @@ function CallPanel({ controller, members, selfId, handled }: {
       {joined && (
         <>
           {phase === 'reconnecting' && <p>Reconnecting…</p>}
-          {call?.status === 'ringing' && <p>Ringing your circle…</p>}
-          {!!call?.declinedCount && (
-            <p>{call.declinedCount === 1 ? '1 person declined.' : `${call.declinedCount} people declined.`}</p>
+          {call?.status === 'ringing' && (
+            <p>
+              {call.calleeId ? `Ringing ${memberName(members, call.calleeId)}…` : 'Ringing your circle…'}
+            </p>
           )}
-          {state.micBlocked && <p>Microphone blocked. You can still listen. Allow it in your browser, then press Unmute.</p>}
+          {!direct && !!call?.declinedCount && (
+            <p>
+              {call.declinedCount === 1 ? '1 person declined.' : `${call.declinedCount} people declined.`}
+            </p>
+          )}
+          {state.micBlocked && <p>
+            Microphone blocked. You can still listen. Allow it in your browser, then press Unmute.
+          </p>}
           {state.cameraBlocked && <p>Camera blocked. Allow it in your browser, then turn the camera on.</p>}
           {state.audioBlocked && (
-            <button type="button" onClick={() => void controller.turnOnSound()}>Turn on sound</button>
+            <button type="button" onClick={() => void controller.turnOnSound()}>
+              Turn on sound
+            </button>
           )}
           <ul className="call-tiles" aria-label="People in the call">
             {state.participants.map(person => (
@@ -192,8 +274,14 @@ function CallPanel({ controller, members, selfId, handled }: {
                 {state.cameraOn ? 'Turn camera off' : 'Turn camera on'}
               </button>
             )}
-            <button type="button" onClick={() => void controller.leave()}>Leave call</button>
-            <button type="button" disabled={busy} onClick={() => void controller.end()}>End for everyone</button>
+            <button type="button" onClick={() => void controller.leave()}>
+              {direct ? 'Hang up' : 'Leave call'}
+            </button>
+            {!direct && (
+              <button type="button" disabled={busy} onClick={() => void controller.end()}>
+                End for everyone
+              </button>
+            )}
           </div>
         </>
       )}

@@ -1,15 +1,18 @@
 // Run the actual local services in an isolated schema. Never use a shared group
 // or change the developer's normal capacity settings for this experiment.
 import { randomUUID } from 'node:crypto';
-import { readFileSync } from 'node:fs';
+import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { spawn } from 'node:child_process';
 import { once } from 'node:events';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
 import { createServer } from 'vite';
 import { createService } from '../packages/server/index.js';
 import { getPool } from '../services/groups/src/db.js';
 import { startMembership } from '../services/groups/src/membership.js';
 import { register as groups } from '../services/groups/src/routes.js';
 import { register as location } from '../services/location/src/routes.js';
+import { localCertificates } from './local/certificates.js';
 import assert from 'node:assert/strict';
 
 async function main() {
@@ -23,6 +26,29 @@ async function main() {
     LOCATION_DATABASE_URL: url.href,
     CIRCLEUP_LOCAL: '1',
     NODE_ENV: 'test',
+  });
+  const tlsDirectory = mkdtempSync(join(tmpdir(), 'circleup-pa07-'));
+  const certificates = localCertificates(tlsDirectory);
+  const locationTls = join(tlsDirectory, 'location');
+  mkdirSync(locationTls);
+  for (const [target, source] of [
+    ['key.pem', 'server-key.pem'],
+    ['cert.pem', 'server.pem'],
+    ['ca.pem', 'ca.pem'],
+  ]) {
+    writeFileSync(join(tlsDirectory, target), certificates.read(source));
+  }
+  for (const [target, source] of [
+    ['key.pem', 'location-key.pem'],
+    ['cert.pem', 'location.pem'],
+    ['ca.pem', 'ca.pem'],
+  ]) {
+    writeFileSync(join(locationTls, target), certificates.read(source));
+  }
+  Object.assign(process.env, {
+    GROUPS_MEMBERSHIP_TLS_DIR: tlsDirectory,
+    GROUPS_MEMBERSHIP_CHECK_CLIENT_FINGERPRINTS: certificates.locationFingerprint,
+    LOCATION_GROUPS_TLS_DIR: locationTls,
   });
   const db = getPool();
   const group = createService('groups', groups);
@@ -129,6 +155,7 @@ async function main() {
     rpc.server.forceShutdown();
     await db.query('DROP SCHEMA IF EXISTS ' + schema + ' CASCADE');
     await db.end();
+    rmSync(tlsDirectory, { recursive: true, force: true });
   }
 }
 void main();
