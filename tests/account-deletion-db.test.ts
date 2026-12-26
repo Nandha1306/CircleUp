@@ -278,9 +278,10 @@ describe.skipIf(!testUrl)('account deletion in the other services', () => {
          ($1,'email','ana@example.test',$2),($1,'email','ben@example.test',$3)`,
         [bens, 'a'.repeat(64), 'b'.repeat(64)],
       );
+      await db.query('INSERT INTO member_blocks (blocker_id,blocked_id) VALUES ($1,$2),($2,$1),($2,$3)', [ana, ben, cam]);
 
       await erases(db, () => eraseGroups(db, ana, 'Ana@Example.test'), {
-        emptied: ['public.memberships', 'public.group_join_approvals'],
+        emptied: ['public.memberships', 'public.group_join_approvals', 'public.member_blocks'],
         // The hand-over changes the circle and its new owner; only Ana's invitation goes.
         shared: ['public.groups', 'public.memberships', 'public.group_invites'],
       });

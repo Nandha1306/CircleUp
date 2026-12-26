@@ -339,13 +339,16 @@ const eligibleMembers = new EligibleMembersGrpc({
   keyPath: join(providers.notificationTls, 'key.pem'),
 });
 await eligibleMembers.ready();
-const eventMembers = { currentMembers: (groupId: string) => eligibleMembers.currentMembers(groupId) };
+const eventMembers = {
+  currentMembers: (groupId: string, causedBy?: string) =>
+    eligibleMembers.currentMembers(groupId, causedBy),
+};
 const inbox = new AnnouncementConsumer(
   process.env.EVENTS_VALKEY_URL!,
-  groupId => eventMembers.currentMembers(groupId),
+  (groupId, causedBy) => eventMembers.currentMembers(groupId, causedBy),
   data => announcementOutbox.canDeliverReminder(data),
 );
-const pollInbox = new PollInboxConsumer(process.env.EVENTS_VALKEY_URL!, groupId => eligibleMembers.currentMembers(groupId));
+const pollInbox = new PollInboxConsumer(process.env.EVENTS_VALKEY_URL!, (groupId, causedBy) => eligibleMembers.currentMembers(groupId, causedBy));
 // Local Identity trusts the Groups workload certificate; Groups and Location trust Notifications.
 const arrivalChecks = new ArrivalChecks({
   location: 'localhost:' + providers.arrivalRpcPort,
@@ -356,7 +359,7 @@ const arrivalChecks = new ArrivalChecks({
 });
 const arrivals = new ArrivalConsumer(
   process.env.EVENTS_VALKEY_URL!,
-  groupId => eligibleMembers.currentMembers(groupId),
+  (groupId, causedBy) => eligibleMembers.currentMembers(groupId, causedBy),
   arrivalChecks,
 );
 let workerStatus = 'running';

@@ -7,6 +7,7 @@ import { ArrivalChecks } from '../services/notifications/src/arrival-checks.js';
 import { ArrivalConsumer } from '../services/notifications/src/arrival-consumer.js';
 import { closePool } from '../services/notifications/src/db.js';
 import { EligibleMembersGrpc } from '../services/notifications/src/eligible-members-grpc.js';
+import { ReminderMembership } from '../services/notifications/src/reminder-membership.js';
 import { completeEnvironment } from './helpers/a05-complete.js';
 
 // Uses the same databases and Valkey settings as tests/a05-complete.test.ts, plus an empty inbox database.
@@ -44,7 +45,7 @@ describe.skipIf(!inboxUrl)('arrival alerts from a shared position to the inbox',
       identityTlsDirectory: env.memberTls,
     });
     consumer = new ArrivalConsumer(
-      process.env.EVENTS_VALKEY_URL!, group => members.currentMembers(group), checks,
+      process.env.EVENTS_VALKEY_URL!, (group, causedBy) => members.currentMembers(group, causedBy), checks,
     );
   }, 60_000);
 
@@ -106,6 +107,39 @@ describe.skipIf(!inboxUrl)('arrival alerts from a shared position to the inbox',
     await consumer.tick();
     expect(await received(groupId)).toEqual([ben.identity!.userId]);
     expect(await received(groupId)).not.toContain(ana.identity!.userId);
+  }, 40_000);
+
+  it('keeps a blocked person out of the inbox without telling them', async () => {
+    const { ana, ben, cam, groupId } = await arrive();
+    const outsider = await env.nativeLogin();
+    const block = (who: typeof ana, other: typeof ana, method = 'PUT') =>
+      env.api(who, env.urls.groups, '/v1/groups/blocks/' + other.identity!.userId, method);
+
+    expect((await block(ben, ana)).status).toBe(204);
+    expect((await block(ben, ana)).status).toBe(204);
+    expect((await block(ben, ben)).status).toBe(400);
+    expect((await block(ben, outsider)).status).toBe(404);
+    expect((await env.api(ben, env.urls.groups, '/v1/groups/blocks')).body.items)
+      .toEqual([{ userId: ana.identity!.userId }]);
+    // Ana sees nothing, and both are still in the circle.
+    expect((await env.api(ana, env.urls.groups, '/v1/groups/blocks')).body.items).toEqual([]);
+    expect((await env.api(ana, env.urls.groups, `/v1/groups/${groupId}/members`)).body.items).toHaveLength(3);
+
+    await vi.waitFor(async () => {
+      await consumer.tick();
+      expect(await received(groupId)).toEqual([cam.identity!.userId]);
+    }, { timeout: 15_000, interval: 200 });
+
+    const reminders = new ReminderMembership('localhost:' + env.membershipPort, env.notificationTls);
+    try {
+      expect(await reminders.canDeliver(groupId, ana.identity!.userId, ben.identity!.userId)).toBe(false);
+      // Only the blocker is spared; Ben may still remind Ana.
+      expect(await reminders.canDeliver(groupId, ben.identity!.userId, ana.identity!.userId)).toBe(true);
+      expect((await block(ben, ana, 'DELETE')).status).toBe(204);
+      expect(await reminders.canDeliver(groupId, ana.identity!.userId, ben.identity!.userId)).toBe(true);
+    } finally {
+      reminders.close();
+    }
   }, 40_000);
 
   it('lets a member download their data from every service the launcher starts', async () => {

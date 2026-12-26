@@ -6,7 +6,7 @@ import { locationArrivalEvent, type LocationArrivalEvent } from '../../../packag
 import { getPool } from './db.js';
 
 type EligiblePage = { userIds: string[]; nextPageToken: string };
-type EligibleRequest = { groupId: string; pageSize: number; pageToken: string };
+type EligibleRequest = { groupId: string; pageSize: number; pageToken: string; causedBy: string };
 
 const RPC_DEADLINE_MS = 1200;
 const TOTAL_DEADLINE_MS = 15000;
@@ -90,7 +90,7 @@ function requestEligiblePage(
 }
 
 /** Read the current active, group-policy-eligible members through Groups' paginated RPC. */
-export async function listEligibleGroupMembers(groupId: string): Promise<string[]> {
+export async function listEligibleGroupMembers(groupId: string, causedBy = ''): Promise<string[]> {
   // The shared deadline bounds all pages, retries, and backoff for this lookup.
   const totalDeadline = Date.now() + TOTAL_DEADLINE_MS;
   const directory = process.env.NOTIFICATIONS_GROUPS_TLS_DIR ?? '/run/tls';
@@ -119,7 +119,7 @@ export async function listEligibleGroupMembers(groupId: string): Promise<string[
         try {
           page = await requestEligiblePage(
             client,
-            { groupId, pageSize: 200, pageToken },
+            { groupId, pageSize: 200, pageToken, causedBy },
             totalDeadline,
           );
           break;
@@ -156,7 +156,7 @@ export async function listEligibleGroupMembers(groupId: string): Promise<string[
 }
 
 export type ArrivalFanoutAdapters = {
-  listEligibleGroupMembers(groupId: string): Promise<string[]>;
+  listEligibleGroupMembers(groupId: string, causedBy: string): Promise<string[]>;
   /** Must check the live event/share and a user's current membership and account status. */
   isCurrent(event: LocationArrivalEvent, recipientId: string): Promise<boolean>;
   isMuted(groupId: string, recipientId: string): Promise<boolean>;
@@ -169,7 +169,10 @@ export async function fanoutArrivalEvent(
   adapters: ArrivalFanoutAdapters,
 ): Promise<number> {
   const event = locationArrivalEvent(value);
-  const candidates = await adapters.listEligibleGroupMembers(event.data.groupId);
+  const candidates = await adapters.listEligibleGroupMembers(
+    event.data.groupId,
+    event.data.arrivedUserId,
+  );
   const recipients = new Set(candidates);
   if (!recipients.has(event.data.arrivedUserId)) return 0;
   if (!(await adapters.isCurrent(event, event.data.arrivedUserId))) return 0;
