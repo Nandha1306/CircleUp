@@ -181,7 +181,7 @@ describe.skipIf(!url)('settlements PostgreSQL and HTTP', () => {
     expect(events.rows).toHaveLength(1);
     expect(events.rows[0].payload).toMatchObject({
       type: 'settlement.confirmed', version: 1, source: 'expenses', subject: group,
-      requestId: expect.any(String), data: { groupId: group, settlementId: settlement.id },
+      requestId: expect.any(String), data: { groupId: group, settlementId: settlement.id, actorId: recipient, payerId: sender },
     });
     expect((await create()).json()).toEqual(confirmed.json());
   });

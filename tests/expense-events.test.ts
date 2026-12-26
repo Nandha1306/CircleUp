@@ -147,7 +147,11 @@ describe.skipIf(!url || !redisUrl)('expense outbox with PostgreSQL and Valkey', 
     for (const event of events) {
       expect(validate(event)).toBe(true);
       expect(event.subject).toBe(groupId);
-      expect(Object.keys(event.data).sort()).toEqual(['groupId', event.type === 'expense.created' ? 'expenseId' : 'settlementId'].sort());
+      expect(Object.keys(event.data).sort()).toEqual((event.type === 'expense.created'
+        ? ['actorId', 'expenseId', 'groupId']
+        : ['actorId', 'groupId', 'payerId', 'settlementId']));
+      expect(event.data.actorId).toBe(payer);
+      if (event.type === 'settlement.confirmed') expect(event.data.payerId).toBe(debtor);
       expect(event.data.expenseId ?? event.data.settlementId).toBe(event.type === 'expense.created' ? created.id : pending.id);
       expect(JSON.stringify(event)).not.toContain('Private lunch');
     }

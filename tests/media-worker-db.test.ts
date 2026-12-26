@@ -99,6 +99,8 @@ describe.skipIf(process.env.MEDIA_DB_TEST !== '1')('Image worker PostgreSQL acce
 
     expect((await row(id)).status).toBe('ready');
     expect(await count(id)).toBe(1);
+    const { rows: [ready] } = await pool.query("SELECT event FROM media.outbox WHERE event->'data'->>'photoId'=$1", [id]);
+    expect(ready.event.data).toEqual({ groupId: group, photoId: id, actorId: (await row(id)).uploader_id });
     const approved = await objects.read(key(id, 'approved'));
     expect(approved).toBeDefined();
     const meta = await sharp(approved!).metadata();
@@ -120,6 +122,8 @@ describe.skipIf(process.env.MEDIA_DB_TEST !== '1')('Image worker PostgreSQL acce
     expect(photo.approved_key).toBeNull();
     expect(await objects.read(key(job.data.photoId, 'approved'))).toBeUndefined();
     expect(await count(job.data.photoId)).toBe(1);
+    const { rows: [refused] } = await pool.query("SELECT event FROM media.outbox WHERE event->'data'->>'photoId'=$1", [job.data.photoId]);
+    expect(refused.event.data).toEqual({ groupId: group, photoId: job.data.photoId });
     await new UploadStore(pool, objects).cleanupExpired(group);
     expect(await objects.read(key(job.data.photoId))).toBeUndefined();
     expect((await row(job.data.photoId)).storage_cleanup_pending).toBe(false);

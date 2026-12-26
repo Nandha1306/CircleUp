@@ -196,7 +196,7 @@ export async function createExpense(
       occurredAt: row.created_at.toISOString(),
       subject: groupId,
       requestId,
-      data: { groupId, expenseId: id },
+      data: { groupId, expenseId: id, actorId },
     };
 
     await client.query('INSERT INTO expense_event_outbox(id,payload) VALUES ($1,$2)', [

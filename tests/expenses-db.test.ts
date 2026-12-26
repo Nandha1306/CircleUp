@@ -95,7 +95,7 @@ describe.skipIf(!url)('expenses PostgreSQL and HTTP', () => {
     const { rows: [event] } = await pool.query('SELECT payload FROM expense_event_outbox');
     expect(event.payload).toMatchObject({
       type: 'expense.created', version: 1, source: 'expenses', subject: group,
-      data: { groupId: group, expenseId: expense.id },
+      data: { groupId: group, expenseId: expense.id, actorId: actor },
     });
     expect(event.payload.requestId).toBeTruthy();
     expect((await list()).json().items).toEqual([expense]);
