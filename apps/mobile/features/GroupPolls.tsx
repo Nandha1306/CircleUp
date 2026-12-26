@@ -1,5 +1,7 @@
 import React from 'react';
 import { Pressable, StyleSheet, Text, TextInput, View } from 'react-native';
+import { winningOption } from '../../../packages/events-ui/winner';
+import { WinnerEvent } from './WinnerEvent';
 import { canVote, pollStatus } from '../../../packages/polls-ui/model';
 import { usePollScreen, type PollProps } from '../../../packages/polls-ui/usePolls';
 
@@ -16,6 +18,10 @@ export function GroupPolls(props: PollProps) {
 function PollPanel(props: PollProps) {
   const ui = usePollScreen(props, makeKey);
   const poll = ui.detail;
+  const [winnerOpen, setWinnerOpen] = React.useState('');
+  const [completedPolls, setCompletedPolls] = React.useState<Set<string>>(() => new Set());
+  const completed = (id: string) => setCompletedPolls(previous => new Set(previous).add(id));
+  React.useEffect(() => { setWinnerOpen(''); }, [ui.selected, ui.denied]);
   const field = (label: string, value: string, change: (value: string) => void, maxLength: number, placeholder?: string) =>
     <View style={styles.field}><Text style={styles.label}>{label}</Text>
       <TextInput accessibilityLabel={label} style={styles.input} value={value} onChangeText={change}
@@ -39,7 +45,7 @@ function PollPanel(props: PollProps) {
       <Action label="Create poll" disabled={ui.busy} press={ui.submit} />
       <Action label="Cancel" disabled={ui.busy} press={() => ui.edit(false)} />
     </> : ui.selected ? <>
-      <Action label="Back to polls" disabled={ui.busy} press={ui.back} />
+      <Action label="Back to polls" disabled={ui.busy} press={() => { setWinnerOpen(''); ui.back(); }} />
       {poll && <>
         <Text style={styles.label}>{pollStatus(poll, ui.now)}</Text>
         <Text>Closes {new Date(poll.closesAt).toLocaleString()} · {poll.totalVotes} votes</Text>
@@ -58,10 +64,15 @@ function PollPanel(props: PollProps) {
             <Action label="Confirm close" disabled={ui.busy} press={ui.close} />
           </View> : canVote(poll, ui.now) && <Action label="Close poll" disabled={ui.busy} press={() => ui.askClose(true)} />}
         </>}
+        {winningOption(poll) && (winnerOpen === poll.id
+          ? <WinnerEvent key={poll.id} props={props} poll={poll}
+              close={() => setWinnerOpen('')} completed={() => completed(poll.id)} denied={ui.refresh} />
+          : !completedPolls.has(poll.id) && <Action label="Create event from winner"
+              disabled={ui.busy} press={() => setWinnerOpen(poll.id)} />)}
         <Action label="Refresh results" disabled={ui.busy} press={ui.refresh} />
       </>}
     </> : <>
-      <Action label="New poll" disabled={ui.busy} press={() => ui.edit(true)} />
+      {!props.readOnly && <Action label="New poll" disabled={ui.busy} press={() => ui.edit(true)} />}
       <Action label="Refresh polls" disabled={ui.loading || ui.busy} press={ui.refresh} />
       {!ui.loading && !ui.error && !ui.items.length && <Text>No polls yet</Text>}
       {ui.items.map(item => <View key={item.id} style={styles.row}>

@@ -8,6 +8,7 @@ const uuid = /^[a-f0-9]{8}-(?:[a-f0-9]{4}-){3}[a-f0-9]{12}$/i;
 export class LocationClient implements ShareApi {
   private sequence = 0;
   private pendingKey?: string;
+  private arrivalAlerts = new Set<string>();
   private requests = new Set<AbortController>();
   private points = new Set<AbortController>();
   private disposed = false;
@@ -115,11 +116,21 @@ export class LocationClient implements ShareApi {
   }
 
   /** Start a share; a retry reuses the same key. */
-  async start(group: string, seconds: number) {
+  async start(
+    group: string,
+    seconds: number,
+    arrivalAlert?: { pinId: string; consent: true },
+  ) {
     if (group !== this.group) throw new Error('Location group changed.');
     this.pendingKey ??= 'location-' + Date.now() + '-' + Math.random().toString(36).slice(2);
-    const result = await this.request('/shares', 'POST', { durationSeconds: seconds }, this.pendingKey);
+    const result = await this.request(
+      '/shares',
+      'POST',
+      { durationSeconds: seconds, ...(arrivalAlert ? { arrivalAlert } : {}) },
+      this.pendingKey,
+    );
     this.pendingKey = undefined;
+    if (arrivalAlert && typeof result.id === 'string') this.arrivalAlerts.add(result.id);
     return result;
   }
 
@@ -133,6 +144,9 @@ export class LocationClient implements ShareApi {
       longitude: point.longitude,
       capturedAt: new Date(point.timestamp).toISOString(),
       sequence: this.sequence,
+      ...(this.arrivalAlerts.has(share) && point.accuracyMeters !== undefined
+        ? { accuracyMeters: point.accuracyMeters }
+        : {}),
     });
   }
 
@@ -141,6 +155,14 @@ export class LocationClient implements ShareApi {
     if (group !== this.group || !uuid.test(share)) throw new Error('Location group or share changed.');
     this.points.forEach(controller => controller.abort());
     await this.request('/shares/' + share, 'DELETE');
+    this.arrivalAlerts.delete(share);
+  }
+
+  /** Revoke only the optional alert while keeping the timed share active. */
+  async revokeArrivalAlert(group: string, share: string) {
+    if (group !== this.group || !uuid.test(share)) throw new Error('Location group or share changed.');
+    await this.request('/shares/' + share + '/arrival-alert', 'DELETE');
+    this.arrivalAlerts.delete(share);
   }
 
   /** Drop a pin at a shared position. */

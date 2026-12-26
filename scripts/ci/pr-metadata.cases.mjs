@@ -80,6 +80,26 @@ test('accepts current CU tracker IDs and related story references', () => {
   );
 });
 
+test('accepts APP user story IDs and related story references', () => {
+  for (const id of ['APP-US-023', 'APP-US-024']) {
+    assert.deepEqual(
+      validateMetadata({
+        ...valid,
+        body: valid.body.replace('Story: MK-03', 'Story: ' + id),
+      }),
+      [],
+    );
+  }
+
+  assert.deepEqual(
+    validateMetadata({
+      ...valid,
+      body: valid.body.replace('Story: MK-03', 'Story: APP-US-023 and APP-US-024'),
+    }),
+    [],
+  );
+});
+
 test('rejects malformed CU tracker IDs', () => {
   for (const id of ['CU-50', 'CU-0500', 'CU-ABC', 'CU-050suffix']) {
     assert.ok(

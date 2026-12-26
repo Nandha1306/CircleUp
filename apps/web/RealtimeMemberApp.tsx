@@ -10,14 +10,15 @@ import { GroupPolls } from './features/GroupPolls';
 import { GroupCalls } from './features/GroupCalls';
 import { CallRingingProvider, RingingBar, useCallRinging } from './features/CallRinging';
 import { GroupExpenses } from './features/GroupExpenses';
-import React, { useEffect, useMemo, useState } from 'react';
+import React, { useContext, useEffect, useMemo, useState } from 'react';
 import { createGuardianApi, ParentLinking } from '../../packages/member-ui/guardians';
 import { Groups } from '../../packages/groups-ui/Groups';
 import { Family } from '../../packages/groups-ui/Family';
 import { Classes } from '../../packages/groups-ui/Classes';
+import { TeacherSplit } from '../../packages/expenses-ui/TeacherSplit';
 import './groups.css';
 import './member.css';
-import { Workspace, takeInvite } from '../../packages/browser/Workspace';
+import { Workspace, WorkspacePollTarget, takeInvite } from '../../packages/browser/Workspace';
 import { MemberSignIn, type SignInControls } from '../../packages/member-ui/SignIn';
 
 /** The web versions of the text, input and button that the shared screens expect. */
@@ -155,11 +156,13 @@ function openUrl(url: string) {
 /** The circles screen, which also opens the circle of a call that was just answered. */
 function MemberGroups({ session, token }: { session: MemberSession; token: string }) {
   const openGroup = useCallRinging()?.answering?.groupId;
+  const openPoll = useContext(WorkspacePollTarget);
 
   return <Groups
     {...controls}
     MapView={Park}
     locationBridge={browserLocationBridge}
+    arrivalAlerts
     GroupCard={GroupCard}
     initial={token}
     session={session}
@@ -168,6 +171,7 @@ function MemberGroups({ session, token }: { session: MemberSession; token: strin
     Events={GroupEvents}
     Polls={GroupPolls}
     openGroup={openGroup}
+    openPoll={openPoll}
     openUrl={openUrl}
     origin={import.meta.env.VITE_GROUPS_ORIGIN ?? ''}
     webOrigin={location.origin}
@@ -228,6 +232,7 @@ function MemberWorkspace({ session, token }: { session: MemberSession; token: st
               Line={controls.Line}
               session={session}
               origin={import.meta.env.VITE_GROUPS_ORIGIN ?? ''}
+              expensesOrigin={import.meta.env.VITE_EXPENSES_ORIGIN ?? ''}
             />
           </>,
           Classes: <>
@@ -236,6 +241,12 @@ function MemberWorkspace({ session, token }: { session: MemberSession; token: st
               <p>See who has joined your school classes and who is still waiting.</p>
             </div>
             <Classes
+              renderSplit={groupId => <TeacherSplit
+                {...controls}
+                groupId={groupId}
+                session={session}
+                origin={import.meta.env.VITE_EXPENSES_ORIGIN ?? ''}
+              />}
               Button={controls.Button}
               Line={controls.Line}
               session={session}

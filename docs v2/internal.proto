@@ -7,6 +7,22 @@ package circleup.internal.v1;
 service MembershipService {
   rpc CheckMembership(CheckMembershipRequest) returns (Membership);
   rpc ListEligibleGroupMembers(ListEligibleGroupMembersRequest) returns (ListEligibleGroupMembersResponse);
+  rpc GetSchoolExpenseContext(SchoolExpenseContextRequest) returns (SchoolExpenseContext);
+}
+
+message SchoolExpenseContextRequest {
+  string group_id = 1;
+  string user_id = 2;
+}
+
+message SchoolExpenseStudent {
+  string user_id = 1;
+  string display_name = 2;
+}
+
+message SchoolExpenseContext {
+  optional bool authorized = 1;
+  repeated SchoolExpenseStudent students = 2;
 }
 
 service EligibilityService {
@@ -17,10 +33,28 @@ service SessionStatusService {
   rpc CheckSession(CheckSessionRequest) returns (SessionStatus);
 }
 
+service LocationArrivalService {
+  rpc CheckArrivalEventCurrent(CheckArrivalEventCurrentRequest) returns (ArrivalEventCurrent);
+}
+
+message CheckArrivalEventCurrentRequest {
+  string event_id = 1;
+  string group_id = 2;
+  string share_id = 3;
+  string alert_id = 4;
+  // Maps to location.arrival v1 data.arrivedUserId.
+  string arriving_user_id = 5;
+}
+
+message ArrivalEventCurrent {
+  bool current = 1;
+}
+
 // True only while an adult has an approved link to a person under 18.
 service GuardianshipService {
   rpc CheckGuardian(CheckGuardianRequest) returns (Guardianship);
   rpc ListChildren(ListChildrenRequest) returns (Children);
+  rpc ListParents(ListParentsRequest) returns (Parents);
 }
 
 // Public display names and teacher status for Groups. Never returns email, birth date or region.
@@ -72,6 +106,12 @@ message Children {
   repeated Child children = 1;
 }
 
+message ListParentsRequest { string child_id = 1; }
+message Parents {
+  message Parent { string id = 1; string display_name = 2; }
+  repeated Parent parents = 1;
+}
+
 message CheckSessionRequest {
   string user_id = 1;
   string session_id = 2;
@@ -110,6 +150,8 @@ message ListEligibleGroupMembersRequest {
   string group_id = 1;
   uint32 page_size = 2;
   string page_token = 3;
+  // Only trusted inbox callers opt in; still requires an enabled group.
+  bool include_forming = 4;
 }
 
 // user_ids contains current active members only; pass next_page_token unchanged.

@@ -1,6 +1,6 @@
 # 06. Location lifecycle (CU-117)
 
-[Previous: onboarding recovery](05-mobile-onboarding.md) | [Learning index](README.md)
+[Previous: onboarding recovery](05-mobile-onboarding.md) | [Next: app icon and splash screen](07-app-icon-splash.md) | [Learning index](README.md)
 
 ## Before and after
 

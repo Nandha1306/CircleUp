@@ -6,19 +6,28 @@ import { backAction, subscribeBack } from '../auth/backPolicy';
 // Shared navigation slots let Groups, Media and Location owners supply screens
 // without replacing the login shell. These defaults contain no protected data.
 export type GroupSlot = 'overview' | 'photos' | 'location' | 'events' | 'polls';
-export type GroupSlots = Partial<Record<GroupSlot, (group: Group) => ReactNode>>;
+export type GroupPollTarget = { groupId: string; pollId: string; requestId: number };
+export type GroupSlots = Partial<Record<GroupSlot, (group: Group, openPoll?: GroupPollTarget) => ReactNode>>;
 
 /** One circle's screen with tabs for overview, photos, map and events. */
 export function GroupScreen({
   group,
   onBack,
   slots = {},
+  openPoll,
 }: {
   group: Group;
   onBack: () => void;
   slots?: GroupSlots;
+  openPoll?: GroupPollTarget;
 }) {
-  const [slot, setSlot] = useState<GroupSlot>('overview');
+  const [slot, setSlot] = useState<GroupSlot>(() =>
+    openPoll?.groupId === group.id ? 'polls' : 'overview',
+  );
+
+  useEffect(() => {
+    if (openPoll?.groupId === group.id) setSlot('polls');
+  }, [group.id, openPoll?.groupId, openPoll?.requestId]);
 
   useEffect(() => {
     if (Platform.OS !== 'android') return;
@@ -39,7 +48,7 @@ export function GroupScreen({
   const tabs: GroupSlot[] = ['overview', 'photos', 'location'];
 
   if (slots.events && group.status === 'active') tabs.push('events');
-  if (slots.polls && group.status === 'active') tabs.push('polls');
+  if (slots.polls && (group.status === 'active' || openPoll?.groupId === group.id)) tabs.push('polls');
   const visible = tabs.includes(slot) ? slot : 'overview';
 
   return <View style={styles.stack}>
@@ -63,7 +72,7 @@ export function GroupScreen({
         </Text>
       </Pressable>)}
     </View>
-    {slots[visible] ? slots[visible]!(group) : <View style={styles.card}>
+    {slots[visible] ? slots[visible]!(group, visible === 'polls' ? openPoll : undefined) : <View style={styles.card}>
       <Text style={styles.heading}>
         {visible === 'overview'
           ? 'A space for your people'

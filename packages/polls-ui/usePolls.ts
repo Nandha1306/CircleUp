@@ -2,16 +2,23 @@ import { useEffect, useMemo, useRef, useState } from 'react';
 import type { MemberSessionAccess } from '../member-ui/session';
 import { buildPollInput, canVote, createPollApi, emptyDraft, mergePolls, PollRequestError, pollError, type Draft, type Poll } from './model';
 
+const pollUuid = /^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
+
 export type PollProps = {
   groupId: string; groupName: string; origin: string; session: MemberSessionAccess; version: number;
+  initialPollId?: string; initialPollRequest?: number; readOnly?: boolean;
 };
 
 /** A screen instance belongs to one session and circle. Cancel all work when either changes. */
-export function usePollScreen({ groupId, origin, session, version }: PollProps, makeKey: () => string) {
+export function usePollScreen({ groupId, origin, session, version, initialPollId, initialPollRequest }: PollProps, makeKey: () => string) {
   const api = useMemo(() => createPollApi({ groupId, origin, session }), [groupId, origin, session]);
   const [items, setItems] = useState<Poll[]>([]);
   const [detail, setDetail] = useState<Poll>();
-  const [selected, select] = useState('');
+  const [selected, select] = useState(() =>
+    initialPollRequest !== undefined && initialPollId && pollUuid.test(initialPollId)
+      ? initialPollId
+      : '',
+  );
   const [editing, edit] = useState(false);
   const [confirming, confirm] = useState(false);
   const [draft, setDraft] = useState<Draft>(emptyDraft);
@@ -28,6 +35,14 @@ export function usePollScreen({ groupId, origin, session, version }: PollProps, 
   const writing = useRef<AbortController | undefined>(undefined);
   const reading = useRef<AbortController | undefined>(undefined);
   const keys = useRef(new Map<string, { fingerprint: string; key: string }>());
+
+  useEffect(() => {
+    if (initialPollRequest === undefined || !initialPollId || !pollUuid.test(initialPollId)) return;
+    setDetail(previous => (previous?.id === initialPollId ? previous : undefined));
+    confirm(false);
+    select(initialPollId);
+    edit(false);
+  }, [initialPollRequest, initialPollId]);
 
   useEffect(() => {
     mounted.current = true;

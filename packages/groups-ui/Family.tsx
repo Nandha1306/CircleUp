@@ -1,17 +1,21 @@
-import React, { useEffect, useMemo, useState, type ComponentType } from 'react';
+import React, { useEffect, useMemo, useRef, useState, type ComponentType } from 'react';
 import type { MemberSessionAccess } from '../member-ui/session';
 import { createFamilyApi, type ChildCircle, type FamilyChild } from './family-api';
 import { JoinApprovals } from './JoinApprovals';
+import { createParentPaymentApi, parentPaymentKey, type ParentPayment } from '../expenses-ui/parent-payments-api';
+import { formatCurrency } from '../expenses-ui/form';
 
 /** Parent dashboard: join requests, each linked teen and the circles they are in. */
 export function Family({
   origin,
+  expensesOrigin,
   session,
   Button,
   Line,
   embedded = false,
 }: {
   origin: string;
+  expensesOrigin?: string;
   session: MemberSessionAccess;
   Button: ComponentType<{ label: string; press: () => void; disabled: boolean }>;
   Line: ComponentType<{ text: string }>;
@@ -19,12 +23,20 @@ export function Family({
   embedded?: boolean;
 }) {
   const api = useMemo(() => createFamilyApi({ origin, session }), [origin, session]);
+  const paymentApi = useMemo(() => createParentPaymentApi({origin:expensesOrigin??origin,session}),[expensesOrigin,origin,session]);
   const [children, setChildren] = useState<FamilyChild[]>();
   const [message, say] = useState('');
   const [busy, setBusy] = useState(false);
   const [version, setVersion] = useState(0);
   // The removal waiting for a second press, written as child id + circle id.
   const [confirming, confirm] = useState('');
+  const [paymentRequests,setPaymentRequests]=useState<ParentPayment[]>();
+  const [paymentMessage,setPaymentMessage]=useState('');
+  const [paymentBusy,setPaymentBusy]=useState(false);
+  const paymentKeys=useRef(new Map<string,string>());
+  const mounted=useRef(true);
+  const [paymentVersion,setPaymentVersion]=useState(0);
+  const [paymentCursor,setPaymentCursor]=useState<string>(); const [nextPaymentCursor,setNextPaymentCursor]=useState<string>();
 
   // "current" stops a slow reply from updating a screen that has moved on.
   useEffect(() => {
@@ -43,6 +55,24 @@ export function Family({
       current = false;
     };
   }, [api, version]);
+
+  useEffect(()=>{let current=true;const abort=new AbortController();
+    paymentApi.inbox(abort.signal,paymentCursor).then(result=>{if(current){setPaymentRequests(old=>paymentCursor?[...(old??[]),...result.items]:result.items);setNextPaymentCursor(result.nextCursor);}},error=>{if(current)setPaymentMessage(error instanceof Error?error.message:'Payment requests could not be loaded.');});
+    return()=>{current=false;abort.abort();};
+  },[paymentApi,paymentVersion,paymentCursor]);
+  useEffect(()=>{mounted.current=true;return()=>{mounted.current=false;};},[]);
+
+  async function decidePayment(item:ParentPayment,decision:'approve'|'decline') {
+    setPaymentBusy(true);setPaymentMessage('');
+    const key=paymentKeys.current.get(item.id+decision)??parentPaymentKey();paymentKeys.current.set(item.id+decision,key);
+    try {
+      await paymentApi.decide(item.id,decision,key);
+      if(!mounted.current)return;
+      paymentKeys.current.delete(item.id+decision);setPaymentMessage(decision==='approve'?'Payment recorded as pending. The person owed must confirm receipt.':'Payment request declined.');
+      setPaymentVersion(value=>value+1);
+    } catch(error) { if(mounted.current)setPaymentMessage(error instanceof Error?error.message:'The request could not be decided. Refresh and try again.'); }
+    finally {if(mounted.current)setPaymentBusy(false);}
+  }
 
   /** Clear the message and confirmation, then load the teens again. */
   function refresh() {
@@ -121,6 +151,22 @@ export function Family({
           })}
         </React.Fragment>
       ))}
+      <Line text="Parent payment requests" />
+      <Button disabled={paymentBusy} label="Refresh payment requests" press={()=>{setPaymentMessage('');setPaymentRequests(undefined);setPaymentCursor(undefined);setPaymentVersion(value=>value+1);}} />
+      {!paymentRequests&&<Line text="Loading payment requests…" />}
+      {paymentRequests?.length===0&&<Line text="No payment requests." />}
+      {paymentMessage&&<Line text={paymentMessage} />}
+      {paymentRequests?.map(item=>{
+        const child=children?.find(value=>value.id===item.childId);
+        return <React.Fragment key={item.id}>
+          <Line text={`${child?.displayName??'Your child'} · ${formatCurrency(item.amountMinor,item.currency)} · ${item.status}`} />
+          {item.status==='pending'&&<>
+            <Button disabled={paymentBusy} label="Approve payment request" press={()=>void decidePayment(item,'approve')} />
+            <Button disabled={paymentBusy} label="Decline payment request" press={()=>void decidePayment(item,'decline')} />
+          </>}
+        </React.Fragment>;
+      })}
+      {nextPaymentCursor&&<Button disabled={paymentBusy} label="Load more payment requests" press={()=>setPaymentCursor(nextPaymentCursor)} />}
       <Button disabled={busy} label="Refresh family" press={refresh} />
     </>
   );

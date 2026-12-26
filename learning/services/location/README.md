@@ -6,6 +6,10 @@ Start from the [service source](../../../services/location) and the [HTTP contra
 
 ## Lesson index
 
+Read [13: Arrival alerts, consent and inbox handoff](13-arrival-alerts.md) for the
+branch-local web consent UI, server evaluation, event contract, migrations and current
+delivery limits.
+
 For the A05 changes, read [09: transactional producer and verified member access](../realtime/09-producers-and-member-access.md), then [10: signed-in screens, code and logic](../realtime/10-member-screens-and-verification.md). These explain the actual changed source, migrations, commands, failure paths and exercises without duplicating the shared flow.
 
 ## Verification boundary

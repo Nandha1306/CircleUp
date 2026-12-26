@@ -18,6 +18,8 @@ import { createService } from '../../packages/server/index.js';
 import { register as identityRoutes } from '../../services/identity/src/routes.js';
 import { register as groupRoutes } from '../../services/groups/src/routes.js';
 import { register as locationRoutes } from '../../services/location/src/routes.js';
+import { arrivalEventIsCurrent } from '../../services/location/src/arrival-alert.js';
+import { startArrivalRpc } from '../../services/location/src/arrival-rpc.js';
 import { register as callRoutes } from '../../services/calls/src/routes.js';
 import { createIdentityPool } from '../../services/identity/src/registration/database.js';
 import { migrateIdentity } from '../../services/identity/src/registration/migrate.js';
@@ -89,6 +91,7 @@ export async function startLocalProviders(
   writeFileSync(join(tls, 'cert.pem'), certificate.read('server.pem'));
   writeFileSync(join(tls, 'ca.pem'), certificate.read('ca.pem'));
   const groupTls = mkdtempSync(join(tmpdir(), 'circleup-a05-group-'));
+  const locationTls = mkdtempSync(join(tmpdir(), 'circleup-a05-location-'));
 
   for (const [file, from] of [
     ['key.pem', 'groups-key.pem'],
@@ -96,6 +99,17 @@ export async function startLocalProviders(
     ['ca.pem', 'ca.pem'],
   ]) {
     writeFileSync(join(groupTls, file), certificate.read(from));
+  }
+  const notificationTls = mkdtempSync(join(tmpdir(), 'circleup-a05-notifications-'));
+  for (const [file, from] of [
+    ['key.pem', 'notifications-key.pem'], ['cert.pem', 'notifications.pem'], ['ca.pem', 'ca.pem'],
+  ]) writeFileSync(join(notificationTls, file), certificate.read(from));
+  for (const [file, from] of [
+    ['key.pem', 'location-key.pem'],
+    ['cert.pem', 'location.pem'],
+    ['ca.pem', 'ca.pem'],
+  ]) {
+    writeFileSync(join(locationTls, file), certificate.read(from));
   }
 
   const frontendPort = await freePort();
@@ -153,6 +167,8 @@ export async function startLocalProviders(
       host: '127.0.0.1',
       port: 0,
       allowedClientFingerprint: certificate.groupsFingerprint,
+      // Expenses uses this same synthetic workload identity in the local fixture.
+      guardianClientFingerprints: [certificate.groupsFingerprint],
       sessions,
       guardians,
       profiles: new PostgresDisplayNames(identityPool),
@@ -174,6 +190,8 @@ export async function startLocalProviders(
   setEnvironment('GROUPS_POLICY_TIME_ZONE', 'UTC');
   setEnvironment('MEMBER_IDENTITY_TARGET', 'localhost:' + eligibility.port);
   setEnvironment('MEMBER_IDENTITY_TLS_DIR', groupTls);
+  setEnvironment('EXPENSES_IDENTITY_TARGET', 'localhost:' + eligibility.port);
+  setEnvironment('EXPENSES_IDENTITY_TLS_DIR', groupTls);
 
   const identity = createService('identity', app =>
     identityRoutes(app, {
@@ -193,9 +211,28 @@ export async function startLocalProviders(
 
   const groupApp = createService('groups', groupRoutes);
   setEnvironment('GROUPS_MEMBERSHIP_TLS_DIR', tls);
+  setEnvironment(
+    'GROUPS_MEMBERSHIP_CHECK_CLIENT_FINGERPRINTS',
+    [certificate.groupsFingerprint, certificate.locationFingerprint].join(','),
+  );
+  setEnvironment(
+    'GROUPS_MEMBERSHIP_MEMBER_LIST_CLIENT_FINGERPRINTS',
+    [certificate.eventsFingerprint, certificate.notificationsFingerprint].join(','),
+  );
+  // The local Expenses client uses this fixture's Groups workload certificate.
+  setEnvironment('GROUPS_SCHOOL_EXPENSE_CLIENT_FINGERPRINTS', certificate.groupsFingerprint);
   const membership = await startMembership(0);
   setEnvironment('LOCATION_GROUPS_PORT', String(membership.port));
-  setEnvironment('LOCATION_GROUPS_TLS_DIR', groupTls);
+  setEnvironment('LOCATION_GROUPS_TLS_DIR', locationTls);
+  setEnvironment('LOCATION_ARRIVAL_TLS_DIR', tls);
+  setEnvironment(
+    'LOCATION_ARRIVAL_CHECK_CURRENT_CLIENT_FINGERPRINTS',
+    certificate.notificationsFingerprint,
+  );
+  const arrivalRpc = await startArrivalRpc(
+    event => arrivalEventIsCurrent(locations, event),
+    0,
+  );
   const location = createService('location', locationRoutes);
   let calls: ReturnType<typeof createService> | undefined;
   let callsControl: { target: string; tlsDirectory: string } | undefined;
@@ -436,11 +473,13 @@ export async function startLocalProviders(
     urls,
     callsUrl,
     callsControl,
+    arrivalRpcPort: arrivalRpc.port,
     webOrigin,
     frontendPort,
     fixtureHost,
     membershipPort: membership.port,
     memberTls: groupTls,
+    notificationTls,
     tls,
     adminGrantsFile,
     identityPool,
@@ -491,6 +530,7 @@ export async function startLocalProviders(
         await close('replay', () => replay.close());
         for (const stream of streams) await close('stream', () => stream.close());
         await close('membership RPC', () => membership.server.forceShutdown());
+        await close('arrival status RPC', () => arrivalRpc.server.forceShutdown());
         await close('eligibility RPC', () => eligibility.server.forceShutdown());
         await close('locations pool', () => locations.end());
         await close('calls pool', () => callsPool?.end());

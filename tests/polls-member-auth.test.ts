@@ -163,4 +163,20 @@ describe('Poll routes with verified member sessions', () => {
     expect(PollRepository.prototype.close).not.toHaveBeenCalled();
   });
 
+  it('allows active members in forming circles to read closed polls only while blocking create and vote', async () => {
+    const headers = { authorization: 'Bearer ' + await tokens.issue(person), 'idempotency-key': randomUUID() };
+    features = false;
+    role = 'member';
+    expect((await app.inject({ method: 'GET', url: `/v1/groups/${groupId}/polls`, headers })).statusCode).toBe(200);
+    expect(PollRepository.prototype.list).toHaveBeenCalledWith(groupId, person.accountId, 25, undefined, true);
+    expect((await app.inject({ method: 'GET', url: `/v1/groups/${groupId}/polls/${pollId}`, headers })).statusCode).toBe(200);
+    expect(PollRepository.prototype.get).toHaveBeenCalledWith(groupId, pollId, person.accountId, true);
+    expect((await app.inject({ method: 'POST', url: `/v1/groups/${groupId}/polls`, headers, payload: input })).statusCode).toBe(403);
+    expect((await app.inject({ method: 'PUT', url: `/v1/groups/${groupId}/polls/${pollId}/vote`, headers, payload: { optionId } })).statusCode).toBe(403);
+    expect(PollRepository.prototype.create).not.toHaveBeenCalled();
+    expect(PollRepository.prototype.vote).not.toHaveBeenCalled();
+    member = false;
+    expect((await app.inject({ method: 'GET', url: `/v1/groups/${groupId}/polls/${pollId}`, headers })).statusCode).toBe(403);
+  });
+
 });

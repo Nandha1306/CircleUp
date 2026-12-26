@@ -12,7 +12,7 @@ import { membershipService, startMembership } from './membership.js';
 
 type MemberListRpcClient = grpc.Client & {
   ListEligibleGroupMembers(
-    request: { groupId: string; pageSize: number; pageToken: string },
+    request: { groupId: string; pageSize: number; pageToken: string; includeForming?: boolean },
     options: grpc.CallOptions,
     callback: (
       error: grpc.ServiceError | null,
@@ -278,6 +278,16 @@ it.skipIf(!process.env.GROUPS_TEST_URL)(
       const newOwnerId = members.find(
         (m: { role: string }) => m.role === 'member',
       ).userId;
+      const checkTlsDirectory = mkdtempSync(pathJoin(tmpdir(), 'circleup-groups-check-'));
+      const checkCertificates = localCertificates(checkTlsDirectory);
+      writeFileSync(pathJoin(checkTlsDirectory, 'key.pem'), checkCertificates.read('server-key.pem'));
+      writeFileSync(pathJoin(checkTlsDirectory, 'cert.pem'), checkCertificates.read('server.pem'));
+      writeFileSync(pathJoin(checkTlsDirectory, 'ca.pem'), checkCertificates.read('ca.pem'));
+      vi.stubEnv('GROUPS_MEMBERSHIP_TLS_DIR', checkTlsDirectory);
+      vi.stubEnv(
+        'GROUPS_MEMBERSHIP_CHECK_CLIENT_FINGERPRINTS',
+        checkCertificates.groupsFingerprint,
+      );
       const { server, port } = await startMembership(0);
       const Client = grpc.makeGenericClientConstructor(
         membershipService(),
@@ -285,7 +295,12 @@ it.skipIf(!process.env.GROUPS_TEST_URL)(
       );
       const client = new Client(
         '127.0.0.1:' + port,
-        grpc.credentials.createInsecure(),
+        grpc.credentials.createSsl(
+          checkCertificates.read('ca.pem'),
+          checkCertificates.read('groups-key.pem'),
+          checkCertificates.read('groups.pem'),
+        ),
+        { 'grpc.ssl_target_name_override': 'localhost' },
       );
       try {
         const list = (
@@ -338,11 +353,12 @@ it.skipIf(!process.env.GROUPS_TEST_URL)(
         await db.query('UPDATE groups SET is_disabled=false WHERE id=$1', [group.id]);
         await expect(check(newOwnerId, randomUUID())).rejects.toMatchObject({ code: grpc.status.NOT_FOUND });
         await expect(list(client, group.id, 1)).rejects.toMatchObject({
-          code: grpc.status.UNAUTHENTICATED,
+          code: grpc.status.PERMISSION_DENIED,
         });
       } finally {
         client.close();
         server.forceShutdown();
+        rmSync(checkTlsDirectory, { recursive: true, force: true });
       }
 
       const requestMembers = (
@@ -350,10 +366,11 @@ it.skipIf(!process.env.GROUPS_TEST_URL)(
         groupId: string,
         pageSize: number,
         pageToken = '',
+        includeForming = false,
       ) =>
         new Promise<{ userIds: string[]; nextPageToken: string }>((resolve, reject) =>
           target.ListEligibleGroupMembers(
-            { groupId, pageSize, pageToken },
+            { groupId, pageSize, pageToken, includeForming },
             { deadline: Date.now() + 1200 },
             (err, value) => (err ? reject(err) : resolve(value!)),
           ),
@@ -381,7 +398,7 @@ it.skipIf(!process.env.GROUPS_TEST_URL)(
           certificates.eventsFingerprint + ',not-a-fingerprint',
         );
         await expect(startMembership(0)).rejects.toThrow(
-          'Invalid member-list client certificate fingerprint configuration',
+          'Invalid GROUPS_MEMBERSHIP_MEMBER_LIST_CLIENT_FINGERPRINTS certificate fingerprint configuration',
         );
         vi.stubEnv(
           'GROUPS_MEMBERSHIP_MEMBER_LIST_CLIENT_FINGERPRINTS',
@@ -519,6 +536,9 @@ it.skipIf(!process.env.GROUPS_TEST_URL)(
         const disabledPage = await requestMembers(eventsClient, group.id, 1);
         expect(disabledPage.userIds ?? []).toEqual([]);
         expect(disabledPage.nextPageToken ?? '').toBe('');
+        const disabledFormingPage = await requestMembers(notificationsClient, group.id, 1, '', true);
+        expect(disabledFormingPage.userIds ?? []).toEqual([]);
+        expect(disabledFormingPage.nextPageToken ?? '').toBe('');
         await db.query('UPDATE groups SET is_disabled=false WHERE id=$1', [group.id]);
         await db.query(
           `UPDATE group_scoped_policy
@@ -528,10 +548,30 @@ it.skipIf(!process.env.GROUPS_TEST_URL)(
         const formingPage = await requestMembers(eventsClient, group.id, 1);
         expect(formingPage.userIds ?? []).toEqual([]);
         expect(formingPage.nextPageToken ?? '').toBe('');
+        const formingFirst = await requestMembers(notificationsClient, group.id, 1, '', true);
+        expect(formingFirst.userIds).toHaveLength(1);
+        expect(formingFirst.nextPageToken).not.toBe('');
+        await expect(
+          requestMembers(eventsClient, group.id, 1, formingFirst.nextPageToken, false),
+        ).rejects.toMatchObject({ code: grpc.status.INVALID_ARGUMENT });
+        const formingSecond = await requestMembers(
+          notificationsClient,
+          group.id,
+          1,
+          formingFirst.nextPageToken,
+          true,
+        );
+        expect(formingSecond.userIds).toHaveLength(1);
+        expect(formingSecond.userIds[0]).not.toBe(formingFirst.userIds[0]);
         await db.query(
           "UPDATE group_scoped_policy SET settings=$1 WHERE scope='global'",
           [originalPolicy.settings],
         );
+        const activeV1 = await requestMembers(eventsClient, group.id, 1, '', false);
+        expect(activeV1.nextPageToken).not.toBe('');
+        await expect(
+          requestMembers(notificationsClient, group.id, 1, activeV1.nextPageToken, true),
+        ).rejects.toMatchObject({ code: grpc.status.INVALID_ARGUMENT });
 
         const failedQuery = vi.spyOn(db, 'query').mockRejectedValueOnce(
           new Error('internal database details'),

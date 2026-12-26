@@ -102,11 +102,70 @@ No software test can prove Android vendor process-kill and permission behaviour.
 Native SDK mocks verify call ordering and payloads. Hermes export verifies
 bundling. Both are useful and neither is on-device acceptance.
 
+## 6. Arrival alerts need a selected pin and fresh consent
+
+The mobile Map screen loads active saved pins through the authenticated
+Location snapshot. It keeps only each pin's ID, label and expiry for the
+selector; coordinates are not copied into screen state. If there are no active
+pins or the snapshot cannot be read, the alert option stays unavailable while
+ordinary sharing remains usable.
+
+The screen builds an arrival request only after the member enables the alert
+and chooses a pin:
+
+```ts
+arrivalAlert = arrivalAlertForSelection(arrivalAlerts, selectedPin?.id);
+const audience = arrivalAlert && selectedPin
+  ? ' ' + arrivalAlertDisclosure(name, selectedPin.label)
+  : '';
+await sharing.start(group, seconds, background, arrivalAlert);
+```
+
+`arrivalAlertForSelection` returns no request when the switch is off. When it is
+on, an absent or invalid pin is an error rather than a default destination. The
+separate native confirmation names the destination and explains that the one
+in-app notice may go to current eligible group members except the sharer,
+respecting mute preferences. The helper adds that audience disclosure to the
+ordinary duration and background-sharing explanation:
+
+```ts
+arrivalAlertDisclosure(name, selectedPin.label)
+```
+
+Only `{ pinId, consent: true }` is sent with share creation. Location snapshots
+that pin for the share, so changing a pin later cannot move the destination.
+Starting a new share requires a new confirmation. While sharing, the member can
+withdraw alert consent without ending location sharing; Stop ends both.
+
+The arrival request type has a UUID pin ID and the literal `true` consent value.
+TypeScript's `ArrivalAlertRequest | undefined` means the request is either this
+consented choice or absent when the alert switch is off. Background SecureStore
+stores only whether the alert is active, not the chosen pin ID or any position.
+
+Expo reports a reading's `coords.accuracy`. The mobile client includes that
+number only for an alert-enabled share; the server still rejects stale, missing,
+inaccurate or out-of-radius fixes. The independent background switch remains
+off unless the member chooses it. Do not read the consent prompt as permission
+to collect location before the member confirms and the service admits the share.
+
+Focused mobile verification:
+
+```powershell
+pnpm exec vitest run tests/mobile-location.test.ts tests/mobile-location-background.test.ts tests/mobile-location-native.test.mjs
+```
+
+These mock-based tests verify request bodies and consent state, not Android
+permissions, physical GPS accuracy, app-process death or background delivery on
+a real device. Native compilation and phone acceptance remain pending.
+The current focused run passed 38/38 tests; mobile TypeScript and targeted lint
+also passed. These checks do not substitute for the Android build.
+
 ## Run and extend
 
 Use the commands in the [feature README](../../apps/mobile/features/location/README.md).
-All new PRs target release. This work is committed only on its feature branch;
-Mohan must authorize a push/PR. Deploy/enable only after verified integration.
+All new PRs target release. The APP-US-024 mobile consent changes are in draft
+PR #97. They remain unaccepted for native/device behavior; deploy or enable only
+after verified production integration.
 
 To add a longer duration, first decide how access-token expiry should stop the
 share; do not persist a refresh token as a shortcut. To add offline buffering,
@@ -116,10 +175,11 @@ Exercise: delay permission resolution in a test, call Stop, then resolve it.
 Explain why no PUT should occur. Interview question: why is a generation check
 needed even when an HTTP request has an AbortSignal?
 
-Local verification: 239 tests passed, including 26 A06 tests and two credential
-lifecycle tests; lint/types/contracts/builds and Android/Hermes export passed.
-Six Android manifest permissions were checked by Expo introspection. No device
-location was acquired. Device/deployed acceptance remains explicitly pending.
+Earlier A06 verification on 21 December: 239 tests passed, including 26 A06
+tests and two credential-lifecycle tests; lint/types/contracts/builds and
+Android/Hermes export passed. Six Android manifest permissions were checked by
+Expo introspection. No device location was acquired. Device/deployed acceptance
+remains explicitly pending.
 
 ## Release integration
 

@@ -1,4 +1,4 @@
-import React, { useMemo, useState } from 'react';
+import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { Pressable, Text, View } from 'react-native';
 import {
   filterInbox,
@@ -9,16 +9,28 @@ import {
 import { createMobileApi } from './api';
 import type { LoginController } from './controller';
 
-type Props = { controller: LoginController; baseUrl: string; close: () => void };
+type Props = {
+  controller: LoginController;
+  baseUrl: string;
+  close: () => void;
+  openPoll?: (target: { groupId: string; pollId: string }) => void;
+};
 
 /** The mobile notifications screen: load, filter and mark as read. */
-export function MobileInbox({ controller, baseUrl, close }: Props) {
+export function MobileInbox({ controller, baseUrl, close, openPoll }: Props) {
   const api = useMemo(() => createMobileApi(baseUrl), [baseUrl]);
   const [rows, setRows] = useState<InboxItem[]>();
   const [cursor, setCursor] = useState<string>();
   const [filter, setFilter] = useState<InboxFilter>('all');
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
+  const mounted = useRef(true);
+  const epoch = controller.sessionEpoch;
+
+  useEffect(() => {
+    mounted.current = true;
+    return () => { mounted.current = false; };
+  }, []);
 
   /** Load the first page, or the next one after the cursor. */
   async function load(after?: string) {
@@ -28,12 +40,14 @@ export function MobileInbox({ controller, baseUrl, close }: Props) {
     try {
       const token = await controller.accessToken();
       const page = await api.notices(token, after);
+      if (!mounted.current || controller.sessionEpoch !== epoch) return;
       setRows(previous => mergeInbox(after ? previous ?? [] : [], page.items));
       setCursor(page.nextCursor);
     } catch {
+      if (!mounted.current || controller.sessionEpoch !== epoch) return;
       setError('Cannot load notifications. Check your connection and sign-in, then retry.');
     } finally {
-      setBusy(false);
+      if (mounted.current && controller.sessionEpoch === epoch) setBusy(false);
     }
   }
 
@@ -45,11 +59,13 @@ export function MobileInbox({ controller, baseUrl, close }: Props) {
     try {
       const token = await controller.accessToken();
       await api.markRead(token, item.id);
+      if (!mounted.current || controller.sessionEpoch !== epoch) return;
       setRows(previous => (previous ?? []).map(row => row.id === item.id ? { ...row, read: true } : row));
     } catch {
+      if (!mounted.current || controller.sessionEpoch !== epoch) return;
       setError('Cannot update this notification. Check your connection and sign-in, then retry.');
     } finally {
-      setBusy(false);
+      if (mounted.current && controller.sessionEpoch === epoch) setBusy(false);
     }
   }
 
@@ -105,7 +121,9 @@ export function MobileInbox({ controller, baseUrl, close }: Props) {
       <Text style={{ fontSize: 18, fontWeight: '600' }}>{item.title}</Text>
       <Text>{new Date(item.createdAt).toLocaleString()}</Text>
       {!item.read && action(`Mark ${item.title} as read`, () => void markRead(item))}
-      {item.groupId && action('Open my circles', close)}
+      {item.groupId && item.pollId && openPoll
+        ? action('Open poll', () => openPoll({ groupId: item.groupId!, pollId: item.pollId! }))
+        : item.groupId && action('Open my circles', close)}
     </View>)}
     {cursor && action('Load more notifications', () => void load(cursor))}
   </View>;
