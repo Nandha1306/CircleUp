@@ -108,6 +108,21 @@ describe.skipIf(!inboxUrl)('arrival alerts from a shared position to the inbox',
     expect(await received(groupId)).not.toContain(ana.identity!.userId);
   }, 40_000);
 
+  it('lets a member download their data from every service the launcher starts', async () => {
+    const ana = await env.nativeLogin();
+
+    for (const [origin, path] of [
+      [env.urls.identity, '/v1/auth/export'],
+      [env.urls.groups, '/v1/groups/export'],
+      [env.urls.location, '/v1/location/export'],
+    ]) {
+      const response = await env.trustedFetch(origin + path, {
+        headers: { Authorization: 'Bearer ' + (await ana.access()), 'X-CircleUp-Client': 'mobile' },
+      });
+      expect(response.status, path).toBe(200);
+    }
+  }, 20_000);
+
   it('skips a suspended member and says nothing once sharing has stopped', async () => {
     const first = await arrive();
     await env.identityPool.query('UPDATE identity.accounts SET suspended=true WHERE id=$1', [
