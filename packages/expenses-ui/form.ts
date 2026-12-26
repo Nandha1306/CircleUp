@@ -40,6 +40,11 @@ export function formatCurrency(amount: string, currency: string): string {
   return currency + ' ' + (negative ? '-' : '') + whole + fraction;
 }
 
+/** Format a non-negative integer amount without the currency prefix for form inputs. */
+export function formatInputAmount(amount: string, currency: string): string {
+  return formatCurrency(amount, currency).slice(currency.length + 1);
+}
+
 /** Convert a percentage with at most two decimals into integer basis points. */
 export function basisPoints(value: string): number | undefined {
   const match = /^(0|[1-9][0-9]{0,2})(?:\.([0-9]{1,2}))?$/.exec(value.trim());

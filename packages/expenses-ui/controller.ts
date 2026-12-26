@@ -227,6 +227,16 @@ export class ExpenseController {
     return this.write('expense', input, (key, signal) => this.api.create(input, key, signal));
   }
 
+  /** Edit an unlocked expense as its creator or the circle owner. */
+  edit(id: string, input: ExpenseInput) {
+    return this.write('edit', { id, input }, (key, signal) => this.api.edit(id, input, key, signal));
+  }
+
+  /** Soft-delete an unlocked expense while keeping it in history. */
+  remove(id: string) {
+    return this.write('delete', { id }, (key, signal) => this.api.remove(id, key, signal));
+  }
+
   /** Record a payment. */
   settle(input: SettlementInput) {
     return this.write('settlement', input, (key, signal) => this.api.settle(input, key, signal));
@@ -234,7 +244,7 @@ export class ExpenseController {
 
   /** Do one write at a time, reusing its key on retry so it is never applied twice. */
   private async write(
-    kind: 'expense' | 'settlement' | 'confirmation',
+    kind: 'expense' | 'edit' | 'delete' | 'settlement' | 'confirmation',
     input: object,
     send: (key: string, signal: AbortSignal) => Promise<unknown>,
   ): Promise<boolean> {
@@ -257,9 +267,13 @@ export class ExpenseController {
       const message =
         kind === 'expense'
           ? 'Expense saved.'
-          : kind === 'confirmation'
-            ? 'Payment confirmed.'
-            : 'Payment recorded. The recipient must confirm it before balances change.';
+          : kind === 'edit'
+            ? 'Expense updated.'
+            : kind === 'delete'
+              ? 'Expense deleted and kept in history.'
+              : kind === 'confirmation'
+                ? 'Payment confirmed.'
+                : 'Payment recorded. The recipient must confirm it before balances change.';
 
       this.update({
         notice: this.state.balances
@@ -270,6 +284,35 @@ export class ExpenseController {
       return true;
     } catch (error) {
       if (signal.aborted) return false;
+
+      // Permission or lock rejections on edit/delete keep the screen visible with a clear notice.
+      if (
+        (kind === 'edit' || kind === 'delete') &&
+        error instanceof ExpenseRequestError &&
+        (error.status === 403 || error.status === 409)
+      ) {
+        if (error.status !== 403 || error.code === 'EXPENSE_ACCESS_DENIED') {
+          this.pending.delete(fingerprint);
+
+          const notice =
+            error.code === 'EXPENSE_LOCKED'
+              ? 'This expense is locked because a later settlement exists. Add a new expense instead.'
+              : error.code === 'EXPENSE_DELETED'
+                ? 'This expense has already been deleted.'
+                : error.code === 'EXPENSE_ACCESS_DENIED'
+                  ? 'Only the expense creator or circle owner can change this expense.'
+                  : 'Request rejected. Refresh and try again.';
+
+          if (error.code === 'EXPENSE_LOCKED' || error.code === 'EXPENSE_DELETED') {
+            await this.refresh();
+            if (signal.aborted) return false;
+          }
+
+          this.update({ notice });
+          return false;
+        }
+      }
+
       if (this.accessDenied(error)) return false;
 
       // A plain 4xx means the server refused, so a later try is a new request.

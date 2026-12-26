@@ -7,22 +7,29 @@ import { resolvePolicy, type PolicyContext } from './policies.js';
 /** An expense as the API returns it; money is in minor units (paise, cents) as strings. */
 export type Expense = {
   id: string;
+  actorId: string;
   description: string;
   payerId: string;
   totalMinor: string;
   currency: string;
   shares: Share[];
   createdAt: string;
+  updatedAt: string;
+  deletedAt: string | null;
+  locked: boolean;
 };
 
 /** The same expense as the database returns it. */
 type ExpenseRow = {
   id: string;
+  actor_id: string;
   description: string;
   payer_id: string;
   total_minor: string;
   currency: string;
   created_at: Date;
+  updated_at: Date;
+  deleted_at: Date | null;
 };
 
 /** Refuse the request if policy has switched expenses off for this group. */
@@ -51,10 +58,11 @@ export async function lockLedger(client: pg.PoolClient, groupId: string, currenc
   if (ledger.currency !== currency) throw new ExpenseError(409, 'GROUP_CURRENCY_CHANGED');
 }
 
-/** Attach each expense's shares with one query, not one query per expense. */
+/** Attach each expense's shares and lock status in batched queries. */
 async function views(db: pg.Pool | pg.PoolClient, rows: ExpenseRow[]): Promise<Expense[]> {
   if (!rows.length) return [];
 
+  const expenseIds = rows.map(row => row.id);
   const { rows: shares } = await db.query<{
     expense_id: string;
     user_id: string;
@@ -62,9 +70,23 @@ async function views(db: pg.Pool | pg.PoolClient, rows: ExpenseRow[]): Promise<E
   }>(
     `SELECT expense_id, user_id, amount_minor FROM expense_shares
       WHERE expense_id = ANY($1::uuid[]) ORDER BY user_id`,
-    [rows.map(row => row.id)],
+    [expenseIds],
   );
 
+  const { rows: lockedRows } = await db.query<{ id: string }>(
+    `SELECT e.id
+       FROM expenses e
+      WHERE e.id = ANY($1::uuid[])
+        AND EXISTS (
+          SELECT 1
+            FROM expense_settlements s
+           WHERE s.group_id = e.group_id
+             AND s.created_at >= e.created_at
+        )`,
+    [expenseIds],
+  );
+
+  const lockedIds = new Set(lockedRows.map(row => row.id));
   const byExpense = new Map<string, Share[]>();
 
   for (const share of shares) {
@@ -76,12 +98,16 @@ async function views(db: pg.Pool | pg.PoolClient, rows: ExpenseRow[]): Promise<E
 
   return rows.map(row => ({
     id: row.id,
+    actorId: row.actor_id,
     description: row.description,
     payerId: row.payer_id,
     totalMinor: row.total_minor,
     currency: row.currency,
     shares: byExpense.get(row.id) ?? [],
     createdAt: row.created_at.toISOString(),
+    updatedAt: row.updated_at.toISOString(),
+    deletedAt: row.deleted_at ? row.deleted_at.toISOString() : null,
+    locked: lockedIds.has(row.id),
   }));
 }
 
@@ -176,6 +202,235 @@ export async function createExpense(
     ]);
 
     const [result] = await views(client, [row]);
+
+    await client.query('COMMIT');
+
+    return result;
+  } catch (error) {
+    await client.query('ROLLBACK');
+    throw error;
+  } finally {
+    client.release();
+  }
+}
+
+/** Reject mutation if any pending or confirmed settlement exists at or after the expense. */
+async function assertUnlocked(client: pg.PoolClient, groupId: string, expenseCreatedAt: Date) {
+  const { rowCount } = await client.query(
+    `SELECT 1 FROM expense_settlements
+      WHERE group_id=$1 AND created_at >= $2
+      LIMIT 1`,
+    [groupId, expenseCreatedAt],
+  );
+
+  if (rowCount) throw new ExpenseError(409, 'EXPENSE_LOCKED');
+}
+
+/** Check creator/owner permission and replay an idempotent edit/delete receipt when matching. */
+async function readMutationReceipt(
+  client: pg.PoolClient,
+  args: {
+    groupId: string;
+    actorId: string;
+    key: string;
+    action: 'edit' | 'delete';
+    expenseId: string;
+    fingerprint: string;
+  },
+): Promise<Expense | undefined> {
+  const {
+    rows: [receipt],
+  } = await client.query<{
+    action: string;
+    expense_id: string;
+    fingerprint: string;
+    response: Expense;
+  }>(
+    `SELECT action, expense_id, fingerprint, response
+       FROM expense_mutation_receipts
+      WHERE group_id=$1 AND actor_id=$2 AND idempotency_key=$3`,
+    [args.groupId, args.actorId, args.key],
+  );
+
+  if (!receipt) return undefined;
+
+  if (
+    receipt.action !== args.action ||
+    receipt.expense_id !== args.expenseId ||
+    receipt.fingerprint !== args.fingerprint
+  ) {
+    throw new ExpenseError(409, 'IDEMPOTENCY_CONFLICT');
+  }
+
+  return receipt.response;
+}
+
+/** Edit an unlocked, non-deleted expense as its creator or the circle owner. */
+export async function editExpense(
+  pool: pg.Pool,
+  args: {
+    groupId: string;
+    expenseId: string;
+    actorId: string;
+    role: number;
+    key: string;
+    input: ExpenseInput;
+    shares: Share[];
+    currency: string;
+    policyContext?: PolicyContext;
+  },
+): Promise<Expense> {
+  const { groupId, expenseId, actorId, role, key, input, shares, currency } = args;
+  const fingerprint = createHash('sha256').update(JSON.stringify(input)).digest('hex');
+  const client = await pool.connect();
+
+  try {
+    await client.query('BEGIN');
+    await assertEnabled(client, args.policyContext);
+    await lockLedger(client, groupId, currency);
+
+    const {
+      rows: [existing],
+    } = await client.query<ExpenseRow>(
+      'SELECT * FROM expenses WHERE group_id=$1 AND id=$2 FOR UPDATE',
+      [groupId, expenseId],
+    );
+
+    if (!existing) throw new ExpenseError(404, 'EXPENSE_NOT_FOUND');
+
+    if (existing.actor_id !== actorId && role !== 2) {
+      throw new ExpenseError(403, 'EXPENSE_ACCESS_DENIED');
+    }
+
+    const replay = await readMutationReceipt(client, {
+      groupId,
+      actorId,
+      key,
+      action: 'edit',
+      expenseId,
+      fingerprint,
+    });
+
+    if (replay) {
+      await client.query('COMMIT');
+      return replay;
+    }
+
+    if (existing.deleted_at) throw new ExpenseError(409, 'EXPENSE_DELETED');
+    await assertUnlocked(client, groupId, existing.created_at);
+
+    const {
+      rows: [updated],
+    } = await client.query<ExpenseRow>(
+      `UPDATE expenses
+          SET payer_id=$2,
+              description=$3,
+              total_minor=$4,
+              updated_at=clock_timestamp()
+        WHERE id=$1
+        RETURNING *`,
+      [expenseId, input.payerId, input.description, input.totalMinor],
+    );
+
+    await client.query('DELETE FROM expense_shares WHERE expense_id=$1', [expenseId]);
+
+    for (const share of shares) {
+      await client.query(
+        'INSERT INTO expense_shares(expense_id,user_id,amount_minor) VALUES ($1,$2,$3)',
+        [expenseId, share.userId, share.amountMinor],
+      );
+    }
+
+    const [result] = await views(client, [updated]);
+
+    await client.query(
+      `INSERT INTO expense_mutation_receipts(group_id,actor_id,idempotency_key,action,expense_id,fingerprint,response)
+       VALUES ($1,$2,$3,'edit',$4,$5,$6)`,
+      [groupId, actorId, key, expenseId, fingerprint, result],
+    );
+
+    await client.query('COMMIT');
+
+    return result;
+  } catch (error) {
+    await client.query('ROLLBACK');
+    throw error;
+  } finally {
+    client.release();
+  }
+}
+
+/** Soft-delete an unlocked expense while retaining it in history. */
+export async function deleteExpense(
+  pool: pg.Pool,
+  args: {
+    groupId: string;
+    expenseId: string;
+    actorId: string;
+    role: number;
+    key: string;
+    currency: string;
+    policyContext?: PolicyContext;
+  },
+): Promise<Expense> {
+  const { groupId, expenseId, actorId, role, key, currency } = args;
+  const fingerprint = createHash('sha256').update(`delete:${expenseId}`).digest('hex');
+  const client = await pool.connect();
+
+  try {
+    await client.query('BEGIN');
+    await assertEnabled(client, args.policyContext);
+    await lockLedger(client, groupId, currency);
+
+    const {
+      rows: [existing],
+    } = await client.query<ExpenseRow>(
+      'SELECT * FROM expenses WHERE group_id=$1 AND id=$2 FOR UPDATE',
+      [groupId, expenseId],
+    );
+
+    if (!existing) throw new ExpenseError(404, 'EXPENSE_NOT_FOUND');
+
+    if (existing.actor_id !== actorId && role !== 2) {
+      throw new ExpenseError(403, 'EXPENSE_ACCESS_DENIED');
+    }
+
+    const replay = await readMutationReceipt(client, {
+      groupId,
+      actorId,
+      key,
+      action: 'delete',
+      expenseId,
+      fingerprint,
+    });
+
+    if (replay) {
+      await client.query('COMMIT');
+      return replay;
+    }
+
+    if (existing.deleted_at) throw new ExpenseError(409, 'EXPENSE_DELETED');
+    await assertUnlocked(client, groupId, existing.created_at);
+
+    const {
+      rows: [deleted],
+    } = await client.query<ExpenseRow>(
+      `UPDATE expenses
+          SET deleted_at=clock_timestamp(),
+              deleted_by=$2,
+              updated_at=clock_timestamp()
+        WHERE id=$1
+        RETURNING *`,
+      [expenseId, actorId],
+    );
+
+    const [result] = await views(client, [deleted]);
+
+    await client.query(
+      `INSERT INTO expense_mutation_receipts(group_id,actor_id,idempotency_key,action,expense_id,fingerprint,response)
+       VALUES ($1,$2,$3,'delete',$4,$5,$6)`,
+      [groupId, actorId, key, expenseId, fingerprint, result],
+    );
 
     await client.query('COMMIT');
 
