@@ -22,6 +22,8 @@ import { memberControls } from '../../MemberControls';
 import { controllerGuardianApi } from './parent-links';
 import { backAction, subscribeBack } from './backPolicy';
 import { MobileInbox } from './MobileInbox';
+import { AnsweringCall, type Answering } from '../calls/answering';
+import { PhoneRinging } from '../calls/PhoneRinging';
 import { createPollTarget, shouldClearSelectedGroup } from './pollNavigation';
 
 /** Draw the shared button style. */
@@ -78,7 +80,7 @@ export function LoginShell({
   controller: LoginController;
   config: MobileConfig;
   slots?: GroupSlots;
-  community?: React.ReactNode;
+  community?: (openGroup?: string) => React.ReactNode;
 }) {
   const state = useSyncExternalStore(controller.subscribe, controller.snapshot);
   const guardianEpoch = controller.sessionEpoch;
@@ -102,6 +104,14 @@ export function LoginShell({
   const [pollTarget, setPollTarget] = useState<GroupPollTarget>();
   const [pollRequest, setPollRequest] = useState(0);
   const [awaitingPollGroup, setAwaitingPollGroup] = useState(false);
+  const [answering, setAnswering] = useState<Answering>();
+  // Outlives the join, so the circle stays open after the call has been picked up.
+  const [callGroup, setCallGroup] = useState<string>();
+
+  const answeringCall = useMemo(
+    () => ({ call: answering, joined: () => setAnswering(undefined) }),
+    [answering],
+  );
 
   // The countdown is display-only. Identity remains responsible for OTP expiry,
   // attempts and server throttling. Clear codes/profile inputs after sign-in.
@@ -128,6 +138,8 @@ export function LoginShell({
       setAwaitingPollGroup(false);
       setCommunityOpen(false);
       setInboxOpen(false);
+      setAnswering(undefined);
+      setCallGroup(undefined);
     }
 
     if (state.screen === 'groups' || state.screen === 'waiting') {
@@ -224,6 +236,21 @@ export function LoginShell({
         style={styles.flex}
         behavior={Platform.OS === 'ios' ? 'padding' : undefined}
       >
+        {/* Outside the scrolling page, so a call is visible wherever the person has scrolled. */}
+        {state.screen === 'groups' && config.mode === 'gateway' && (
+          <PhoneRinging
+            controller={controller}
+            origin={new URL(config.baseUrl).origin}
+            answer={call => {
+              setInboxOpen(false);
+              setSelectedId(undefined);
+              setPollTarget(undefined);
+              setAnswering(call);
+              setCallGroup(call.groupId);
+              setCommunityOpen(true);
+            }}
+          />
+        )}
         <ScrollView keyboardShouldPersistTaps="handled" contentContainerStyle={styles.page}>
           <View style={styles.container}>
             <View style={styles.brandRow}>
@@ -298,7 +325,9 @@ export function LoginShell({
                         void controller.loadGroups();
                       }}
                     />
-                    {community}
+                    <AnsweringCall.Provider value={answeringCall}>
+                      {community(callGroup)}
+                    </AnsweringCall.Provider>
                   </>
                 ) : selected ? (
                   <GroupScreen
