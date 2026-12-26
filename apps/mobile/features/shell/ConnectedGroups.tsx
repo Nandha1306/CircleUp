@@ -5,6 +5,7 @@ import { GroupPolls } from '../GroupPolls';
 import { Groups } from '../../../../packages/groups-ui/Groups';
 import { Family } from '../../../../packages/groups-ui/Family';
 import { Classes } from '../../../../packages/groups-ui/Classes';
+import { TeacherSplit } from '../../../../packages/expenses-ui/TeacherSplit';
 import type { MemberSessionAccess } from '../../../../packages/member-ui/session';
 import type { LoginController } from '../auth/controller';
 import { memberControls } from '../../MemberControls';
@@ -92,6 +93,12 @@ export function ConnectedGroups({ controller, baseUrl }: { controller: LoginCont
       origin={origin}
     />
     <Classes
+      renderSplit={groupId => <TeacherSplit
+        {...memberControls}
+        groupId={groupId}
+        session={session}
+        origin={process.env.EXPO_PUBLIC_EXPENSES_ORIGIN ?? origin}
+      />}
       embedded
       Button={memberControls.Button}
       Line={memberControls.Line}

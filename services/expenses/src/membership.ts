@@ -14,6 +14,11 @@ export type ExpenseMember = {
   organizationId?: string;
 };
 
+export type SchoolExpenseContext = {
+  authorized: boolean;
+  students: { userId: string; displayName: string }[];
+};
+
 /** gRPC client for Groups, using mTLS outside local development. */
 export function createMembershipClient() {
   const service = loadSync('docs v2/internal.proto')[
@@ -64,6 +69,25 @@ export function createMembershipClient() {
     });
   }
 
+  /** Ask Groups for a fresh teacher and joined-roster authorization decision. */
+  function schoolExpenseContext(groupId: string, userId: string): Promise<SchoolExpenseContext> {
+    return new Promise((resolve, reject) => {
+      client.GetSchoolExpenseContext(
+        { groupId, userId },
+        { deadline: Date.now() + 3500 },
+        (error: grpc.ServiceError | null, context?: SchoolExpenseContext) => {
+          if (
+            error || typeof context?.authorized !== 'boolean' ||
+            (context.students !== undefined && !Array.isArray(context.students))
+          ) {
+            return reject(new ExpenseError(503, 'SCHOOL_CONTEXT_UNAVAILABLE'));
+          }
+          resolve({ ...context, students: context.students ?? [] });
+        },
+      );
+    });
+  }
+
   /** Check the Groups server is reachable, for the readiness probe. */
   function ready() {
     return new Promise<void>((resolve, reject) => {
@@ -73,5 +97,5 @@ export function createMembershipClient() {
     });
   }
 
-  return { membership, ready, close: () => client.close() };
+  return { membership, schoolExpenseContext, ready, close: () => client.close() };
 }

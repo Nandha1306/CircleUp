@@ -5,6 +5,7 @@ import { createExpenseApi } from './api';
 import { ExpenseController } from './controller';
 import { currencyMinor, expenseInput, formatCurrency, type ExpenseDraft } from './form';
 import type { ExpenseMember, Split } from './model';
+import { TeacherSplit } from './TeacherSplit';
 
 /** The visual controls each platform passes in. */
 export type ExpenseControls = {
@@ -240,6 +241,7 @@ export function GroupExpenses(props: GroupExpensesProps) {
 function ExpensePanel(props: GroupExpensesProps) {
   const { groupId, origin, session, members, Button, Line } = props;
   const selfId = session.identity?.userId ?? '';
+  const [discoveryVersion, setDiscoveryVersion] = useState(0);
 
   const controller = useMemo(
     () => new ExpenseController(createExpenseApi({ origin, groupId, session })),
@@ -263,6 +265,7 @@ function ExpensePanel(props: GroupExpensesProps) {
       label="Refresh expenses"
       press={() => {
         void controller.refresh();
+        setDiscoveryVersion(value => value + 1);
       }}
       disabled={state.loading || state.saving}
     />
@@ -349,6 +352,12 @@ function ExpensePanel(props: GroupExpensesProps) {
         disabled={state.loading || state.loadingMore}
       />}
       {members.length > 0 && <>
+        <TeacherSplit
+          {...props}
+          discover
+          discoverVersion={discoveryVersion}
+          onSaved={() => void controller.refresh()}
+        />
         <ExpenseForm
           members={members}
           selfId={selfId}

@@ -97,6 +97,7 @@ export async function createExpense(
     currency: string;
     requestId: string;
     policyContext?: PolicyContext;
+    operation?: 'teacher-split';
   },
 ): Promise<Expense> {
   const { groupId, actorId, key, input, shares, currency, requestId } = args;
@@ -106,7 +107,9 @@ export async function createExpense(
   }
 
   // Fingerprint of the input, so a reused key with different data is rejected.
-  const fingerprint = createHash('sha256').update(JSON.stringify(input)).digest('hex');
+  const fingerprint = createHash('sha256')
+    .update(JSON.stringify(args.operation ? { operation: args.operation, input } : input))
+    .digest('hex');
   const client = await pool.connect();
 
   try {

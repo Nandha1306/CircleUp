@@ -23,6 +23,23 @@ const memberList = service.ListEligibleGroupMembers as grpc.MethodDefinition<
   MemberRequest,
   MemberPage
 >;
+const schoolContext = service.GetSchoolExpenseContext as grpc.MethodDefinition<
+  { groupId: string; userId: string },
+  { authorized: boolean; students?: unknown[] }
+>;
+
+function requestSchool(client: grpc.Client, groupId: string, userId: string) {
+  return new Promise<{ authorized: boolean; students?: unknown[] }>((resolve, reject) => {
+    client.makeUnaryRequest(
+      schoolContext.path,
+      schoolContext.requestSerialize,
+      schoolContext.responseDeserialize,
+      { groupId, userId },
+      { deadline: Date.now() + 2000 },
+      (error, value) => error ? reject(error) : resolve(value!),
+    );
+  });
+}
 
 function requestMembers(client: grpc.Client, groupId: string) {
   return new Promise<MemberPage>((resolve, reject) => {
@@ -68,6 +85,11 @@ it('requires a valid member-list allowlist and authorizes only its mTLS certific
     vi.stubEnv('CIRCLEUP_LOCAL', '1');
     vi.stubEnv('NODE_ENV', 'test');
     vi.stubEnv('GROUPS_MEMBERSHIP_TLS_DIR', fixtureDirectory);
+    vi.stubEnv('GROUPS_SCHOOL_EXPENSE_CLIENT_FINGERPRINTS', 'malformed');
+    await expect(startMembership(0)).rejects.toThrow(
+      'Invalid school-expense client certificate fingerprint configuration',
+    );
+    vi.stubEnv('GROUPS_SCHOOL_EXPENSE_CLIENT_FINGERPRINTS', '');
     vi.stubEnv(
       'GROUPS_MEMBERSHIP_MEMBER_LIST_CLIENT_FINGERPRINTS',
       certificates.eventsFingerprint + ',malformed',
@@ -81,6 +103,9 @@ it('requires a valid member-list allowlist and authorizes only its mTLS certific
     const closedServer = await startMembership(0);
     servers.push(closedServer.server);
     const closedClient = client(closedServer.port, 'events');
+    await expect(requestSchool(closedClient, groupId, memberId)).rejects.toMatchObject({
+      code: grpc.status.PERMISSION_DENIED,
+    });
     await expect(requestMembers(closedClient, groupId)).rejects.toMatchObject({
       code: grpc.status.PERMISSION_DENIED,
     });
@@ -92,11 +117,24 @@ it('requires a valid member-list allowlist and authorizes only its mTLS certific
         certificates.notificationsFingerprint,
       ].join(','),
     );
+    vi.stubEnv('GROUPS_SCHOOL_EXPENSE_CLIENT_FINGERPRINTS', certificates.eventsFingerprint);
     const allowedServer = await startMembership(0);
     servers.push(allowedServer.server);
     const authorizedClient = client(allowedServer.port, 'events');
     const notificationsClient = client(allowedServer.port, 'notifications');
     const unauthorizedClient = client(allowedServer.port, 'other');
+
+    await expect(requestSchool(unauthorizedClient, groupId, memberId)).rejects.toMatchObject({
+      code: grpc.status.PERMISSION_DENIED,
+    });
+    await expect(requestSchool(authorizedClient, 'bad-id', memberId)).rejects.toMatchObject({
+      code: grpc.status.INVALID_ARGUMENT,
+    });
+    database.query.mockResolvedValueOnce({ rows: [] });
+    await expect(requestSchool(authorizedClient, groupId, memberId)).resolves.toMatchObject({
+      authorized: false,
+    });
+    database.query.mockClear();
 
     database.query.mockResolvedValue({
       rows: [{ eligible: true, userId: memberId }],

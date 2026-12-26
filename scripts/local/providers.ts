@@ -193,6 +193,8 @@ export async function startLocalProviders(
 
   const groupApp = createService('groups', groupRoutes);
   setEnvironment('GROUPS_MEMBERSHIP_TLS_DIR', tls);
+  // The local Expenses client uses this fixture's Groups workload certificate.
+  setEnvironment('GROUPS_SCHOOL_EXPENSE_CLIENT_FINGERPRINTS', certificate.groupsFingerprint);
   const membership = await startMembership(0);
   setEnvironment('LOCATION_GROUPS_PORT', String(membership.port));
   setEnvironment('LOCATION_GROUPS_TLS_DIR', groupTls);
