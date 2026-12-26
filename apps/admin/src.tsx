@@ -3,8 +3,9 @@ import { Shell } from '../../packages/browser/Shell';
 import { Editor, Audit } from './features/policies/Editor';
 import { Teachers } from './features/teachers/Teachers';
 import { Users } from './features/users/Users';
+import { Groups } from './features/groups/Groups';
 
-// The admin web app: one policy editor per service, teacher accounts, user access and the audit log.
+// The admin web app: one policy editor per service, teacher accounts, user access and group moderation.
 createRoot(document.getElementById('root')!).render(
   <Shell
     admin
@@ -13,6 +14,7 @@ createRoot(document.getElementById('root')!).render(
       Users: <Users />,
       Teachers: <Teachers />,
       Groups: <Editor key="groups" domain="groups" />,
+      'Group Moderation': <Groups />,
       Media: <Editor key="media" domain="media" />,
       Location: <Editor key="location" domain="location" />,
       Expenses: <Editor key="expenses" domain="expenses" />,

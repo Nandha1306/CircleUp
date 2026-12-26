@@ -1,0 +1,399 @@
+import { createHash } from 'node:crypto';
+import type { FastifyInstance, FastifyReply, FastifyRequest } from 'fastify';
+import type pg from 'pg';
+import { permits, PublicAdminVerifier, type AdminActor } from '../../../packages/member-auth/admin.js';
+import { adminFor } from '../../../packages/member-auth/requests.js';
+import { uuid } from '../../../packages/member-auth/server.js';
+import { getPool } from './db.js';
+
+export interface AdminGroupItem {
+  id: string;
+  name: string;
+  currency: string;
+  status: 'forming' | 'active' | 'disabled';
+  ownerId: string;
+  memberCount: number;
+}
+
+export interface AdminGroupsPage {
+  items: AdminGroupItem[];
+  nextCursor?: string;
+}
+
+export class AdminGroupError extends Error {
+  constructor(
+    public readonly statusCode: number,
+    public readonly code: string,
+    message: string,
+  ) {
+    super(message);
+  }
+}
+
+interface CursorPayload {
+  createdAt: string;
+  id: string;
+}
+
+function encodeCursor(payload: CursorPayload): string {
+  return Buffer.from(JSON.stringify(payload), 'utf8').toString('base64url');
+}
+
+function decodeCursor(raw: string): CursorPayload {
+  try {
+    const parsed = JSON.parse(Buffer.from(raw, 'base64url').toString('utf8')) as CursorPayload;
+    if (
+      !parsed ||
+      typeof parsed.createdAt !== 'string' ||
+      Number.isNaN(Date.parse(parsed.createdAt)) ||
+      typeof parsed.id !== 'string' ||
+      !uuid.test(parsed.id)
+    ) {
+      throw new Error('Invalid cursor');
+    }
+    return parsed;
+  } catch {
+    throw new AdminGroupError(400, 'INVALID_CURSOR', 'Invalid pagination cursor');
+  }
+}
+
+function hashModerationRequest(action: string, reason: string): string {
+  return createHash('sha256').update(JSON.stringify({ action, reason })).digest('hex');
+}
+
+function readRegionsForGrant(actor: AdminActor, domain: 'groups.read' | 'groups.moderate'): {
+  global: boolean;
+  regions: string[];
+} {
+  let global = false;
+  const regions = new Set<string>();
+  for (const grant of actor.grants) {
+    if (grant.domain !== domain) continue;
+    if (grant.type === 'global') {
+      global = true;
+    } else if (grant.type === 'region' && grant.id) {
+      regions.add(grant.id.toUpperCase());
+    }
+  }
+  return { global, regions: [...regions] };
+}
+
+/** List groups visible to the admin's global or regional `groups.read` grants. */
+export async function listAdminGroups(
+  pool: pg.Pool,
+  actor: AdminActor,
+  options: { cursor?: string; limit?: number } = {},
+): Promise<AdminGroupsPage> {
+  const scope = readRegionsForGrant(actor, 'groups.read');
+  if (!scope.global && scope.regions.length === 0) {
+    throw new AdminGroupError(403, 'ADMIN_REQUIRED', 'Missing groups.read permission');
+  }
+
+  const limit = Math.min(Math.max(Math.trunc(options.limit ?? 20), 1), 100);
+  const cursor = options.cursor ? decodeCursor(options.cursor) : null;
+
+  const params: unknown[] = [];
+  const where: string[] = [];
+
+  if (!scope.global) {
+    params.push(scope.regions);
+    where.push(`UPPER(g.region) = ANY($${params.length}::text[])`);
+  }
+
+  if (cursor) {
+    params.push(cursor.createdAt, cursor.id);
+    where.push(`(g.created_at, g.id) < ($${params.length - 1}::timestamptz, $${params.length}::uuid)`);
+  }
+
+  params.push(limit + 1);
+  const whereSql = where.length > 0 ? `WHERE ${where.join(' AND ')}` : '';
+
+  const { rows } = await pool.query<
+    AdminGroupItem & { createdAt: Date }
+  >(
+    `SELECT
+      g.id,
+      g.name,
+      g.currency,
+      CASE
+        WHEN g.is_disabled THEN 'disabled'
+        WHEN COUNT(m.user_id) >= (
+          SELECT (settings->>'groupMin')::int
+          FROM group_effective_policy(g.region, g.organization_id::text)
+        ) THEN 'active'
+        ELSE 'forming'
+      END AS status,
+      COALESCE(
+        MAX(CASE WHEN m.role = 'owner' THEN m.user_id::text END),
+        '00000000-0000-0000-0000-000000000000'
+      ) AS "ownerId",
+      COUNT(m.user_id)::int AS "memberCount",
+      g.created_at AS "createdAt"
+    FROM groups g
+    LEFT JOIN memberships m ON m.group_id = g.id AND m.status = 'active'
+    ${whereSql}
+    GROUP BY g.id
+    ORDER BY g.created_at DESC, g.id DESC
+    LIMIT $${params.length}`,
+    params,
+  );
+
+  const hasMore = rows.length > limit;
+  const pageRows = hasMore ? rows.slice(0, limit) : rows;
+  const last = pageRows[pageRows.length - 1];
+
+  return {
+    items: pageRows.map(row => ({
+      id: row.id,
+      name: row.name,
+      currency: row.currency,
+      status: row.status,
+      ownerId: row.ownerId,
+      memberCount: row.memberCount,
+    })),
+    ...(hasMore && last
+      ? { nextCursor: encodeCursor({ createdAt: last.createdAt.toISOString(), id: last.id }) }
+      : {}),
+  };
+}
+
+/** Disable or restore a group transactionally with audit logging and idempotency. */
+export async function moderateAdminGroup(
+  pool: pg.Pool,
+  actor: AdminActor,
+  input: {
+    groupId: string;
+    idempotencyKey: string;
+    action: string;
+    reason: string;
+  },
+): Promise<{ statusCode: number; body: AdminGroupItem }> {
+  if (!uuid.test(input.groupId)) {
+    throw new AdminGroupError(400, 'INVALID_GROUP_ID', 'Invalid groupId');
+  }
+
+  const idempotencyKey = input.idempotencyKey.trim();
+  if (!idempotencyKey || idempotencyKey.length > 200) {
+    throw new AdminGroupError(400, 'IDEMPOTENCY_KEY_REQUIRED', 'Idempotency-Key header is required');
+  }
+
+  if (input.action !== 'disable' && input.action !== 'restore') {
+    throw new AdminGroupError(400, 'INVALID_ACTION', 'Action must be disable or restore');
+  }
+
+  const reason = typeof input.reason === 'string' ? input.reason.trim() : '';
+  if (!reason || reason.length > 1000) {
+    throw new AdminGroupError(400, 'INVALID_REASON', 'A non-empty reason (max 1000 chars) is required');
+  }
+
+  const requestHash = hashModerationRequest(input.action, reason);
+  const nextDisabled = input.action === 'disable';
+
+  const client = await pool.connect();
+  try {
+    await client.query('BEGIN');
+
+    const {
+      rows: [locked],
+    } = await client.query<{ id: string; region: string; is_disabled: boolean }>(
+      `SELECT id, region, is_disabled FROM groups WHERE id = $1 FOR UPDATE`,
+      [input.groupId],
+    );
+
+    if (!locked) {
+      throw new AdminGroupError(404, 'GROUP_NOT_FOUND', 'Group not found');
+    }
+
+    if (!permits(actor, 'groups.moderate', { type: 'region', id: locked.region })) {
+      throw new AdminGroupError(403, 'ADMIN_REQUIRED', 'Missing groups.moderate permission for region');
+    }
+
+    const {
+      rows: [existing],
+    } = await client.query<{
+      request_hash: string;
+      status_code: number;
+      response_body: AdminGroupItem;
+    }>(
+      `SELECT request_hash, status_code, response_body
+       FROM admin_group_idempotency
+       WHERE actor_id = $1 AND group_id = $2 AND idempotency_key = $3`,
+      [actor.userId, input.groupId, idempotencyKey],
+    );
+
+    if (existing) {
+      if (existing.request_hash !== requestHash) {
+        throw new AdminGroupError(
+          409,
+          'IDEMPOTENCY_CONFLICT',
+          'Idempotency-Key already used with a different request payload',
+        );
+      }
+      await client.query('COMMIT');
+      return { statusCode: existing.status_code, body: existing.response_body };
+    }
+
+    await client.query(`UPDATE groups SET is_disabled = $2 WHERE id = $1`, [
+      input.groupId,
+      nextDisabled,
+    ]);
+
+    await client.query(
+      `INSERT INTO group_moderation_audit (
+        group_id, actor_id, action, reason, previous_disabled, next_disabled
+      ) VALUES ($1, $2, $3, $4, $5, $6)`,
+      [input.groupId, actor.userId, input.action, reason, locked.is_disabled, nextDisabled],
+    );
+
+    const {
+      rows: [groupDto],
+    } = await client.query<AdminGroupItem>(
+      `SELECT
+        g.id,
+        g.name,
+        g.currency,
+        CASE
+          WHEN g.is_disabled THEN 'disabled'
+          WHEN COUNT(m.user_id) >= (
+            SELECT (settings->>'groupMin')::int
+            FROM group_effective_policy(g.region, g.organization_id::text)
+          ) THEN 'active'
+          ELSE 'forming'
+        END AS status,
+        COALESCE(
+          MAX(CASE WHEN m.role = 'owner' THEN m.user_id::text END),
+          '00000000-0000-0000-0000-000000000000'
+        ) AS "ownerId",
+        COUNT(m.user_id)::int AS "memberCount"
+      FROM groups g
+      LEFT JOIN memberships m ON m.group_id = g.id AND m.status = 'active'
+      WHERE g.id = $1
+      GROUP BY g.id`,
+      [input.groupId],
+    );
+
+    await client.query(
+      `INSERT INTO admin_group_idempotency (
+        actor_id, group_id, idempotency_key, request_hash, status_code, response_body
+      ) VALUES ($1, $2, $3, $4, $5, $6::jsonb)`,
+      [actor.userId, input.groupId, idempotencyKey, requestHash, 200, JSON.stringify(groupDto)],
+    );
+
+    await client.query('COMMIT');
+    return { statusCode: 200, body: groupDto };
+  } catch (error) {
+    await client.query('ROLLBACK').catch(() => {});
+    throw error;
+  } finally {
+    client.release();
+  }
+}
+
+let cachedVerifier: PublicAdminVerifier | undefined;
+
+async function getAdminVerifier(): Promise<PublicAdminVerifier> {
+  if (cachedVerifier) return cachedVerifier;
+  const pem = process.env.ADMIN_JWT_PUBLIC_KEY;
+  if (!pem) {
+    throw new AdminGroupError(503, 'ADMIN_AUTH_UNAVAILABLE', 'Admin verifier is not configured');
+  }
+  const { importSPKI } = await import('jose');
+  const publicKey = await importSPKI(pem, 'ES256');
+  cachedVerifier = new PublicAdminVerifier({
+    publicKey,
+    issuer: process.env.ADMIN_JWT_ISSUER ?? 'circleup-identity',
+    audience: process.env.ADMIN_JWT_AUDIENCE ?? 'circleup',
+    keyId: process.env.ADMIN_JWT_KEY_ID ?? 'admin-key-1',
+  });
+  return cachedVerifier;
+}
+
+async function authenticateAdmin(
+  request: FastifyRequest,
+  verifierOverride?: { verify(token: string): Promise<AdminActor> },
+): Promise<AdminActor> {
+  if (!verifierOverride) {
+    const shared = adminFor(request);
+    if (shared) return shared;
+  }
+  const auth = request.headers.authorization;
+  if (!auth?.startsWith('Bearer ')) {
+    throw new AdminGroupError(401, 'UNAUTHORIZED', 'Missing bearer token');
+  }
+  const token = auth.slice('Bearer '.length).trim();
+  if (!token) {
+    throw new AdminGroupError(401, 'UNAUTHORIZED', 'Missing bearer token');
+  }
+  const verifier = verifierOverride ?? (await getAdminVerifier());
+  return verifier.verify(token);
+}
+
+function sendAdminError(reply: FastifyReply, error: unknown) {
+  if (error instanceof AdminGroupError) {
+    return reply.code(error.statusCode).send({ error: error.code, message: error.message });
+  }
+  if (
+    error &&
+    typeof error === 'object' &&
+    'status' in error &&
+    typeof (error as { status: unknown }).status === 'number'
+  ) {
+    const memberErr = error as { status: number; code?: string; message?: string };
+    return reply
+      .code(memberErr.status)
+      .send({ error: memberErr.code ?? 'ADMIN_REQUIRED', message: memberErr.message ?? 'Forbidden' });
+  }
+  throw error;
+}
+
+/** Register `/v1/admin/groups` and `/v1/admin/groups/:groupId/moderation` routes. */
+export function registerAdminGroupRoutes(
+  app: FastifyInstance,
+  deps: {
+    pool?: pg.Pool;
+    verifier?: { verify(token: string): Promise<AdminActor> };
+  } = {},
+) {
+  app.get<{ Querystring: { cursor?: string; limit?: string } }>(
+    '/v1/admin/groups',
+    async (request, reply) => {
+      try {
+        const actor = await authenticateAdmin(request, deps.verifier);
+        const rawLimit = request.query.limit;
+        const limit = rawLimit !== undefined ? Number(rawLimit) : undefined;
+        if (limit !== undefined && (!Number.isInteger(limit) || limit < 1 || limit > 100)) {
+          throw new AdminGroupError(400, 'INVALID_LIMIT', 'limit must be an integer between 1 and 100');
+        }
+        const page = await listAdminGroups(deps.pool ?? getPool(), actor, {
+          cursor: request.query.cursor,
+          limit,
+        });
+        return reply.code(200).send(page);
+      } catch (error) {
+        return sendAdminError(reply, error);
+      }
+    },
+  );
+
+  app.post<{
+    Params: { groupId: string };
+    Body: { action?: unknown; reason?: unknown };
+  }>('/v1/admin/groups/:groupId/moderation', async (request, reply) => {
+    try {
+      const actor = await authenticateAdmin(request, deps.verifier);
+      const idempotencyKey =
+        typeof request.headers['idempotency-key'] === 'string'
+          ? request.headers['idempotency-key']
+          : '';
+      const result = await moderateAdminGroup(deps.pool ?? getPool(), actor, {
+        groupId: request.params.groupId,
+        idempotencyKey,
+        action: typeof request.body?.action === 'string' ? request.body.action : '',
+        reason: typeof request.body?.reason === 'string' ? request.body.reason : '',
+      });
+      return reply.code(result.statusCode).send(result.body);
+    } catch (error) {
+      return sendAdminError(reply, error);
+    }
+  });
+}
