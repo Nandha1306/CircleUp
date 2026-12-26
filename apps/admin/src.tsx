@@ -25,6 +25,7 @@ createRoot(document.getElementById('root')!).render(
       Location: <Editor key="location" domain="location" />,
       Expenses: <Editor key="expenses" domain="expenses" />,
       Events: <Editor key="events" domain="events" />,
+      Calls: <Editor key="calls" domain="calls" />,
       Audit: <Audit />,
     }}
   />,
