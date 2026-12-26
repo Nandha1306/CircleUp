@@ -6,12 +6,16 @@ const m = vi.hoisted(() => {
     vault,
     task: undefined,
     watch: undefined,
+    watchOptions: undefined,
+    updateOptions: undefined,
     running: false,
     remove: vi.fn(),
     notification: vi.fn(async () => true),
     platform: { OS: 'android', Version: 36 },
     foreground: vi.fn(async () => ({ granted: true })),
+    requestForeground: vi.fn(async () => ({ granted: true })),
     background: vi.fn(async () => ({ granted: true })),
+    requestBackground: vi.fn(async () => ({ granted: true })),
     set: vi.fn(async (key, value) => {
       vault.set(key, value);
     }),
@@ -25,9 +29,9 @@ vi.mock('../apps/mobile/node_modules/expo-location', () => ({
   Accuracy: { Balanced: 3 },
   hasServicesEnabledAsync: async () => true,
   getForegroundPermissionsAsync: m.foreground,
-  requestForegroundPermissionsAsync: m.foreground,
+  requestForegroundPermissionsAsync: m.requestForeground,
   getBackgroundPermissionsAsync: m.background,
-  requestBackgroundPermissionsAsync: m.background,
+  requestBackgroundPermissionsAsync: m.requestBackground,
   hasStartedLocationUpdatesAsync: async () => m.running,
   stopLocationUpdatesAsync: async () => {
     m.running = false;
@@ -35,9 +39,11 @@ vi.mock('../apps/mobile/node_modules/expo-location', () => ({
   },
   startLocationUpdatesAsync: async (...args) => {
     m.running = true;
+    m.updateOptions = args[1];
     await m.start(...args);
   },
-  watchPositionAsync: async (_options, callback) => {
+  watchPositionAsync: async (options, callback) => {
+    m.watchOptions = options;
     m.watch = callback;
     m.start();
     return { remove: m.remove };
@@ -81,6 +87,7 @@ function response() {
 
 function source() {
   const listeners = new Set();
+  const beforeLogoutListeners = new Set();
   return {
     locationCredential: async () => ({
       token: 'synthetic-access-token-not-real',
@@ -93,10 +100,45 @@ function source() {
         listeners.delete(listener);
       };
     },
+    onBeforeLogout: listener => {
+      beforeLogoutListeners.add(listener);
+      return () => beforeLogoutListeners.delete(listener);
+    },
+    logout: async () => {
+      const cleanup = [...beforeLogoutListeners].map(listener => listener());
+      for (const listener of listeners) listener();
+      await Promise.allSettled(cleanup);
+    },
     clear: () => {
       for (const listener of listeners) listener();
     },
   };
+}
+
+async function authenticatedController(order, failLocationStop = false) {
+  const { LoginController } = await import('../apps/mobile/features/auth/controller');
+  const api = {
+    requestCode: vi.fn(async () => {}),
+    verify: vi.fn(async () => ({
+      accessToken: 'synthetic-login-access',
+      refreshToken: 'synthetic-login-refresh',
+      expiresIn: 900,
+      tokenType: 'Bearer',
+    })),
+    refresh: vi.fn(),
+    groups: vi.fn(async () => ({ items: [] })),
+    logout: vi.fn(async () => { order.push('identity logout'); }),
+  };
+  const controller = new LoginController(api);
+  await controller.requestCode('phone-fixture@example.test');
+  await controller.verify('000000');
+  m.fetcher.mockImplementation(async (_url, options) => {
+    order.push(options.method);
+    if (options.method === 'POST') return response();
+    if (failLocationStop) throw new Error('offline');
+    return new Response(null, { status: 204 });
+  });
+  return { controller, api };
 }
 
 beforeEach(() => {
@@ -107,14 +149,20 @@ beforeEach(() => {
   m.notification.mockResolvedValue(true);
   m.platform.Version = 36;
   m.watch = undefined;
+  m.watchOptions = undefined;
+  m.updateOptions = undefined;
   m.foreground.mockResolvedValue({ granted: true });
+  m.requestForeground.mockResolvedValue({ granted: true });
   m.background.mockResolvedValue({ granted: true });
+  m.requestBackground.mockResolvedValue({ granted: true });
   m.fetcher.mockReset();
   m.fetcher.mockResolvedValue(new Response(null, { status: 204 }));
   vi.stubGlobal('fetch', m.fetcher);
+  vi.stubGlobal('__DEV__', false);
   vi.stubEnv('EXPO_PUBLIC_API_MODE', 'gateway');
   vi.stubEnv('EXPO_PUBLIC_API_BASE_URL', 'https://gateway.example.org/v1');
   vi.stubEnv('EXPO_PUBLIC_LOCATION_INTEGRATION_READY', '1');
+  vi.stubEnv('EXPO_PUBLIC_LOCATION_USB_TEST', '0');
 });
 
 describe('A06 Expo native wiring with synthetic SDK adapters', () => {
@@ -126,6 +174,66 @@ describe('A06 Expo native wiring with synthetic SDK adapters', () => {
     await expect(runtime.start(group, 60, true)).rejects.toThrow('Verified');
     expect(m.foreground).not.toHaveBeenCalled();
     expect(m.start).not.toHaveBeenCalled();
+    await runtime.dispose();
+  });
+
+  it.each([
+    ['release build', false, '1', '1'],
+    ['missing integration readiness', true, '0', '1'],
+    ['missing USB opt-in', true, '1', '0'],
+  ])('rejects local USB gateway when %s', async (_reason, development, ready, usbTest) => {
+    vi.stubGlobal('__DEV__', development);
+    vi.stubEnv('EXPO_PUBLIC_API_BASE_URL', 'https://localhost:18444/v1');
+    vi.stubEnv('EXPO_PUBLIC_LOCATION_INTEGRATION_READY', ready);
+    vi.stubEnv('EXPO_PUBLIC_LOCATION_USB_TEST', usbTest);
+    const { createNativeSharing } = await import('../apps/mobile/features/location/native');
+    const runtime = createNativeSharing(source());
+    expect(runtime.enabled).toBe(false);
+    await expect(runtime.start(group, 60, true)).rejects.toThrow('Verified');
+    expect(m.foreground).not.toHaveBeenCalled();
+    expect(m.fetcher).not.toHaveBeenCalled();
+    await runtime.dispose();
+  });
+
+  it('allows the trusted USB gateway only in opted-in development and validates the stored background share', async () => {
+    vi.stubGlobal('__DEV__', true);
+    vi.stubEnv('EXPO_PUBLIC_API_BASE_URL', 'https://localhost:18444/v1');
+    vi.stubEnv('EXPO_PUBLIC_LOCATION_USB_TEST', '1');
+    m.fetcher.mockResolvedValueOnce(response());
+    const { createNativeSharing } = await import('../apps/mobile/features/location/native');
+    const runtime = createNativeSharing(source());
+
+    expect(runtime.enabled).toBe(true);
+    await runtime.start(group, 60, true);
+    const stored = JSON.parse([...m.vault.values()][0]);
+    expect(stored.gateway).toBe('https://localhost:18444/v1');
+    expect(m.fetcher.mock.calls[0][0]).toBe(
+      `https://localhost:18444/v1/groups/${group}/location/shares`,
+    );
+
+    await m.task({
+      data: { locations: [{ coords: { latitude: 10, longitude: 20 }, timestamp: Date.now() }] },
+    });
+    expect(m.fetcher.mock.calls.some(([url, options]) =>
+      String(url).startsWith('https://localhost:18444/v1/') && options?.method === 'PUT',
+    )).toBe(true);
+    await runtime.dispose();
+  });
+
+  it('uses the same USB endpoint validation for foreground collection', async () => {
+    vi.stubGlobal('__DEV__', true);
+    vi.stubEnv('EXPO_PUBLIC_API_BASE_URL', 'https://127.0.0.1:18444/v1');
+    vi.stubEnv('EXPO_PUBLIC_LOCATION_USB_TEST', '1');
+    m.fetcher.mockResolvedValueOnce(response());
+    const { createNativeSharing } = await import('../apps/mobile/features/location/native');
+    const runtime = createNativeSharing(source());
+    await runtime.start(group, 60, false);
+    m.watch({ coords: { latitude: 10, longitude: 20 }, timestamp: Date.now() });
+    await vi.waitFor(() =>
+      expect(m.fetcher.mock.calls.some(([url, options]) =>
+        String(url).startsWith('https://127.0.0.1:18444/v1/') && options?.method === 'PUT',
+      )).toBe(true),
+    );
     await runtime.dispose();
   });
 
@@ -150,6 +258,100 @@ describe('A06 Expo native wiring with synthetic SDK adapters', () => {
     expect(m.remove).toHaveBeenCalled();
     expect(m.vault.size).toBe(0);
     expect(runtime.state()).toBe('stopped');
+    await runtime.dispose();
+  });
+
+  it('stops an active background share on the server before logout cleanup resolves', async () => {
+    const { createNativeSharing } = await import('../apps/mobile/features/location/native');
+    const order = [];
+    const { controller, api } = await authenticatedController(order);
+    const runtime = createNativeSharing(controller);
+
+    await runtime.start(group, 60, true);
+    await controller.logout();
+
+    expect(order).toEqual(['POST', 'DELETE', 'identity logout']);
+    expect(api.logout).toHaveBeenCalledOnce();
+    expect(m.running).toBe(false);
+    expect(m.vault.size).toBe(0);
+    expect(runtime.state()).toBe('stopped');
+    await runtime.dispose();
+  });
+
+  it('clears local background collection on logout when server stop fails', async () => {
+    const { createNativeSharing } = await import('../apps/mobile/features/location/native');
+    const order = [];
+    const { controller, api } = await authenticatedController(order, true);
+    const runtime = createNativeSharing(controller);
+
+    await runtime.start(group, 60, true);
+    await expect(controller.logout()).resolves.toBeUndefined();
+
+    expect(order).toEqual(['POST', 'DELETE', 'DELETE', 'identity logout']);
+    expect(api.logout).toHaveBeenCalledOnce();
+    expect(m.running).toBe(false);
+    expect(m.vault.size).toBe(0);
+    expect(runtime.state()).toBe('stop-pending');
+    m.fetcher.mockResolvedValue(new Response(null, { status: 204 }));
+    await runtime.dispose();
+  });
+
+  it('requests stationary fixes in both modes so timer expiry can be observed', async () => {
+    m.fetcher.mockResolvedValueOnce(response()).mockResolvedValueOnce(response());
+    const { createNativeSharing } = await import('../apps/mobile/features/location/native');
+    const runtime = createNativeSharing(source());
+
+    await runtime.start(group, 60, false);
+    expect(m.watchOptions).toEqual({ accuracy: 3, distanceInterval: 0, timeInterval: 10_000 });
+    await runtime.stop();
+
+    m.fetcher.mockResolvedValueOnce(response());
+    await runtime.start(group, 60, true);
+    expect(m.updateOptions).toEqual(expect.objectContaining({
+      accuracy: 3,
+      distanceInterval: 0,
+      timeInterval: 10_000,
+    }));
+    await runtime.dispose();
+  });
+
+  it('does not reopen OS permission activities when foreground and background grants already exist', async () => {
+    m.fetcher.mockResolvedValueOnce(response());
+    const { createNativeSharing } = await import('../apps/mobile/features/location/native');
+    const runtime = createNativeSharing(source());
+
+    await runtime.start(group, 60, true);
+
+    expect(m.foreground).toHaveBeenCalled();
+    expect(m.background).toHaveBeenCalled();
+    expect(m.requestForeground).not.toHaveBeenCalled();
+    expect(m.requestBackground).not.toHaveBeenCalled();
+    expect(runtime.state()).toBe('sharing');
+    await runtime.dispose();
+  });
+
+  it('cancels a first-time permission prompt on background and permits a fresh start after grant', async () => {
+    let grant;
+    m.foreground.mockResolvedValue({ granted: false });
+    m.requestForeground.mockImplementationOnce(() => new Promise(resolve => { grant = resolve; }));
+    const { createNativeSharing } = await import('../apps/mobile/features/location/native');
+    const runtime = createNativeSharing(source());
+
+    const firstStart = runtime.start(group, 60, false);
+    await vi.waitFor(() => expect(m.requestForeground).toHaveBeenCalledTimes(1));
+    await runtime.backgrounded();
+    m.foreground.mockResolvedValue({ granted: true });
+    grant({ granted: true });
+    await firstStart;
+
+    expect(runtime.state()).toBe('stopped');
+    expect(m.fetcher).not.toHaveBeenCalled();
+
+    m.fetcher.mockResolvedValueOnce(response());
+    await runtime.start(group, 60, false);
+    expect(m.requestForeground).toHaveBeenCalledTimes(1);
+    expect(m.fetcher.mock.calls.some(([, options]) => options?.method === 'POST')).toBe(true);
+    expect(runtime.state()).toBe('sharing');
     await runtime.dispose();
   });
 

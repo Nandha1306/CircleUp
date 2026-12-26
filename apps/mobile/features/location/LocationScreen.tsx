@@ -1,5 +1,6 @@
 import React, { useCallback, useEffect, useRef, useState } from 'react';
 import { Alert, AppState, Pressable, ScrollView, StyleSheet, Switch, Text, View } from 'react-native';
+import { locationStartErrorMessage } from './controller';
 import type { createNativeSharing } from './native';
 import { ShareConfirmation } from './confirmation';
 import {
@@ -131,8 +132,11 @@ export function LocationScreen({
 
     try {
       await sharing.start(group, seconds, background, arrivalAlert);
+      if (alive.current && sharing.state() === 'stopped') {
+        setNotice('Sharing did not start. Tap Start sharing to confirm again.');
+      }
     } catch (reason) {
-      if (alive.current) setError(reason instanceof Error ? reason.message : 'Cannot start sharing.');
+      if (alive.current) setError(locationStartErrorMessage(reason));
     } finally {
       starting.current = false;
 
@@ -207,7 +211,8 @@ export function LocationScreen({
       return;
     }
 
-    const ticket = confirmation.current.open(AppState.currentState === 'active');
+    const active = AppState.currentState === 'active';
+    const ticket = confirmation.current.open(active);
     if (ticket === undefined) return;
 
     const audience = arrivalAlert && selectedPin

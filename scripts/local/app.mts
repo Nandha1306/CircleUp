@@ -57,6 +57,13 @@ import { closeDuePolls } from '../../services/events/src/poll-closing';
 import { ProducerOutbox } from '../../packages/events/producer';
 
 if (process.env.NODE_ENV === 'production') throw new Error('Local app cannot start in production');
+const reuseTlsDirectory = process.env.CIRCLEUP_ANDROID_TLS_REUSE_DIR;
+if (reuseTlsDirectory !== undefined && process.env.CIRCLEUP_ANDROID_USB !== '1') {
+  throw new Error('Certificate reuse requires CIRCLEUP_ANDROID_USB=1');
+}
+if (reuseTlsDirectory !== undefined && !reuseTlsDirectory.trim()) {
+  throw new Error('Certificate reuse requires a directory');
+}
 
 const runtimeConfig = localRuntimeConfig();
 const { ports, projectName } = runtimeConfig;
@@ -222,6 +229,7 @@ Object.assign(process.env, {
 const providers = await startLocalProviders({
   webOrigin: `http://localhost:${ports.member}`,
   adminWebOrigin: `http://localhost:${ports.admin}`,
+  ...(reuseTlsDirectory !== undefined ? { reuseCertificateDirectory: reuseTlsDirectory } : {}),
 });
 
 process.env.EXPENSES_GROUPS_TARGET = 'localhost:' + providers.membershipPort;
@@ -373,6 +381,17 @@ const gateway = localGateway(urls, providers.tls, providers.clientTls, ports.gat
 writeFileSync(join(directory, 'runtime.json'), JSON.stringify({
   pid: process.pid, instance, directory: resolve('.'), container: gateway.container, projectName, ports,
 }));
+if (process.env.CIRCLEUP_ANDROID_USB === '1') {
+  // Export only the public local CA. Private keys and member credentials stay private.
+  writeFileSync(join(directory, 'android-development-ca.crt'), readFileSync(join(providers.tls, 'ca.pem')));
+  writeFileSync(join(directory, 'android-usb.json'), JSON.stringify({
+    gatewayBaseUrl: gateway.origin + '/v1',
+    publicCaFile: join(directory, 'android-development-ca.crt'),
+    gatewayReverse: `adb reverse tcp:${ports.gateway} tcp:${ports.gateway}`,
+    metroReverse: 'adb reverse tcp:8081 tcp:8081',
+    physicalPhoneAccepted: false,
+  }, null, 2));
+}
 
 const relay = webhookRelay(
   ports.webhook,

@@ -34,6 +34,25 @@ export interface ShareApi {
   stop(group: string, share: string): Promise<void>;
 }
 
+const safeStartErrors = new Set([
+  'Verified Location integration is not available yet.',
+  'Confirm a group and sharing duration.',
+  'Stop the current share first.',
+  'Location permission is required.',
+  'Sign in again before starting this share.',
+  'Session expired. Sign in again.',
+  'Choose a sharing duration up to five minutes.',
+  'Location sharing is unavailable. Collection stopped.',
+]);
+
+/** Keep useful app guidance while hiding native/provider details from the screen. */
+export function locationStartErrorMessage(reason: unknown): string {
+  const message = reason instanceof Error ? reason.message : '';
+  return safeStartErrors.has(message)
+    ? message
+    : 'Sharing could not start. Keep CircleUp open until Sharing is on, then try again.';
+}
+
 const uuid = /^[a-f0-9]{8}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{12}$/i;
 
 // Each generation identifies one consent. Delayed callbacks from an earlier

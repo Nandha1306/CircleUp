@@ -10,6 +10,7 @@ import {
   locationGateway,
   validShare,
   type Credential,
+  type LocationGatewayOptions,
   type ShareChoices,
   type StoredShare,
 } from './transport';
@@ -25,11 +26,17 @@ let owner: symbol | undefined;
 let persistence = Promise.resolve();
 
 /** The configured Location server address, or nothing when sharing is not enabled. */
+const gatewayOptions = (): LocationGatewayOptions => ({
+  development: __DEV__ === true,
+  usbTest: process.env.EXPO_PUBLIC_LOCATION_USB_TEST === '1',
+});
+
 const gateway = () =>
   locationGateway(
     process.env.EXPO_PUBLIC_API_MODE,
     process.env.EXPO_PUBLIC_API_BASE_URL,
     process.env.EXPO_PUBLIC_LOCATION_INTEGRATION_READY,
+    gatewayOptions(),
   );
 
 // Serialize native storage operations. A stale task cannot overwrite the next
@@ -121,14 +128,16 @@ const delivery = new BackgroundDelivery(
         throw new Error('Verified Location integration required');
       }
 
-      await createShareTransport(endpoint).point(share, point, signal);
+      await createShareTransport(endpoint, fetch, gatewayOptions()).point(share, point, signal);
     },
     stop: async share => {
       const endpoint = gateway();
       if (!endpoint) throw new Error('Server stop requires verified Location integration');
-      await createShareTransport(endpoint).stop(share);
+      await createShareTransport(endpoint, fetch, gatewayOptions()).stop(share);
     },
   },
+  () => Date.now(),
+  gatewayOptions(),
 );
 
 // Imported by index.ts before React mounts so Android headless delivery can
@@ -178,12 +187,14 @@ if (!TaskManager.isTaskDefined(locationTask)) {
 export interface LocationSessionSource {
   locationCredential(): Promise<Credential>;
   onSessionCleared(listener: () => void): () => void;
+  onBeforeLogout?(listener: () => Promise<void>): () => void;
 }
 
 /** Wire the sharing controller to this phone's GPS, storage and the server. */
 export function createNativeSharing(source: LocationSessionSource) {
+  const options = gatewayOptions();
   const endpoint = gateway();
-  const transport = endpoint ? createShareTransport(endpoint) : undefined;
+  const transport = endpoint ? createShareTransport(endpoint, fetch, options) : undefined;
   let background = false;
   let pendingCreate: { group: string; seconds: number; pinId?: string; key: string } | undefined;
   let current: StoredShare | undefined;
@@ -202,11 +213,17 @@ export function createNativeSharing(source: LocationSessionSource) {
         await TaskManager.isAvailableAsync(),
       permission,
       requestPermission: async useBackground => {
-        if (!(await Location.requestForegroundPermissionsAsync()).granted) return false;
+        const foreground = await Location.getForegroundPermissionsAsync();
+        if (!foreground.granted && !(await Location.requestForegroundPermissionsAsync()).granted) {
+          return false;
+        }
 
         if (useBackground) {
           // The screen explains Android's settings transition before this call.
-          if (!(await Location.requestBackgroundPermissionsAsync()).granted) return false;
+          const background = await Location.getBackgroundPermissionsAsync();
+          if (!background.granted && !(await Location.requestBackgroundPermissionsAsync()).granted) {
+            return false;
+          }
 
           if (
             Number(Platform.Version) >= 33 &&
@@ -229,7 +246,9 @@ export function createNativeSharing(source: LocationSessionSource) {
 
         const options = {
           accuracy: Location.Accuracy.Balanced,
-          distanceInterval: 25,
+          // Do not gate stationary fixes on movement: callback delivery also
+          // drives local expiry cleanup for timed shares.
+          distanceInterval: 0,
           timeInterval: 10_000,
         };
 
@@ -313,7 +332,7 @@ export function createNativeSharing(source: LocationSessionSource) {
         };
 
         try {
-          if (!validShare(current, Date.now())) throw new Error('Invalid share lifetime');
+          if (!validShare(current, Date.now(), options)) throw new Error('Invalid share lifetime');
           memory = current;
 
           if (background) {
@@ -349,7 +368,7 @@ export function createNativeSharing(source: LocationSessionSource) {
           return;
         }
 
-        if (!current || !validShare(current, Date.now())) throw new Error('Sharing expired');
+        if (!current || !validShare(current, Date.now(), options)) throw new Error('Sharing expired');
         if (foregroundSending) return;
         foregroundSending = true;
 
@@ -391,7 +410,24 @@ export function createNativeSharing(source: LocationSessionSource) {
     if (owner === identity) owner = undefined;
   }
 
+  let logoutCleanupActive = false;
+  const beforeLogout = async () => {
+    logoutCleanupActive = true;
+    ++startRequest;
+    preparingForeground = false;
+
+    try {
+      await stopAll();
+    } catch {
+      // Stop locally where possible; logout must not be blocked by a failed
+      // server cancellation. The share remains bounded by its server expiry.
+    } finally {
+      logoutCleanupActive = false;
+    }
+  };
+  const unsubscribeBeforeLogout = source.onBeforeLogout?.(beforeLogout);
   const unsubscribe = source.onSessionCleared(() => {
+    if (logoutCleanupActive) return;
     ++startRequest;
     preparingForeground = false;
     void stopAll().catch(() => {});
@@ -486,6 +522,7 @@ export function createNativeSharing(source: LocationSessionSource) {
 
     /** Unhook from the login and stop sharing when the runtime is torn down. */
     async dispose() {
+      unsubscribeBeforeLogout?.();
       unsubscribe();
       ++startRequest;
       preparingForeground = false;

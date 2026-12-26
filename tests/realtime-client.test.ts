@@ -4,6 +4,45 @@ import { RealtimeClient, type SocketTransport } from '../packages/realtime-clien
 import { createWebClient } from '../packages/realtime-client/web.js';
 import { createNativeClient } from '../packages/realtime-client/native.js';
 
+it('sets the Android origin header only for the default native socket', async () => {
+  const constructed: unknown[][] = [];
+  class TestSocket {
+    onopen = null;
+    onclose = null;
+    onerror = null;
+    onmessage = null;
+    constructor(...args: unknown[]) { constructed.push(args); }
+    send() {}
+    close() {}
+  }
+  vi.stubGlobal('WebSocket', TestSocket);
+  const options = {
+    actorKey: 'fixture', apiOrigin: 'https://example.org',
+    socketUrl: 'wss://example.org/v1/realtime/socket', token: async () => 'fixture',
+    fetch: vi.fn(async () => new Response(JSON.stringify({ ticket: 'b'.repeat(43) }), { status: 201 })),
+    snapshot: async () => ({}), apply: () => {}, clear: () => {},
+  };
+  const native = createNativeClient(options);
+  const web = createWebClient(options);
+  try {
+    native.connect();
+    await vi.waitFor(() => expect(constructed).toHaveLength(1));
+    web.connect();
+    await vi.waitFor(() => expect(constructed).toHaveLength(2));
+    expect(constructed[0]).toEqual([options.socketUrl, undefined, { headers: { origin: '' } }]);
+    expect(constructed[1]).toEqual([options.socketUrl]);
+    const socket = vi.fn(() => new TestSocket());
+    const custom = createNativeClient({ ...options, socket });
+    custom.connect();
+    await vi.waitFor(() => expect(socket).toHaveBeenCalledWith(options.socketUrl));
+    custom.close();
+  } finally {
+    native.close();
+    web.close();
+    vi.unstubAllGlobals();
+  }
+});
+
 /** Controlled transport fixture; real socket interoperability is verified separately. */
 function setup(snapshot = vi.fn(async () => ({ value: 1 }))) {
   const sockets: (SocketTransport & { sent: object[] })[] = [];

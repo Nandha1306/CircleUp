@@ -35,13 +35,27 @@ export interface ShareChoices {
 
 export const uuid = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
-// Configuration permits a future verified integration, never an automatic
-// fallback to Pavi's synthetic local identities or an arbitrary stored URL.
-export function locationGateway(mode?: string, endpoint?: string, ready?: string) {
+/** Explicit build-time exception for USB tests against the local HTTPS gateway. */
+export interface LocationGatewayOptions {
+  development?: boolean;
+  usbTest?: boolean;
+}
+
+// Configuration permits a ready gateway, with loopback reserved for explicit
+// debug USB tests. It never falls back to demo identities or stored URLs.
+export function locationGateway(
+  mode?: string,
+  endpoint?: string,
+  ready?: string,
+  options: LocationGatewayOptions = {},
+) {
   if (mode !== 'gateway' || ready !== '1' || !endpoint) return undefined;
 
   try {
     const url = new URL(endpoint);
+
+    const local = ['localhost', '127.0.0.1'].includes(url.hostname);
+    const usbLocalAllowed = options.development === true && options.usbTest === true;
 
     if (
       url.protocol !== 'https:' ||
@@ -50,7 +64,8 @@ export function locationGateway(mode?: string, endpoint?: string, ready?: string
       url.search ||
       url.hash ||
       url.pathname.replace(/\/$/, '') !== '/v1' ||
-      ['localhost', '127.0.0.1', '[::1]', '10.0.2.2'].includes(url.hostname)
+      (local && (!usbLocalAllowed || url.port !== '18444')) ||
+      ['[::1]', '10.0.2.2'].includes(url.hostname)
     ) {
       return undefined;
     }
@@ -62,12 +77,16 @@ export function locationGateway(mode?: string, endpoint?: string, ready?: string
 }
 
 /** Check a stored share is complete, unexpired and no longer than about five minutes. */
-export function validShare(value: StoredShare, now: number) {
+export function validShare(
+  value: StoredShare,
+  now: number,
+  options: LocationGatewayOptions = {},
+) {
   return !!value &&
     uuid.test(value.group) &&
     uuid.test(value.id) &&
     typeof value.gateway === 'string' &&
-    locationGateway('gateway', value.gateway, '1') === value.gateway &&
+    locationGateway('gateway', value.gateway, '1', options) === value.gateway &&
     Number.isFinite(value.startedAt) &&
     value.startedAt <= now &&
     value.endsAt <= value.startedAt + 305_000 &&
@@ -112,8 +131,12 @@ export interface ShareTransport {
 }
 
 /** Build the HTTPS calls to the Location service. */
-export function createShareTransport(endpoint: string, fetcher: typeof fetch = fetch): ShareTransport {
-  if (!locationGateway('gateway', endpoint, '1')) {
+export function createShareTransport(
+  endpoint: string,
+  fetcher: typeof fetch = fetch,
+  options: LocationGatewayOptions = {},
+): ShareTransport {
+  if (!locationGateway('gateway', endpoint, '1', options)) {
     throw new Error('Verified HTTPS Location gateway required');
   }
 

@@ -328,6 +328,7 @@ export class LoginController {
   }
 
   private sessionClearListeners = new Set<() => void>();
+  private beforeLogoutListeners = new Set<() => Promise<void>>();
   private locationRefresh?: Promise<Session>;
 
   /** Let a feature clean up when the member signs out. */
@@ -336,6 +337,15 @@ export class LoginController {
 
     return () => {
       this.sessionClearListeners.delete(listener);
+    };
+  }
+
+  /** Let active native features finish bounded cleanup before token revocation. */
+  onBeforeLogout(listener: () => Promise<void>) {
+    this.beforeLogoutListeners.add(listener);
+
+    return () => {
+      this.beforeLogoutListeners.delete(listener);
     };
   }
 
@@ -500,8 +510,19 @@ export class LoginController {
   /** Sign out on this phone first, then tell the server. */
   async logout() {
     const token = this.session?.accessToken;
+    const cleanup = [...this.beforeLogoutListeners].map(listener => {
+      try {
+        return Promise.resolve(listener());
+      } catch {
+        return Promise.resolve();
+      }
+    });
     this.clearSession();
     const revision = this.revision;
+
+    // Cleanup uses bounded requests. Sign-out continues even if a feature
+    // cannot confirm its native or server-side stop.
+    await Promise.allSettled(cleanup);
 
     try {
       if (token) await this.api.logout(token);
