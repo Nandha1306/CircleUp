@@ -331,6 +331,35 @@ describe.skipIf(process.env.MEDIA_DB_TEST !== '1')('Photo deletion PostgreSQL in
     }
   });
 
+  it('lets an admin remove a photo by its ID alone and frees the storage once', async () => {
+    const before = await totals();
+
+    const id = await seed('ready'),
+      admin = randomUUID(),
+      receipt = randomUUID();
+
+    await deletes.removeByAdmin(admin, id, receipt, 'admin-remove');
+    await deletes.removeByAdmin(admin, id, receipt, 'admin-remove');
+    await deletes.removeByAdmin(admin, id, randomUUID(), 'admin-remove');
+
+    expect((await row(id)).status).toBe('deleted');
+    expect(await totals()).toEqual(before);
+    expect((await albums.list(group, context)).items.some(item => item.id === id)).toBe(false);
+
+    expect(
+      (
+        await pool.query(
+          "SELECT 1 FROM media.outbox WHERE event->>'type'='photo.deleted' AND event->'data'->>'photoId'=$1",
+          [id],
+        )
+      ).rowCount,
+    ).toBe(1);
+
+    await expect(
+      deletes.removeByAdmin(admin, randomUUID(), randomUUID(), 'unknown'),
+    ).rejects.toMatchObject({ status: 404 });
+  });
+
   it('does not release already released rejected or expired quota', async () => {
     const before = await totals();
 

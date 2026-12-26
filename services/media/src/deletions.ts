@@ -14,6 +14,19 @@ export class DeletionStore {
     await this.pool.query('SELECT actor_id FROM media.deletion_receipts LIMIT 0');
   }
 
+  /** Remove a reported photo for an admin. The route checks the permission first. */
+  async removeByAdmin(admin: string, photo: string, key: string, requestId: string) {
+    const { rows } = await this.pool.query(
+      'SELECT group_id FROM media.photo_reservations WHERE id=$1',
+      [photo]
+    );
+
+    if (!rows[0]) throw new MediaError(404, 'PHOTO_NOT_FOUND', 'Photo is unavailable');
+
+    // An admin may remove any photo, exactly as the circle owner can.
+    await this.delete(admin, rows[0].group_id, photo, key, 'owner', requestId);
+  }
+
   /** Mark a photo deleted and queue its event, safe to retry with the same key. */
   async delete(
     user: string,

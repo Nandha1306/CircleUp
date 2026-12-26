@@ -3,6 +3,7 @@ import type { MediaClient, Photo } from '../../../packages/media-client';
 import { photoTimings, enablePhotoTimings } from '../../../packages/media-client/timing';
 import { useFolders } from '../../../packages/media-client/useFolders';
 import { useAlbum } from '../../../packages/media-client/useAlbum';
+import { useReport } from '../../../packages/media-client/useReport';
 
 if (import.meta.env.DEV && import.meta.env.VITE_MEDIA_TIMING === '1') enablePhotoTimings('web');
 
@@ -87,6 +88,7 @@ export function Album({
   const [filter, setFilter] = useState<string>();
   const album = useAlbum(client, group, true, filter);
   const folders = useFolders(client, group);
+  const report = useReport(client, group);
 
   const [action, setAction] = useState<{
     kind: 'create' | 'rename' | 'delete' | 'move';
@@ -110,6 +112,7 @@ export function Album({
       if (document.visibilityState !== 'visible') {
         setAction(undefined);
         setConfirming(undefined);
+        report.close();
         closePreview();
         downloads.current.abort();
         actionScope.current.abort();
@@ -123,7 +126,7 @@ export function Album({
 
     document.addEventListener('visibilitychange', cancel);
     return () => document.removeEventListener('visibilitychange', cancel);
-  }, [folders.clear, folders.refresh]);
+  }, [folders.clear, folders.refresh, report.close]);
 
   useEffect(() => {
     if (!canManage) {
@@ -148,6 +151,7 @@ export function Album({
     setConfirming(undefined);
     setDeleting(undefined);
     setDownloading(undefined);
+    report.close();
     closePreview();
     setFilter(value);
   }
@@ -539,6 +543,7 @@ export function Album({
           {album.error}
         </p>
       )}
+      {!report.photoId && report.message && <p role="status">{report.message}</p>}
       {album.loading && <p role="status">Loading album…</p>}
       {!album.items.length && !album.loading && !album.error && (
         <div className="empty">
@@ -608,6 +613,34 @@ export function Album({
               >
                 Delete photo
               </button>
+              {photo.status === 'ready' && (
+                <button className="secondary" onClick={() => report.open(photo.id)}>
+                  Report photo
+                </button>
+              )}
+              {report.photoId === photo.id && (
+                <div role="group" aria-label="Report photo">
+                  <label>
+                    Why are you reporting this photo?
+                    <textarea
+                      maxLength={1000}
+                      value={report.reason}
+                      disabled={report.busy}
+                      onChange={e => report.setReason(e.target.value)}
+                    />
+                  </label>
+                  {report.message && <p role="alert">{report.message}</p>}
+                  <button
+                    disabled={report.busy || !report.reason.trim()}
+                    onClick={() => void report.send()}
+                  >
+                    {report.busy ? 'Sending…' : 'Send report'}
+                  </button>
+                  <button className="secondary" onClick={report.close}>
+                    Cancel
+                  </button>
+                </div>
+              )}
               {confirming === photo.id && (
                 <div role="group" aria-label="Confirm photo deletion">
                   <p>Delete this photo from the shared album? You can’t undo this.</p>
