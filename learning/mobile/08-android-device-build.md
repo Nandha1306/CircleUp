@@ -166,7 +166,7 @@ The native app currently displays incoming-call controls only. Audible ringtone 
 ### Final review against release
 
 Mohan subsequently authorized commit, push and a PR to `release`. The branch was
-updated to release `68c2193` before reapplying its preserved changes. The launcher
+updated to release `68c2193` before reapplying its preserved changes, then merged release `6e62c65` when it arrived during review. The launcher
 conflict was resolved by retaining release's runtime ownership checks,
 configurable ports, admin service and arrival/account-deletion integration,
 then adding only the opt-in public-CA export and validated certificate reuse.
@@ -187,3 +187,10 @@ shows the Android header/layout with a synthetic `example.test` account. The
 code field displays placeholder zeros, not an issued OTP. No camera feed or
 personal message is included. The JSON evidence distinguishes its original
 build base from the final release integration and automated checks.
+
+The final integrated check against release `6e62c65` passed: 792 tests passed,
+330 fixture-dependent tests skipped, lint, root/mobile TypeScript, 120 API paths
+and 30 event examples, server/web/admin builds. `pnpm audit --prod` reported
+zero high/critical findings and two preexisting moderate minimatch advisories
+(exit1); this branch changes no dependency manifest or lockfile. The staged
+source/artifact scan found no credential patterns or ignored build/key files.

@@ -63,7 +63,8 @@
     "eventExamplesValidated": 30,
     "focusedMobileChecks": "34 auth/onboarding/asset tests and 7 host-navigation/debug-trust tests passed",
     "powerShellSyntax": "passed",
-    "postPhoneFixChecks": "Final pnpm check passed after native Realtime fix: lint, root/mobile TypeScript, 110 API paths / 30 event examples, 740 tests passed / 289 fixture-dependent skipped, server/web/admin builds. Realtime client focused tests14/14."
+    "postPhoneFixChecks": "Final pnpm check passed after native Realtime fix: lint, root/mobile TypeScript, 110 API paths / 30 event examples, 740 tests passed / 289 fixture-dependent skipped, server/web/admin builds. Realtime client focused tests14/14.",
+    "scope": "Historical device-tested branch before final release integration. See integrationReview.verification for current combined-branch checks."
   },
   "physicalPhoneAccepted": false,
   "remaining": [
@@ -145,7 +146,7 @@
   },
   "publicationAuthorization": "Mohan authorized final review, latest-release integration, commit, push and a PR to release on 26 December. Historical device results below retain their original tested base; final release verification is separate.",
   "integrationReview": {
-    "releaseBase": "68c2193",
+    "releaseBase": "6e62c65",
     "method": "Fast-forward feature branch to origin/release and reapply preserved local delta; resolve launcher conflict retaining runtime isolation, dynamic ports, admin and arrival/deletion wiring",
     "dependencies": "pnpm install --frozen-lockfile passed",
     "deviceRetest": "Not rerun after release integration. Earlier two-phone results cover fe5ac54 plus local fixes; new PhoneRinging/vibration and release features need follow-up phone acceptance",
@@ -154,12 +155,12 @@
     "verification": {
       "pnpmCheck": "passed",
       "testsPassed": 792,
-      "fixtureDependentTestsSkipped": 328,
+      "fixtureDependentTestsSkipped": 330,
       "testFilesPassed": 119,
       "testFilesSkipped": 52,
-      "apiPathsValidated": 113,
+      "apiPathsValidated": 120,
       "eventExamplesValidated": 30,
-      "scope": "Latest release68c2193 plus these fixes; lint/root+mobile types/contracts/Vitest/server+web+admin builds",
+      "scope": "Latest integrated release6e62c65 plus these fixes; lint/root+mobile types/contracts/Vitest/server+web+admin builds",
       "powershellSyntax": "passed",
       "dependencyAudit": "pnpm audit --prod:0high/critical,2moderate minimatch advisories; exit1. Dependency manifests and lockfile unchanged from release, so advisories preexist this PR",
       "independentReview": "Worker reviewed intended tooling/TLS/native socket diff; Brain reviewed auth/location integration and preserved release changes. No unresolved blocking finding in this delta."
