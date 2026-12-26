@@ -434,6 +434,29 @@ export function createMediaClient(
       }
     },
 
+    /** Report a photo to the admins. The key makes a repeated request safe. */
+    async report(photoId: string, reason: string, key: string, signal?: AbortSignal) {
+      validKey(key);
+      const text = reason.trim();
+      if (!uuid.test(photoId) || !text || text.length > 1000) throw error(400);
+
+      try {
+        const body = { targetType: 'photo', targetId: photoId, reason: text };
+        await call('/reports', 'POST', body, key, signal);
+      } catch (e) {
+        const status = e instanceof MediaClientError ? e.status : 0;
+        if (status === 409)
+          throw new MediaClientError(409, 'ALREADY_REPORTED', 'You already reported this photo.');
+        if (status === 429)
+          throw new MediaClientError(
+            429,
+            'TOO_MANY_REPORTS',
+            'You sent many reports today. Try again tomorrow.',
+          );
+        throw e;
+      }
+    },
+
     /** Download the private thumbnail or full photo. */
     async content(
       group: string,
