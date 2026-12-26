@@ -69,12 +69,12 @@ There is no code calling `preventAutoHideAsync` or sleeping during startup. The 
 
 ## Verification state
 
-Local checks on branch `feat/cu-108-app-icon-splash`, based on release `e300d51`:
+Local checks on branch `feat/cu-108-app-icon-splash`, integrated with release `310e856`:
 
-- `pnpm check` passed: lint, root/mobile TypeScript, contracts (106 paths and 30 event examples), 710 tests passed and 280 fixture-dependent tests skipped, server/web/admin builds.
+- `pnpm check` passed: lint, root/mobile TypeScript, contracts (110 paths and 30 event examples), 716 tests passed and 289 fixture-dependent tests skipped, server/web/admin builds.
 - `tests/mobile-brand-assets.test.ts` passed all three checks: opaque generic icon, transparent Android layers wholly inside the central mask-safe circle, splash dimensions/plugin references and opaque 16:9 demo title.
 - `expo config --type prebuild --json` and `expo config --type introspect --json` resolved plugin 58.0.16, asset paths and native iOS/Android configuration.
-- `expo export --platform android --max-workers 1` passed with a 4.3 MB JavaScript bundle. This is a compilation check, not an installable APK or a phone test.
+- `expo export --platform android --max-workers 1` passed with a 4.4 MB JavaScript bundle. This is a compilation check, not an installable APK or a phone test.
 - The generated icon and demo title were visually inspected locally. Niviya's visual review and physical-phone/release-build checks remain pending. Expo Go and a development build do not fully reproduce the release splash screen; validate a release build during the final phone pass.
 
 Mohan authorized committing, pushing and opening a PR after the final review. Visual approval, device acceptance and the Tracker spreadsheet update remain separate.
