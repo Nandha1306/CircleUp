@@ -9,3 +9,5 @@ Next, follow [04. Group event announcements](04-announcements.md).
 
 Then follow [05. Poll closure inbox notifications](05-poll-inbox.md).
 Then follow [06. Payment reminders](06-payment-reminders.md).
+
+Continue to [07. Identity OTP email through Brevo](07-brevo-email.md).

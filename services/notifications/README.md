@@ -658,11 +658,11 @@ upstream without logging the payload. Only the test harness uses plaintext loopb
   invitation expiry and cancellation. Return undefined only for a verified
   external invite. A lookup failure must throw. Never trust event.subject
   as a recipient.
-- Niviya needs provider selection and idempotency support confirmed with
-  Nandha. The provider key combines the event type and stable business
-  UUID. Direct identityEmail is test-only. Production must resolve an opaque
-  delivery ID through workload-authenticated Identity. Keep codes out of
-  public APIs, logs and streams. No live adapter or exactly-once guarantee is in place.
+- Identity sends OTPs directly through its own OtpDelivery adapter.
+  The Notifications identityEmail helper remains test-only. No second stream
+  send or OTP RPC is needed. The custom delivery key provides correlation
+  only. Groups invitation content still needs a separate approved contract.
+  See [the Brevo guide](../../learning/notifications/07-brevo-email.md).
 - Current local policy for Nandha and Pavi to confirm uses the database
   default of email off for members. An unmuted invite creates an inbox item
   even with email disabled. A muted group suppresses both. Optional member

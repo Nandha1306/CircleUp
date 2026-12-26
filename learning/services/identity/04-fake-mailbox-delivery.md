@@ -33,7 +33,7 @@ Use the deterministic values from our tests; real code generation is random.
 | 2 | otp.issue(email) | Trims the email key and reads fake time 1000000. |
 | 3 | lifecycle generator | Selects '012345'; expiry is 1000000 + 300000 = 1300000. |
 | 4 | lifecycle stores challenge | Saves protected code data and a resend deadline of 1060000. |
-| 5 | delivery.send(...) | Receives { recipient: 'ana@example.org', code: '012345', expiresAt: 1300000 }. |
+| 5 | delivery.send(...) | Receives { deliveryId: challenge.id, recipient: 'ana@example.org', code: '012345', expiresAt: 1300000 }. |
 | 6 | fake mailbox | Copies that message into its array. No email leaves the machine. |
 | 7 | coordinator returns | Caller receives only { sent: true }. |
 | 8 | mailbox.read('ana@example.org') | Trusted test code retrieves a copy of the captured message. |
@@ -58,6 +58,7 @@ The lifecycle keeps protected challenge records. The fake mailbox deliberately k
 
 ```ts
 export interface OtpEmail {
+  readonly deliveryId: string;
   readonly recipient: string;
   readonly code: string;
   readonly expiresAt: number;
@@ -68,9 +69,9 @@ export interface OtpDelivery {
 }
 ```
 
-An interface describes what an implementation must provide. OtpEmail contains the minimum delivery data: destination, digits and expiry in epoch milliseconds. readonly prevents ordinary reassignment through TypeScript; it does not encrypt or erase values.
+An interface describes what an implementation must provide. OtpEmail contains the minimum delivery data: challenge UUID, destination, digits and expiry in epoch milliseconds. readonly prevents ordinary reassignment through TypeScript; it does not encrypt or erase values.
 
-Promise<void> means send finishes asynchronously without a useful returned value. Successful completion means the adapter accepted its work. A rejected promise signals failure. It does not promise actual receipt by an email user. A future provider or Notifications handoff adapter can implement the same interface without changing the OTP algorithm.
+Promise<void> means send finishes asynchronously without a useful returned value. Successful completion means the adapter accepted its work. A rejected promise signals failure. It does not promise actual receipt by an email user. Identity injects [Brevo](../../notifications/07-brevo-email.md) outside the demo.
 
 ## 2. Restrict the fake adapter to local/test use
 
@@ -148,7 +149,7 @@ async request(email: string): Promise<RequestEmailOtpResult> {
     return { sent: false, reason: issued.reason, retryAfterMs: issued.retryAfterMs };
   }
   try {
-    await this.delivery.send({ recipient: email.trim(), code: issued.code, expiresAt: issued.expiresAt });
+    await this.delivery.send({ deliveryId: issued.deliveryId, recipient: email.trim(), code: issued.code, expiresAt: issued.expiresAt });
     return { sent: true };
   } catch {
     return { sent: false, reason: 'DELIVERY_FAILED' };
@@ -215,9 +216,9 @@ Exercise: inject an adapter that succeeds for one recipient and rejects for anot
 
 | Area | Implemented now | Planned change and trigger |
 | --- | --- | --- |
-| Delivery | Guarded local message capture | Real Notifications adapter after secure recipient/content handoff is agreed with Niviya. The event deliveryId alone is insufficient. |
-| Failure | Stable failure result; challenge and cooldown retained | Durable delivery receipts, bounded timeouts and retries once provider behavior and idempotency are agreed. A hung adapter currently leaves the request pending. |
-| Storage | Memory lifecycle remains available; PostgreSQL challenges and atomic account creation added in lesson 06. Fake inbox remains process-local plaintext. | Outbox/retry storage and atomic real sessions remain later work. Clear local inboxes between tests/demos. |
+| Delivery | Guarded local capture or direct Brevo delivery | DevOps provisioning and staging login remain pending. |
+| Failure | Stable failure result; challenge and cooldown retained | Brevo uses a bounded timeout. No automatic retry follows ambiguous acceptance. |
+| Storage | Memory lifecycle remains available; PostgreSQL challenges and atomic account creation added in lesson 06. Fake inbox remains process-local plaintext. | No plaintext email queue is added. Clear local inboxes between tests/demos. |
 | API | Request/verify endpoints are connected in lesson 02, with runtime validation, uniform request responses and a session-shaped fixture. | Real session/cookie handling is NA-A02. |
 
 Slow delivery may outlive a code or arrive after its replacement; the lifecycle still accepts only its current unexpired challenge. Handling delivery ordering/cancellation and account/IP abuse limits remains future work. The fake mailbox does not render an email template or prove provider deliverability.
