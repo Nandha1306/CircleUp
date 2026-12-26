@@ -65,6 +65,7 @@ Explanations focus on every meaningful function/block and unfamiliar line; brace
 | Where are cookie/mobile decisions? | [sessions/transport.ts](../../../services/identity/src/sessions/transport.ts) | 07 |
 | How does Groups ask about join age? | [eligibility/server.ts](../../../services/identity/src/eligibility/server.ts), [service.ts](../../../services/identity/src/eligibility/service.ts) | 08 |
 | Who must wait for a parent, and who approved? | [guardians/rules.ts](../../../services/identity/src/guardians/rules.ts), [guardians/service.ts](../../../services/identity/src/guardians/service.ts) | 14 |
+| How does Expenses list current linked parents privately? | [guardians/service.ts](../../../services/identity/src/guardians/service.ts), [eligibility/server.ts](../../../services/identity/src/eligibility/server.ts) | 18 |
 | How are teacher accounts granted, removed and audited? | [teachers.ts](../../../services/identity/src/teachers.ts), [Teachers.tsx](../../../apps/admin/features/teachers/Teachers.tsx) | 16 |
 | How are users listed, suspended and reinstated? | [admin-users.ts](../../../services/identity/src/admin-users.ts), [Users.tsx](../../../apps/admin/features/users/Users.tsx) | 17 |
 | How are connections and schema prepared? | [database.ts](../../../services/identity/src/registration/database.ts), [migrate.ts](../../../services/identity/src/registration/migrate.ts) | 06 |

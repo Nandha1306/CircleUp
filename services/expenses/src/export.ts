@@ -26,6 +26,18 @@ export interface ExportedRepayment {
   confirmedAt: string | null;
 }
 
+/** One parent request involving the member, with the other party's identity removed. */
+export interface ExportedParentPaymentRequest {
+  id: string;
+  circleId: string;
+  currency: string;
+  amount: string;
+  direction: 'sent' | 'received';
+  status: 'pending' | 'approved' | 'declined';
+  createdAt: string;
+  decidedAt: string | null;
+}
+
 /** Everything Expenses stores about one signed-in member for download. */
 export interface ExpensesExport {
   expenses: ExportedExpense[];
@@ -37,6 +49,7 @@ export interface ExpensesExport {
     createdAt: string;
     nextAllowedAt: string;
   }[];
+  parentPaymentRequests: ExportedParentPaymentRequest[];
 }
 
 /** Read one member's expenses and repayments with bigint money kept as strings. */
@@ -108,6 +121,25 @@ export async function memberExport(db: Pool, userId: string): Promise<ExpensesEx
      ORDER BY created_at DESC,id DESC`, [userId],
   );
 
+  const parentRequestsResult = await db.query<{
+    id: string;
+    circleId: string;
+    currency: string;
+    amount: string;
+    direction: 'sent' | 'received';
+    status: ExportedParentPaymentRequest['status'];
+    createdAt: Date;
+    decidedAt: Date | null;
+  }>(
+    `SELECT id,group_id AS "circleId",currency,amount_minor AS amount,
+      CASE WHEN child_id=$1 THEN 'sent' ELSE 'received' END AS direction,
+      status,created_at AS "createdAt",decided_at AS "decidedAt"
+     FROM expense_parent_payment_requests
+     WHERE child_id=$1 OR parent_id=$1
+     ORDER BY created_at DESC,id DESC`,
+    [userId],
+  );
+
   return {
     paymentReminders: reminders.rows.map(row => ({
       id: row.id, circleId: row.circleId, direction: row.direction,
@@ -134,6 +166,16 @@ export async function memberExport(db: Pool, userId: string): Promise<ExpensesEx
       status: row.status,
       createdAt: row.createdAt.toISOString(),
       confirmedAt: row.confirmedAt ? row.confirmedAt.toISOString() : null,
+    })),
+    parentPaymentRequests: parentRequestsResult.rows.map(row => ({
+      id: row.id,
+      circleId: row.circleId,
+      currency: row.currency,
+      amount: row.amount,
+      direction: row.direction,
+      status: row.status,
+      createdAt: row.createdAt.toISOString(),
+      decidedAt: row.decidedAt ? row.decidedAt.toISOString() : null,
     })),
   };
 }
