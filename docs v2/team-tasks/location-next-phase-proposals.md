@@ -142,3 +142,28 @@ proposals, not approved product decisions. Before implementation, the lead and
 Nandha should approve the minor-consent rule, exact class/teacher assignment
 source, audience, session duration, metadata retention and outage behavior.
 No Teacher Tracking implementation is included in this branch.
+
+### Teacher Tracking decision register — 26 December
+
+**APP-US-023 remains BLOCKED.** This register consolidates unresolved questions;
+it does not approve the preceding proposals or authorize production code. The
+existing teacher-class dashboard and global `CheckTeacher` flag are not an
+approval to track students or proof of assignment to a specific class.
+
+| Decision | Outstanding question / required approval record | Approval needed from |
+|---|---|---|
+| TT-01 Purpose and minor consent | Approve the allowed purpose, applicable age/jurisdiction rules, guardian verification/withdrawal and student assent. Define behavior when consent is declined; no adverse academic consequence may be inferred as approved | Lead/governance with Nandha for Identity feasibility |
+| TT-02 Audience and assignment source | Name the authoritative class/student/teacher assignment source and which teachers can view each student. Decide whether guardians have any viewer role; group owner/admin or global teacher status alone is insufficient | Lead/governance; Nandha and Pavi review the contract |
+| TT-03 Live eligibility contract | Agree trusted interfaces for active account, teacher role, class assignment, membership and guardian linkage, including authorization, error semantics and recheck cadence. Existing RPC names must not be mistaken for missing capabilities | Nandha (Identity), Pavi (Groups/Location), lead approval |
+| TT-04 Session and background limits | Approve duration, renewal, expiry, stop behavior and any separately consented background mode. The proposed 60-minute maximum is not an approved value | Lead/governance; Mohan reviews native feasibility |
+| TT-05 Retention and audit | Approve latest-point lifetime, immediate removal conditions, coordinate-free audit fields, retention/deletion policy and access to audit records. The proposed 30-day metadata limit is not approved | Lead/governance; Pavi reviews storage impact |
+| TT-06 Failure and revocation behavior | Agree fail-closed behavior for outages, suspension, assignment/role removal and consent withdrawal; define bounded stale access and recovery. Cross-service checks cannot make revocation and insertion atomic | Lead/governance; Nandha/Pavi/Niviya review boundaries |
+| TT-07 Shared contract and events | Approve any API/RPC/event/schema changes, privacy-safe payloads, workload identities and consumers before coding. Do not silently reuse Arrival Alerts' event as a teacher-tracking channel | Lead; affected service owners review the exact versioned contract |
+| TT-08 Acceptance and sign-off | Approve a matrix for unauthorized audiences, minor/adult consent, withdrawal, expiry, outages and physical devices. Identify the sign-off authority; a draft PR or unrelated teacher feature merge is not governance approval | Lead/governance; Mohan/Pavi test, Niviya records shared acceptance |
+
+All eight decisions are **OPEN / no approval evidence recorded** in the inspected
+release `7bac1bcf3f4bd63a0868e0c893dbf076081c17d9`. To close a row, record the
+approver, date, exact decision and contract version, plus a link to explicit
+approval. Requested reviewers above are not claims that they have agreed.
+Pavi can maintain this register now; implementation waits for those decisions.
+No endpoint, migration, event, location collection or production access is added.
