@@ -95,6 +95,35 @@ describe.skipIf(process.env.GROUPS_DB_TEST !== '1')(
       expect(allIds.length).toBe(2);
     });
 
+    it('keeps every row when page cursors share a PostgreSQL microsecond timestamp', async () => {
+      const groups = await Promise.all(
+        [1, 2, 3].map(index =>
+          seedGroup({ name: `MicrosecondCursor-${index}`, region: 'QC', activeMembers: 1 }),
+        ),
+      );
+      const groupIds = groups.map(group => group.groupId);
+      await pool.query(
+        `UPDATE groups
+         SET created_at = '2026-06-07T08:09:10.123456Z'::timestamptz
+         WHERE id = ANY($1::uuid[])`,
+        [groupIds],
+      );
+
+      const reader = makeActor([{ domain: 'groups.read', type: 'region', id: 'QC' }]);
+      const found: string[] = [];
+      let cursor: string | undefined;
+      let pages = 0;
+      do {
+        const page = await listAdminGroups(pool, reader, { cursor, limit: 1 });
+        found.push(...page.items.map(group => group.id));
+        cursor = page.nextCursor;
+        pages++;
+      } while (cursor && pages < 5);
+
+      expect(found).toHaveLength(3);
+      expect(new Set(found)).toEqual(new Set(groupIds));
+    });
+
     it('denies out-of-scope moderation without leaking group details', async () => {
       const { groupId } = await seedGroup({
         name: 'SecretRegionB',
@@ -133,6 +162,11 @@ describe.skipIf(process.env.GROUPS_DB_TEST !== '1')(
       expect(disabled.body.status).toBe('disabled');
       expect(disabled.body.ownerId).toBe(ownerId);
       expect(disabled.body.memberCount).toBe(1);
+      const disabledState = await pool.query<{ is_disabled: boolean }>(
+        'SELECT is_disabled FROM groups WHERE id = $1',
+        [groupId],
+      );
+      expect(disabledState.rows[0]?.is_disabled).toBe(true);
 
       // Identical retry returns cached response without duplicate audit row
       const retry = await moderateAdminGroup(pool, globalMod, {
@@ -163,6 +197,11 @@ describe.skipIf(process.env.GROUPS_DB_TEST !== '1')(
       });
       expect(restored.statusCode).toBe(200);
       expect(restored.body.status).toBe('forming');
+      const restoredState = await pool.query<{ is_disabled: boolean }>(
+        'SELECT is_disabled FROM groups WHERE id = $1',
+        [groupId],
+      );
+      expect(restoredState.rows[0]?.is_disabled).toBe(false);
 
       const { rows: audits } = await pool.query(
         'SELECT action, reason FROM group_moderation_audit WHERE group_id = $1 ORDER BY created_at ASC',

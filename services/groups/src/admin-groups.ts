@@ -41,10 +41,12 @@ function encodeCursor(payload: CursorPayload): string {
 
 function decodeCursor(raw: string): CursorPayload {
   try {
+    if (raw.length > 512) throw new Error('Invalid cursor');
     const parsed = JSON.parse(Buffer.from(raw, 'base64url').toString('utf8')) as CursorPayload;
     if (
       !parsed ||
       typeof parsed.createdAt !== 'string' ||
+      !/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}\.\d{6}Z$/.test(parsed.createdAt) ||
       Number.isNaN(Date.parse(parsed.createdAt)) ||
       typeof parsed.id !== 'string' ||
       !uuid.test(parsed.id)
@@ -108,9 +110,7 @@ export async function listAdminGroups(
   params.push(limit + 1);
   const whereSql = where.length > 0 ? `WHERE ${where.join(' AND ')}` : '';
 
-  const { rows } = await pool.query<
-    AdminGroupItem & { createdAt: Date }
-  >(
+  const { rows } = await pool.query<AdminGroupItem & { createdAt: string }>(
     `SELECT
       g.id,
       g.name,
@@ -128,7 +128,10 @@ export async function listAdminGroups(
         '00000000-0000-0000-0000-000000000000'
       ) AS "ownerId",
       COUNT(m.user_id)::int AS "memberCount",
-      g.created_at AS "createdAt"
+      to_char(
+        g.created_at AT TIME ZONE 'UTC',
+        'YYYY-MM-DD"T"HH24:MI:SS.US"Z"'
+      ) AS "createdAt"
     FROM groups g
     LEFT JOIN memberships m ON m.group_id = g.id AND m.status = 'active'
     ${whereSql}
@@ -152,7 +155,7 @@ export async function listAdminGroups(
       memberCount: row.memberCount,
     })),
     ...(hasMore && last
-      ? { nextCursor: encodeCursor({ createdAt: last.createdAt.toISOString(), id: last.id }) }
+      ? { nextCursor: encodeCursor({ createdAt: last.createdAt, id: last.id }) }
       : {}),
   };
 }
@@ -356,6 +359,11 @@ export function registerAdminGroupRoutes(
 ) {
   app.get<{ Querystring: { cursor?: string; limit?: string } }>(
     '/v1/admin/groups',
+    {
+      onRequest: async (_request, reply) => {
+        reply.header('Cache-Control', 'no-store');
+      },
+    },
     async (request, reply) => {
       try {
         const actor = await authenticateAdmin(request, deps.verifier);
@@ -378,22 +386,30 @@ export function registerAdminGroupRoutes(
   app.post<{
     Params: { groupId: string };
     Body: { action?: unknown; reason?: unknown };
-  }>('/v1/admin/groups/:groupId/moderation', async (request, reply) => {
-    try {
-      const actor = await authenticateAdmin(request, deps.verifier);
-      const idempotencyKey =
-        typeof request.headers['idempotency-key'] === 'string'
-          ? request.headers['idempotency-key']
-          : '';
-      const result = await moderateAdminGroup(deps.pool ?? getPool(), actor, {
-        groupId: request.params.groupId,
-        idempotencyKey,
-        action: typeof request.body?.action === 'string' ? request.body.action : '',
-        reason: typeof request.body?.reason === 'string' ? request.body.reason : '',
-      });
-      return reply.code(result.statusCode).send(result.body);
-    } catch (error) {
-      return sendAdminError(reply, error);
-    }
-  });
+  }>(
+    '/v1/admin/groups/:groupId/moderation',
+    {
+      onRequest: async (_request, reply) => {
+        reply.header('Cache-Control', 'no-store');
+      },
+    },
+    async (request, reply) => {
+      try {
+        const actor = await authenticateAdmin(request, deps.verifier);
+        const idempotencyKey =
+          typeof request.headers['idempotency-key'] === 'string'
+            ? request.headers['idempotency-key']
+            : '';
+        const result = await moderateAdminGroup(deps.pool ?? getPool(), actor, {
+          groupId: request.params.groupId,
+          idempotencyKey,
+          action: typeof request.body?.action === 'string' ? request.body.action : '',
+          reason: typeof request.body?.reason === 'string' ? request.body.reason : '',
+        });
+        return reply.code(result.statusCode).send(result.body);
+      } catch (error) {
+        return sendAdminError(reply, error);
+      }
+    },
+  );
 }

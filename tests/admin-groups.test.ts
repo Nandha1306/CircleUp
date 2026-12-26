@@ -119,6 +119,15 @@ test('HTTP routes reject missing/invalid tokens, member tokens, revoked sessions
   // Missing token -> 401
   const missing = await app.inject({ method: 'GET', url: '/v1/admin/groups' });
   expect(missing.statusCode).toBe(401);
+  expect(missing.headers['cache-control']).toBe('no-store');
+
+  const missingModeration = await app.inject({
+    method: 'POST',
+    url: `/v1/admin/groups/${groupId}/moderation`,
+    payload: { action: 'disable', reason: 'Test' },
+  });
+  expect(missingModeration.statusCode).toBe(401);
+  expect(missingModeration.headers['cache-control']).toBe('no-store');
 
   // Invalid token -> 403
   const invalid = await app.inject({
