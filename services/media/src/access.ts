@@ -16,6 +16,8 @@ export interface MediaAccess {
   authenticate(authorization?: string, request?: FastifyRequest): Promise<string>;
   membership(userId: string, groupId: string): Promise<Membership>;
   authorizeAdmin(userId: string, scope: Scope, request?: FastifyRequest): Promise<void>;
+  /** Global reports permission. A setup without this check gets no admin photo removal. */
+  authorizeReports?(userId: string, request?: FastifyRequest): Promise<void>;
 }
 
 // Bound peer calls without retaining request processing after a timeout. Real

@@ -41,6 +41,51 @@ await db.query('SELECT pg_advisory_xact_lock(hashtextextended($1,0))', ['report:
 
 It is a lock with a name. A second request with the same name waits until the first transaction ends. Other people are not slowed down, because their names differ.
 
+## Reporting a photo
+
+In the album, **Report photo** opens a reason box under a ready photo. Web and
+phone share [useReport.ts](../../../packages/media-client/useReport.ts) and the
+`report` method of the [media client](../../../packages/media-client/index.ts):
+
+```ts
+const body = { targetType: 'photo', targetId: photoId, reason: text };
+await call('/reports', 'POST', body, key, signal);
+```
+
+A React "hook" is a function starting with `use` that keeps screen state. This
+one holds which photo is open, the reason, a busy flag and a message. The retry
+key comes from the text being sent:
+
+```ts
+await client.report(photoId, text, keys.current.key('report', target), signal);
+```
+
+Here `target` is `[photoId, text]`. Say the answer is lost on a bad connection
+and you press Send again: same photo and words, same key, so the service returns
+the first report instead of saving a second. Change a word and you get a new
+key; the service then says you already reported this photo (409). After 20
+reports in a day it says 429. The box closes when you change folder or circle,
+or hide the app.
+
+On the admin **Reports** page, an open photo report has **Remove photo** with a
+confirmation. It calls Media, which needs the same `reports` permission (see
+[photo deletion](../../media/04-photo-deletion.md#admin-removal-of-a-reported-photo)).
+The report stays open, so the admin then resolves it with a reason:
+
+```ts
+await api(
+  `/admin/photos/${removal.report.target.targetId}/remove`,
+  'POST',
+  undefined,
+  removal.key,
+);
+```
+
+`undefined` means no request body. `removal.key` was made when the confirmation
+opened, so pressing **Confirm remove** again after a failure is safe.
+
+Tests: `tests/media-client.test.ts` and `tests/media-report.test.ts`.
+
 ## Who sent it stays hidden
 
 ```ts
@@ -64,7 +109,8 @@ The database row has `reporter_id`. `view` copies named fields into a new object
 
 ## Limits
 
-- The buttons cover circles and members. The API also accepts photos and calls.
+- The buttons cover circles, members and photos. The API also accepts calls.
+- The admin reads the report text but cannot see the reported photo.
 - The service does not check that the reported id exists. A wrong id is only useless to the admin.
 - Audit lists report decisions and changes to the [shared lists](02-places-and-regions.md). Suspensions and policy changes stay in the service that made them.
 - Reports are not in "Download my data", and they stay after an account is deleted, with only an opaque id.

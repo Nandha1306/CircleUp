@@ -18,6 +18,7 @@ import { maxPhotoBytes, type MediaClient, type Photo } from '../../../../package
 import { photoTimings, enablePhotoTimings } from '../../../../packages/media-client/timing';
 import { useAlbum } from '../../../../packages/media-client/useAlbum';
 import { useFolders } from '../../../../packages/media-client/useFolders';
+import { useReport } from '../../../../packages/media-client/useReport';
 import { DeleteConfirmation } from './confirmation';
 
 if (__DEV__ && process.env.EXPO_PUBLIC_MEDIA_TIMING === '1') {
@@ -106,6 +107,7 @@ export function AlbumScreen({
   const [filter, setFilter] = useState<string>();
   const album = useAlbum(client, group, active, filter);
   const folders = useFolders(client, group, active);
+  const report = useReport(client, group);
 
   const [action, setAction] = useState<{
     kind: 'create' | 'rename' | 'delete' | 'move';
@@ -131,6 +133,7 @@ export function AlbumScreen({
   function navigate(value?: string) {
     ++actionEpoch.current;
     confirmation.current.cancel();
+    report.close();
     downloads.current.abort();
     downloads.current = new AbortController();
     setAction(undefined);
@@ -221,6 +224,7 @@ export function AlbumScreen({
 
       if (!foreground) {
         confirmation.current.cancel();
+        report.close();
         ++actionEpoch.current;
         setAction(undefined);
         setPreview(undefined);
@@ -228,7 +232,7 @@ export function AlbumScreen({
     });
 
     return () => subscription.remove();
-  }, []);
+  }, [report.close]);
 
   useEffect(() => {
     alive.current = true;
@@ -610,6 +614,11 @@ export function AlbumScreen({
           {album.error}
         </Text>
       )}
+      {!report.photoId && !!report.message && (
+        <Text accessibilityLiveRegion="polite" style={styles.muted}>
+          {report.message}
+        </Text>
+      )}
       <Pressable
         accessibilityRole="button"
         disabled={album.loading}
@@ -682,6 +691,44 @@ export function AlbumScreen({
           >
             <Text style={styles.link}>{album.deleting ? 'Deleting…' : 'Delete photo'}</Text>
           </Pressable>
+          {photo.status === 'ready' && (
+            <Pressable
+              accessibilityRole="button"
+              disabled={!active}
+              onPress={() => report.open(photo.id)}
+            >
+              <Text style={styles.link}>Report photo</Text>
+            </Pressable>
+          )}
+          {report.photoId === photo.id && (
+            <View style={styles.stack}>
+              <TextInput
+                accessibilityLabel="Why are you reporting this photo?"
+                placeholder="Why are you reporting this photo?"
+                multiline
+                maxLength={1000}
+                value={report.reason}
+                editable={!report.busy}
+                onChangeText={report.setReason}
+                style={styles.input}
+              />
+              {!!report.message && (
+                <Text accessibilityRole="alert" style={styles.error}>
+                  {report.message}
+                </Text>
+              )}
+              <Pressable
+                accessibilityRole="button"
+                disabled={report.busy || !report.reason.trim()}
+                onPress={() => void report.send()}
+              >
+                <Text style={styles.link}>{report.busy ? 'Sending…' : 'Send report'}</Text>
+              </Pressable>
+              <Pressable accessibilityRole="button" onPress={report.close}>
+                <Text style={styles.link}>Cancel</Text>
+              </Pressable>
+            </View>
+          )}
         </View>
       ))}
       <Modal visible={!!preview} animationType="fade" onRequestClose={() => setPreview(undefined)}>
