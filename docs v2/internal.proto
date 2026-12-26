@@ -7,6 +7,22 @@ package circleup.internal.v1;
 service MembershipService {
   rpc CheckMembership(CheckMembershipRequest) returns (Membership);
   rpc ListEligibleGroupMembers(ListEligibleGroupMembersRequest) returns (ListEligibleGroupMembersResponse);
+  rpc GetSchoolExpenseContext(SchoolExpenseContextRequest) returns (SchoolExpenseContext);
+}
+
+message SchoolExpenseContextRequest {
+  string group_id = 1;
+  string user_id = 2;
+}
+
+message SchoolExpenseStudent {
+  string user_id = 1;
+  string display_name = 2;
+}
+
+message SchoolExpenseContext {
+  optional bool authorized = 1;
+  repeated SchoolExpenseStudent students = 2;
 }
 
 service EligibilityService {

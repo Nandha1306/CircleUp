@@ -6,9 +6,20 @@ import {
   type Expense,
   type ExpenseApi,
   type ExpensePage,
+  type ExpenseInput,
   type Settlement,
   type SettlementPage,
 } from './model';
+
+export type TeacherSplitContext = {
+  currency: string;
+  students: { userId: string; displayName: string }[];
+};
+
+export type TeacherSplitApi = {
+  context(signal: AbortSignal): Promise<TeacherSplitContext>;
+  split(input: ExpenseInput, key: string, signal: AbortSignal): Promise<Expense>;
+};
 
 /** Send requests for one signed-in member and group. */
 export function createExpenseApi({
@@ -21,7 +32,7 @@ export function createExpenseApi({
   groupId: string;
   session: MemberSessionAccess;
   fetch?: typeof fetch;
-}): ExpenseApi {
+}): ExpenseApi & TeacherSplitApi {
   const base = origin.replace(/\/$/, '') + '/v1/groups/' + encodeURIComponent(groupId);
   const identity = session.identity;
 
@@ -103,6 +114,12 @@ export function createExpenseApi({
   return {
     remind: (recipientId, key, signal) =>
       request<PaymentReminder>('/payment-reminders', signal, { recipientId }, key),
+
+    /** Read the current authorized school roster. */
+    context: signal => request<TeacherSplitContext>('/teacher-splits/context', signal),
+
+    /** Save through the teacher-only expense operation. */
+    split: (input, key, signal) => request<Expense>('/teacher-splits', signal, input, key),
 
     /** Read every member's net balance. */
     balances: signal => request<Balances>('/balances', signal),

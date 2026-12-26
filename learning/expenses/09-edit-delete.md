@@ -1,6 +1,6 @@
 # 09. Edit and delete expenses
 
-Previous: [08. Expense policy administration](08-policy-administration.md) · [Index](README.md)
+Previous: [08. Expense policy administration](08-policy-administration.md) · [Index](README.md) · Next: [10. Payment reminders](10-payment-reminders.md)
 
 APP-US-032 lets the expense creator or circle owner edit or soft-delete an
 expense until any later settlement (pending or confirmed) exists in that

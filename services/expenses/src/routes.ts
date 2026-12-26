@@ -4,7 +4,7 @@ import cors from '@fastify/cors';
 import { installMembers, memberFor, memberMode } from '../../../packages/member-auth/requests.js';
 import { checkExpenseDatabase, createExpensePool } from './db.js';
 import { ExpenseError } from './errors.js';
-import { createMembershipClient, type ExpenseMember } from './membership.js';
+import { createMembershipClient, type ExpenseMember, type SchoolExpenseContext } from './membership.js';
 import { createExpense, deleteExpense, editExpense, listExpenses } from './repository.js';
 import {
   confirmSettlement,
@@ -23,6 +23,7 @@ type Dependencies = {
   pool?: pg.Pool;
   membership?: (groupId: string, userId: string) => Promise<ExpenseMember>;
   membershipReady?: () => Promise<void>;
+  schoolExpenseContext?: (groupId: string, userId: string) => Promise<SchoolExpenseContext>;
   // Explicit test seam. Production registration always installs member verification.
   authenticate?: (request: FastifyRequest) => string | undefined;
 };
@@ -83,6 +84,7 @@ export function register(app: FastifyInstance, dependencies: Dependencies = {}) 
     (dependencies.authenticate ||
       dependencies.pool ||
       dependencies.membership ||
+      dependencies.schoolExpenseContext ||
       dependencies.membershipReady) &&
     process.env.NODE_ENV !== 'test'
   ) {
@@ -356,6 +358,76 @@ export function register(app: FastifyInstance, dependencies: Dependencies = {}) 
   );
 
   const path = '/v1/groups/:groupId/expenses';
+
+  /** Require both the current group membership and Groups' current teacher decision. */
+  async function schoolContext(groupId: string, actorId: string) {
+    const actor = await authorize(groupId, actorId);
+    const lookup = dependencies.schoolExpenseContext ?? client?.schoolExpenseContext;
+    if (!lookup) throw new ExpenseError(503, 'SCHOOL_CONTEXT_UNAVAILABLE');
+    const context = await lookup(groupId, actorId);
+    if (context.authorized !== true) throw new ExpenseError(403, 'TEACHER_SPLIT_DENIED');
+    if (!Array.isArray(context.students)) throw new ExpenseError(503, 'SCHOOL_CONTEXT_UNAVAILABLE');
+    const seen = new Set<string>();
+    for (const student of context.students) {
+      if (
+        !student || typeof student.userId !== 'string' ||
+        !/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/.test(student.userId) ||
+        student.userId === actorId || seen.has(student.userId) ||
+        typeof student.displayName !== 'string' || !student.displayName
+      ) throw new ExpenseError(503, 'SCHOOL_CONTEXT_UNAVAILABLE');
+      seen.add(student.userId);
+    }
+    return { actor, students: context.students, studentIds: seen };
+  }
+
+  app.get<{ Params: { groupId: string } }>(
+    '/v1/groups/:groupId/teacher-splits/context',
+    async (request, reply) => {
+      try {
+        const actorId = await caller(request);
+        const groupId = normalizedId(request.params.groupId);
+        noQuery(request);
+        const { actor, students } = await schoolContext(groupId, actorId);
+        return reply.header('Cache-Control', 'no-store').send({ currency: actor.currency, students });
+      } catch (error) {
+        return failure(reply, error);
+      }
+    },
+  );
+
+  app.post<{ Params: { groupId: string }; Body: unknown }>(
+    '/v1/groups/:groupId/teacher-splits',
+    async (request, reply) => {
+      try {
+        const actorId = await caller(request);
+        const groupId = normalizedId(request.params.groupId);
+        noQuery(request);
+        const key = idempotencyKey(request);
+        const { input, shares } = parseExpense(request.body);
+        if (input.split.mode === 'percent') throw new ExpenseError(400, 'INVALID_SPLIT_MODE');
+        // Recheck even when the key may already have been used.
+        const { actor, studentIds } = await schoolContext(groupId, actorId);
+        if (shares.some(share => !studentIds.has(share.userId))) {
+          throw new ExpenseError(403, 'TEACHER_SPLIT_STUDENT_DENIED');
+        }
+        if (input.payerId !== actorId) {
+          const payer = await authorize(groupId, input.payerId);
+          if (
+            payer.currency !== actor.currency || payer.region !== actor.region ||
+            payer.organizationId !== actor.organizationId
+          ) throw new ExpenseError(503, 'GROUP_POLICY_CONTEXT_UNAVAILABLE');
+        }
+        if (!pool) throw new ExpenseError(503, 'EXPENSES_UNAVAILABLE');
+        const expense = await createExpense(pool, {
+          groupId, actorId, key, input, shares, currency: actor.currency,
+          requestId: request.id, policyContext: actor, operation: 'teacher-split',
+        });
+        return reply.header('Cache-Control', 'no-store').code(201).send(expense);
+      } catch (error) {
+        return failure(reply, error);
+      }
+    },
+  );
 
   app.post<{ Params: { groupId: string }; Body: unknown }>(path, async (request, reply) => {
     try {

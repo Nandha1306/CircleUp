@@ -3,6 +3,7 @@ import { loadSync } from '@grpc/proto-loader';
 import { X509Certificate } from 'node:crypto';
 import { readFileSync } from 'node:fs';
 import { getPool } from './db.js';
+import { schoolExpenseContext } from './school-expense.js';
 
 const uuidPattern = /^[0-9a-f]{8}-(?:[0-9a-f]{4}-){3}[0-9a-f]{12}$/i;
 const fingerprintPattern = /^(?:[0-9a-f]{2}:){31}[0-9a-f]{2}$/i;
@@ -18,6 +19,16 @@ function allowedClientFingerprints(variable: string) {
   }
 
   return new Set(fingerprints.map(value => value.replaceAll(':', '').toUpperCase()));
+}
+
+function schoolExpenseFingerprints() {
+  const configured = process.env.GROUPS_SCHOOL_EXPENSE_CLIENT_FINGERPRINTS;
+  if (!configured?.trim()) return new Set<string>();
+  const values = configured.split(',').map(value => value.trim());
+  if (values.some(value => !fingerprintPattern.test(value))) {
+    throw new Error('Invalid school-expense client certificate fingerprint configuration');
+  }
+  return new Set(values.map(value => value.replaceAll(':', '').toUpperCase()));
 }
 
 function peerFingerprint(call: grpc.ServerUnaryCall<unknown, unknown>) {
@@ -78,8 +89,33 @@ export async function startMembership(port = 9102) {
   const allowedMemberListFingerprints = allowedClientFingerprints(
     'GROUPS_MEMBERSHIP_MEMBER_LIST_CLIENT_FINGERPRINTS',
   );
+  const schoolFingerprints = schoolExpenseFingerprints();
 
   server.addService(membershipService(), {
+    GetSchoolExpenseContext: async (
+      call: grpc.ServerUnaryCall<{ groupId: string; userId: string }, unknown>,
+      done: grpc.sendUnaryData<unknown>,
+    ) => {
+      const fingerprint = peerFingerprint(call);
+      if (!fingerprint) {
+        return done({ code: grpc.status.UNAUTHENTICATED, message: 'Client certificate required' });
+      }
+      if (!schoolFingerprints.has(fingerprint)) {
+        return done({ code: grpc.status.PERMISSION_DENIED, message: 'Workload is not authorized' });
+      }
+      const { groupId, userId } = call.request;
+      if (
+        typeof groupId !== 'string' || !uuidPattern.test(groupId) ||
+        typeof userId !== 'string' || !uuidPattern.test(userId)
+      ) {
+        return done({ code: grpc.status.INVALID_ARGUMENT, message: 'Invalid school-expense request' });
+      }
+      try {
+        done(null, await schoolExpenseContext(groupId, userId));
+      } catch {
+        done({ code: grpc.status.UNAVAILABLE, message: 'School expense context unavailable' });
+      }
+    },
     CheckMembership: async (
       call: grpc.ServerUnaryCall<{ groupId: string; userId: string }, unknown>,
       done: grpc.sendUnaryData<unknown>,
