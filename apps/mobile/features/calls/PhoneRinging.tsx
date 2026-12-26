@@ -1,7 +1,8 @@
 import React, { useEffect, useRef, useState } from 'react';
-import { StyleSheet, Text, Vibration, View } from 'react-native';
+import { AppState, StyleSheet, Text, Vibration, View } from 'react-native';
 import { createCallApi } from '../../../../packages/calls-ui/api';
 import { Ringer, type Circle, type RingingCall } from '../../../../packages/calls-ui/ringer';
+import { isRinging } from '../../../../packages/calls-ui/model';
 import type { MemberSessionAccess } from '../../../../packages/member-ui/session';
 import { createNativeClient } from '../../../../packages/realtime-client/native';
 import { memberControls } from '../../MemberControls';
@@ -30,7 +31,16 @@ export function PhoneRinging({
   });
   const ringer = useRef<Ringer | undefined>(undefined);
   const member = useRef<MemberSessionAccess | undefined>(undefined);
+  const [active, setActive] = useState(AppState.currentState === 'active');
   const epoch = controller.sessionEpoch;
+
+  useEffect(() => {
+    const subscription = AppState.addEventListener('change', next => {
+      if (next !== 'active') Vibration.cancel();
+      setActive(next === 'active');
+    });
+    return () => subscription.remove();
+  }, []);
 
   useEffect(() => {
     let mounted = true;
@@ -85,7 +95,9 @@ export function PhoneRinging({
   }, [controller, epoch, origin]);
 
   // No buzzing while the person is already talking.
-  const buzz = state.ringing.length > 0 && !state.inCall;
+  const buzz = active && !state.inCall && state.ringing.some(({ call }) =>
+    !!member.current?.identity && isRinging(call, member.current.identity.userId),
+  );
 
   useEffect(() => {
     if (!buzz) return;

@@ -194,3 +194,77 @@ and 30 event examples, server/web/admin builds. `pnpm audit --prod` reported
 zero high/critical findings and two preexisting moderate minimatch advisories
 (exit1); this branch changes no dependency manifest or lockfile. The staged
 source/artifact scan found no credential patterns or ignored build/key files.
+
+### Fresh APK and single-phone follow-up, 27 December
+
+Mohan asked for a fresh APK and remaining single-phone checks, with no new
+commit, push or PR. Work continues locally on
+`test/cu-127-latest-release-phone-acceptance`, based on `72e363d` (release
+`6e62c65` plus the reviewed PR126 fixes). This preserves the published branch.
+The complete debug wrapper ran successfully in 9m31s: 230 tasks, 202 executed
+and 28 up-to-date. The 60,866,674-byte APK has SHA-256
+`2992A6AA4E87F107028B205AAD5C6A84A44182A5B950B2EC3229D64208A52287`.
+Its verified signing certificate matched the existing test installation, so an
+in-place update preserved app data. This debug artifact still needs Metro.
+
+The updated launcher refused the already-running legacy database ports. The
+legacy containers' Compose labels pointed to an older checkout, so they were
+left unchanged. A separate project, `circleup-android-latest`, used the supported
+port offset1000, ownership labels and new synthetic fixtures. On the phone,
+`adb reverse tcp:18444 tcp:19444` connected the existing debug-only localhost18444
+configuration to this isolated HTTPS gateway. The existing unexpired public
+CA was reused through the validated local setting. Actual phone OTP sign-in
+passed; no server authentication or TLS check was bypassed.
+
+The new foreground `PhoneRinging` banner appeared on circles and Notifications,
+and Mohan confirmed vibration. Answer from Notifications opened the Calls
+section and connected native audio; ending the synthetic API caller restored
+normal Android audio mode. This is single-phone integration evidence rather
+than an Android-to-Android media retest.
+
+One defect was reproduced: repeating vibration stayed active in Android's
+`CurrentVibration` after Home. `PhoneRinging` now listens to `AppState`, cancels
+vibration immediately when inactive/background, and rechecks `isRinging` before
+resuming. Five focused component tests, targeted lint and root/mobile types
+passed. Physical retests showed foreground vibration active, background
+vibration inactive, and Decline stopping it. All synthetic calls were ended.
+See the [ringing lesson](../services/calls/09-ringing-and-decline.md) and
+[latest acceptance record](../../docs%20v2/evidence/mohan/cu127-latest-phone-pass.json).
+
+Rotation produced a real2800×1260 landscape layout. Home and Map rendered, and
+scrolling in the outer margin exposed sharing-off, duration and Start sharing
+with valid visible bounds. Gestures over nested controls initially did not
+scroll the page; there was no confirmed clipping defect. No GPS was started.
+Original rotation preferences were restored. With Mohan's approval, the
+existing TalkBack service was temporarily enabled; Mohan confirmed the spoken
+Notifications label, and its original disabled configuration was restored.
+This limited check does not replace Niviya's full accessibility sign-off.
+Sign-out cleared authenticated controls, and OTP Back returned to the
+signed-out welcome/email form with the input reachable by scrolling.
+
+The fresh internal release build also passed in13m51s (379 tasks, 345 executed
+and 34 up-to-date). Its 36,147,137-byte artifact is
+`.tmp/android-device/circleup-internal-release.apk`, SHA-256
+`E6E49F8E32FD190F8944BCD47B7D28C1B3943E9906F107B772B766D14540793E`.
+It embeds the corrected JavaScript, is non-debuggable and contains no debug
+network-security resource. Its signing certificate matches the existing test
+app. The phone rendered its welcome UI with Metro stopped and no debug overlay.
+The fresh debug app was then restored in place without uninstall/data clearing.
+This internal artifact still uses test signing and a local gateway configuration:
+standalone startup is verified, while production signing, distribution and
+authenticated release acceptance against a deployed trusted gateway remain
+separate. Release trust restrictions and default-off GPS were preserved.
+
+Final `pnpm check` after the vibration correction passed: 794 tests passed and
+330 fixture-dependent tests skipped across119 passing/52 skipped files, lint,
+root/mobile TypeScript, 120 API paths/30 event examples and server/web/admin
+builds. The new evidence record retains pending criteria. This follow-up is
+local and uncommitted; PR126's published branch and prior CI are unchanged.
+
+Mohan later authorized publishing this follow-up. Release `a76c4f8` already
+contains merged PR126; the local branch was fast-forwarded to it and only the
+vibration lifecycle delta and acceptance notes were reapplied. The recorded
+physical tests and APK hashes above retain their actual earlier source base.
+Later teacher-tracking/browser-push changes are not retrospectively accepted by
+those phone tests. Final combined-branch checks are recorded separately in the
+latest acceptance JSON's `publicationReview` entry.
