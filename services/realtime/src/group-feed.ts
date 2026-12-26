@@ -37,6 +37,10 @@ export class GroupFeed {
           // Existing Events business messages belong to other consumers.
           validateEventEnvelope(event);
           unrelated = true;
+        } else if (this.source === 'location' && event.type === 'location.arrival') {
+          // Notifications owns arrivals; the point that caused one already refreshed the map.
+          validateEventEnvelope(event);
+          unrelated = true;
         } else if (event.type === 'policy.changed') policy = domainPolicyEvent(event);
         else if (this.source === 'identity' || this.source === 'media') {
           validateEventEnvelope(event);

@@ -32,6 +32,7 @@ export interface EligibilityListenerOptions {
   profiles?: {
     displayNames(userIds: string[]): Promise<{ id: string; displayName: string }[]>;
     isTeacher?(userId: string): Promise<boolean>;
+    isActive?(userId: string): Promise<boolean>;
   };
   erasures?: {
     due(service: string): Promise<{ userId: string; email: string }[]>;
@@ -193,6 +194,17 @@ export async function startEligibility(
           return { teacher: await profiles.isTeacher(request.userId) };
         },
         'Teacher status unavailable',
+      ),
+
+      // May this account still act and receive notifications?
+      CheckAccountStatus: guarded<{ userId: string }>(
+        request => isId(request.userId),
+        async request => {
+          if (!profiles.isActive) throw new Error('Account status unavailable');
+
+          return { active: await profiles.isActive(request.userId) };
+        },
+        'Account status unavailable',
       ),
     });
   }

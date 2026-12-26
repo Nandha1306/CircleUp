@@ -57,10 +57,21 @@ service GuardianshipService {
   rpc ListParents(ListParentsRequest) returns (Parents);
 }
 
-// Public display names and teacher status for Groups. Never returns email, birth date or region.
+// Display names, teacher status and account status for owner services. Never returns email, birth date or region.
 service ProfileService {
   rpc ListDisplayNames(ListDisplayNamesRequest) returns (DisplayNames);
   rpc CheckTeacher(CheckTeacherRequest) returns (TeacherStatus);
+  rpc CheckAccountStatus(CheckAccountStatusRequest) returns (AccountStatus);
+}
+
+message CheckAccountStatusRequest {
+  string user_id = 1;
+}
+
+// False for an unknown, suspended or being-erased account; never says which.
+message AccountStatus {
+  // Always sent. Absent means an older Identity, so callers must not assume true.
+  optional bool active = 1;
 }
 
 message CheckTeacherRequest {
