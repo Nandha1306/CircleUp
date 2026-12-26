@@ -425,6 +425,10 @@
             "photoId": {
               "type": "string",
               "format": "uuid"
+            },
+            "actorId": {
+              "type": "string",
+              "format": "uuid"
             }
           },
           "required": [
@@ -605,6 +609,10 @@
             "expenseId": {
               "type": "string",
               "format": "uuid"
+            },
+            "actorId": {
+              "type": "string",
+              "format": "uuid"
             }
           },
           "required": [
@@ -733,6 +741,14 @@
               "format": "uuid"
             },
             "settlementId": {
+              "type": "string",
+              "format": "uuid"
+            },
+            "actorId": {
+              "type": "string",
+              "format": "uuid"
+            },
+            "payerId": {
               "type": "string",
               "format": "uuid"
             }
@@ -2440,7 +2456,8 @@
       "requestId": "demo-123",
       "data": {
         "groupId": "00000000-0000-4000-8000-000000000001",
-        "photoId": "00000000-0000-4000-8000-000000000002"
+        "photoId": "00000000-0000-4000-8000-000000000002",
+        "actorId": "00000000-0000-4000-8000-000000000003"
       }
     },
     {
@@ -2466,7 +2483,8 @@
       "requestId": "demo-123",
       "data": {
         "groupId": "00000000-0000-4000-8000-000000000001",
-        "expenseId": "00000000-0000-4000-8000-000000000002"
+        "expenseId": "00000000-0000-4000-8000-000000000002",
+        "actorId": "00000000-0000-4000-8000-000000000003"
       }
     },
     {
@@ -2479,7 +2497,9 @@
       "requestId": "demo-123",
       "data": {
         "groupId": "00000000-0000-4000-8000-000000000001",
-        "settlementId": "00000000-0000-4000-8000-000000000002"
+        "settlementId": "00000000-0000-4000-8000-000000000002",
+        "actorId": "00000000-0000-4000-8000-000000000003",
+        "payerId": "00000000-0000-4000-8000-000000000004"
       }
     },
     {

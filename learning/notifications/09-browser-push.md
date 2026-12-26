@@ -1,6 +1,6 @@
 # 09. Browser push: a notice outside the app
 
-[Previous lesson](08-brevo-email.md) | [Index](README.md)
+[Previous lesson](08-brevo-email.md) | [Index](README.md) | [Next lesson](10-activity-notices.md)
 
 ## Before and after
 

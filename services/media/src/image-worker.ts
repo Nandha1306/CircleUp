@@ -102,7 +102,12 @@ export class ImageWorker {
           occurredAt: new Date().toISOString(),
           subject: row.group_id,
           requestId: job.requestId,
-          data: { groupId: row.group_id, photoId: row.id },
+          data: {
+            groupId: row.group_id,
+            photoId: row.id,
+            // Only a ready photo is announced, and never to the person who uploaded it.
+            ...(processed ? { actorId: row.uploader_id } : {}),
+          },
         };
 
         await client.query('INSERT INTO media.outbox(id,event) VALUES($1,$2)', [event.id, event]);
