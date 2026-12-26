@@ -9,7 +9,7 @@ type View = {
 };
 
 /** The services that own editable policies. */
-type Domain = 'identity' | 'groups' | 'media' | 'location' | 'expenses' | 'events';
+type Domain = 'identity' | 'groups' | 'media' | 'location' | 'expenses' | 'events' | 'calls';
 
 /** One past change of a policy. */
 type PolicyHistory = {
@@ -269,7 +269,7 @@ export function Editor({ domain }: { domain: Domain }) {
         <button disabled={!reason.trim()}>Save policy</button>
       </fieldset>
     </form>}
-    {view && domain !== 'expenses' && domain !== 'events' && <section>
+    {view && domain !== 'expenses' && domain !== 'events' && domain !== 'calls' && <section>
       <button disabled={busy} onClick={() => loadHistory()}>
         Load policy history
       </button>

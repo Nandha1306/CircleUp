@@ -25,7 +25,7 @@ it.each([true,false])('gates the initial workspace (admin=%s)', admin => {
   expect(html.includes('New member')).toBe(!admin);
 });
 
-it.each(['identity','groups','media','location'] as const)('starts %s with no editable defaults', domain => {
+it.each(['identity','groups','media','location','calls'] as const)('starts %s with no editable defaults', domain => {
   const html = renderToStaticMarkup(createElement(Editor,{domain}));
   expect(html).toContain('Load policy');
   expect(html).toContain('organization');
