@@ -194,6 +194,10 @@ jobs:
           A05_FULL_TEST: '1'
           A05_BROWSER_TEST: '1'
         run: pnpm exec vitest run tests/a05-complete.test.ts tests/a06-providers.test.ts --maxWorkers=1
+      - name: Events settings
+        env:
+          EVENTS_TEST_URL: postgres://event_test:local-events-only@127.0.0.1:5432/circleup_admin
+        run: pnpm exec vitest run tests/events-policy-db.test.ts --maxWorkers=1
       - name: Reports and audit log
         env:
           ADMIN_TEST_URL: postgres://event_test:local-events-only@127.0.0.1:5432/circleup_admin

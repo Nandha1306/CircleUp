@@ -15,6 +15,7 @@ export interface PolicyGrant extends PolicyScope {
     | 'media'
     | 'calls'
     | 'expenses'
+    | 'events'
     | 'users.read'
     | 'users.moderate'
     | 'groups.read'
@@ -40,7 +41,7 @@ export function validGrant(value: unknown): value is PolicyGrant {
   return (
     (users ||
       adminGroups ||
-      ['identity', 'groups', 'location', 'media', 'calls', 'expenses', 'reports'].includes(grant.domain)) &&
+      ['identity', 'groups', 'location', 'media', 'calls', 'expenses', 'events', 'reports'].includes(grant.domain)) &&
     Object.keys(grant).every(key => ['domain', 'type', 'id'].includes(key)) &&
     ((grant.type === 'global' && grant.id === undefined) ||
       (grant.type === 'region' && typeof grant.id === 'string' && /^[A-Z]{2}$/.test(grant.id)) ||

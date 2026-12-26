@@ -60,7 +60,9 @@ export function useWinnerEvent(props: PollProps, poll: Poll, makeKey: () => stri
       if (controller.signal.aborted) return;
       const status = statusOf(reason);
       const code = typeof reason === 'object' && reason !== null && 'code' in reason ? reason.code : undefined;
-      if (status === 401 || status === 403) {
+      if (code === 'FEATURE_DISABLED') {
+        setError('New events are turned off right now.');
+      } else if (status === 401 || status === 403) {
         setDenied(true);
         setDraft({ title: '', place: '', date: '', time: '', timeZone: '', reminder: '' });
         receipt.current = undefined;

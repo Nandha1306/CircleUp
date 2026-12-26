@@ -522,6 +522,7 @@ try {
           'media',
           'calls',
           'expenses',
+          'events',
           'users.read',
           'users.moderate',
           'groups.read',
