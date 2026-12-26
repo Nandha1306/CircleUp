@@ -76,6 +76,20 @@ cacheDir: resolve('node_modules/.vite/local-web')
 
 ## Known limits
 
+### Announcement acceptance limit found on 26 December
+The local announcement consumer currently resolves recipients using a map of reserved demo sessions:
+
+```ts
+const session = rosterSessions.get(groupId)?.();
+if (!session) throw Error('No local roster session');
+```
+
+`get(groupId)` looks up a function for that circle. `?.()` calls it only if it exists. The launcher currently registers only `CircleUp demo`, so a circle created later through the browser has no entry. The Events API still accepts its announcement and stores a real outbox record, but the local Notifications callback cannot resolve recipients. The failed item remains pending rather than sending to guessed users. A scheduled reminder for a new circle has the same limit.
+
+The [browser acceptance record](../../docs%20v2/team-tasks/pavi-acceptance-2026-12-26.md) and [Niviya handoff](../../docs%20v2/team-tasks/pavi-notifications-handoff-2026-12-26.md) report this as a local runtime integration failure owned by Niviya's Notifications integration. It does not prove an Events persistence defect. Recipient membership must be established before inbox insertion; bypassing that check would be wrong. A future owner-approved update should use the established certificate-scoped Groups member-list interface for every eligible circle instead of a demo-session map. That replacement is proposed, not implemented here. Production Arrival Alerts delivery remains disabled, and this announcement limitation must not be confused with that separate hold.
+
+### Other local limits
+
 Identity-policy and aggregate-audit handlers are absent from the release snapshot. The local admin menu omits those unfinished pages rather than substituting mock results. The normal deployed/admin entry retains its existing menu. External email, deployed private storage/queue infrastructure and physical Android behavior remain separate acceptance work.
 
 If a port is busy, stop the owner intentionally before retrying; this launcher does not kill unrelated processes or silently choose another browser port. Inspect `.tmp/local-app.err.log` and `.tmp/local-app.out.log` when started by the assistant in the background. Start from the documented directory because source paths and runtime records are relative to it.

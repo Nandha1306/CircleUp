@@ -1,0 +1,228 @@
+{
+  "owner": "Niviya-SV",
+  "testedRelease": "310e856ca311c068ede854cd9c34e0fe782d48e4",
+  "environment": {
+    "project": "circleup-pavi-acceptance-20261226",
+    "browser": "Chrome 159.0.8154.108 headless",
+    "node": "24.24.0",
+    "member": "http://localhost:25173",
+    "dashboard": "http://localhost:25175",
+    "admin": "http://localhost:25174",
+    "ports": {
+      "events": 28110,
+      "member": 25173,
+      "admin": 25174,
+      "dashboard": 25175,
+      "gateway": 38444,
+      "webhook": 38445,
+      "postgres": 55434,
+      "valkey": 56380,
+      "livekitHttp": 27880,
+      "livekitTcp": 27881,
+      "livekitUdp": 27882
+    },
+    "sensorBoundary": "Synthetic geolocation helper; native watch blocked by provider error 2",
+    "mediaBoundary": "Chrome fake devices; real LiveKit, no physical-device acceptance"
+  },
+  "freshGroupId": "44a30ac3-972c-4833-a4e6-4da136f3efb5",
+  "failures": [
+    {
+      "id": "event-notify-nandha",
+      "scenario": "Events: fresh-circle announcement from Nandha",
+      "expected": "UI announcement creates recipient inbox item and excludes sender",
+      "status": "FAIL",
+      "actual": "Nandha synthetic event: real UI announcement accepted HTTP202, but no fresh-circle announcement appeared within20s. Final recipient fresh-circle announcements=0. Launcher rosterSessions has only seeded CircleUp demo; recipient callback fails for new groups.",
+      "owner": "Niviya",
+      "at": "2026-12-26T08:04:14.109Z",
+      "releaseCommit": "310e856ca311c068ede854cd9c34e0fe782d48e4",
+      "environment": {
+        "project": "circleup-pavi-acceptance-20261226",
+        "browser": "Chrome 159.0.8154.108 headless",
+        "node": "24.24.0",
+        "member": "http://localhost:25173",
+        "dashboard": "http://localhost:25175",
+        "admin": "http://localhost:25174",
+        "ports": {
+          "events": 28110,
+          "member": 25173,
+          "admin": 25174,
+          "dashboard": 25175,
+          "gateway": 38444,
+          "webhook": 38445,
+          "postgres": 55434,
+          "valkey": 56380,
+          "livekitHttp": 27880,
+          "livekitTcp": 27881,
+          "livekitUdp": 27882
+        },
+        "sensorBoundary": "Synthetic geolocation helper; native watch blocked by provider error 2",
+        "mediaBoundary": "Chrome fake devices; real LiveKit, no physical-device acceptance"
+      },
+      "evidence": [
+        "final-results.json"
+      ]
+    },
+    {
+      "id": "event-notify-pavi",
+      "scenario": "Events: fresh-circle announcement from Pavi",
+      "expected": "UI announcement creates recipient inbox item and excludes sender",
+      "status": "FAIL",
+      "actual": "Pavi synthetic event: real UI announcement accepted HTTP202, but no fresh-circle announcement appeared within20s. Final recipient fresh-circle announcements=0. Launcher rosterSessions has only seeded CircleUp demo; recipient callback fails for new groups.",
+      "owner": "Niviya",
+      "at": "2026-12-26T08:04:14.111Z",
+      "releaseCommit": "310e856ca311c068ede854cd9c34e0fe782d48e4",
+      "environment": {
+        "project": "circleup-pavi-acceptance-20261226",
+        "browser": "Chrome 159.0.8154.108 headless",
+        "node": "24.24.0",
+        "member": "http://localhost:25173",
+        "dashboard": "http://localhost:25175",
+        "admin": "http://localhost:25174",
+        "ports": {
+          "events": 28110,
+          "member": 25173,
+          "admin": 25174,
+          "dashboard": 25175,
+          "gateway": 38444,
+          "webhook": 38445,
+          "postgres": 55434,
+          "valkey": 56380,
+          "livekitHttp": 27880,
+          "livekitTcp": 27881,
+          "livekitUdp": 27882
+        },
+        "sensorBoundary": "Synthetic geolocation helper; native watch blocked by provider error 2",
+        "mediaBoundary": "Chrome fake devices; real LiveKit, no physical-device acceptance"
+      },
+      "evidence": [
+        "final-results.json"
+      ]
+    },
+    {
+      "id": "event-reminder-live-due",
+      "scenario": "Events: fresh-circle due reminder",
+      "expected": "Real due reminder appears in recipient inbox",
+      "status": "FAIL",
+      "actual": "Synthetic event created HTTP201 with start+65s and reminder offset1 minute; no recipient reminder within30s. Final fresh-circle reminders=0. Same seeded-only local roster callback limitation. Seeded-circle reminder control passed.",
+      "owner": "Niviya",
+      "at": "2026-12-26T08:04:14.112Z",
+      "releaseCommit": "310e856ca311c068ede854cd9c34e0fe782d48e4",
+      "environment": {
+        "project": "circleup-pavi-acceptance-20261226",
+        "browser": "Chrome 159.0.8154.108 headless",
+        "node": "24.24.0",
+        "member": "http://localhost:25173",
+        "dashboard": "http://localhost:25175",
+        "admin": "http://localhost:25174",
+        "ports": {
+          "events": 28110,
+          "member": 25173,
+          "admin": 25174,
+          "dashboard": 25175,
+          "gateway": 38444,
+          "webhook": 38445,
+          "postgres": 55434,
+          "valkey": 56380,
+          "livekitHttp": 27880,
+          "livekitTcp": 27881,
+          "livekitUdp": 27882
+        },
+        "sensorBoundary": "Synthetic geolocation helper; native watch blocked by provider error 2",
+        "mediaBoundary": "Chrome fake devices; real LiveKit, no physical-device acceptance"
+      },
+      "evidence": [
+        "final-results.json"
+      ]
+    }
+  ],
+  "announcementResponses": [
+    {
+      "path": "/v1/groups/44a30ac3-972c-4833-a4e6-4da136f3efb5/events/4bc74c1e-3d84-49ae-b7fa-5e7e69f4d419/announce",
+      "method": "POST",
+      "status": 202
+    },
+    {
+      "path": "/v1/groups/44a30ac3-972c-4833-a4e6-4da136f3efb5/events/1a76d554-addc-4796-b765-b30ba3107454/announce",
+      "method": "POST",
+      "status": 202
+    }
+  ],
+  "observedRecipientFreshCircleEventAnnouncements": 0,
+  "observedRecipientFreshCircleReminders": 0,
+  "controlResults": [
+    {
+      "id": "event-seeded-notification",
+      "scenario": "Seeded circle announcement and sender exclusion",
+      "expected": "Other member receives UI announcement; sender gets no copy",
+      "status": "PASS",
+      "actual": "API fixture in seeded circle; real UI Notify everyone/Send notification HTTP 202; recipient inbox +1, sender unchanged; inbox UI rendered announcement",
+      "owner": "Niviya",
+      "at": "2026-12-26T07:56:03.126Z",
+      "releaseCommit": "310e856ca311c068ede854cd9c34e0fe782d48e4",
+      "environment": {
+        "project": "circleup-pavi-acceptance-20261226",
+        "browser": "Chrome 159.0.8154.108 headless",
+        "node": "24.24.0",
+        "member": "http://localhost:25173",
+        "dashboard": "http://localhost:25175",
+        "admin": "http://localhost:25174",
+        "ports": {
+          "events": 28110,
+          "member": 25173,
+          "admin": 25174,
+          "dashboard": 25175,
+          "gateway": 38444,
+          "webhook": 38445,
+          "postgres": 55434,
+          "valkey": 56380,
+          "livekitHttp": 27880,
+          "livekitTcp": 27881,
+          "livekitUdp": 27882
+        },
+        "sensorBoundary": "Synthetic geolocation helper; native watch blocked by provider error 2",
+        "mediaBoundary": "Chrome fake devices; real LiveKit, no physical-device acceptance"
+      },
+      "evidence": [
+        "final-results.json",
+        "seeded-event-recipient-inbox.png"
+      ]
+    },
+    {
+      "id": "event-seeded-reminder",
+      "scenario": "Seeded circle live reminder delivery",
+      "expected": "Due reminder delivered by existing workers and visible in inbox",
+      "status": "PASS",
+      "actual": "API event starts in 65s with reminder offset 1 minute; real scheduler/outbox/consumer delivered after about 5s; recipient inbox UI shows reminder",
+      "owner": "Niviya",
+      "at": "2026-12-26T07:56:09.026Z",
+      "releaseCommit": "310e856ca311c068ede854cd9c34e0fe782d48e4",
+      "environment": {
+        "project": "circleup-pavi-acceptance-20261226",
+        "browser": "Chrome 159.0.8154.108 headless",
+        "node": "24.24.0",
+        "member": "http://localhost:25173",
+        "dashboard": "http://localhost:25175",
+        "admin": "http://localhost:25174",
+        "ports": {
+          "events": 28110,
+          "member": 25173,
+          "admin": 25174,
+          "dashboard": 25175,
+          "gateway": 38444,
+          "webhook": 38445,
+          "postgres": 55434,
+          "valkey": 56380,
+          "livekitHttp": 27880,
+          "livekitTcp": 27881,
+          "livekitUdp": 27882
+        },
+        "sensorBoundary": "Synthetic geolocation helper; native watch blocked by provider error 2",
+        "mediaBoundary": "Chrome fake devices; real LiveKit, no physical-device acceptance"
+      },
+      "evidence": [
+        "final-results.json",
+        "seeded-event-reminder-inbox.png"
+      ]
+    }
+  ]
+}

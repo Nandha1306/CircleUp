@@ -50,6 +50,15 @@ two-phone app/location/call test on 25 December morning.
 
 **Security:** never put keys, passwords or tokens in Git, the sheet, the chat or an agent prompt. Keep them in your ignored `.env` files.
 
+[26 December isolated acceptance record](pavi-acceptance-2026-12-26.md): automated browser results recorded; local fixes await review and Notifications/device limits remain.
+
+## Current decision record — 26 Dec 2026
+
+- **APP-US-023 Teacher Tracking:** blocked pending school-governance approval and separate implementation authorization. Requirements review only; do not implement tracking endpoints, schemas or migrations.
+- **Identity `CheckAccountStatus`:** request/response requirements are agreed. Nandha owns the final proto, service name, port and implementation; do not change the shared contract or implement the RPC.
+- **APP-US-024 Arrival Alerts:** Niviya owns production Notifications consumer integration. Keep production delivery disabled until integration and end-to-end acceptance pass.
+- **CU-145 Android:** Mohan owns Android compilation and device setup. Do not retry compilation or claim device acceptance until that work is verified.
+
 ---
 
 # Prompt for the coding agent
