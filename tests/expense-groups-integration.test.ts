@@ -70,6 +70,10 @@ describe.skipIf(!database)('Expenses with the real Groups membership RPC', () =>
       writeFileSync(join(clientDirectory, target), certificates.read(source));
     }
     vi.stubEnv('GROUPS_MEMBERSHIP_TLS_DIR', serverDirectory);
+    vi.stubEnv(
+      'GROUPS_MEMBERSHIP_CHECK_CLIENT_FINGERPRINTS',
+      certificates.groupsFingerprint,
+    );
     vi.stubEnv('EXPENSES_GROUPS_TLS_DIR', clientDirectory);
     const { startMembership } = await import('../services/groups/src/membership.js');
     membership = await startMembership(0);
@@ -104,7 +108,7 @@ describe.skipIf(!database)('Expenses with the real Groups membership RPC', () =>
 
   beforeEach(async () => {
     await groups.query("UPDATE group_scoped_policy SET settings=jsonb_set(settings,'{groupMin}','3') WHERE scope='global'");
-    await expenses.query('TRUNCATE expense_parent_decision_receipts,expense_parent_payment_requests,expense_confirmation_receipts, expense_settlements, expense_event_outbox, expense_shares, expenses, expense_ledgers');
+    await expenses.query('TRUNCATE expense_parent_decision_receipts,expense_parent_payment_requests,expense_mutation_receipts,expense_confirmation_receipts, expense_settlements, expense_event_outbox, expense_shares, expenses, expense_ledgers');
     await expenses.query('TRUNCATE expense_policy_overrides,expense_policy_audit,expense_policy_receipts');
     await groups.query('DELETE FROM memberships');
     await groups.query('DELETE FROM groups');

@@ -101,13 +101,17 @@ export function register(
   });
 
   // Recheck before every operation, including retries of previously authorized writes.
-  async function authorize(request: FastifyRequest, closing = false) {
+  async function authorize(request: FastifyRequest, closing = false, closedRead = false) {
     const userId = memberFor(request)?.userId;
     if (!userId) throw Error('denied');
     const { groupId, eventId } = request.params as Params;
     if (!uuid.test(groupId) || (eventId !== undefined && !uuid.test(eventId))) throw Error('invalid_input');
     const member = await membership.membership(userId, groupId);
-    if (!member.active || (!closing && !member.groupFeaturesAvailable) || !['owner', 'member'].includes(member.role)) {
+    if (
+      !member.active ||
+      (!closing && !closedRead && !member.groupFeaturesAvailable) ||
+      !['owner', 'member'].includes(member.role)
+    ) {
       throw Error('denied');
     }
     return {
@@ -117,6 +121,7 @@ export function register(
       role: member.role,
       region: member.region,
       organizationId: member.organizationId,
+      groupFeaturesAvailable: member.groupFeaturesAvailable,
     };
   }
 

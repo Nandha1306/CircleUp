@@ -180,14 +180,17 @@ export async function readBalances(
       payer_id: string;
       total_minor: string;
       currency: string;
-    }>('SELECT id,payer_id,total_minor,currency FROM expenses WHERE group_id=$1', [groupId]);
+    }>(
+      'SELECT id,payer_id,total_minor,currency FROM expenses WHERE group_id=$1 AND deleted_at IS NULL',
+      [groupId],
+    );
 
     const { rows: shares } = await client.query<{
       expense_id: string;
       user_id: string;
       amount_minor: string;
     }>(
-      'SELECT s.expense_id,s.user_id,s.amount_minor FROM expense_shares s JOIN expenses e ON e.id=s.expense_id WHERE e.group_id=$1',
+      'SELECT s.expense_id,s.user_id,s.amount_minor FROM expense_shares s JOIN expenses e ON e.id=s.expense_id WHERE e.group_id=$1 AND e.deleted_at IS NULL',
       [groupId],
     );
 

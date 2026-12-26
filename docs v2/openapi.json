@@ -4220,6 +4220,214 @@
         ]
       }
     },
+    "/groups/{groupId}/expenses/{expenseId}": {
+      "put": {
+        "operationId": "updateExpense",
+        "summary": "Edit an unlocked expense",
+        "description": "Only the expense creator or circle owner may edit. Rejected with 409 EXPENSE_LOCKED once any later pending or confirmed settlement exists in the circle.",
+        "tags": [
+          "Expenses"
+        ],
+        "x-upstream-port": 8108,
+        "x-use-cases": [
+          "APP-US-032"
+        ],
+        "parameters": [
+          {
+            "name": "groupId",
+            "in": "path",
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            },
+            "required": true,
+            "example": "00000000-0000-4000-8000-000000000003"
+          },
+          {
+            "name": "expenseId",
+            "in": "path",
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            },
+            "required": true,
+            "example": "00000000-0000-4000-8000-000000000007"
+          },
+          {
+            "$ref": "#/components/parameters/IdempotencyKey"
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ExpenseInput"
+              },
+              "example": {
+                "description": "Lunch updated",
+                "payerId": "00000000-0000-4000-8000-000000000001",
+                "totalMinor": "1200",
+                "split": {
+                  "mode": "equal",
+                  "userIds": [
+                    "00000000-0000-4000-8000-000000000001",
+                    "00000000-0000-4000-8000-000000000002"
+                  ]
+                }
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Updated",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Expense"
+                },
+                "example": {
+                  "id": "00000000-0000-4000-8000-000000000007",
+                  "actorId": "00000000-0000-4000-8000-000000000001",
+                  "description": "Lunch updated",
+                  "payerId": "00000000-0000-4000-8000-000000000001",
+                  "totalMinor": "1200",
+                  "currency": "INR",
+                  "shares": [
+                    {
+                      "userId": "00000000-0000-4000-8000-000000000001",
+                      "amountMinor": "600"
+                    },
+                    {
+                      "userId": "00000000-0000-4000-8000-000000000002",
+                      "amountMinor": "600"
+                    }
+                  ],
+                  "createdAt": "2027-01-15T12:00:00Z",
+                  "updatedAt": "2027-01-15T12:05:00Z",
+                  "deletedAt": null,
+                  "locked": false
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/Error400"
+          },
+          "401": {
+            "$ref": "#/components/responses/Error401"
+          },
+          "403": {
+            "$ref": "#/components/responses/Error403"
+          },
+          "404": {
+            "$ref": "#/components/responses/Error404"
+          },
+          "409": {
+            "$ref": "#/components/responses/Error409"
+          },
+          "429": {
+            "$ref": "#/components/responses/Error429"
+          },
+          "503": {
+            "$ref": "#/components/responses/Error503"
+          }
+        }
+      },
+      "delete": {
+        "operationId": "deleteExpense",
+        "summary": "Soft-delete an unlocked expense",
+        "description": "Only the expense creator or circle owner may delete. Retains the expense in history with deletedAt set and excludes it from balances. Rejected with 409 EXPENSE_LOCKED once any later pending or confirmed settlement exists in the circle.",
+        "tags": [
+          "Expenses"
+        ],
+        "x-upstream-port": 8108,
+        "x-use-cases": [
+          "APP-US-032"
+        ],
+        "parameters": [
+          {
+            "name": "groupId",
+            "in": "path",
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            },
+            "required": true,
+            "example": "00000000-0000-4000-8000-000000000003"
+          },
+          {
+            "name": "expenseId",
+            "in": "path",
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            },
+            "required": true,
+            "example": "00000000-0000-4000-8000-000000000007"
+          },
+          {
+            "$ref": "#/components/parameters/IdempotencyKey"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Deleted",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Expense"
+                },
+                "example": {
+                  "id": "00000000-0000-4000-8000-000000000007",
+                  "actorId": "00000000-0000-4000-8000-000000000001",
+                  "description": "Lunch",
+                  "payerId": "00000000-0000-4000-8000-000000000001",
+                  "totalMinor": "1000",
+                  "currency": "INR",
+                  "shares": [
+                    {
+                      "userId": "00000000-0000-4000-8000-000000000001",
+                      "amountMinor": "500"
+                    },
+                    {
+                      "userId": "00000000-0000-4000-8000-000000000002",
+                      "amountMinor": "500"
+                    }
+                  ],
+                  "createdAt": "2027-01-15T12:00:00Z",
+                  "updatedAt": "2027-01-15T12:10:00Z",
+                  "deletedAt": "2027-01-15T12:10:00Z",
+                  "locked": false
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/Error400"
+          },
+          "401": {
+            "$ref": "#/components/responses/Error401"
+          },
+          "403": {
+            "$ref": "#/components/responses/Error403"
+          },
+          "404": {
+            "$ref": "#/components/responses/Error404"
+          },
+          "409": {
+            "$ref": "#/components/responses/Error409"
+          },
+          "429": {
+            "$ref": "#/components/responses/Error429"
+          },
+          "503": {
+            "$ref": "#/components/responses/Error503"
+          }
+        }
+      }
+    },
     "/groups/{groupId}/balances": {
       "get": {
         "operationId": "getBalances",
@@ -11709,6 +11917,24 @@
           "createdAt": {
             "type": "string",
             "format": "date-time"
+          },
+          "actorId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "updatedAt": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "deletedAt": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "date-time"
+          },
+          "locked": {
+            "type": "boolean"
           }
         },
         "required": [
@@ -12367,6 +12593,11 @@
           "groupId": {
             "type": "string",
             "format": "uuid"
+          },
+          "pollId": {
+            "type": "string",
+            "format": "uuid",
+            "description": "Present with groupId for an in-app poll closure target."
           }
         },
         "required": [

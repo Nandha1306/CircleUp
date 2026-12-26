@@ -1,7 +1,7 @@
 import { Redis } from 'ioredis';
 import { readFileSync } from 'node:fs';
 import { Ajv2020 as Ajv } from 'ajv/dist/2020.js';
-import { createRequire } from 'node:module';
+import formats from 'ajv-formats';
 import { runDeliveryRuntime, type Entry } from './consumer.js';
 
 const group = 'notifications-delivery-v1';
@@ -10,8 +10,8 @@ const streams = ['identity.events', 'groups.events'] as const;
 /** A raw stream entry: its id and a flat list of field names and values. */
 type Row = [string, string[]];
 const ajv = new Ajv({ strict: false });
-// ajv-formats exports a CommonJS function. Load that function in Node ESM.
-const addFormats: (instance: Ajv) => void = createRequire(import.meta.url)('ajv-formats');
+// Static import lets esbuild bundle ajv-formats into standalone worker images.
+const addFormats = formats as unknown as (instance: Ajv) => void;
 addFormats(ajv);
 
 // Compiled once; checks every event against the shared schema.

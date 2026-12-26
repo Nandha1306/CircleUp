@@ -81,7 +81,13 @@ export function Inbox() {
         {!item.read && <button disabled={busy} onClick={() => load(item.id)}>
           Mark read
         </button>}
-        {item.groupId && navigate && <button onClick={() => navigate('Groups')}>Open my circles</button>}
+        {item.groupId && item.pollId && navigate ? <button
+          onClick={() => navigate('Groups', { groupId: item.groupId!, pollId: item.pollId! })}
+        >
+          Open poll
+        </button> : item.groupId && navigate ? <button onClick={() => navigate('Groups')}>
+          Open my circles
+        </button> : null}
       </article>)}
       {cursor && <button disabled={busy} onClick={() => load(undefined, cursor)}>
         More

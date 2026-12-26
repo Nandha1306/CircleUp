@@ -56,7 +56,11 @@ type Controls = {
   arrivalAlerts?: boolean;
   feed?: { origin: string; socketUrl: string; platform: 'web' | 'mobile' };
   Events?: ComponentType<EventProps>;
-  Polls?: ComponentType<EventProps>;
+  Polls?: ComponentType<EventProps & {
+    initialPollId?: string;
+    initialPollRequest?: number;
+    readOnly?: boolean;
+  }>;
   /** Only real member apps on web and mobile pass this; demo screens show no calls. */
   Calls?: ComponentType<{
     groupId: string;
@@ -76,6 +80,7 @@ type Controls = {
   }>;
   /** Open this circle, for example when a call from it is answered on another page. */
   openGroup?: string;
+  openPoll?: { groupId: string; pollId: string; requestId: number };
   /** Opens the member's own email, SMS or WhatsApp app. */
   openUrl?: (url: string) => void;
 };
@@ -100,6 +105,7 @@ export function Groups({
   Polls,
   Expenses,
   openGroup,
+  openPoll,
   openUrl,
 }: Controls) {
   const [account, switchTo] = useState(1);
@@ -128,6 +134,7 @@ export function Groups({
         Polls,
         Expenses,
         openGroup,
+        openPoll,
         openUrl,
       }}
     />;
@@ -168,6 +175,7 @@ function Panel({
   Polls,
   Expenses,
   openGroup,
+  openPoll,
   openUrl,
 }: Controls & { account: number }) {
   const snapshots = useRef(new ConditionalSnapshots());
@@ -277,8 +285,9 @@ function Panel({
 
   // Wait for the first list, so the slower of two loads cannot close the circle again.
   useEffect(() => {
-    if (refreshes && openGroup && openGroup !== id) void run(() => refresh(openGroup));
-  }, [openGroup, refreshes > 0]);
+    const targetGroup = openPoll?.groupId ?? openGroup;
+    if (refreshes && targetGroup && targetGroup !== id) void run(() => refresh(targetGroup));
+  }, [openGroup, openPoll?.requestId, refreshes > 0]);
 
   // One group feed refreshes membership and Location together using the same verified actor.
   useEffect(() => {
@@ -440,7 +449,7 @@ function Panel({
           version={updates}
         />
       )}
-      {Polls && session && active?.status === 'active' && (
+      {Polls && session && active && (active.status === 'active' || openPoll?.groupId === active.id) && (
         <Polls
           key={'polls/' + active.id}
           groupId={active.id}
@@ -448,6 +457,9 @@ function Panel({
           session={session}
           origin={origin}
           version={updates}
+          initialPollId={openPoll?.groupId === active.id ? openPoll.pollId : undefined}
+          initialPollRequest={openPoll?.groupId === active.id ? openPoll.requestId : undefined}
+          readOnly={active.status !== 'active'}
         />
       )}
       <Field label="Group name" value={name} change={setName} />

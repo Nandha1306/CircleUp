@@ -40,12 +40,9 @@ export function formatCurrency(amount: string, currency: string): string {
   return currency + ' ' + (negative ? '-' : '') + whole + fraction;
 }
 
-/** Render integer minor units as editable decimal text without floating point. */
-export function minorAmountText(amount: string, currency: string): string {
-  const scale = currencyScale(currency);
-  if (!/^[0-9]+$/.test(amount)) throw new Error('Invalid amount');
-  const digits = amount.padStart(scale + 1, '0');
-  return scale ? digits.slice(0, -scale) + '.' + digits.slice(-scale) : digits;
+/** Format a non-negative integer amount without the currency prefix for form inputs. */
+export function formatInputAmount(amount: string, currency: string): string {
+  return formatCurrency(amount, currency).slice(currency.length + 1);
 }
 
 /** Convert a percentage with at most two decimals into integer basis points. */

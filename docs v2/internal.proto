@@ -17,6 +17,23 @@ service SessionStatusService {
   rpc CheckSession(CheckSessionRequest) returns (SessionStatus);
 }
 
+service LocationArrivalService {
+  rpc CheckArrivalEventCurrent(CheckArrivalEventCurrentRequest) returns (ArrivalEventCurrent);
+}
+
+message CheckArrivalEventCurrentRequest {
+  string event_id = 1;
+  string group_id = 2;
+  string share_id = 3;
+  string alert_id = 4;
+  // Maps to location.arrival v1 data.arrivedUserId.
+  string arriving_user_id = 5;
+}
+
+message ArrivalEventCurrent {
+  bool current = 1;
+}
+
 // True only while an adult has an approved link to a person under 18.
 service GuardianshipService {
   rpc CheckGuardian(CheckGuardianRequest) returns (Guardianship);
@@ -117,6 +134,8 @@ message ListEligibleGroupMembersRequest {
   string group_id = 1;
   uint32 page_size = 2;
   string page_token = 3;
+  // Only trusted inbox callers opt in; still requires an enabled group.
+  bool include_forming = 4;
 }
 
 // user_ids contains current active members only; pass next_page_token unchanged.

@@ -6,8 +6,9 @@ Next: [Notifications learning path](../../notifications/README.md)
 
 README: [Location learning index](README.md)
 
-**APP-US-024 status: Implemented (local).** Production Notifications wiring and
-device acceptance remain pending.
+**APP-US-024 status: Partially implemented.** The Location event-status RPC and
+method-specific mTLS authorization work locally. Production Notifications wiring,
+trusted Identity account status and device acceptance remain pending.
 
 ## Before and after
 
@@ -38,7 +39,8 @@ The flow is:
 Before: point -> latest Location snapshot
 After:  point -> locked share -> consented fixed pin snapshot
         -> freshness/accuracy/distance check -> one transactional event
-        -> (future adapter) current eligibility -> muted preference -> inbox
+        -> Location current-status RPC -> (future Notifications adapter)
+          membership/account checks -> preferences -> inbox
 ```
 
 ## Consent and fixed destination
@@ -152,7 +154,8 @@ bodies or event payloads.
 `DELETE /shares/{shareId}/arrival-alert` revokes consent without stopping the
 timed share. Stopping a share, expiry cleanup, member revocation, and a policy
 disable also revoke the alert. Before a future notification insert, Location's
-`arrivalEventIsCurrent` check verifies that consent is not revoked, the share is
+`CheckArrivalEventCurrent` RPC verifies that every identifier matches the
+stored outbox event and alert/share rows, consent is not revoked, the share is
 not stopped or expired, and effective Location policy remains enabled.
 The mandatory fanout adapter must also check the arriving member and each
 recipient's current membership and account status. It checks the arriving member
@@ -168,23 +171,62 @@ only. The recipient/event unique index makes duplicate inbox insertion harmless.
 The SQL insert also checks `muted_group_ids` at insertion time and returns whether
 it created a row; the fanout count includes only newly inserted inbox rows.
 
-Production delivery is not enabled. The Groups eligible-member RPC exists, but
-its mutual-TLS client certificate and server allowlist must be provisioned
-before the Notifications consumer can call it. The repository still has no
-production Location-to-Notifications adapter to check current alert state and
-fan out the outbox event. Identity has no current account-status RPC for an
-arbitrary inbox recipient, so account-suspension checks cannot be safely
-implemented by a permissive callback.
+Production delivery is not enabled. The Groups eligible-member RPC and
+method-specific authorization exist, but production mutual-TLS certificates
+and allowlists must be provisioned before Notifications can call them. The
+Location current-event RPC is implemented locally; the Notifications consumer
+adapter that calls it and fans out the outbox event is not implemented here.
+Identity has no current account-status RPC for an arbitrary inbox recipient,
+so account-suspension checks cannot be replaced with client claims or a
+permissive callback.
 
-The proposed delivery boundary is recorded in the
+The approved contract and remaining integration gates are recorded in the
 [Location next-phase proposals](../../../docs%20v2/team-tasks/location-next-phase-proposals.md).
-It keeps the existing `location.arrival` schema unchanged and proposes a
-private Location status check plus current Groups and Identity decisions.
-Niviya's approval is required before changing the Notifications consumer or a
-shared interface; Nandha owns the account-status contract and certificate
-review. The current Notifications stream does not subscribe to `location.events`.
-The proposal document records the current local status, the approval gates and
-the Teacher Tracking requirements proposal.
+Niviya approved the private RPC structure. `arriving_user_id` maps to the
+existing `location.arrival` v1 field `data.arrivedUserId`; the shared event
+schema was not duplicated or changed. The Notifications stream still does not
+subscribe to `location.events`. Nandha owns the separate trusted account-status
+contract and Identity implementation.
+
+The RPC boundary is defined in `internal.proto` and implemented in
+[`arrival-rpc.ts`](../../../services/location/src/arrival-rpc.ts):
+
+```ts
+const reference = {
+  id: call.request.eventId,
+  data: {
+    groupId: call.request.groupId,
+    shareId: call.request.shareId,
+    alertId: call.request.alertId,
+    arrivedUserId: call.request.arrivingUserId,
+  },
+};
+
+done(null, { current: await isCurrent(reference) });
+```
+
+The TypeScript property is `arrivedUserId`, matching the shared JSON event
+field. The RPC request uses the approved protobuf name `arriving_user_id`; this
+mapping keeps the private request aligned with the existing event without
+changing that event's version-1 payload. All five identifiers must be valid
+UUIDs; malformed input returns `INVALID_ARGUMENT`. A valid but stale or
+mismatched event returns `current: false`; database failures return
+`UNAVAILABLE` so the Notifications worker can retry.
+
+`arrivalEventIsCurrent` joins the durable outbox entry to its alert and share.
+It compares the request IDs to the event envelope and event data, checks that
+consent was recorded and the alert was reached but not revoked, checks that the
+share belongs to the same group/user and remains active, then applies the
+effective Location policy. It returns no coordinates, destination label or
+recipient data. The RPC requires a client certificate and an explicit
+method-specific fingerprint allowlist. An empty list denies all callers;
+malformed fingerprint configuration prevents startup.
+
+Groups uses a different fingerprint allowlist for each private method:
+`CheckMembership` and `ListEligibleGroupMembers` do not inherit each other's
+permissions. Local TLS tests use separate disposable service certificates,
+test a same-CA unauthorized caller, and verify certificate rotation by
+restarting with the replacement fingerprint.
 
 The approved team tasks assign Location work to Pavi and put DevOps work on
 hold. They do not name an individual owner for the production Notifications
@@ -206,6 +248,7 @@ Focused checks:
 
 ```powershell
 pnpm exec vitest run tests/location-arrival.test.ts tests/location-client.test.ts tests/notifications-arrival.test.ts
+pnpm exec vitest run tests/location-arrival.test.ts tests/location-client.test.ts tests/notifications-arrival.test.ts tests/location-arrival-rpc.test.ts tests/groups-membership-mtls.test.ts tests/a06-tls.test.ts
 pnpm exec vitest run tests/location.test.ts
 pnpm exec vitest run tests/mobile-location.test.ts tests/mobile-location-background.test.ts tests/mobile-location-native.test.mjs
 ```
@@ -216,6 +259,14 @@ coordinate values only. Run repository type and contract checks after focused
 tests; do not enable the Notifications event consumer as part of this feature.
 The mobile tests use synthetic positions and mocked Expo adapters; they do not
 replace a native build or physical-device acceptance.
+
+Current verification: the focused arrival/TLS suite passed 27 tests across six
+files. The Groups and Location PostgreSQL integration files passed 2 tests
+against an isolated disposable database; its container, network and volume
+were removed afterward. `pnpm contracts`, `pnpm typecheck`, and targeted
+ESLint passed. These results do not establish production certificate
+provisioning, a running Notifications consumer, Identity account-status
+integration or phone acceptance.
 
 ## Extend safely
 

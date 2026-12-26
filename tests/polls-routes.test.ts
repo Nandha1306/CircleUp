@@ -54,9 +54,9 @@ describe('poll HTTP validation and membership (synthetic identity and storage)',
     expect((await put()).statusCode).toBe(200);
     expect(vote).toHaveBeenCalledWith(group, pollId, '00000000-0000-4000-8000-000000000001', key, optionId);
     expect((await app.inject('/v1/groups/' + group + '/polls?limit=2')).statusCode).toBe(200);
-    expect(list).toHaveBeenCalledWith(group, '00000000-0000-4000-8000-000000000001', 2, undefined);
+    expect(list).toHaveBeenCalledWith(group, '00000000-0000-4000-8000-000000000001', 2, undefined, false);
     expect((await app.inject('/v1/groups/' + group + '/polls/' + pollId)).statusCode).toBe(200);
-    expect(get).toHaveBeenCalled();
+    expect(get).toHaveBeenCalledWith(group, pollId, '00000000-0000-4000-8000-000000000001', false);
   });
 
   it.each([
@@ -87,12 +87,15 @@ describe('poll HTTP validation and membership (synthetic identity and storage)',
     membership.mockResolvedValue({ active: true, groupFeaturesAvailable: false, role: 'member' });
     expect((await post()).statusCode).toBe(403);
     expect((await put()).statusCode).toBe(403);
-    expect((await app.inject('/v1/groups/' + group + '/polls')).statusCode).toBe(403);
-    expect((await app.inject('/v1/groups/' + group + '/polls/' + pollId)).statusCode).toBe(403);
+    expect((await app.inject('/v1/groups/' + group + '/polls')).statusCode).toBe(200);
+    expect((await app.inject('/v1/groups/' + group + '/polls/' + pollId)).statusCode).toBe(200);
     expect(create).not.toHaveBeenCalled();
     expect(vote).not.toHaveBeenCalled();
-    expect(get).not.toHaveBeenCalled();
-    expect(list).not.toHaveBeenCalled();
+    expect(list).toHaveBeenCalledWith(group, '00000000-0000-4000-8000-000000000001', 25, undefined, true);
+    expect(get).toHaveBeenCalledWith(group, pollId, '00000000-0000-4000-8000-000000000001', true);
+    membership.mockResolvedValue({ active: false, groupFeaturesAvailable: false, role: 'member' });
+    expect((await app.inject('/v1/groups/' + group + '/polls')).statusCode).toBe(403);
+    expect((await app.inject('/v1/groups/' + group + '/polls/' + pollId)).statusCode).toBe(403);
   });
 
   it('fails closed when Groups is unavailable and maps safe poll errors', async () => {

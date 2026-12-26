@@ -24,10 +24,16 @@ async function withServiceDb(
   const targetUrl = new URL(testUrl!);
   targetUrl.pathname = `/${dbName}`;
   let db: pg.Pool | undefined;
+  const clientEnds = new Set<Promise<void>>();
 
   try {
     await admin.query(`CREATE DATABASE "${dbName}"`);
     db = new pg.Pool({ connectionString: targetUrl.href });
+    db.on('connect', client => {
+      const ended = new Promise<void>(resolve => client.once('end', () => resolve()));
+      clientEnds.add(ended);
+      void ended.then(() => clientEnds.delete(ended));
+    });
 
     const dir = `services/${service}/migrations`;
     const files = readdirSync(dir)
@@ -41,9 +47,11 @@ async function withServiceDb(
     await run(db);
   } finally {
     await db?.end();
+    // Pool shutdown can finish before its sockets close; never force-drop live clients.
+    await Promise.all(clientEnds);
 
     try {
-      await admin.query(`DROP DATABASE IF EXISTS "${dbName}" WITH (FORCE)`);
+      await admin.query(`DROP DATABASE IF EXISTS "${dbName}"`);
     } finally {
       await admin.end();
     }

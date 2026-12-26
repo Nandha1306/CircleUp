@@ -40,7 +40,7 @@ describe.skipIf(!url)('parent payment requests PostgreSQL and HTTP',()=>{
     });await app.ready();
   });
   beforeEach(async()=>{
-    await pool.query('TRUNCATE expense_parent_decision_receipts,expense_parent_payment_requests,expense_confirmation_receipts,expense_settlements,expense_event_outbox,expense_shares,expenses,expense_ledgers');
+    await pool.query('TRUNCATE expense_parent_decision_receipts,expense_parent_payment_requests,expense_mutation_receipts,expense_confirmation_receipts,expense_settlements,expense_event_outbox,expense_shares,expenses,expense_ledgers');
     await pool.query('UPDATE expense_policy SET enabled=true');
     links.clear();links.add(parent);links.add(parentTwo);activeParents=[parent,parentTwo];
     guardianUnavailable=false;creditorActive=true;
@@ -144,5 +144,29 @@ describe.skipIf(!url)('parent payment requests PostgreSQL and HTTP',()=>{
     await pool.query('ALTER TABLE expense_parent_decision_receipts RENAME TO missing_parent_receipts');
     try { await expect(checkExpenseDatabase(pool)).rejects.toThrow('Expense schema unavailable'); }
     finally { await pool.query('ALTER TABLE missing_parent_receipts RENAME TO expense_parent_decision_receipts'); }
+  });
+
+  it('rechecks debt after an expense is deleted and keeps the request history',async()=>{
+    const request=(await create('300')).json();
+    const listed=await app.inject({url:`/v1/groups/${group}/expenses`,headers:{authorization:'Bearer '+creditor}});
+    const expenseId=listed.json().items[0].id;
+    const deleted=await app.inject({method:'DELETE',url:`/v1/groups/${group}/expenses/${expenseId}`,headers:{authorization:'Bearer '+creditor,'idempotency-key':'delete-before-parent-001'}});
+    expect(deleted.statusCode).toBe(200);
+    expect((await decide(request.id)).json().code).toBe('PAYMENT_EXCEEDS_SUGGESTED_DEBT');
+    expect((await pool.query('SELECT count(*)::int AS count FROM expense_settlements')).rows[0].count).toBe(0);
+    expect((await app.inject({url:`/v1/groups/${group}/parent-payment-requests`,headers:{authorization:'Bearer '+child}})).json().items).toHaveLength(1);
+  });
+
+  it('serializes parent approval against deleting the underlying expense',async()=>{
+    const request=(await create()).json();
+    const listed=await app.inject({url:`/v1/groups/${group}/expenses`,headers:{authorization:'Bearer '+creditor}});
+    const expenseId=listed.json().items[0].id;
+    const [deleted,approved]=await Promise.all([
+      app.inject({method:'DELETE',url:`/v1/groups/${group}/expenses/${expenseId}`,headers:{authorization:'Bearer '+creditor,'idempotency-key':'delete-versus-parent-001'}}),
+      decide(request.id),
+    ]);
+    expect([deleted.statusCode,approved.statusCode].sort()).toEqual([200,409]);
+    const count=(await pool.query('SELECT count(*)::int AS count FROM expense_settlements')).rows[0].count;
+    expect(count).toBe(approved.statusCode===200?1:0);
   });
 });

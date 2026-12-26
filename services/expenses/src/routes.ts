@@ -5,7 +5,7 @@ import { installMembers, memberFor, memberMode } from '../../../packages/member-
 import { checkExpenseDatabase, createExpensePool } from './db.js';
 import { ExpenseError } from './errors.js';
 import { createMembershipClient, type ExpenseMember } from './membership.js';
-import { createExpense, listExpenses } from './repository.js';
+import { createExpense, deleteExpense, editExpense, listExpenses } from './repository.js';
 import {
   confirmSettlement,
   createSettlement,
@@ -154,7 +154,7 @@ export function register(app: FastifyInstance, dependencies: Dependencies = {}) 
       'http://127.0.0.1:5173',
       ...(process.env.MEMBER_WEB_ORIGIN ? [process.env.MEMBER_WEB_ORIGIN] : []),
     ],
-    methods: ['GET', 'POST', 'PUT', 'OPTIONS'],
+    methods: ['GET', 'POST', 'PUT', 'DELETE', 'OPTIONS'],
   });
 
   /** The signed-in user's id, or a 401. */
@@ -423,6 +423,95 @@ export function register(app: FastifyInstance, dependencies: Dependencies = {}) 
         const result = await listExpenses(pool, groupId, Number(limit), cursor, actor);
 
         return reply.header('Cache-Control', 'no-store').send(result);
+      } catch (error) {
+        return failure(reply, error);
+      }
+    },
+  );
+
+  app.put<{ Params: { groupId: string; expenseId: string }; Body: unknown }>(
+    path + '/:expenseId',
+    async (request, reply) => {
+      try {
+        const actorId = await caller(request);
+        const groupId = normalizedId(request.params.groupId);
+        const expenseId = normalizedId(request.params.expenseId);
+
+        noQuery(request);
+        const key = idempotencyKey(request);
+        const { input, shares } = parseExpense(request.body);
+        const actor = await authorize(groupId, actorId);
+
+        const participants = [
+          ...new Set([input.payerId, ...shares.map(share => share.userId)]),
+        ].filter(id => id !== actorId);
+
+        for (let offset = 0; offset < participants.length; offset += 16) {
+          const members = await Promise.all(
+            participants.slice(offset, offset + 16).map(id => authorize(groupId, id)),
+          );
+
+          if (members.some(member => member.currency !== actor.currency)) {
+            throw new ExpenseError(503, 'GROUP_CURRENCY_UNAVAILABLE');
+          }
+
+          if (
+            members.some(
+              member =>
+                member.region !== actor.region || member.organizationId !== actor.organizationId,
+            )
+          ) {
+            throw new ExpenseError(503, 'GROUP_POLICY_CONTEXT_UNAVAILABLE');
+          }
+        }
+
+        if (!pool) throw new ExpenseError(503, 'EXPENSES_UNAVAILABLE');
+
+        const expense = await editExpense(pool, {
+          groupId,
+          expenseId,
+          actorId,
+          role: actor.role,
+          key,
+          input,
+          shares,
+          currency: actor.currency,
+          policyContext: actor,
+        });
+
+        return reply.header('Cache-Control', 'no-store').send(expense);
+      } catch (error) {
+        return failure(reply, error);
+      }
+    },
+  );
+
+  app.delete<{ Params: { groupId: string; expenseId: string }; Body: unknown }>(
+    path + '/:expenseId',
+    async (request, reply) => {
+      try {
+        const actorId = await caller(request);
+        const groupId = normalizedId(request.params.groupId);
+        const expenseId = normalizedId(request.params.expenseId);
+
+        noQuery(request);
+        if (request.body !== undefined) throw new ExpenseError(400, 'INVALID_REQUEST');
+        const key = idempotencyKey(request);
+        const actor = await authorize(groupId, actorId);
+
+        if (!pool) throw new ExpenseError(503, 'EXPENSES_UNAVAILABLE');
+
+        const expense = await deleteExpense(pool, {
+          groupId,
+          expenseId,
+          actorId,
+          role: actor.role,
+          key,
+          currency: actor.currency,
+          policyContext: actor,
+        });
+
+        return reply.header('Cache-Control', 'no-store').send(expense);
       } catch (error) {
         return failure(reply, error);
       }

@@ -103,6 +103,13 @@ current-eligibility adapter and account-suspension check are provisioned and rev
 
 Local membership RPC defaults to loopback:9102. Deployment uses LOCATION_GROUPS_TARGET
 and client ca.pem/key.pem/cert.pem in LOCATION_GROUPS_TLS_DIR (default /run/tls), with mutual TLS.
+The private arrival-validity RPC listens on 9105 and requires mutual TLS.
+`LOCATION_ARRIVAL_TLS_DIR` contains its server key, certificate and trusted CA;
+`LOCATION_ARRIVAL_CHECK_CURRENT_CLIENT_FINGERPRINTS` is the explicit
+comma-separated SHA-256 fingerprint allowlist for `CheckArrivalEventCurrent`.
+An empty allowlist denies every caller; malformed entries prevent startup.
+Configure separate service certificates and rotate by temporarily allowing both
+old and replacement fingerprints before removing the retired fingerprint.
 Direct local browser calls can use CIRCLEUP_LOCAL_TLS_DIR and MEMBER_WEB_ORIGIN matching
 the HTTPS member UI. See the [integration learning guide](../../learning/services/realtime/10-member-screens-and-verification.md).
 

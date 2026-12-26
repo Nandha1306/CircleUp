@@ -1,6 +1,6 @@
 # Parent payment requests
 
-This lesson follows [08 · Expense policy administration](08-policy-administration.md). It adds a student request flow to the existing settlement ledger. A parent approval records a pending settlement from the student to the person owed. The creditor still confirms receipt through the existing settlement route before balances change. No money is moved by this feature.
+This lesson follows [09 · Edit and delete expenses](09-edit-delete.md), which extends the ledger before parent payments are layered on top. A parent approval records a pending settlement from the student to the person owed. The creditor still confirms receipt through the existing settlement route before balances change. No money is moved by this feature.
 
 ## Before and after
 
@@ -57,10 +57,14 @@ Focused verification commands and results are recorded with the task handoff. Ru
 
 ### Local verification for APP-US-033
 
-- `pnpm check`: lint, root/mobile TypeScript, API/RPC contracts, server/web/admin builds passed; 688 tests passed and 271 fixture-dependent tests skipped. On this Windows machine, `OPENSSL_BIN` points to the installed Git OpenSSL executable before running TLS tests.
-- With disposable PostgreSQL URLs set privately, `pnpm exec vitest run tests/parent-payment-requests-db.test.ts tests/parent-payment-api.test.ts tests/parent-payment-guardian-rpc.test.ts tests/member-export-db.test.ts`: all 21 tests passed. These cover simultaneous requests and decisions, exactly one pending settlement, creditor confirmation, cursor/account isolation, withdrawn links, disabled policy, dependency failures, migration readiness and redacted exports.
-- `pnpm expenses:test` with its PostgreSQL fixture enabled: 53 passed, seven skipped. Six event-worker tests require an additional external fixture; one older policy browser test uses its own acceptance flag. The dedicated parent-payment browser check below was run separately.
+- `pnpm check`: lint, root/mobile TypeScript, API/RPC contracts, server/web/admin builds passed; 702 tests passed and 281 fixture-dependent tests skipped. On this Windows machine, `OPENSSL_BIN` points to the installed Git OpenSSL executable before running TLS tests.
+- With disposable PostgreSQL URLs set privately, `pnpm exec vitest run tests/parent-payment-requests-db.test.ts tests/parent-payment-api.test.ts tests/parent-payment-guardian-rpc.test.ts tests/member-export-db.test.ts`: all 23 tests passed. These cover simultaneous requests and decisions, exactly one pending settlement, creditor confirmation, cursor/account isolation, withdrawn links, disabled policy, dependency failures, migration readiness and redacted exports.
+- After integrating release 06487c3, all 104 tests in 14 Expenses, parent-payment and member-export files passed with PostgreSQL, disposable Valkey and policy-browser fixtures enabled; none were skipped in this run. Deleted expenses are excluded from debt, and concurrent expense deletion versus parent approval permits only one action to succeed.
 - Set `APP_US_033_ACCEPTANCE=1` and `NODE_ENV=test`, then run `pnpm local:up`: real local Identity, Groups, Expenses and gateway services plus Chrome passed the student request and Family approval flow. A parent outside the circle could approve only their own request; withdrawal blocked approval; only creditor confirmation changed balances. The browser also verified `INR 1.00`, rather than exposing `100` minor units, and the approved history row. `pnpm local:down` stopped the fixture services afterwards.
 - Android JavaScript export passed (4.3 MB). This verifies compilation, not installation, Android permissions, device networking or physical-phone acceptance.
 
-Physical-phone acceptance and deployed verification with the real Expenses workload certificate remain pending. Configure `EXPENSES_IDENTITY_TARGET`, `EXPENSES_IDENTITY_TLS_DIR` and Identity's `IDENTITY_GUARDIAN_CLIENT_FINGERPRINTS` before deployed acceptance. No commit, push, PR or Tracker spreadsheet update is implied by these local results.
+Physical-phone acceptance and deployed verification with the real Expenses workload certificate remain pending. Configure `EXPENSES_IDENTITY_TARGET`, `EXPENSES_IDENTITY_TLS_DIR` and Identity's `IDENTITY_GUARDIAN_CLIENT_FINGERPRINTS` before deployed acceptance. Mohan authorized committing, pushing and opening the PR after these checks. The Tracker spreadsheet still requires its own update.
+
+The export fixture now waits for database client sockets to close before dropping its own disposable database, avoiding forced-disconnect errors. The host-import regression has a bounded 15-second transform timeout for parallel suite load; invitation-access assertions remain unchanged.
+
+Browser evidence uses synthetic accounts: [student request](images/parent-payment-student.png) and [parent approval](images/parent-payment-parent.png).

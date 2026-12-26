@@ -192,7 +192,7 @@ describe.skipIf(!url)('expense policy HTTP with signed admin sessions', () => {
     context = { region: 'US' };
 
     await pool.query(
-      'TRUNCATE expense_policy_overrides,expense_policy_audit,expense_policy_receipts,expense_parent_decision_receipts,expense_parent_payment_requests,expense_confirmation_receipts,expense_settlements,expense_event_outbox,expense_shares,expenses,expense_ledgers',
+      'TRUNCATE expense_policy_overrides,expense_policy_audit,expense_policy_receipts,expense_parent_decision_receipts,expense_parent_payment_requests,expense_mutation_receipts,expense_confirmation_receipts,expense_settlements,expense_event_outbox,expense_shares,expenses,expense_ledgers',
     );
 
     await pool.query('UPDATE expense_policy SET enabled=true,revision=1');

@@ -1,6 +1,6 @@
 import { describe, expect, it, vi } from 'vitest';
 import { createParentPaymentApi, parentPaymentKey, ParentPaymentError } from '../packages/expenses-ui/parent-payments-api';
-import { formatCurrency, minorAmountText } from '../packages/expenses-ui/form';
+import { formatCurrency, formatInputAmount } from '../packages/expenses-ui/form';
 import type { MemberSessionAccess } from '../packages/member-ui/session';
 
 const userId='aaaaaaaa-0000-4000-8000-000000000001';
@@ -12,8 +12,8 @@ function session(identity:{userId:string;sessionId:string}|undefined={userId,ses
 describe('parent payment API client',()=>{
   it('shows minor units at the selected currency precision without floating point',()=>{
     expect(formatCurrency('100','INR')).toBe('INR 1.00');
-    expect(minorAmountText('100','INR')).toBe('1.00');
-    expect(minorAmountText('12','JPY')).toBe('12');
+    expect(formatInputAmount('100','INR')).toBe('1.00');
+    expect(formatInputAmount('12','JPY')).toBe('12');
   });
   it('sends the approved route, body and stable idempotency header',async()=>{
     const fetch=vi.fn(async()=>new Response(JSON.stringify({id:'request'}),{status:201,headers:{'Content-Type':'application/json'}}));

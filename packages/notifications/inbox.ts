@@ -6,6 +6,7 @@ export type InboxItem = {
   read: boolean;
   createdAt: string;
   groupId?: string;
+  pollId?: string;
 };
 
 export type InboxFilter = 'all' | 'read' | 'unread';

@@ -72,7 +72,7 @@ function PollPanel(props: PollProps) {
         <Action label="Refresh results" disabled={ui.busy} press={ui.refresh} />
       </>}
     </> : <>
-      <Action label="New poll" disabled={ui.busy} press={() => ui.edit(true)} />
+      {!props.readOnly && <Action label="New poll" disabled={ui.busy} press={() => ui.edit(true)} />}
       <Action label="Refresh polls" disabled={ui.loading || ui.busy} press={ui.refresh} />
       {!ui.loading && !ui.error && !ui.items.length && <Text>No polls yet</Text>}
       {ui.items.map(item => <View key={item.id} style={styles.row}>
