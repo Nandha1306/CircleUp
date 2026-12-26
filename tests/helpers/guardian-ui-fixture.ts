@@ -27,6 +27,24 @@ export async function guardianUiFixture(adminUrl: string) {
   const url = new URL(adminUrl);
   url.pathname = '/' + database;
   const pool = new pg.Pool({ connectionString: url.toString(), connectionTimeoutMillis: 5000 });
+  const clientEnds = new Set<Promise<void>>();
+  pool.on('connect', client => {
+    const ended = new Promise<void>(resolve => client.once('end', () => resolve()));
+    clientEnds.add(ended);
+    void ended.then(() => clientEnds.delete(ended));
+  });
+
+  async function closeDatabase() {
+    try {
+      await pool.end();
+      // Pool removal can finish before the underlying client socket emits end.
+      // Wait for our clients instead of force-terminating a closing connection.
+      await Promise.all(clientEnds);
+      await bootstrap.query(`DROP DATABASE ${database}`);
+    } finally {
+      await bootstrap.end();
+    }
+  }
   const mailbox = new Map<string, string>();
   const sessions = new SessionService(new SessionRepository(pool), keys.tokens);
   const registration = new RegistrationService(new PostgresRegistrationRepository(pool), randomBytes(32));
@@ -44,8 +62,7 @@ export async function guardianUiFixture(adminUrl: string) {
       VALUES('region','QT',1,13,90)`);
     register(app, dependencies);
   } catch (error) {
-    await app.close(); await pool.end();
-    await bootstrap.query(`DROP DATABASE ${database} WITH (FORCE)`); await bootstrap.end();
+    try { await app.close(); } finally { await closeDatabase(); }
     throw error;
   }
 
@@ -65,10 +82,11 @@ export async function guardianUiFixture(adminUrl: string) {
       return origin;
     },
     async close() {
-      await app.close(); await pool.end();
-      await bootstrap.query(`DROP DATABASE ${database} WITH (FORCE)`);
-      await bootstrap.end();
-      mailbox.clear();
+      try { await app.close(); }
+      finally {
+        await closeDatabase();
+        mailbox.clear();
+      }
     },
   };
 }
