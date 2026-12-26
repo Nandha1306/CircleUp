@@ -36,6 +36,9 @@ For the newly assigned Location phase, see the
 They are proposals only and do not authorize shared-interface or Teacher
 Tracking implementation.
 
+For the release dependency audit and new disposable Arrival Alerts checks, see
+[Pavi's 26 December integration readiness](pavi-arrival-readiness-2026-12-26.md).
+
 The approved main features and physical-phone acceptance come first. Photo
 delete, folders and CU-074 poll APIs are now in release. CU-075's close API and
 event are approved in the decision record. CU-123, CU-060 and expense stories
