@@ -2,10 +2,12 @@ import type { FastifyInstance, FastifyRequest } from 'fastify';
 import type { Pool } from 'pg';
 import type { EventMembership } from './membership.js';
 import { registerPolls } from './poll-routes.js';
+import { registerPolicies } from './policies.js';
 import type { EventCalls } from './calls.js';
 import { installMembers, memberFor } from '../../../packages/member-auth/requests.js';
 import { EventRepository, type EventInput } from './repository.js';
 import { memberExport } from './export.js';
+import { MemberError } from '../../../packages/member-auth/server.js';
 import { startErasure } from '../../../packages/member-auth/erasure.js';
 import { eraseMember } from './erasure.js';
 import { Ajv } from 'ajv';
@@ -30,7 +32,7 @@ type Params = { groupId: string; eventId: string };
 
 export function readiness(pool: Pool, peer: Peer) {
   return async () => {
-    await Promise.all([peer.ready(), pool.query('SELECT events.source_poll_id FROM events, event_rsvps, event_idempotency, events_policy, event_announce_idempotency, event_announce_outbox, event_reminder_schedule, group_polls, group_poll_options, group_poll_votes, group_poll_receipts, event_event_outbox, poll_closure_deployment LIMIT 0')]);
+    await Promise.all([peer.ready(), pool.query('SELECT events.source_poll_id FROM events, event_rsvps, event_idempotency, events_policy, event_announce_idempotency, event_announce_outbox, event_reminder_schedule, group_polls, group_poll_options, group_poll_votes, group_poll_receipts, event_event_outbox, poll_closure_deployment, events_policy_receipts LIMIT 0')]);
   };
 }
 
@@ -92,11 +94,12 @@ export function register(
       ['call_already_active', [409, 'CALL_ALREADY_ACTIVE']],
       ['idempotency_conflict', [409, 'IDEMPOTENCY_CONFLICT']],
       ['policy_disabled', [403, 'FEATURE_DISABLED']],
+      ['version_conflict', [409, 'VERSION_CONFLICT']],
       ['rate_limited', [429, 'RATE_LIMITED']],
     ]);
     const badRequest = error instanceof Error && 'statusCode' in error &&
       typeof error.statusCode === 'number' && error.statusCode >= 400 && error.statusCode < 500;
-    const [status, code] = known.get(error instanceof Error ? error.message : '') ??
+    const [status, code] = error instanceof MemberError ? [error.status, error.code] : known.get(error instanceof Error ? error.message : '') ??
       (badRequest ? [400, 'INVALID_INPUT'] : [503, 'DEPENDENCY_UNAVAILABLE']);
     return reply.code(status).type('application/problem+json').send({
       type: 'urn:circleup:error:' + status, status, code, title: 'Event request failed', requestId: request.id,
@@ -129,6 +132,7 @@ export function register(
   }
 
   registerPolls(app, pool, authorize);
+  registerPolicies(app, pool);
 
   // Download everything Events stores about this signed-in member.
   app.get('/v1/events/export', async (request, reply) => {
@@ -149,7 +153,7 @@ export function register(
   });
 
   app.post(collection, async (request, reply) => {
-    const { groupId, userId } = await authorize(request);
+    const { groupId, userId, region, organizationId } = await authorize(request);
     const key = request.headers['idempotency-key'];
     const input = request.body;
     if (typeof key !== 'string' || key.length < 16 || key.length > 512 ||
@@ -159,7 +163,7 @@ export function register(
         !validZone(input.timeZone) || !validStart(input.startsAt)) {
       throw Error('invalid_input');
     }
-    const result = await repository.create(groupId, userId, key, input);
+    const result = await repository.create(groupId, userId, key, input, { region, organizationId });
     return reply.code(201).send(result);
   });
 

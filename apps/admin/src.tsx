@@ -20,6 +20,7 @@ createRoot(document.getElementById('root')!).render(
       Media: <Editor key="media" domain="media" />,
       Location: <Editor key="location" domain="location" />,
       Expenses: <Editor key="expenses" domain="expenses" />,
+      Events: <Editor key="events" domain="events" />,
       Audit: <Audit />,
     }}
   />,
