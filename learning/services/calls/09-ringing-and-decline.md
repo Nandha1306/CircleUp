@@ -125,7 +125,7 @@ while the person is in another call.
 | Today | Change it when |
 | --- | --- |
 | Rings only while the web app is open; no missed-call message | push notifications are built (CU-121, CU-138) |
-| The mobile app does not ring | mobile calls are built |
+| The phone rings only while the app is open ([lesson 12](12-mobile-calls.md#ringing-on-every-screen)) | push notifications are connected |
 | If everyone declines, the call still waits until 60 s or until the caller leaves | Groups sends the member count with a membership check |
 | A person or browser that lost access may wait up to 30 s to reconnect | shorter checks are worth the extra load |
 

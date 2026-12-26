@@ -205,6 +205,7 @@ export async function startLocalProviders(
       guardians,
       teachers: new TeacherService(identityPool),
       deletions,
+      pool: identityPool,
       webOrigin,
       adminWebOrigin: options.adminWebOrigin,
       admin: new AdminService(identityPool, sessions, tokens, adminGrantsFile),
