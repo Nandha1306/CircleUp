@@ -33,8 +33,8 @@ class PostgresRegistrationTransaction implements RegistrationTransaction {
   }
 
   /** Read the parent rule's facts on this connection, where the new account is already visible. */
-  lockGuardianFacts(accountId: string) {
-    return new SessionQueries(this.client).lockGuardianFacts(accountId);
+  lockGuardianFacts(accountId: string, now?: Date) {
+    return new SessionQueries(this.client).lockGuardianFacts(accountId, now);
   }
 
   /** Map SQL timestamp/column names to the shared OTP record; do not evaluate the code here. */

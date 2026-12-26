@@ -125,6 +125,33 @@ service CallControlService {
   rpc StartEventCall(StartEventCallRequest) returns (EventCall);
 }
 
+// Pull-based account erasure coordination between Identity and owning services.
+service AccountErasureService {
+  rpc ListErasures(ListErasuresRequest) returns (Erasures);
+  rpc ConfirmErasure(ConfirmErasureRequest) returns (ErasureConfirmed);
+}
+
+message ListErasuresRequest {
+  string service = 1;
+}
+
+message Erasure {
+  string user_id = 1;
+  // Filled only for service "groups" to remove email invitations; empty for all others.
+  string email = 2;
+}
+
+message Erasures {
+  repeated Erasure erasures = 1;
+}
+
+message ConfirmErasureRequest {
+  string service = 1;
+  string user_id = 2;
+}
+
+message ErasureConfirmed {}
+
 message CheckMembershipRequest {
   string group_id = 1;
   string user_id = 2;

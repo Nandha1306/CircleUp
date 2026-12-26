@@ -1,8 +1,8 @@
 # 03 · Download my data
 
-Previous: [02 · Scoped owner policies and conditional snapshots](02-scoped-policy-and-client-flow.md) · [Index](README.md)
+Previous: [02 · Scoped owner policies and conditional snapshots](02-scoped-policy-and-client-flow.md) · [Index](README.md) · Next: [04 · Delete my account](04-delete-my-account.md)
 
-This lesson covers the read-only **Download my data** feature (first part of APP-US-008). Account deletion is planned separately and is not part of this feature.
+This lesson covers the read-only **Download my data** feature (first part of APP-US-008). [Lesson 04](04-delete-my-account.md) covers account deletion.
 
 ## Before and after
 
@@ -167,7 +167,6 @@ Suppose **Ana** (`userA`, `ana@example.test`) is signed in. **Ben** (`userB`, `b
 
 - **Photos are listed, not included.** Only metadata (`id`, `circleId`, `bytes`, `contentType`, `caption`, `status`, `createdAt`) is exported.
 - **No pagination.** Each service returns all matching rows in one response, so a very large account produces a large JSON file and holds it in memory while downloading.
-- **Account deletion is planned, not built.** This task implements only the read-only export part of APP-US-008.
 - **Static OpenAPI contracts and Swagger filters** are updated in [docs v2/openapi.json](../../docs%20v2/openapi.json), [services/media/src/swagger.ts](../../services/media/src/swagger.ts), and [services/events/src/swagger.ts](../../services/events/src/swagger.ts).
 
 ## Files and tests

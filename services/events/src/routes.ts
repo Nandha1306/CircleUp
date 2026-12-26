@@ -6,6 +6,8 @@ import type { EventCalls } from './calls.js';
 import { installMembers, memberFor } from '../../../packages/member-auth/requests.js';
 import { EventRepository, type EventInput } from './repository.js';
 import { memberExport } from './export.js';
+import { startErasure } from '../../../packages/member-auth/erasure.js';
+import { eraseMember } from './erasure.js';
 import { Ajv } from 'ajv';
 import formats from 'ajv-formats';
 import { readFileSync } from 'node:fs';
@@ -71,6 +73,7 @@ export function register(
   const membership = peer;
   const repository = new EventRepository(pool);
   installMembers(app, 'onRequest');
+  startErasure(app, 'events', member => eraseMember(pool, member.userId));
 
   app.setErrorHandler((error, request, reply) => {
     const known = new Map<string, [number, string]>([

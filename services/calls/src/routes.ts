@@ -19,6 +19,8 @@ import { callPolicyRoutes } from './policies.js';
 import { sweep } from './sweeper.js';
 import { webhookPath, webhookRoute } from './webhooks.js';
 import { memberExport } from './export.js';
+import { startErasure } from '../../../packages/member-auth/erasure.js';
+import { eraseMember } from './erasure.js';
 
 const uuid = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
@@ -160,6 +162,9 @@ export function register(app: FastifyInstance, dependencies: CallsDependencies =
     membership.close();
     await pool.end();
   });
+
+  // Registered after the pool's close hook, so it finishes before the pool closes.
+  startErasure(app, 'calls', member => eraseMember(pool, member.userId));
 
   /** Validate the path ids, then confirm membership with Groups before any call work. */
   async function member(request: FastifyRequest, needsFeatures: boolean) {

@@ -103,7 +103,7 @@ export class SessionService implements SessionOperations {
     const response = await this.response(
       session,
       refresh.token,
-      await writer.lockGuardianFacts(account.id),
+      await writer.lockGuardianFacts(account.id, new Date(this.now())),
     );
 
     await writer.createSession(session, refresh.record);
@@ -120,7 +120,12 @@ export class SessionService implements SessionOperations {
       const found = await queries.lockRefresh(digest(token));
       const now = new Date(this.now());
 
-      if (!found || found.session.revokedAt) return undefined;
+      if (!found) return undefined;
+
+      // Refuse refresh with 409 once erasure starts, even if the session was already revoked.
+      await queries.assertNotErasing(found.session.accountId, now);
+
+      if (found.session.revokedAt) return undefined;
 
       // Destructuring gives local names to the two records returned by the repository.
       const { session, refresh } = found;
@@ -139,7 +144,7 @@ export class SessionService implements SessionOperations {
       const response = await this.response(
         session,
         next.token,
-        await queries.guardianFacts(session.accountId),
+        await queries.guardianFacts(session.accountId, now),
       );
 
       // Both writes commit together. An error restores the old generation to its prior state.

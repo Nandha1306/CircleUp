@@ -54,6 +54,7 @@ import { realtimePool, migrateRealtime } from '../../services/realtime/src/event
 import { MemberSession } from '../../packages/member-ui/session.js';
 import { AdminService } from '../../services/identity/src/admin.js';
 import { TeacherService } from '../../services/identity/src/teachers.js';
+import { AccountDeletions } from '../../services/identity/src/deletions.js';
 
 /** Ask the system for a port that is free right now. */
 function freePort(): Promise<number> {
@@ -157,6 +158,7 @@ export async function startLocalProviders(
 
   const sessions = new SessionService(new SessionRepository(identityPool), tokens);
   const guardians = new GuardianService(new GuardianRepository(identityPool));
+  const deletions = new AccountDeletions(identityPool);
   const mailbox = new FakeOtpMailbox();
   const adminGrantsFile = join(tls, 'admin-grants.json');
   writeFileSync(adminGrantsFile, '[]');
@@ -172,6 +174,7 @@ export async function startLocalProviders(
       sessions,
       guardians,
       profiles: new PostgresDisplayNames(identityPool),
+      erasures: deletions,
       credentials: grpc.ServerCredentials.createSsl(
         certificate.read('ca.pem'),
         [
@@ -201,6 +204,7 @@ export async function startLocalProviders(
       sessions,
       guardians,
       teachers: new TeacherService(identityPool),
+      deletions,
       webOrigin,
       adminWebOrigin: options.adminWebOrigin,
       admin: new AdminService(identityPool, sessions, tokens, adminGrantsFile),

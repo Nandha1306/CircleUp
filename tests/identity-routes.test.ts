@@ -17,6 +17,7 @@ function setup(configured = true) {
       verify: vi
         .fn()
         .mockResolvedValue({ accessToken: 'fixture-not-a-jwt', expiresIn: 0, tokenType: 'Bearer' }),
+      confirmCode: vi.fn(),
     },
     delivery: { send: vi.fn().mockResolvedValue(undefined) },
     session: () => ({ accessToken: 'fixture-not-a-jwt', expiresIn: 0, tokenType: 'Bearer' }),

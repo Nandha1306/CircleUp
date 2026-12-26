@@ -17,6 +17,8 @@ import type { DeletionStore } from './deletions.js';
 import type { OutboxDispatcher } from './outbox.js';
 import type { FolderStore } from './folders.js';
 import { memberExport } from './export.js';
+import { startErasure } from '../../../packages/member-auth/erasure.js';
+import { eraseMember } from './erasure.js';
 
 export interface MediaDependencies {
   store: ReservationStore;
@@ -77,6 +79,9 @@ export function register(app: FastifyInstance, dependencies?: MediaDependencies)
   installSnapshotValidators(app);
   // Upload authorization must exist before the upload route buffers image bytes.
   if (memberMode()) installMembers(app, 'onRequest');
+
+  const pool = dependencies?.pool;
+  if (pool) startErasure(app, 'media', member => eraseMember(pool, member.userId));
 
   app.addHook('onRequest', async (request, reply) => {
     if (request.url.split('?')[0] !== '/readyz') return;

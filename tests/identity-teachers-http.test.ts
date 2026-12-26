@@ -24,7 +24,7 @@ function setup(options: { includeAdmin?: boolean; includeTeachers?: boolean } = 
 
   const app = Fastify();
   register(app, {
-    registration: { ready: vi.fn(), issue: vi.fn(), verify: vi.fn() },
+    registration: { ready: vi.fn(), issue: vi.fn(), verify: vi.fn(), confirmCode: vi.fn() },
     sessions: {
       ready: vi.fn(),
       create: vi.fn(),
