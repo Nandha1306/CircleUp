@@ -171,9 +171,11 @@ It allows one user into one room, may send and receive audio and video, and expi
 
 ## Notifications
 
-**Working in the app:** the inbox and notification preferences.
+**Working in the app:** the inbox, notification preferences and browser notices. Notices come from a closed poll, **Notify everyone** on an event, event reminders, arrival alerts and payment reminders. New expenses, confirmed payments and new photos do not create a notice yet.
 
-**Built and tested, but not connected:** the email delivery worker below. On 24 December, no running service publishes the `otp.requested` or `invite.created` events it reads, and no real email provider is set up. Do not say that the demo sends emails.
+**Email:** sign-in codes go through Identity, and become real emails only when a [Brevo key is set](../notifications/08-brevo-email.md#real-emails-on-the-demo-computer).
+
+**Built and tested, but not connected:** the Notifications email delivery worker below. The local app does not start it, so no invitation emails are sent.
 
 **Delivery design:** an event arrives → save a delivery job → a worker sends the email → retry if it fails.
 
