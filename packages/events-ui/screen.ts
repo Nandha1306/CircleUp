@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react';
 import type { MemberSessionAccess } from '../member-ui/session';
-import { buildInput, type EventItem } from './api';
+import { buildInput, defaultReminderMinutes, type EventItem } from './api';
 import { useEvents } from './useEvents';
 
 /** What the web and mobile events screens receive from the group page. */
@@ -15,7 +15,20 @@ export type EventProps = {
 export const choices = ['yes', 'no', 'maybe'] as const;
 export const labels = { yes: 'Yes', no: 'No', maybe: 'Maybe' };
 export const fields = { title: 'Event title', place: 'Place', date: 'Date', time: 'Start time' };
+export const reminderChoices = [
+  { minutes: 60, label: '1 hour before' },
+  { minutes: 15, label: '15 minutes before' },
+  { minutes: 1, label: '1 minute before' },
+  { minutes: 0, label: 'At start' },
+] as const;
 const empty = { title: '', place: '', date: '', time: '' };
+
+/** Toggle an offset; removing the final choice deliberately leaves no reminders. */
+export function toggleReminderSelection(selected: number[], minutes: number): number[] {
+  return selected.includes(minutes)
+    ? selected.filter(value => value !== minutes)
+    : [...selected, minutes].sort((a, b) => b - a);
+}
 
 /** The event start in the viewer's own language and time zone. */
 export function when(event: EventItem) {
@@ -41,6 +54,7 @@ export function useEventScreen(props: EventProps, makeKey: () => string) {
   const events = useEvents({ ...props, makeKey });
   const [editing, setEditing] = useState(false);
   const [draft, setDraft] = useState(empty);
+  const [reminderMinutes, setReminderMinutes] = useState<number[]>([...defaultReminderMinutes]);
   const [validation, setValidation] = useState('');
   const [confirmingNotify, setConfirmingNotify] = useState(false);
 
@@ -51,6 +65,7 @@ export function useEventScreen(props: EventProps, makeKey: () => string) {
   function edit(open: boolean) {
     if (events.error) events.back();
     setDraft(empty);
+    setReminderMinutes([...defaultReminderMinutes]);
     setValidation('');
     setEditing(open);
   }
@@ -61,15 +76,21 @@ export function useEventScreen(props: EventProps, makeKey: () => string) {
     setDraft(previous => ({ ...previous, [field]: value }));
   }
 
+  /** Toggle one supported reminder offset while keeping the draft's other choices. */
+  function toggleReminder(minutes: number) {
+    setReminderMinutes(previous => toggleReminderSelection(previous, minutes));
+  }
+
   /** Validate the draft and create the event; the form closes only if the save worked. */
   async function submit() {
     if (events.busy) return;
 
     try {
-      const input = buildInput(draft);
+      const input = buildInput({ ...draft, reminderMinutes });
 
       if (await events.create(input)) {
         setDraft(empty);
+        setReminderMinutes([...defaultReminderMinutes]);
         setEditing(false);
       }
     } catch (error) {
@@ -99,6 +120,8 @@ export function useEventScreen(props: EventProps, makeKey: () => string) {
     editing,
     edit,
     draft,
+    reminderMinutes,
+    toggleReminder,
     change,
     submit,
     validation,

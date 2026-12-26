@@ -8,6 +8,7 @@ export type EventInput = {
   timeZone: string;
   place: string;
   reminderMinutes?: number[];
+  sourcePollId?: string;
 };
 
 /** An event as the API returns it, with RSVP totals. */
@@ -27,6 +28,7 @@ type EventRow = {
   time_zone: string;
   place: string;
   reminder_minutes: number[];
+  source_poll_id: string | null;
   yes_count: number | string;
   no_count: number | string;
   maybe_count: number | string;
@@ -64,6 +66,7 @@ function encodeEvent(row: EventRow): Event {
       timeZone: row.time_zone,
       place: row.place,
       reminderMinutes: row.reminder_minutes,
+      ...(row.source_poll_id ? { sourcePollId: row.source_poll_id } : {}),
     },
     rsvpCounts: {
       yes: Number(row.yes_count),
@@ -77,7 +80,7 @@ function encodeEvent(row: EventRow): Event {
 const selection = `SELECT e.id, e.organizer_id, e.title,
   to_char(e.starts_at AT TIME ZONE 'UTC', 'YYYY-MM-DD"T"HH24:MI:SS.US"Z"') AS starts_at,
   e.time_zone, e.place,
-  e.reminder_minutes,
+  e.reminder_minutes, e.source_poll_id,
   count(r.user_id) FILTER (WHERE r.choice = 'yes')::int AS yes_count,
   count(r.user_id) FILTER (WHERE r.choice = 'no')::int AS no_count,
   count(r.user_id) FILTER (WHERE r.choice = 'maybe')::int AS maybe_count
@@ -96,7 +99,8 @@ export class EventRepository {
       startsAt: utcStart(input.startsAt),
       timeZone: input.timeZone,
       place: input.place,
-      reminderMinutes: input.reminderMinutes ?? [],
+      reminderMinutes: input.reminderMinutes ?? (input.sourcePollId ? [60] : []),
+      ...(input.sourcePollId ? { sourcePollId: input.sourcePollId.toLowerCase() } : {}),
     };
 
     const requestHash = createHash('sha256')
@@ -112,6 +116,19 @@ export class EventRepository {
       await client.query('SELECT pg_advisory_xact_lock(hashtextextended($1,0))', [
         `events:create:${userId}:${key}`,
       ]);
+
+      if (details.sourcePollId) {
+        // Serialize different members and keys attempting to create from one poll.
+        const poll = await client.query<{ closed_at: string | null; final_result: string | null; winner_option_id: string | null }>(
+          'SELECT closed_at,final_result,winner_option_id FROM group_polls WHERE id=$1 AND group_id=$2 FOR UPDATE',
+          [details.sourcePollId, groupId],
+        );
+        if (!poll.rowCount) throw new Error('poll_not_found');
+        const result = poll.rows[0];
+        if (!result.closed_at || result.final_result !== 'winner' || !result.winner_option_id) {
+          throw new Error('poll_winner_required');
+        }
+      }
 
       const prior = await client.query<{
         request_hash: string;
@@ -139,9 +156,14 @@ export class EventRepository {
         return encodeEvent(result.rows[0]);
       }
 
+      if (details.sourcePollId) {
+        const existing = await client.query('SELECT id FROM events WHERE source_poll_id=$1', [details.sourcePollId]);
+        if (existing.rowCount) throw new Error('poll_event_exists');
+      }
+
       const inserted = await client.query<{ id: string }>(
-        `INSERT INTO events (group_id, organizer_id, title, starts_at, time_zone, place, reminder_minutes)
-         VALUES ($1,$2,$3,$4,$5,$6,$7) RETURNING id`,
+        `INSERT INTO events (group_id, organizer_id, title, starts_at, time_zone, place, reminder_minutes, source_poll_id)
+         VALUES ($1,$2,$3,$4,$5,$6,$7,$8) RETURNING id`,
         [
           groupId,
           userId,
@@ -150,9 +172,17 @@ export class EventRepository {
           details.timeZone,
           details.place,
           details.reminderMinutes,
+          details.sourcePollId ?? null,
         ],
       );
 
+      await client.query(
+        `INSERT INTO event_reminder_schedule(event_id,reminder_minutes,group_id,due_at)
+         SELECT e.id,reminder.minutes,e.group_id,e.starts_at - reminder.minutes * interval '1 minute'
+         FROM events e CROSS JOIN unnest(e.reminder_minutes) AS reminder(minutes)
+         WHERE e.id=$1 ON CONFLICT (event_id,reminder_minutes) DO NOTHING`,
+        [inserted.rows[0].id],
+      );
       await client.query(
         `INSERT INTO event_idempotency (group_id, organizer_id, idempotency_key, request_hash, event_id)
          VALUES ($1,$2,$3,$4,$5)`,

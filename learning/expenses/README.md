@@ -10,3 +10,7 @@ Read these in order.
 6. [Expense screens](06-expense-screens.md)
 7. [Expense event publisher](07-event-publisher.md)
 8. [Expense policy administration](08-policy-administration.md)
+9. [Edit and delete expenses](09-edit-delete.md)
+10. [Payment reminders](10-payment-reminders.md)
+11. [Teacher splits](11-teacher-splits.md)
+12. [Parent payment requests](12-parent-payment-requests.md)

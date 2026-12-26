@@ -1,4 +1,4 @@
-import React, { useEffect, useMemo, useState, type ComponentType } from 'react';
+import React, { useEffect, useMemo, useState, type ComponentType, type ReactNode } from 'react';
 import type { MemberSessionAccess } from '../member-ui/session';
 import {
   ClassesApiError,
@@ -21,6 +21,7 @@ export function Classes({
   Button,
   Line,
   embedded = false,
+  renderSplit,
 }: {
   origin: string;
   session: MemberSessionAccess;
@@ -29,6 +30,7 @@ export function Classes({
   Line: ComponentType<{ text: string }>;
   /** Hide the screen completely when embedded below another view for non-teachers. */
   embedded?: boolean;
+  renderSplit?: (groupId: string) => ReactNode;
 }) {
   const api = useMemo(() => createClassesApi({ origin, session }), [origin, session]);
   const [classes, setClasses] = useState<SchoolClass[]>();
@@ -115,6 +117,7 @@ export function Classes({
             <Line
               text={`${schoolClass.name} · Joined ${joinedCount} of ${schoolClass.students.length}`}
             />
+            {renderSplit?.(schoolClass.id)}
             {schoolClass.students.map(student => {
               const key = `${schoolClass.id}:${student.email}`;
               const generatedLink = links[key];

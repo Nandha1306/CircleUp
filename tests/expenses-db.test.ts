@@ -49,7 +49,7 @@ describe.skipIf(!url)('expenses PostgreSQL and HTTP', () => {
   });
 
   beforeEach(async () => {
-    await pool.query('TRUNCATE expense_confirmation_receipts, expense_settlements, expense_event_outbox, expense_shares, expenses, expense_ledgers');
+    await pool.query('TRUNCATE expense_parent_decision_receipts,expense_parent_payment_requests,expense_mutation_receipts, expense_payment_reminders, expense_confirmation_receipts, expense_settlements, expense_event_outbox, expense_shares, expenses, expense_ledgers');
     await pool.query('UPDATE expense_policy SET enabled=true');
     members.clear();
     calls.length = 0;
@@ -187,5 +187,142 @@ describe.skipIf(!url)('expenses PostgreSQL and HTTP', () => {
     await expect(pool.query('UPDATE expense_shares SET amount_minor=0 WHERE expense_id=$1', [expense.id]))
       .rejects.toThrow();
     expect((await list()).json().items[0].shares).toEqual(expense.shares);
+  });
+
+  it('allows creator or owner to edit idempotently and rejects other members', async () => {
+    const created = (await post()).json();
+    expect(created).toMatchObject({ actorId: actor, deletedAt: null, locked: false });
+
+    const editBody = {
+      description: 'Dinner', payerId: actor, totalMinor: '2000',
+      split: { mode: 'equal', userIds: [actor, third] },
+    };
+    const edit = (key: string, payload: unknown = editBody, auth = 'Bearer test') =>
+      app.inject({
+        method: 'PUT',
+        url: `/v1/groups/${group}/expenses/${created.id}`,
+        headers: { authorization: auth, 'idempotency-key': key },
+        payload: payload as object,
+      });
+
+    // Creator edits successfully and replays idempotently.
+    const first = await edit('edit-key-000000001');
+    expect(first.statusCode).toBe(200);
+    const updated = first.json();
+    expect(updated).toMatchObject({
+      id: created.id,
+      actorId: actor,
+      description: 'Dinner',
+      payerId: actor,
+      totalMinor: '2000',
+      deletedAt: null,
+      locked: false,
+    });
+    expect(updated.shares).toEqual([
+      { userId: actor, amountMinor: '1000' },
+      { userId: third, amountMinor: '1000' },
+    ]);
+
+    const replay = await edit('edit-key-000000001');
+    expect(replay.statusCode).toBe(200);
+    expect(replay.json()).toEqual(updated);
+
+    // Same key with different payload conflicts.
+    expect((await edit('edit-key-000000001', { ...editBody, description: 'Other' })).statusCode).toBe(409);
+
+    // Non-creator member (role 1) is denied.
+    await pool.query('UPDATE expenses SET actor_id=$2 WHERE id=$1', [created.id, payer]);
+    members.set(group + ':' + actor, { ...baseMember, role: 1 });
+    expect((await edit('edit-key-000000002')).statusCode).toBe(403);
+
+    // Circle owner (role 2) is allowed to edit another member's expense.
+    members.set(group + ':' + actor, { ...baseMember, role: 2 });
+    const ownerEdit = await edit('edit-key-000000003', { ...editBody, description: 'Owner fixed' });
+    expect(ownerEdit.statusCode).toBe(200);
+    expect(ownerEdit.json().description).toBe('Owner fixed');
+  });
+
+  it('soft-deletes while keeping history and excluding deleted expenses from balances', async () => {
+    const created = (await post()).json();
+    const del = (key: string) =>
+      app.inject({
+        method: 'DELETE',
+        url: `/v1/groups/${group}/expenses/${created.id}`,
+        headers: { authorization: 'Bearer test', 'idempotency-key': key },
+      });
+
+    const first = await del('del-key-0000000001');
+    expect(first.statusCode).toBe(200);
+    expect(first.json().deletedAt).toBeTruthy();
+
+    // Idempotent replay succeeds.
+    expect((await del('del-key-0000000001')).statusCode).toBe(200);
+
+    // New delete or edit key on a deleted expense returns 409 EXPENSE_DELETED.
+    const repeat = await del('del-key-0000000002');
+    expect(repeat.statusCode).toBe(409);
+    expect(repeat.json().code).toBe('EXPENSE_DELETED');
+    const editDeleted = await app.inject({
+      method: 'PUT',
+      url: `/v1/groups/${group}/expenses/${created.id}`,
+      headers: { authorization: 'Bearer test', 'idempotency-key': 'edit-del-00000001' },
+      payload: body,
+    });
+    expect(editDeleted.statusCode).toBe(409);
+    expect(editDeleted.json().code).toBe('EXPENSE_DELETED');
+
+    // History still includes the deleted expense; balances exclude it.
+    const history = (await list()).json().items;
+    expect(history).toHaveLength(1);
+    expect(history[0].deletedAt).toBeTruthy();
+    const balances = (await app.inject({
+      method: 'GET',
+      url: `/v1/groups/${group}/balances`,
+      headers: { authorization: 'Bearer test' },
+    })).json();
+    expect(balances.balances).toEqual([]);
+  });
+
+  it('locks expenses once a later pending or confirmed settlement exists in the circle', async () => {
+    const created = (await post()).json();
+
+    // Create a pending settlement after the expense.
+    const settlement = await app.inject({
+      method: 'POST',
+      url: `/v1/groups/${group}/settlements`,
+      headers: { authorization: 'Bearer test', 'idempotency-key': 'settle-lock-000001' },
+      payload: { toUserId: payer, amountMinor: '100' },
+    });
+    expect(settlement.statusCode).toBe(201);
+
+    // Listing marks the expense as locked.
+    expect((await list()).json().items[0].locked).toBe(true);
+
+    const editLocked = await app.inject({
+      method: 'PUT',
+      url: `/v1/groups/${group}/expenses/${created.id}`,
+      headers: { authorization: 'Bearer test', 'idempotency-key': 'edit-locked-000001' },
+      payload: body,
+    });
+    expect(editLocked.statusCode).toBe(409);
+    expect(editLocked.json().code).toBe('EXPENSE_LOCKED');
+
+    const delLocked = await app.inject({
+      method: 'DELETE',
+      url: `/v1/groups/${group}/expenses/${created.id}`,
+      headers: { authorization: 'Bearer test', 'idempotency-key': 'del-locked-0000001' },
+    });
+    expect(delLocked.statusCode).toBe(409);
+    expect(delLocked.json().code).toBe('EXPENSE_LOCKED');
+
+    // A newer expense created after the settlement is NOT locked by that earlier settlement.
+    const newer = (await post('newer-expense-key-01')).json();
+    expect(newer.locked).toBe(false);
+    const newerDel = await app.inject({
+      method: 'DELETE',
+      url: `/v1/groups/${group}/expenses/${newer.id}`,
+      headers: { authorization: 'Bearer test', 'idempotency-key': 'del-newer-00000001' },
+    });
+    expect(newerDel.statusCode).toBe(200);
   });
 });

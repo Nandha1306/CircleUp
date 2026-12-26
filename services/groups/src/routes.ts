@@ -9,6 +9,7 @@ import { memberExport } from './export.js';
 import { startErasure } from '../../../packages/member-auth/erasure.js';
 import { eraseMember } from './erasure.js';
 import { actor, registerActions } from './actions.js';
+import { registerAdminGroupRoutes } from './admin-groups.js';
 import { installMembers, memberMode } from '../../../packages/member-auth/requests.js';
 import { producerEnabled } from '../../../packages/events/producer.js';
 
@@ -59,13 +60,19 @@ export function register(app: FastifyInstance) {
     exposedHeaders: ['ETag'],
   });
 
-  // Every /v1 request needs a caller.
+  // Every non-admin /v1 request needs a caller.
   app.addHook('preHandler', async (request, reply) => {
-    if (request.url.startsWith('/v1/') && request.method !== 'OPTIONS' && !actor(request)) {
+    if (
+      request.url.startsWith('/v1/') &&
+      !request.url.startsWith('/v1/admin/') &&
+      request.method !== 'OPTIONS' &&
+      !actor(request)
+    ) {
       return reply.code(401).send();
     }
   });
 
+  registerAdminGroupRoutes(app);
   registerActions(app);
   startErasure(app, 'groups', member => eraseMember(getPool(), member.userId, member.email));
 

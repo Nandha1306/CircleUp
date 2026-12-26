@@ -21,12 +21,16 @@ export type ExpenseInput = {
 /** A saved expense as the service returns it. */
 export type Expense = {
   id: string;
+  actorId?: string;
   description: string;
   payerId: string;
   totalMinor: string;
   currency: string;
   shares: Share[];
   createdAt: string;
+  updatedAt?: string;
+  deletedAt?: string | null;
+  locked?: boolean;
 };
 
 /** Money that should move from one member to another. */
@@ -52,19 +56,27 @@ export type ExpensePage = { items: Expense[]; nextCursor?: string };
 export type SettlementPage = { items: Settlement[]; nextCursor?: string };
 
 /** The server calls the expenses controller needs. */
+export type PaymentReminder = { id: string; recipientId: string; createdAt: string; nextAllowedAt: string };
+
 export interface ExpenseApi {
+  remind(recipientId: string, key: string, signal: AbortSignal): Promise<PaymentReminder>;
   balances(signal: AbortSignal): Promise<Balances>;
   list(cursor: string | undefined, signal: AbortSignal): Promise<ExpensePage>;
   settlements(cursor: string | undefined, signal: AbortSignal): Promise<SettlementPage>;
   confirm(id: string, key: string, signal: AbortSignal): Promise<Settlement>;
   create(input: ExpenseInput, key: string, signal: AbortSignal): Promise<Expense>;
+  edit(id: string, input: ExpenseInput, key: string, signal: AbortSignal): Promise<Expense>;
+  remove(id: string, key: string, signal: AbortSignal): Promise<Expense>;
   settle(input: SettlementInput, key: string, signal: AbortSignal): Promise<Settlement>;
 }
 
-/** A failed expense request; only the HTTP status is kept. */
+/** A failed expense request; only the HTTP status and public error code are kept. */
 export class ExpenseRequestError extends Error {
-  /** Keep the HTTP status so the controller can decide what to do. */
-  constructor(readonly status: number) {
+  /** Keep the HTTP status and optional code so the controller can decide what to do. */
+  constructor(
+    readonly status: number,
+    readonly code?: string,
+  ) {
     super('Expense request failed');
   }
 }

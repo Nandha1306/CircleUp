@@ -24,6 +24,7 @@ export async function migrateDomain(pool: Pool, source: DomainProducer): Promise
         : {
             1: 'SELECT s.id,p.position,r.fingerprint,a.settings,o.payload FROM location_shares s,location_pins p,location_requests r,location_audit a,location_outbox o LIMIT 0',
             3: 'SELECT id,lease_token,next_attempt_at FROM location_event_outbox LIMIT 0',
+            5: 'SELECT share_id,group_id,owner_id,pin_id,destination,event_id FROM location_arrival_alerts LIMIT 0',
           };
 
   const markers =
@@ -36,7 +37,7 @@ export async function migrateDomain(pool: Pool, source: DomainProducer): Promise
         }
       : source === 'calls'
         ? {}
-        : { 1: 'location_shares', 3: 'location_event_outbox' };
+        : { 1: 'location_shares', 3: 'location_event_outbox', 5: 'location_arrival_alerts' };
 
   const client = await pool.connect();
 

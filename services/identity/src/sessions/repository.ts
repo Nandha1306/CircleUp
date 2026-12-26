@@ -2,8 +2,8 @@
 import type { Pool, PoolClient } from 'pg';
 import { randomUUID } from 'node:crypto';
 import { enqueueRevocation } from '../events/repository.js';
-import type { GuardianFacts } from '../guardians/rules.js';
 import { IdentityError } from '../registration/errors.js';
+import type { GuardianFacts } from '../guardians/rules.js';
 import type { RefreshRecord, SessionRecord, SessionWriter } from './types.js';
 
 /** A refresh credential with its login, both read under lock. */
@@ -51,7 +51,12 @@ export class SessionQueries implements SessionWriter {
 
   /** Hold the account so a parent cannot withdraw between this read and the new login's commit. */
   async lockGuardianFacts(accountId: string, now: Date = new Date()): Promise<GuardianFacts> {
-    await this.client.query('SELECT id FROM identity.accounts WHERE id=$1 FOR SHARE', [accountId]);
+    // Suspension locks the same row before revoking every session. A login
+    // must either commit before that sweep or see the suspended account.
+    const active = await this.client.query(
+      'SELECT id FROM identity.accounts WHERE id=$1 AND NOT suspended FOR SHARE', [accountId],
+    );
+    if (!active.rowCount) throw new IdentityError(403, 'ACCESS_DENIED', 'Sign-in unavailable');
     // A separate statement sees changes committed while the lock was waiting.
     return this.guardianFacts(accountId, now);
   }
@@ -111,7 +116,7 @@ export class SessionQueries implements SessionWriter {
        FROM identity.sessions s
        JOIN identity.refresh_credentials r ON r.session_id=s.id
        JOIN identity.accounts a ON a.id=s.account_id
-       WHERE r.digest=$1 FOR UPDATE OF s`,
+       WHERE r.digest=$1 AND NOT a.suspended FOR UPDATE OF s`,
         [digest],
       )
     ).rows[0];
@@ -176,6 +181,7 @@ export class SessionRepository {
     await this.pool.query('SELECT digest FROM identity.refresh_credentials LIMIT 0');
     await this.pool.query('SELECT id FROM identity.event_outbox LIMIT 0');
     await this.pool.query('SELECT id FROM identity.guardian_links LIMIT 0');
+    await this.pool.query('SELECT suspended FROM identity.accounts LIMIT 0');
   }
 
   /** Read current family state so a valid JWT signature cannot bypass logout/replay revocation. */
@@ -185,7 +191,7 @@ export class SessionRepository {
         `SELECT s.id,s.account_id AS "accountId",a.email,
               s.expires_at AS "expiresAt",s.revoked_at AS "revokedAt"
        FROM identity.sessions s JOIN identity.accounts a ON a.id=s.account_id
-       WHERE s.id=$1`,
+       WHERE s.id=$1 AND NOT a.suspended`,
         [sessionId],
       )
     ).rows[0];

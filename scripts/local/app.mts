@@ -1,5 +1,9 @@
 import { EventAnnouncementOutbox } from '../../services/events/src/outbox';
 import { AnnouncementConsumer } from '../../services/notifications/src/announcements';
+import { PollInboxConsumer } from '../../services/notifications/src/poll-inbox';
+import { EligibleMembersGrpc } from '../../services/notifications/src/eligible-members-grpc';
+import { PaymentReminderConsumer } from '../../services/notifications/src/payment-reminders';
+import { ReminderMembership } from '../../services/notifications/src/reminder-membership';
 import { execFileSync } from 'node:child_process';
 import { randomBytes, randomUUID } from 'node:crypto';
 import { mkdirSync, readFileSync, readdirSync, writeFileSync } from 'node:fs';
@@ -305,21 +309,33 @@ const consumer = new RevocationConsumer(
 const expensePublisherPool = createExpensePool();
 const expenseEvents = new EventStream(process.env.EVENTS_VALKEY_URL!, 'expenses.events');
 const expensePublisher = new ProducerOutbox(expensePublisherPool, 'expenses');
+const reminderMembership = new ReminderMembership(
+  'localhost:' + providers.membershipPort,
+  providers.memberTls,
+);
+await reminderMembership.ready();
+const paymentReminders = new PaymentReminderConsumer(
+  process.env.EVENTS_VALKEY_URL!,
+  (groupId, senderId, recipientId) => reminderMembership.canDeliver(groupId, senderId, recipientId),
+);
 const pollEvents = new EventStream(process.env.EVENTS_VALKEY_URL!, 'events.events');
 const pollPublisher = new ProducerOutbox(eventPool, 'events');
-// Local demo sessions can use the member-only Groups roster. Never put a
-// bearer token in the stream or use this fixture as a deployment credential.
-const rosterSessions = new Map<string, () => Awaited<ReturnType<typeof providers.nativeLogin>>>();
 const announcements = new EventStream(process.env.EVENTS_VALKEY_URL!, 'events.events');
 const announcementOutbox = new EventAnnouncementOutbox(eventPool);
-const inbox = new AnnouncementConsumer(process.env.EVENTS_VALKEY_URL!, async groupId => {
-  const session = rosterSessions.get(groupId)?.();
-  if (!session) throw Error('No local roster session');
-  const result = await providers.api(session, urls.groups, '/v1/groups/' + groupId + '/members');
-  if (result.status !== 200) throw Error('Groups roster unavailable');
-  return result.body.items.map((member: { userId: string }) => member.userId);
+const eligibleMembers = new EligibleMembersGrpc({
+  address: 'localhost:' + providers.membershipPort,
+  caPath: join(providers.notificationTls, 'ca.pem'),
+  certPath: join(providers.notificationTls, 'cert.pem'),
+  keyPath: join(providers.notificationTls, 'key.pem'),
 });
-let rosterReady = false;
+await eligibleMembers.ready();
+const eventMembers = { currentMembers: (groupId: string) => eligibleMembers.currentMembers(groupId) };
+const inbox = new AnnouncementConsumer(
+  process.env.EVENTS_VALKEY_URL!,
+  groupId => eventMembers.currentMembers(groupId),
+  data => announcementOutbox.canDeliverReminder(data),
+);
+const pollInbox = new PollInboxConsumer(process.env.EVENTS_VALKEY_URL!, groupId => eligibleMembers.currentMembers(groupId));
 let workerStatus = 'running';
 
 expensePublisherPool.on('error', () => {
@@ -340,6 +356,7 @@ const worker = (async () => {
       await expensePublisher.ready();
       await expenseEvents.ready();
       await expensePublisher.tick(body => expenseEvents.publish(body));
+      await paymentReminders.tick();
       await closeDuePolls(eventPool);
       await pollPublisher.ready();
       await pollEvents.ready();
@@ -350,12 +367,13 @@ const worker = (async () => {
         await uploads.cleanupExpired();
       }
 
+      await announcementOutbox.scheduleReminders();
       await announcementOutbox.tick(async body => {
         await announcements.ready();
         await announcements.publish(body);
       });
-      // Reclaimed announcements can be waiting before demo login is ready.
-      if (rosterReady) await inbox.tick();
+      await inbox.tick();
+      await pollInbox.tick();
       workerStatus = 'running';
     } catch {
       workerStatus = 'retrying a dependency';
@@ -384,23 +402,39 @@ const authenticator = new TOTP({ secret });
 
 try {
   const members = [];
-  for (const account of accounts) members.push(await providers.nativeLogin(account.email));
+  for (const account of accounts) {
+    const member = await providers.nativeLogin(account.email, { displayName: account.name });
+    // Reserved fixtures can already exist in the persistent local database.
+    await member.profile(account.name);
+    members.push(member);
+  }
   const owner = members[0];
-
   writeFileSync(
     providers.adminGrantsFile,
     JSON.stringify([
       {
         accountId: owner.identity!.userId,
         secret: secret.base32,
-        grants: ['identity', 'groups', 'location', 'media', 'calls', 'expenses'].map(domain => ({
+        grants: [
+          'identity',
+          'groups',
+          'location',
+          'media',
+          'calls',
+          'expenses',
+          ...(process.env.NODE_ENV === 'test' && process.env.ADMIN_USERS_DEMO === '1'
+            ? ['users.read', 'users.moderate']
+            : []),
+          ...(process.env.ADMIN_GROUPS_DEMO === '1'
+            ? ['groups.read', 'groups.moderate']
+            : []),
+        ].map(domain => ({
           domain,
           type: 'global',
         })),
       },
     ]),
   );
-
   const listed = await providers.api(owner, urls.groups, '/v1/groups');
   let circle = listed.body.items.find((item: { name: string }) => item.name === 'CircleUp demo');
   if (!circle)
@@ -431,7 +465,6 @@ try {
 
     if (joined.status !== 204) throw new Error('Local demo join failed');
   }
-  rosterSessions.set(circle.id, () => owner);
   // This reserved fixture admin is reprovisioned before any browser listener starts.
   await providers.identityPool.query('DELETE FROM identity.admin_mfa_state WHERE account_id=$1', [
     owner.identity!.userId,
@@ -565,14 +598,6 @@ await providers.identityPool.query(
   [accounts.map(account => account.email)],
 );
 
-// Exercise a real rotation after restoring the default transport in acceptance runs.
-if (process.env.CU058_ACCEPTANCE === '1' || process.env.CU059_CHECK_ROSTER_REFRESH === '1') {
-  const getOwner = rosterSessions.values().next().value;
-  if (!getOwner) throw Error('Missing local roster session');
-  await getOwner().refresh();
-  console.log('CU-059 local roster session refreshed after bootstrap');
-}
-rosterReady = true;
 providers.mailbox.clear();
 
 const proxy = {
@@ -650,9 +675,11 @@ async function close() {
   stopped = true;
   await worker;
   expenseEvents.close();
+  paymentReminders.close();
+  reminderMembership.close();
   pollEvents.close();
   await expensePublisherPool.end();
-  announcements.close(); inbox.close();
+  announcements.close(); inbox.close(); pollInbox.close(); eligibleMembers.close();
   await Promise.all([web.close(), admin.close()]);
   await new Promise<void>(resolve => dashboard.close(() => resolve()));
   relay.close();
@@ -672,10 +699,56 @@ for (const signal of ['SIGINT', 'SIGTERM'] as const)
     void close().then(() => process.exit(0));
   });
 
-if (process.env.CU075_ACCEPTANCE === '1') {
+if (process.env.APP_US_033_ACCEPTANCE === '1') {
+  const acceptanceExpenses = createExpensePool();
+  try {
+    const { verifyParentPayments } = await import('../../tests/acceptance/parent-payment-live');
+    await verifyParentPayments(providers, gateway.origin, acceptanceExpenses);
+  } finally {
+    await acceptanceExpenses.end();
+    await close();
+  }
+} else if (process.env.APP_US_032_ACCEPTANCE === '1') {
+  try {
+    const { verifyExpenseEditDelete } = await import('../../tests/acceptance/expense-edit-delete-live');
+    await verifyExpenseEditDelete(providers, gateway.origin);
+  } finally {
+    await close();
+  }
+} else if (process.env.APP_US_035_ACCEPTANCE === '1') {
+  try {
+    const { verifyPaymentReminders } = await import('../../tests/acceptance/payment-reminders-live');
+    await verifyPaymentReminders(providers, gateway.origin, notificationPool);
+  } finally {
+    await close();
+  }
+} else if (process.env.APP_US_034_ACCEPTANCE === '1') {
+  const acceptanceExpenses = createExpensePool();
+  try {
+    const { verifyTeacherSplits } = await import('../../tests/acceptance/teacher-splits-live');
+    await verifyTeacherSplits(providers, gateway.origin, acceptanceExpenses);
+  } finally {
+    await acceptanceExpenses.end();
+    await close();
+  }
+} else if (process.env.CU060_ACCEPTANCE === '1') {
+  try {
+    const { verifyPollWinner } = await import('../../tests/acceptance/poll-winner-live');
+    await verifyPollWinner(providers, gateway.origin, eventPool);
+  } finally {
+    await close();
+  }
+} else if (process.env.CU075_ACCEPTANCE === '1') {
   try {
     const { verifyPollClosing } = await import('../../tests/acceptance/poll-closing-live');
     await verifyPollClosing(providers, gateway.origin, eventUrl, eventPool);
+  } finally {
+    await close();
+  }
+} else if (process.env.CU075_INBOX_ACCEPTANCE === '1') {
+  try {
+    const { verifyPollInbox } = await import('../../tests/acceptance/poll-inbox-live');
+    await verifyPollInbox(providers, gateway.origin);
   } finally {
     await close();
   }
@@ -703,7 +776,15 @@ if (process.env.CU075_ACCEPTANCE === '1') {
 } else if (process.env.CU058_ACCEPTANCE === '1') {
   try {
     const { verifyEvents } = await import('../../tests/acceptance/events-live');
-    await verifyEvents(providers, gateway.origin, eventUrl, rosterSessions);
+    await verifyEvents(providers, gateway.origin, eventUrl, eventMembers);
+  } finally {
+    await close();
+  }
+}
+if (process.env.NODE_ENV === 'test' && process.env.ADMIN_USERS_ACCEPTANCE === '1') {
+  try {
+    const { verifyAdminUsers } = await import('../../tests/acceptance/admin-users-live');
+    await verifyAdminUsers(providers, gateway.origin);
   } finally {
     await close();
   }

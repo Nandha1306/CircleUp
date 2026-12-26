@@ -2,6 +2,7 @@
   "expo": {
     "name": "CircleUp",
     "slug": "circleup",
+    "icon": "./assets/icon.png",
     "platforms": [
       "android",
       "ios"
@@ -18,6 +19,14 @@
         }
       ],
       "expo-sharing",
+      [
+        "expo-splash-screen",
+        {
+          "image": "./assets/splash-icon.png",
+          "imageWidth": 160,
+          "backgroundColor": "#f5efe5"
+        }
+      ],
       "@livekit/react-native-expo-plugin",
       "@config-plugins/react-native-webrtc",
       [
@@ -30,6 +39,11 @@
       ]
     ],
     "android": {
+      "adaptiveIcon": {
+        "foregroundImage": "./assets/adaptive-icon.png",
+        "monochromeImage": "./assets/monochrome-icon.png",
+        "backgroundColor": "#f5efe5"
+      },
       "permissions": [
         "POST_NOTIFICATIONS"
       ]

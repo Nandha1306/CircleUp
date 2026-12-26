@@ -23,9 +23,11 @@ export interface EligibilityListenerOptions {
   localTest?: boolean;
   sessions?: { active(userId: string, sessionId: string): Promise<boolean> };
   sessionClientFingerprints?: string[];
+  guardianClientFingerprints?: string[];
   guardians?: {
     isGuardian(guardianId: string, childId: string): Promise<boolean>;
     children(guardianId: string): Promise<{ id: string; displayName: string }[]>;
+    parents?(childId: string): Promise<{ id: string; displayName: string }[]>;
   };
   profiles?: {
     displayNames(userIds: string[]): Promise<{ id: string; displayName: string }[]>;
@@ -62,6 +64,13 @@ export async function startEligibility(
   ) {
     throw new Error('Invalid session workload fingerprint');
   }
+  if (
+    options.guardianClientFingerprints?.some(
+      value => !/^([0-9A-F]{2}:){31}[0-9A-F]{2}$/i.test(value),
+    )
+  ) {
+    throw new Error('Invalid guardian workload fingerprint');
+  }
 
   /** Allow only the owner services that were given permission to ask about accounts. */
   function knownService(
@@ -80,9 +89,10 @@ export async function startEligibility(
     valid: (request: T) => boolean,
     answer: (request: T) => Promise<object>,
     unavailable: string,
+    authorized = knownService,
   ) {
     return async (call: grpc.ServerUnaryCall<T, unknown>, done: grpc.sendUnaryData<unknown>) => {
-      if (!knownService(call)) {
+      if (!authorized(call)) {
         done({ code: grpc.status.PERMISSION_DENIED, message: 'Service is not authorized' });
         return;
       }
@@ -102,8 +112,20 @@ export async function startEligibility(
     };
   }
 
+  /** Additional Expenses credentials grant access only to the guardian service. */
+  function guardianAuthorized(
+    call: Pick<grpc.ServerUnaryCall<unknown, unknown>, 'getAuthContext'>,
+  ) {
+    if (knownService(call)) return true;
+    const auth = call.getAuthContext();
+    return auth.transportSecurityType === 'ssl' &&
+      (options.guardianClientFingerprints ?? []).some(
+        value => value.toUpperCase() === auth.sslPeerCertificate?.fingerprint256,
+      );
+  }
+
   /** Accept only UUID text, so nothing else reaches a database query. */
-  const isId = (id: string) => /^[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}$/i.test(id);
+  const isId = (id: string) => id.length === 36 && /^[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}$/i.test(id);
 
   if (options.guardians) {
     const definition = loadSync('docs v2/internal.proto')[
@@ -120,6 +142,7 @@ export async function startEligibility(
           active: await guardians.isGuardian(request.guardianId, request.childId),
         }),
         'Guardianship unavailable',
+        guardianAuthorized,
       ),
 
       // Teens this adult currently supervises.
@@ -127,6 +150,15 @@ export async function startEligibility(
         request => isId(request.guardianId),
         async request => ({ children: await guardians.children(request.guardianId) }),
         'Guardianship unavailable',
+      ),
+      ListParents: guarded<{ childId: string }>(
+        request => isId(request.childId),
+        async request => {
+          if (!guardians.parents) throw new Error('Parent lookup unavailable');
+          return { parents: await guardians.parents(request.childId) };
+        },
+        'Guardianship unavailable',
+        guardianAuthorized,
       ),
     });
   }

@@ -1,0 +1,551 @@
+{
+  "task": "CU-127",
+  "status": "Partially implemented",
+  "branch": "test/cu-127-client-regression",
+  "release": "310e856",
+  "date": "2026-12-26",
+  "physicalPhone": false,
+  "coverage": "Six merged expense/poll gateway-browser flows at 320, 390 and 1280 CSS pixels",
+  "cases": [
+    {
+      "task": "APP-US-032",
+      "width": 320,
+      "attempts": 1,
+      "initialStatus": "passed",
+      "finalStatus": "passed"
+    },
+    {
+      "task": "APP-US-032",
+      "width": 390,
+      "attempts": 1,
+      "initialStatus": "passed",
+      "finalStatus": "passed"
+    },
+    {
+      "task": "APP-US-032",
+      "width": 1280,
+      "attempts": 1,
+      "initialStatus": "passed",
+      "finalStatus": "passed"
+    },
+    {
+      "task": "APP-US-035",
+      "width": 320,
+      "attempts": 1,
+      "initialStatus": "passed",
+      "finalStatus": "passed"
+    },
+    {
+      "task": "APP-US-035",
+      "width": 390,
+      "attempts": 1,
+      "initialStatus": "passed",
+      "finalStatus": "passed"
+    },
+    {
+      "task": "APP-US-035",
+      "width": 1280,
+      "attempts": 3,
+      "initialStatus": "failed",
+      "finalStatus": "passed"
+    },
+    {
+      "task": "APP-US-034",
+      "width": 320,
+      "attempts": 1,
+      "initialStatus": "passed",
+      "finalStatus": "passed"
+    },
+    {
+      "task": "APP-US-034",
+      "width": 390,
+      "attempts": 1,
+      "initialStatus": "passed",
+      "finalStatus": "passed"
+    },
+    {
+      "task": "APP-US-034",
+      "width": 1280,
+      "attempts": 1,
+      "initialStatus": "passed",
+      "finalStatus": "passed"
+    },
+    {
+      "task": "APP-US-033",
+      "width": 320,
+      "attempts": 1,
+      "initialStatus": "passed",
+      "finalStatus": "passed"
+    },
+    {
+      "task": "APP-US-033",
+      "width": 390,
+      "attempts": 1,
+      "initialStatus": "passed",
+      "finalStatus": "passed"
+    },
+    {
+      "task": "APP-US-033",
+      "width": 1280,
+      "attempts": 1,
+      "initialStatus": "passed",
+      "finalStatus": "passed"
+    },
+    {
+      "task": "CU-060",
+      "width": 320,
+      "attempts": 1,
+      "initialStatus": "passed",
+      "finalStatus": "passed"
+    },
+    {
+      "task": "CU-060",
+      "width": 390,
+      "attempts": 1,
+      "initialStatus": "passed",
+      "finalStatus": "passed"
+    },
+    {
+      "task": "CU-060",
+      "width": 1280,
+      "attempts": 1,
+      "initialStatus": "passed",
+      "finalStatus": "passed"
+    },
+    {
+      "task": "CU-075",
+      "width": 320,
+      "attempts": 1,
+      "initialStatus": "passed",
+      "finalStatus": "passed"
+    },
+    {
+      "task": "CU-075",
+      "width": 390,
+      "attempts": 1,
+      "initialStatus": "passed",
+      "finalStatus": "passed"
+    },
+    {
+      "task": "CU-075",
+      "width": 1280,
+      "attempts": 1,
+      "initialStatus": "passed",
+      "finalStatus": "passed"
+    }
+  ],
+  "attempts": [
+    {
+      "task": "APP-US-032",
+      "width": 320,
+      "status": "passed",
+      "exitCode": 0,
+      "timedOut": false,
+      "cleanupExitCode": 0,
+      "startedAt": "2026-12-26T06:52:19.031Z",
+      "finishedAt": "2026-12-26T06:52:51.754Z",
+      "physicalPhone": false
+    },
+    {
+      "task": "APP-US-032",
+      "width": 390,
+      "status": "passed",
+      "exitCode": 0,
+      "timedOut": false,
+      "cleanupExitCode": 0,
+      "startedAt": "2026-12-26T06:52:51.756Z",
+      "finishedAt": "2026-12-26T06:53:26.216Z",
+      "physicalPhone": false
+    },
+    {
+      "task": "APP-US-032",
+      "width": 1280,
+      "status": "passed",
+      "exitCode": 0,
+      "timedOut": false,
+      "cleanupExitCode": 0,
+      "startedAt": "2026-12-26T06:53:26.217Z",
+      "finishedAt": "2026-12-26T06:53:57.941Z",
+      "physicalPhone": false
+    },
+    {
+      "task": "APP-US-035",
+      "width": 320,
+      "status": "passed",
+      "exitCode": 0,
+      "timedOut": false,
+      "cleanupExitCode": 0,
+      "startedAt": "2026-12-26T06:53:57.942Z",
+      "finishedAt": "2026-12-26T06:54:27.978Z",
+      "physicalPhone": false
+    },
+    {
+      "task": "APP-US-035",
+      "width": 390,
+      "status": "passed",
+      "exitCode": 0,
+      "timedOut": false,
+      "cleanupExitCode": 0,
+      "startedAt": "2026-12-26T06:54:27.979Z",
+      "finishedAt": "2026-12-26T06:55:02.602Z",
+      "physicalPhone": false
+    },
+    {
+      "task": "APP-US-035",
+      "width": 1280,
+      "status": "failed",
+      "exitCode": 1,
+      "timedOut": false,
+      "cleanupExitCode": 0,
+      "startedAt": "2026-12-26T06:55:02.604Z",
+      "finishedAt": "2026-12-26T06:56:37.382Z",
+      "physicalPhone": false
+    },
+    {
+      "task": "APP-US-035",
+      "width": 1280,
+      "status": "passed",
+      "exitCode": 0,
+      "timedOut": false,
+      "cleanupExitCode": 0,
+      "startedAt": "2026-12-26T06:57:32.237Z",
+      "finishedAt": "2026-12-26T06:58:03.801Z",
+      "physicalPhone": false
+    },
+    {
+      "task": "APP-US-034",
+      "width": 320,
+      "status": "passed",
+      "exitCode": 0,
+      "timedOut": false,
+      "cleanupExitCode": 0,
+      "startedAt": "2026-12-26T06:58:44.720Z",
+      "finishedAt": "2026-12-26T06:59:16.396Z",
+      "physicalPhone": false
+    },
+    {
+      "task": "APP-US-034",
+      "width": 390,
+      "status": "passed",
+      "exitCode": 0,
+      "timedOut": false,
+      "cleanupExitCode": 0,
+      "startedAt": "2026-12-26T06:59:16.398Z",
+      "finishedAt": "2026-12-26T06:59:46.860Z",
+      "physicalPhone": false
+    },
+    {
+      "task": "APP-US-034",
+      "width": 1280,
+      "status": "passed",
+      "exitCode": 0,
+      "timedOut": false,
+      "cleanupExitCode": 0,
+      "startedAt": "2026-12-26T06:59:46.861Z",
+      "finishedAt": "2026-12-26T07:00:19.236Z",
+      "physicalPhone": false
+    },
+    {
+      "task": "APP-US-033",
+      "width": 320,
+      "status": "passed",
+      "exitCode": 0,
+      "timedOut": false,
+      "cleanupExitCode": 0,
+      "startedAt": "2026-12-26T07:00:19.237Z",
+      "finishedAt": "2026-12-26T07:00:48.766Z",
+      "physicalPhone": false
+    },
+    {
+      "task": "APP-US-033",
+      "width": 390,
+      "status": "passed",
+      "exitCode": 0,
+      "timedOut": false,
+      "cleanupExitCode": 0,
+      "startedAt": "2026-12-26T07:00:48.768Z",
+      "finishedAt": "2026-12-26T07:01:21.752Z",
+      "physicalPhone": false
+    },
+    {
+      "task": "APP-US-033",
+      "width": 1280,
+      "status": "passed",
+      "exitCode": 0,
+      "timedOut": false,
+      "cleanupExitCode": 0,
+      "startedAt": "2026-12-26T07:01:21.753Z",
+      "finishedAt": "2026-12-26T07:01:52.099Z",
+      "physicalPhone": false
+    },
+    {
+      "task": "CU-060",
+      "width": 320,
+      "status": "passed",
+      "exitCode": 0,
+      "timedOut": false,
+      "cleanupExitCode": 0,
+      "startedAt": "2026-12-26T07:01:52.100Z",
+      "finishedAt": "2026-12-26T07:02:22.490Z",
+      "physicalPhone": false
+    },
+    {
+      "task": "CU-060",
+      "width": 390,
+      "status": "passed",
+      "exitCode": 0,
+      "timedOut": false,
+      "cleanupExitCode": 0,
+      "startedAt": "2026-12-26T07:02:22.491Z",
+      "finishedAt": "2026-12-26T07:02:51.239Z",
+      "physicalPhone": false
+    },
+    {
+      "task": "CU-060",
+      "width": 1280,
+      "status": "passed",
+      "exitCode": 0,
+      "timedOut": false,
+      "cleanupExitCode": 0,
+      "startedAt": "2026-12-26T07:02:51.240Z",
+      "finishedAt": "2026-12-26T07:03:20.723Z",
+      "physicalPhone": false
+    },
+    {
+      "task": "CU-075",
+      "width": 320,
+      "status": "passed",
+      "exitCode": 0,
+      "timedOut": false,
+      "cleanupExitCode": 0,
+      "startedAt": "2026-12-26T07:03:20.724Z",
+      "finishedAt": "2026-12-26T07:03:59.976Z",
+      "physicalPhone": false
+    },
+    {
+      "task": "CU-075",
+      "width": 390,
+      "status": "passed",
+      "exitCode": 0,
+      "timedOut": false,
+      "cleanupExitCode": 0,
+      "startedAt": "2026-12-26T07:03:59.978Z",
+      "finishedAt": "2026-12-26T07:04:36.611Z",
+      "physicalPhone": false
+    },
+    {
+      "task": "CU-075",
+      "width": 1280,
+      "status": "passed",
+      "exitCode": 0,
+      "timedOut": false,
+      "cleanupExitCode": 0,
+      "startedAt": "2026-12-26T07:04:36.612Z",
+      "finishedAt": "2026-12-26T07:05:14.364Z",
+      "physicalPhone": false
+    },
+    {
+      "task": "APP-US-035",
+      "width": 1280,
+      "status": "passed",
+      "exitCode": 0,
+      "timedOut": false,
+      "cleanupExitCode": 0,
+      "startedAt": "2026-12-26T07:05:44.254Z",
+      "finishedAt": "2026-12-26T07:06:14.673Z",
+      "physicalPhone": false
+    }
+  ],
+  "repositoryCheck": {
+    "command": "pnpm check",
+    "status": "passed",
+    "testsPassed": 713,
+    "testsSkipped": 289
+  },
+  "mediaFixtures": {
+    "albumDelete": "passed",
+    "folderCover": "passed",
+    "boundary": "Synthetic HTTP fixtures; not real Media provider/native acceptance"
+  },
+  "knownObservation": "Initial APP-US-035 desktop attempt timed out waiting for Remind while pnpm check was concurrent. Two isolated later attempts passed. Exact cause unconfirmed; failure capture/status diagnostics added. No product code changed.",
+  "remaining": [
+    "Android build/install setup and physical-phone permissions, location/calls and native lifecycle",
+    "Full keyboard/screen-reader and Niviya design/accessibility acceptance",
+    "Deployed environment/provider acceptance where applicable; S3/DevOps remain on hold",
+    "Peer review/merge and Tracker update"
+  ],
+  "finalKeyboardAndLabelRun": {
+    "runId": "2026-12-26T07-21-16-379Z",
+    "checks": [
+      "horizontal overflow",
+      "visible enabled native control labels",
+      "representative Tab movement and focus outline/shadow"
+    ],
+    "fullAccessibilityAcceptance": false,
+    "results": [
+      {
+        "task": "APP-US-032",
+        "width": 320,
+        "status": "passed",
+        "cleanupExitCode": 0,
+        "startedAt": "2026-12-26T07:21:16.385Z",
+        "finishedAt": "2026-12-26T07:21:52.917Z",
+        "physicalPhone": false
+      },
+      {
+        "task": "APP-US-032",
+        "width": 390,
+        "status": "passed",
+        "cleanupExitCode": 0,
+        "startedAt": "2026-12-26T07:21:52.920Z",
+        "finishedAt": "2026-12-26T07:22:24.101Z",
+        "physicalPhone": false
+      },
+      {
+        "task": "APP-US-032",
+        "width": 1280,
+        "status": "passed",
+        "cleanupExitCode": 0,
+        "startedAt": "2026-12-26T07:22:24.103Z",
+        "finishedAt": "2026-12-26T07:22:54.852Z",
+        "physicalPhone": false
+      },
+      {
+        "task": "APP-US-035",
+        "width": 320,
+        "status": "passed",
+        "cleanupExitCode": 0,
+        "startedAt": "2026-12-26T07:22:54.854Z",
+        "finishedAt": "2026-12-26T07:23:26.185Z",
+        "physicalPhone": false
+      },
+      {
+        "task": "APP-US-035",
+        "width": 390,
+        "status": "passed",
+        "cleanupExitCode": 0,
+        "startedAt": "2026-12-26T07:23:26.187Z",
+        "finishedAt": "2026-12-26T07:23:57.573Z",
+        "physicalPhone": false
+      },
+      {
+        "task": "APP-US-035",
+        "width": 1280,
+        "status": "passed",
+        "cleanupExitCode": 0,
+        "startedAt": "2026-12-26T07:23:57.575Z",
+        "finishedAt": "2026-12-26T07:24:28.121Z",
+        "physicalPhone": false
+      },
+      {
+        "task": "APP-US-034",
+        "width": 320,
+        "status": "passed",
+        "cleanupExitCode": 0,
+        "startedAt": "2026-12-26T07:24:28.122Z",
+        "finishedAt": "2026-12-26T07:25:12.675Z",
+        "physicalPhone": false
+      },
+      {
+        "task": "APP-US-034",
+        "width": 390,
+        "status": "passed",
+        "cleanupExitCode": 0,
+        "startedAt": "2026-12-26T07:25:12.678Z",
+        "finishedAt": "2026-12-26T07:26:02.878Z",
+        "physicalPhone": false
+      },
+      {
+        "task": "APP-US-034",
+        "width": 1280,
+        "status": "passed",
+        "cleanupExitCode": 0,
+        "startedAt": "2026-12-26T07:26:02.880Z",
+        "finishedAt": "2026-12-26T07:26:50.482Z",
+        "physicalPhone": false
+      },
+      {
+        "task": "APP-US-033",
+        "width": 320,
+        "status": "passed",
+        "cleanupExitCode": 0,
+        "startedAt": "2026-12-26T07:26:50.485Z",
+        "finishedAt": "2026-12-26T07:27:33.637Z",
+        "physicalPhone": false
+      },
+      {
+        "task": "APP-US-033",
+        "width": 390,
+        "status": "passed",
+        "cleanupExitCode": 0,
+        "startedAt": "2026-12-26T07:27:33.640Z",
+        "finishedAt": "2026-12-26T07:28:15.057Z",
+        "physicalPhone": false
+      },
+      {
+        "task": "APP-US-033",
+        "width": 1280,
+        "status": "passed",
+        "cleanupExitCode": 0,
+        "startedAt": "2026-12-26T07:28:15.060Z",
+        "finishedAt": "2026-12-26T07:29:10.406Z",
+        "physicalPhone": false
+      },
+      {
+        "task": "CU-060",
+        "width": 320,
+        "status": "passed",
+        "cleanupExitCode": 0,
+        "startedAt": "2026-12-26T07:29:10.409Z",
+        "finishedAt": "2026-12-26T07:29:50.995Z",
+        "physicalPhone": false
+      },
+      {
+        "task": "CU-060",
+        "width": 390,
+        "status": "passed",
+        "cleanupExitCode": 0,
+        "startedAt": "2026-12-26T07:29:50.998Z",
+        "finishedAt": "2026-12-26T07:30:34.094Z",
+        "physicalPhone": false
+      },
+      {
+        "task": "CU-060",
+        "width": 1280,
+        "status": "passed",
+        "cleanupExitCode": 0,
+        "startedAt": "2026-12-26T07:30:34.097Z",
+        "finishedAt": "2026-12-26T07:31:16.032Z",
+        "physicalPhone": false
+      },
+      {
+        "task": "CU-075",
+        "width": 320,
+        "status": "passed",
+        "cleanupExitCode": 0,
+        "startedAt": "2026-12-26T07:31:16.035Z",
+        "finishedAt": "2026-12-26T07:32:03.186Z",
+        "physicalPhone": false
+      },
+      {
+        "task": "CU-075",
+        "width": 390,
+        "status": "passed",
+        "cleanupExitCode": 0,
+        "startedAt": "2026-12-26T07:32:03.188Z",
+        "finishedAt": "2026-12-26T07:32:54.928Z",
+        "physicalPhone": false
+      },
+      {
+        "task": "CU-075",
+        "width": 1280,
+        "status": "passed",
+        "cleanupExitCode": 0,
+        "startedAt": "2026-12-26T07:32:54.930Z",
+        "finishedAt": "2026-12-26T07:33:42.414Z",
+        "physicalPhone": false
+      }
+    ]
+  },
+  "toolingCorrection": "A new keyboard-check attempt failed because the TypeScript runner emitted __name inside page.evaluate. Inlining the callback fixed the test helper; all 18 final cases then passed. No product code changed."
+}

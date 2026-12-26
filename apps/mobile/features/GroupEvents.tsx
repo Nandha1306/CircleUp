@@ -5,6 +5,7 @@ import {
   counts,
   fields,
   labels,
+  reminderChoices,
   useEventScreen,
   when,
   type EventProps,
@@ -54,6 +55,13 @@ export function GroupEvents(props: EventProps) {
             }
           />
         </View>)}
+        <Text style={styles.label}>Reminders</Text>
+        {reminderChoices.map(option => <Button
+          key={option.minutes}
+          label={`${ui.reminderMinutes.includes(option.minutes) ? 'Selected' : 'Select'} ${option.label}`}
+          disabled={busy}
+          press={() => ui.toggleReminder(option.minutes)}
+        />)}
         <Text>Local time · {Intl.DateTimeFormat().resolvedOptions().timeZone}</Text>
         <Button disabled={busy} label="Create event" press={() => void ui.submit()} />
         <Button disabled={busy} label="Cancel" press={() => ui.edit(false)} />

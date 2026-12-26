@@ -72,9 +72,19 @@ function encode(row: PollRow): Poll {
   };
 }
 
-async function read(db: Db, groupId: string, pollId: string, userId: string): Promise<Poll> {
-  const result = await db.query<PollRow>(selection + ' WHERE p.group_id=$1 AND p.id=$3', [groupId, userId, pollId]);
+async function read(
+  db: Db,
+  groupId: string,
+  pollId: string,
+  userId: string,
+  closedOnly = false,
+): Promise<Poll> {
+  const result = await db.query<PollRow>(
+    selection + ' WHERE p.group_id=$1 AND p.id=$3',
+    [groupId, userId, pollId],
+  );
   if (!result.rowCount) throw new Error('poll_not_found');
+  if (closedOnly && !result.rows[0].closed_at) throw new Error('denied');
   return encode(result.rows[0]);
 }
 
@@ -110,16 +120,24 @@ async function queue(client: PoolClient, type: 'poll.created' | 'poll.vote.chang
 export class PollRepository {
   constructor(private readonly pool: Pool) {}
 
-  get(groupId: string, pollId: string, userId: string) {
-    return read(this.pool, groupId, pollId, userId);
+  get(groupId: string, pollId: string, userId: string, closedOnly = false) {
+    return read(this.pool, groupId, pollId, userId, closedOnly);
   }
 
-  async list(groupId: string, userId: string, limit: number, cursor?: string): Promise<PollPage> {
+  async list(
+    groupId: string,
+    userId: string,
+    limit: number,
+    cursor?: string,
+    closedOnly = false,
+  ): Promise<PollPage> {
     if (!Number.isInteger(limit) || limit < 1 || limit > 100) throw new Error('invalid_input');
     const [time, id] = cursor === undefined ? [null, null] : parseCursor(cursor, groupId);
     const result = await this.pool.query<PollRow>(selection + `
-      WHERE p.group_id=$1 AND ($3::timestamptz IS NULL OR (p.created_at,p.id)>($3::timestamptz,$4::uuid))
-      ORDER BY p.created_at,p.id LIMIT $5`, [groupId, userId, time, id, limit + 1]);
+      WHERE p.group_id=$1
+        AND (NOT $6::boolean OR p.closed_at IS NOT NULL)
+        AND ($3::timestamptz IS NULL OR (p.created_at,p.id)>($3::timestamptz,$4::uuid))
+      ORDER BY p.created_at,p.id LIMIT $5`, [groupId, userId, time, id, limit + 1, closedOnly]);
     const rows = result.rows.slice(0, limit);
     const last = rows.at(-1);
     return {

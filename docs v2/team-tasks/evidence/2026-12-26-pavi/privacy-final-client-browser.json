@@ -1,0 +1,42 @@
+{
+  "scenario": "Final reviewed client logout removes share before revoking session",
+  "expected": "share DELETE204 precedes auth DELETE204; other member cannot read removed share",
+  "status": "PASS",
+  "owner": "Pavi",
+  "mutations": [
+    {
+      "account": "pavi.demo@example.test",
+      "path": "/v1/groups/6abd5095-b536-4f2c-bba1-d48f8216062d/location/shares/7617b25e-7184-4ca0-ba3b-9031571a5a51",
+      "method": "DELETE",
+      "status": 204
+    },
+    {
+      "account": "pavi.demo@example.test",
+      "path": "/v1/auth/session",
+      "method": "DELETE",
+      "status": 204
+    }
+  ],
+  "beforePeerSharePresent": true,
+  "afterPeerShareAbsent": true,
+  "afterSnapshot": {
+    "shares": [],
+    "pins": [
+      {
+        "id": "9cd83851-a9f4-4103-915c-812970f34479",
+        "userId": "8e6f8577-bc3f-4259-8bd8-0dd307545b5f",
+        "position": {
+          "label": "Demo meeting point",
+          "latitude": 0.001,
+          "longitude": 0.001
+        },
+        "expiresAt": "2026-12-27T07:19:18.401Z"
+      }
+    ]
+  },
+  "clientCommit": "83f684cd20dd504f5a14058d7e17358a4aacf4c4",
+  "clientBase": "7bac1bcf3f4bd63a0868e0c893dbf076081c17d9",
+  "backendRelease": "310e856ca311c068ede854cd9c34e0fe782d48e4",
+  "environment": "Existing isolated backend; final client assets transparently loaded from temporary Vite27173 at authorized origin25173; API responses not mocked; synthetic geolocation provider",
+  "at": "2026-12-26T10:35:18.625Z"
+}

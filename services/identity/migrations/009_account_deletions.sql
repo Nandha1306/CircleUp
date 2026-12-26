@@ -27,3 +27,12 @@ CREATE TABLE identity.account_erasure_receipts (
   erased_at timestamptz NOT NULL,
   PRIMARY KEY (deletion_id, service)
 );
+
+-- Moderation history keeps only opaque ids, so it must not stop an account from being erased.
+ALTER TABLE identity.user_moderation_audit
+  DROP CONSTRAINT user_moderation_audit_actor_id_fkey,
+  DROP CONSTRAINT user_moderation_audit_target_id_fkey;
+
+ALTER TABLE identity.user_moderation_idempotency
+  DROP CONSTRAINT user_moderation_idempotency_actor_id_fkey,
+  DROP CONSTRAINT user_moderation_idempotency_target_id_fkey;

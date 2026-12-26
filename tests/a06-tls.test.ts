@@ -29,6 +29,10 @@ describe('A06 private TLS boundaries with actual listeners', () => {
     }
     vi.stubEnv('CIRCLEUP_LOCAL', '1');
     vi.stubEnv('GROUPS_MEMBERSHIP_TLS_DIR', directory);
+    vi.stubEnv(
+      'GROUPS_MEMBERSHIP_CHECK_CLIENT_FINGERPRINTS',
+      certificates.groupsFingerprint,
+    );
     vi.stubEnv('REALTIME_TLS_DIR', directory);
     rpc = await startMembership(0);
     identity = await startEligibility(new EligibilityService({ findBirthDate: async () => '2000-01-01' }), {

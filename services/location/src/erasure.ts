@@ -20,6 +20,11 @@ export async function eraseMember(pool: Pool, userId: string): Promise<void> {
       [userId],
     );
 
+    await db.query(
+      'DELETE FROM location_arrival_alerts WHERE share_id IN (SELECT id FROM location_shares WHERE uid=$1)',
+      [userId],
+    );
+
     await db.query('DELETE FROM location_shares WHERE uid=$1', [userId]);
     await db.query('DELETE FROM location_pins WHERE uid=$1', [userId]);
     await db.query('DELETE FROM location_requests WHERE actor=$1::text', [userId]);

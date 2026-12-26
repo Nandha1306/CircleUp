@@ -53,7 +53,8 @@ Each run creates and removes only a random test schema.
 ## Standalone service
 
 Apply migrations/001_events.sql, migrations/002_polls.sql, migrations/003_announce.sql,
-migrations/003_poll_closing.sql and migrations/004_announcement_group_rate.sql in order
+migrations/003_poll_closing.sql, migrations/004_announcement_group_rate.sql,
+migrations/005_reminders.sql and migrations/006_poll_event.sql in order
 once before launch. The two 003 files change separate tables.
 Supply EVENTS_DATABASE_URL, MEMBER_JWT_PUBLIC_KEY_FILE, MEMBER_JWT_ISSUER,
 MEMBER_JWT_AUDIENCE, MEMBER_JWT_KEY_ID, MEMBER_IDENTITY_TARGET and
@@ -120,11 +121,11 @@ checks. For isolated database tests also set CU059_TEST_URL privately to a
 disposable Notifications database and include tests/announcement-inbox.test.ts
 in the focused Vitest command above.
 
-Only the local launcher wires the publisher and consumer. It uses the demo
-owner's authenticated Groups roster for CircleUp demo and a fixture owner for
-the acceptance group. Other groups have no registered lookup and stay pending.
-Standalone Events persists requests but requires publisher and consumer hosting
-and an approved service roster adapter before deployment. Apply Notifications
+The local launcher runs the announcement and reminder pipeline. It uses the
+same authenticated Groups eligible-member RPC as Polls for every circle.
+Standalone Events persists requests. Deployment still requires worker hosting
+and private Notifications certificate and Groups endpoint configuration.
+Apply Notifications
 migrations 003 and 004 after 001 and 002 in its own database. Upgrade all
 consumers before enabling updated writers. Review sender-less legacy IDs in
 `announcement_sender_quarantine` before any manual recovery. No external provider runs
@@ -189,3 +190,45 @@ current authorization is checked again.
 The poll.closed event triggers live snapshot invalidation. Inbox delivery waits
 for Pavi's member-list RPC. No inbox, email or push delivery is implemented
 here. See [lesson 06](../../learning/events/06-poll-closing.md).
+
+
+## CU-060 event from a poll winner
+
+The existing event creation endpoint accepts an optional UUID `sourcePollId`.
+The poll must belong to the circle and have a final unique winner. The transaction
+locks the poll and creates at most one linked event. Retrying the same request
+with the same key returns the saved event. A different attempt after creation
+returns 409 `POLL_EVENT_EXISTS`. An unfinished, tied or no-vote poll returns
+409 `POLL_WINNER_REQUIRED`. A missing or foreign poll returns 404
+`POLL_NOT_FOUND`. Current membership is checked on every request.
+
+Migration 006 adds the nullable link and its unique index. Ordinary events retain
+their previous defaults. For a linked event, an omitted reminder defaults to
+60 minutes. An explicit empty array disables the reminder. See
+[lesson 08](../../learning/events/08-event-from-winner.md) for verification.
+## CU-142 personal check
+
+Use two browser profiles with the [member app](http://localhost:5173).
+Get each local sign-in code from the [dashboard](http://localhost:5175).
+Use nandha.demo@example.test as organizer and pavi.demo@example.test as
+recipient. Keep the demo circle unmuted for the first check.
+
+1. In My circles open CircleUp demo, then New event. Only **1 hour before**
+   should be selected. Clear it and confirm all choices can be empty.
+2. Set the event three minutes ahead in local time. Choose **1 minute before**
+   and **At start** only. Save without sending an announcement. Reopen New
+   event and confirm the one-hour default is back, then close the form.
+3. As recipient open Notifications, load the inbox and record the existing
+   Group event reminder count. Refresh just after each deadline. Allow a few
+   seconds for polling. Expect one additional entry before start and two total
+   by start. Refresh again and confirm the count stays unchanged.
+4. For a short catch-up check create another event ten minutes ahead with
+   **1 hour before** and **15 minutes before** only. Both are already due.
+   Expect one immediate reminder. Repeat with the recipient muted and expect
+   no new recipient entry. Restore the original mute setting.
+
+The PostgreSQL restart tests also exercise missed starts, already queued
+messages and concurrent recovery. A restart after start must yield no catch-up.
+The CU-059 automated command above checks Valkey retry, APISIX and Chrome.
+The current roster guard and inbox-only scope apply to reminders.
+See [the walkthrough](../../learning/events/02-reminders.md).

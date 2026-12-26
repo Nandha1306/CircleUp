@@ -24,10 +24,16 @@ async function withServiceDb(
   const targetUrl = new URL(testUrl!);
   targetUrl.pathname = `/${dbName}`;
   let db: pg.Pool | undefined;
+  const clientEnds = new Set<Promise<void>>();
 
   try {
     await admin.query(`CREATE DATABASE "${dbName}"`);
     db = new pg.Pool({ connectionString: targetUrl.href });
+    db.on('connect', client => {
+      const ended = new Promise<void>(resolve => client.once('end', () => resolve()));
+      clientEnds.add(ended);
+      void ended.then(() => clientEnds.delete(ended));
+    });
 
     const dir = `services/${service}/migrations`;
     const files = readdirSync(dir)
@@ -41,9 +47,11 @@ async function withServiceDb(
     await run(db);
   } finally {
     await db?.end();
+    // Pool shutdown can finish before its sockets close; never force-drop live clients.
+    await Promise.all(clientEnds);
 
     try {
-      await admin.query(`DROP DATABASE IF EXISTS "${dbName}" WITH (FORCE)`);
+      await admin.query(`DROP DATABASE IF EXISTS "${dbName}"`);
     } finally {
       await admin.end();
     }
@@ -206,6 +214,23 @@ describe.skipIf(!testUrl)('member export across all eight service databases', ()
       );
 
       await db.query(
+        `INSERT INTO location_arrival_alerts(
+           share_id,group_id,owner_id,pin_id,destination,destination_label
+         ) VALUES($1,$2,$3,$4,$5,'Snapshot gate'),($6,$2,$7,$8,$9,'Private gate')`,
+        [
+          shareA,
+          groupA,
+          userA,
+          randomUUID(),
+          { latitude: 12.96, longitude: 77.58 },
+          shareB,
+          userB,
+          randomUUID(),
+          { latitude: 13.01, longitude: 80.01 },
+        ],
+      );
+
+      await db.query(
         `INSERT INTO location_requests(actor,operation,key,fingerprint,result)
          VALUES ($1,'pin',$2,$3,'{}'::jsonb)`,
         [userA, idempotencyKey, fingerprint],
@@ -222,12 +247,19 @@ describe.skipIf(!testUrl)('member export across all eight service databases', ()
       });
       expect(exported.pins).toHaveLength(1);
       expect(exported.pins[0].position.label).toBe('Gate');
+      expect(exported.arrivalAlerts).toHaveLength(1);
+      expect(exported.arrivalAlerts[0].destination).toEqual({
+        latitude: 12.96,
+        longitude: 77.58,
+      });
+      expect(exported.arrivalAlerts[0].destinationLabel).toBe('Snapshot gate');
       expectNoSecrets(exported, [userB, idempotencyKey, fingerprint, 'Secret', 'Old']);
 
       expect(await exportLocation(db, emptyUser)).toEqual({
         shares: [],
         currentPoints: [],
         pins: [],
+        arrivalAlerts: [],
       });
     });
   }, 30_000);
@@ -352,6 +384,15 @@ describe.skipIf(!testUrl)('member export across all eight service databases', ()
         [randomUUID(), groupA, userA, userB, idempotencyKey + '-s', fingerprint],
       );
 
+      await db.query(
+        `INSERT INTO expense_parent_payment_requests
+         (id,group_id,currency,child_id,parent_id,to_user_id,amount_minor,status,idempotency_key,fingerprint)
+         VALUES ($1,$2,'INR',$3,$4,$4,250,'pending',$5,$6),
+                ($7,$2,'INR',$4,$3,$3,300,'declined',$8,$6)`,
+        [randomUUID(),groupA,userA,userB,idempotencyKey+'-parent-a',fingerprint,
+          randomUUID(),idempotencyKey+'-parent-b'],
+      );
+
       const exported = await exportExpenses(db, userA);
 
       expect(exported.expenses).toHaveLength(1);
@@ -369,9 +410,18 @@ describe.skipIf(!testUrl)('member export across all eight service databases', ()
         status: 'pending',
         confirmedAt: null,
       });
+      expect(exported.parentPaymentRequests).toHaveLength(2);
+      expect(exported.parentPaymentRequests.find(item => item.direction === 'sent')).toMatchObject({
+        circleId:groupA,currency:'INR',amount:'250',direction:'sent',status:'pending',decidedAt:null,
+      });
+      expect(exported.parentPaymentRequests.find(item => item.direction === 'received')).toMatchObject({
+        circleId:groupA,currency:'INR',amount:'300',direction:'received',status:'declined',
+      });
       expectNoSecrets(exported, [userB, idempotencyKey, fingerprint, 'Ben only']);
 
-      expect(await exportExpenses(db, emptyUser)).toEqual({ expenses: [], repayments: [] });
+      expect(await exportExpenses(db, emptyUser)).toEqual({
+        expenses: [], repayments: [], paymentReminders: [], parentPaymentRequests: [],
+      });
     });
   }, 30_000);
 

@@ -6,9 +6,19 @@ export interface PolicyScope {
   id?: string;
 }
 
-/** Permission to manage one service's policy in one scope. */
+/** Permission to manage one service's policy or scoped user/group administration. */
 export interface PolicyGrant extends PolicyScope {
-  domain: 'identity' | 'groups' | 'location' | 'media' | 'calls' | 'expenses';
+  domain:
+    | 'identity'
+    | 'groups'
+    | 'location'
+    | 'media'
+    | 'calls'
+    | 'expenses'
+    | 'users.read'
+    | 'users.moderate'
+    | 'groups.read'
+    | 'groups.moderate';
 }
 
 /** A verified admin and what they may manage. */
@@ -20,12 +30,19 @@ export interface AdminActor extends Actor {
 export function validGrant(value: unknown): value is PolicyGrant {
   if (!value || typeof value !== 'object') return false;
   const grant = value as PolicyGrant;
+  const users = grant.domain === 'users.read' || grant.domain === 'users.moderate';
+  const adminGroups = grant.domain === 'groups.read' || grant.domain === 'groups.moderate';
+  if ((users || adminGroups) && grant.type === 'organization') return false;
 
-  return ['identity', 'groups', 'location', 'media', 'calls', 'expenses'].includes(grant.domain) &&
+  return (
+    (users ||
+      adminGroups ||
+      ['identity', 'groups', 'location', 'media', 'calls', 'expenses'].includes(grant.domain)) &&
     Object.keys(grant).every(key => ['domain', 'type', 'id'].includes(key)) &&
-    (grant.type === 'global' && grant.id === undefined ||
-      grant.type === 'region' && /^[A-Z]{2}$/.test(grant.id ?? '') ||
-      grant.type === 'organization' && uuid.test(grant.id ?? ''));
+    ((grant.type === 'global' && grant.id === undefined) ||
+      (grant.type === 'region' && typeof grant.id === 'string' && /^[A-Z]{2}$/.test(grant.id)) ||
+      (grant.type === 'organization' && typeof grant.id === 'string' && uuid.test(grant.id)))
+  );
 }
 
 /** True if a grant covers this domain and scope; a global grant covers every scope. */

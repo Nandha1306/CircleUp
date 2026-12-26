@@ -260,7 +260,7 @@ describe('Delete my account control', () => {
 describe('deletion client transport', () => {
   it('uses cookies on web and a bearer credential on mobile', async () => {
     for (const platform of ['web', 'mobile'] as const) {
-      const send = vi.fn(async (_url: string, _init: RequestInit) =>
+      const send = vi.fn<(url: string, init: RequestInit) => Promise<Response>>(async () =>
         Response.json({ scheduled: false }),
       );
 

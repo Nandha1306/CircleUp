@@ -215,6 +215,11 @@ export class AccountDeletions {
                SELECT 1 FROM identity.account_erasure_receipts r
                WHERE r.deletion_id = d.id AND r.service = $1
              )
+             -- Groups goes first, so no service can store something new about a current member.
+             AND ($1 = 'groups' OR EXISTS (
+               SELECT 1 FROM identity.account_erasure_receipts g
+               WHERE g.deletion_id = d.id AND g.service = 'groups'
+             ))
            ORDER BY d.erase_at ASC, d.requested_at ASC, d.id ASC
            LIMIT 50`,
           [validService],
@@ -278,6 +283,11 @@ export class AccountDeletions {
 
         await client.query('DELETE FROM identity.email_challenges WHERE email = $1', [
           account.email,
+        ]);
+
+        // Saved replies to admin retries hold the display name; the audit rows keep only ids.
+        await client.query('DELETE FROM identity.user_moderation_idempotency WHERE target_id = $1', [
+          accountId,
         ]);
 
         // Existing cascades delete sessions, refresh tokens, linked guardian rows/consents and teacher rows.
