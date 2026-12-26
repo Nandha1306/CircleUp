@@ -8,6 +8,10 @@ import { getPool } from './db.js';
 type EligiblePage = { userIds: string[]; nextPageToken: string };
 type EligibleRequest = { groupId: string; pageSize: number; pageToken: string };
 
+const RPC_DEADLINE_MS = 1200;
+const TOTAL_DEADLINE_MS = 15000;
+const RETRY_BACKOFF_MS = [50, 100];
+
 const membershipService = loadSync('docs v2/internal.proto')[
   'circleup.internal.v1.MembershipService'
 ] as grpc.ServiceDefinition;
@@ -16,8 +20,79 @@ const memberListMethod = membershipService.ListEligibleGroupMembers as grpc.Meth
   EligiblePage
 >;
 
+function isEligiblePage(value: unknown): value is EligiblePage {
+  return (
+    typeof value === 'object' &&
+    value !== null &&
+    'userIds' in value &&
+    Array.isArray(value.userIds) &&
+    value.userIds.every(userId => typeof userId === 'string') &&
+    'nextPageToken' in value &&
+    typeof value.nextPageToken === 'string'
+  );
+}
+
+function isRetryableRpcError(error: unknown): boolean {
+  return (
+    typeof error === 'object' &&
+    error !== null &&
+    'code' in error &&
+    (error.code === grpc.status.UNAVAILABLE || error.code === grpc.status.DEADLINE_EXCEEDED)
+  );
+}
+
+function totalDeadlineError(): Error {
+  return new Error(`Eligible member list exceeded its ${TOTAL_DEADLINE_MS}ms total deadline`);
+}
+
+function requestEligiblePage(
+  client: grpc.Client,
+  request: EligibleRequest,
+  totalDeadline: number,
+): Promise<unknown> {
+  const deadline = Math.min(Date.now() + RPC_DEADLINE_MS, totalDeadline);
+  const timeoutMs = deadline - Date.now();
+  if (timeoutMs <= 0) return Promise.reject(totalDeadlineError());
+
+  return new Promise((resolve, reject) => {
+    let call: grpc.ClientUnaryCall | undefined;
+    const timeout = setTimeout(() => {
+      call?.cancel();
+      if (Date.now() >= totalDeadline) reject(totalDeadlineError());
+      else {
+        const error = new Error('Groups member-list RPC exceeded its deadline') as Error & {
+          code: number;
+        };
+        error.code = grpc.status.DEADLINE_EXCEEDED;
+        reject(error);
+      }
+    }, timeoutMs);
+
+    try {
+      call = client.makeUnaryRequest(
+        memberListMethod.path,
+        memberListMethod.requestSerialize,
+        memberListMethod.responseDeserialize,
+        request,
+        { deadline: new Date(deadline) },
+        (error, value) => {
+          clearTimeout(timeout);
+          if (Date.now() >= totalDeadline) reject(totalDeadlineError());
+          else if (error) reject(error);
+          else resolve(value);
+        },
+      );
+    } catch (error) {
+      clearTimeout(timeout);
+      reject(error);
+    }
+  });
+}
+
 /** Read the current active, group-policy-eligible members through Groups' paginated RPC. */
 export async function listEligibleGroupMembers(groupId: string): Promise<string[]> {
+  // The shared deadline bounds all pages, retries, and backoff for this lookup.
+  const totalDeadline = Date.now() + TOTAL_DEADLINE_MS;
   const directory = process.env.NOTIFICATIONS_GROUPS_TLS_DIR ?? '/run/tls';
   const client = new grpc.Client(
     process.env.NOTIFICATIONS_GROUPS_TARGET ?? 'groups:9102',
@@ -27,30 +102,54 @@ export async function listEligibleGroupMembers(groupId: string): Promise<string[
       readFileSync(join(directory, 'cert.pem')),
     ),
   );
-  const userIds: string[] = [];
+  const userIds = new Set<string>();
+  const requestedTokens = new Set<string>();
   let pageToken = '';
 
   try {
-    do {
-      const page = await new Promise<EligiblePage>((resolve, reject) => {
-        client.makeUnaryRequest(
-          memberListMethod.path,
-          memberListMethod.requestSerialize,
-          memberListMethod.responseDeserialize,
-          { groupId, pageSize: 200, pageToken },
-          { deadline: Date.now() + 1200 },
-          (error, value) => {
-            if (error) reject(error);
-            else resolve(value as EligiblePage);
-          },
-        );
-      });
+    while (true) {
+      if (requestedTokens.has(pageToken)) throw new Error('Groups repeated a member-list page token');
+      requestedTokens.add(pageToken);
 
-      userIds.push(...page.userIds);
+      let page: unknown;
+      let attempt = 0;
+      while (true) {
+        if (Date.now() >= totalDeadline) throw totalDeadlineError();
+
+        try {
+          page = await requestEligiblePage(
+            client,
+            { groupId, pageSize: 200, pageToken },
+            totalDeadline,
+          );
+          break;
+        } catch (error) {
+          if (!isRetryableRpcError(error) || Date.now() >= totalDeadline) throw error;
+
+          attempt++;
+          if (attempt >= 3) throw error;
+
+          const backoffMs = Math.min(
+            RETRY_BACKOFF_MS[attempt - 1],
+            totalDeadline - Date.now(),
+          );
+          await new Promise(resolve => setTimeout(resolve, backoffMs));
+        }
+      }
+
+      if (!isEligiblePage(page)) throw new Error('Groups returned an invalid member-list page');
+      for (const userId of page.userIds) userIds.add(userId);
+
+      if (page.nextPageToken && requestedTokens.has(page.nextPageToken)) {
+        throw new Error('Groups repeated a member-list page token');
+      }
       pageToken = page.nextPageToken;
-    } while (pageToken);
 
-    return userIds;
+      if (!pageToken) {
+        if (Date.now() >= totalDeadline) throw totalDeadlineError();
+        return [...userIds];
+      }
+    }
   } finally {
     client.close();
   }

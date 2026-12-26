@@ -60,6 +60,49 @@ duplicate and can safely acknowledge the existing receipt. A provider timeout
 after sending instead needs the same provider key on retry. The mailbox test
 demonstrates the distinction. Real delivery needs owner resolvers and a provider.
 
+## Location arrival roster RPC: local-only boundary
+
+The [arrival helper](../../services/notifications/src/arrival.ts) is currently
+a local/testable boundary. It is not registered with the production
+Notifications stream consumer. Niviya owns the production consumer integration;
+this change only makes the helper's Groups roster lookup reliable.
+
+Before: one RPC fetched each roster page with a 1,200ms gRPC deadline.
+After: the complete paginated lookup has a 15-second deadline, including page
+retries and their waits. The request still asks for at most 200 members at a
+time. A retry repeats the same page token, so it does not skip roster entries.
+
+~~~ts
+const RPC_DEADLINE_MS = 1200;
+const TOTAL_DEADLINE_MS = 15000;
+const RETRY_BACKOFF_MS = [50, 100];
+~~~
+
+Each page gets at most three attempts. Only gRPC `UNAVAILABLE` and
+`DEADLINE_EXCEEDED` are retried, with 50ms and then 100ms waits. Authorization,
+invalid argument, not-found and other errors stop immediately. A response must
+contain a string array of member IDs and a string cursor. Repeated cursors fail
+instead of looping. IDs are kept in a `Set`, which preserves their first-seen
+order while removing duplicates across pages.
+
+~~~ts
+for (const userId of page.userIds) userIds.add(userId);
+
+if (page.nextPageToken && requestedTokens.has(page.nextPageToken)) {
+  throw new Error('Groups repeated a member-list page token');
+}
+pageToken = page.nextPageToken;
+~~~
+
+The Set stores unique values. The cursor check happens before making the next
+RPC, so a server that repeats a token cannot make this helper loop forever.
+The helper returns only after the final page. If three attempts fail, the
+response is malformed, a cursor repeats, or the total deadline expires, it
+throws and discards the collected partial list. Once a stream consumer is
+integrated, that error must leave the stream item pending; it is not an empty
+roster and must not be acknowledged as success. No production consumer,
+shared interface or stream wiring is changed here.
+
 Next [Run with PostgreSQL and Valkey](../../services/notifications/README.md#integration-verification).
 
 ### Connecting the stream
