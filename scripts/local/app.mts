@@ -106,6 +106,7 @@ try {
     'expenses',
     'calls',
     'events',
+    'admin',
   ]) {
     const database = 'circleup_' + name;
 
@@ -449,6 +450,7 @@ try {
           'users.moderate',
           'groups.read',
           'groups.moderate',
+          'reports',
         ].map(domain => ({
           domain,
           type: 'global',
