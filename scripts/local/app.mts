@@ -528,6 +528,8 @@ try {
           'groups.read',
           'groups.moderate',
           'reports',
+          'places',
+          'organizations',
         ].map(domain => ({
           domain,
           type: 'global',

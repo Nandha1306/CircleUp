@@ -9,6 +9,7 @@ import {
   when,
   type EventProps,
 } from '../../../packages/events-ui/screen';
+import { placeLabel, placeText, usePlaces } from '../../../packages/events-ui/usePlaces';
 import './group-events.css';
 import { useCallRinging } from './CallRinging';
 
@@ -39,6 +40,40 @@ function Icon({ kind }: { kind: 'calendar' | 'place' | 'arrow' | 'reload' }) {
 
 /** A new random key per write, so a retried request is not applied twice. */
 const makeKey = () => crypto.randomUUID();
+
+/** Ask the browser for the position once. */
+const locate = () =>
+  new Promise<{ latitude: number; longitude: number }>((resolve, reject) =>
+    navigator.geolocation.getCurrentPosition(({ coords }) => resolve(coords), reject, {
+      timeout: 10_000,
+      maximumAge: 300_000,
+    }),
+  );
+
+/** Recommended places under the Place field; choosing one fills the field. */
+function PlacePicker({ session, disabled, choose }: Pick<EventProps, 'session'> & {
+  disabled: boolean;
+  choose(text: string): void;
+}) {
+  const { places, message, busy, load } = usePlaces({ origin: '', session, locate });
+
+  return <div className="ev-places">
+    <button type="button" className="ev-quiet" disabled={disabled || busy} onClick={() => load(false)}>
+      Recommended places
+    </button>
+    <button type="button" className="ev-quiet" disabled={disabled || busy} onClick={() => load(true)}>
+      Places near me
+    </button>
+    <p role="status">{busy ? 'Loading places…' : message}</p>
+    {!!places?.length && <ul aria-label="Recommended places">
+      {places.map(place => <li key={place.id}>
+        <button type="button" className="ev-quiet" disabled={disabled} onClick={() => choose(placeText(place))}>
+          {placeLabel(place)}
+        </button>
+      </li>)}
+    </ul>}
+  </div>;
+}
 
 /** Web events screen of one circle: list, detail with RSVP and calls, and the new-event form. */
 export function GroupEvents(props: EventProps) {
@@ -126,6 +161,11 @@ export function GroupEvents(props: EventProps) {
             maxLength={key === 'title' ? 120 : key === 'place' ? 200 : undefined}
           />
         </label>)}
+        <PlacePicker
+          session={props.session}
+          disabled={busy}
+          choose={text => ui.change('place', text)}
+        />
         <fieldset className="ev-reminders" disabled={busy}>
           <legend>Reminders</legend>
           {reminderChoices.map(option => <label key={option.minutes}>
