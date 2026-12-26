@@ -14,7 +14,11 @@ describe('Identity user administration', () => {
         operationId: string; 'x-upstream-port': number;
       }>)) {
         if (operation['x-upstream-port'] === 8101) routed.push(operation.operationId);
-        else expect(operation['x-upstream-port']).toBe(8111);
+        else if (['listAdminGroups', 'moderateGroup'].includes(operation.operationId)) {
+          expect(operation['x-upstream-port']).toBe(8102);
+        } else {
+          expect(operation['x-upstream-port']).toBe(8111);
+        }
       }
     }
     expect(routed.sort()).toEqual(['listAdminUsers', 'moderateUser']);

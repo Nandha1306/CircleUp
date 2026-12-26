@@ -7,5 +7,6 @@
 5. [Mobile onboarding recovery](05-mobile-onboarding.md)
 
 6. [Location lifecycle](06-location-lifecycle.md)
+7. [App icon and splash screen](07-app-icon-splash.md)
 
 [Mobile setup](../../apps/mobile/README.md)
