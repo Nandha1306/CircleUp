@@ -720,6 +720,15 @@ if (process.env.APP_US_032_ACCEPTANCE === '1') {
   } finally {
     await close();
   }
+} else if (process.env.APP_US_034_ACCEPTANCE === '1') {
+  const acceptanceExpenses = createExpensePool();
+  try {
+    const { verifyTeacherSplits } = await import('../../tests/acceptance/teacher-splits-live');
+    await verifyTeacherSplits(providers, gateway.origin, acceptanceExpenses);
+  } finally {
+    await acceptanceExpenses.end();
+    await close();
+  }
 } else if (process.env.CU060_ACCEPTANCE === '1') {
   try {
     const { verifyPollWinner } = await import('../../tests/acceptance/poll-winner-live');

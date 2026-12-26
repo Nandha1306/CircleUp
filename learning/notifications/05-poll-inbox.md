@@ -1,6 +1,6 @@
 # 05. Poll closure inbox notifications
 
-Previous: [04. Group event announcements](04-announcements.md) · [Index](README.md)
+Previous: [04. Group event announcements](04-announcements.md) · [Index](README.md) · Next: [06. Payment reminders](06-payment-reminders.md)
 
 CU-075 completes in-app inbox notifications for closed polls. It consumes the
 existing `poll.closed` event produced by [lesson 06](../events/06-poll-closing.md),

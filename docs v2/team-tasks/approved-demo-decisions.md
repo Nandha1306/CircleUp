@@ -76,6 +76,10 @@ Reviewer: Nandha. After the preceding work is merged, implement in this order:
    whom, and keep repeated requests safe with an idempotency key.
 3. **APP-US-034 teacher split:** a teacher divides a cost among selected
    students in a school group, equally or by amount.
+   Mohan approved the teacher-split API contract, private Groups school/student
+   check and shared Expenses/Class screen controls. Teacher status must be
+   checked through Identity, and selected students must be current joined
+   members of the school's email roster, matching the existing Classes flow.
 4. **APP-US-033 parent payment:** a student requests it and a linked parent
    approves/declines. It records payment only; no real money moves. Parent
    links are a prerequisite.

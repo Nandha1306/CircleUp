@@ -65,7 +65,7 @@ export type ExpenseDraft = {
 /** Build exactly the payload accepted by the service, or return a safe validation message. */
 export function expenseInput(
   draft: ExpenseDraft,
-  members: ExpenseMember[],
+  members: Pick<ExpenseMember, 'userId'>[],
   currency: string,
 ): { input: ExpenseInput } | { error: string } {
   const description = draft.description.trim();

@@ -1,6 +1,6 @@
 # 10. Payment reminders
 
-[Previous](09-edit-delete.md) · [Expenses index](README.md) · [Notifications next](../notifications/06-payment-reminders.md)
+[Previous](09-edit-delete.md) · [Expenses index](README.md) · [Next](11-teacher-splits.md) · [Notifications lesson](../notifications/06-payment-reminders.md)
 
 Before this change, the balance screen displayed suggested payments and members could record repayments. Now a creditor can request an inbox reminder for the debtor in a suggested pair. The ledger remains unchanged. The [route](../../services/expenses/src/routes.ts) verifies the caller and both current memberships, currency and policy context.
 
