@@ -75,6 +75,10 @@ the loaded screen visible with a clear notice instead of wiping all data.
 
 ## Limitations
 
+The expense event-worker test fixture truncates `expense_mutation_receipts`
+alongside `expenses`. PostgreSQL requires both tables in the same reset because
+the receipts retain a foreign key to the expense history.
+
 - The event schema (`docs v2/valkey-events.schema.json`) is unchanged; no new
   `expense.updated` / `expense.deleted` events were added.
 - Physical Android phone acceptance remains pending.
