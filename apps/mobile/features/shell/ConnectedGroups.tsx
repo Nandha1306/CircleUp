@@ -91,6 +91,7 @@ export function ConnectedGroups({ controller, baseUrl }: { controller: LoginCont
       Line={memberControls.Line}
       session={session}
       origin={origin}
+      expensesOrigin={process.env.EXPO_PUBLIC_EXPENSES_ORIGIN ?? origin}
     />
     <Classes
       renderSplit={groupId => <TeacherSplit

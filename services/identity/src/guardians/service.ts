@@ -274,6 +274,20 @@ export class GuardianService {
     return children.map(({ child }) => ({ id: child.id, displayName: child.displayName }));
   }
 
+  /** Return only active, under-18 linked parents for the child's payment request screen. */
+  async parents(childId: string): Promise<{ id: string; displayName: string }[]> {
+    const { account, links } = await this.repository.openLinksFor(childId);
+    const now = this.now();
+    if (!account || isAdult(account.dateOfBirth, now)) return [];
+
+    return links.flatMap(link =>
+      link.childId === childId && link.status === 'ACTIVE' && link.guardianId &&
+      !isAdult(link.childBirthDate, now)
+        ? [{ id: link.guardianId, displayName: link.guardianName || link.guardianId }]
+        : [],
+    );
+  }
+
   /** Tell another service whether this adult currently supervises this teen. */
   async isGuardian(guardianId: string, childId: string): Promise<boolean> {
     const birthDate = await this.repository.linkedChildBirthDate(guardianId, childId);

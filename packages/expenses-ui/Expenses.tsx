@@ -1,4 +1,4 @@
-import React, { useEffect, useMemo, useState, useSyncExternalStore, type ComponentType } from 'react';
+import React, { useEffect, useMemo, useRef, useState, useSyncExternalStore, type ComponentType } from 'react';
 import type { MemberSessionAccess } from '../member-ui/session';
 import { memberName } from '../member-ui/names';
 import { createExpenseApi } from './api';
@@ -6,6 +6,7 @@ import { ExpenseController } from './controller';
 import { currencyMinor, expenseInput, formatCurrency, formatInputAmount, type ExpenseDraft } from './form';
 import type { Expense, ExpenseInput, ExpenseMember, Split } from './model';
 import { TeacherSplit } from './TeacherSplit';
+import { createParentPaymentApi, parentPaymentKey, type LinkedParent, type ParentPayment } from './parent-payments-api';
 
 /** The visual controls each platform passes in. */
 export type ExpenseControls = {
@@ -259,6 +260,60 @@ function SettlementForm({
   </>;
 }
 
+/** Let a linked parent approve a suggested student-to-creditor payment. */
+function StudentParentPayments({groupId,origin,session,selfId,members,payments,settlements,currency,refreshExpenses,controls}:{
+  groupId:string;origin:string;session:MemberSessionAccess;selfId:string;members:ExpenseMember[];
+  payments:{fromUserId:string;toUserId:string;amountMinor:string}[];settlements:{id:string;status:'pending'|'confirmed'}[];
+  currency:string;refreshExpenses:()=>void;controls:ExpenseControls;
+}) {
+  const {Button,Field,Line}=controls;
+  const api=useMemo(()=>createParentPaymentApi({origin,session}),[origin,session]);
+  const [parents,setParents]=useState<LinkedParent[]>([]); const [items,setItems]=useState<ParentPayment[]>();
+  const [recipient,setRecipient]=useState(''); const [parentId,setParentId]=useState(''); const [amount,setAmount]=useState('');
+  const [message,setMessage]=useState(''); const [busy,setBusy]=useState(false); const [version,setVersion]=useState(0);
+  const retryKey=useRef(''); const [knownCurrency,setKnownCurrency]=useState(currency);
+  const [cursor,setCursor]=useState<string>(); const [nextCursor,setNextCursor]=useState<string>();
+  const mounted=useRef(true);
+  useEffect(()=>{mounted.current=true;return()=>{mounted.current=false;};},[]);
+  useEffect(()=>{ const abort=new AbortController(); let current=true;
+    Promise.all([api.context(groupId,abort.signal),api.own(groupId,abort.signal,cursor)]).then(([context,history])=>{
+      if(current){setParents(context.parents);setItems(old=>cursor?[...(old??[]),...history.items]:history.items);setKnownCurrency(context.currency);setNextCursor(history.nextCursor);}
+    },error=>{if(current)setMessage(error instanceof Error?error.message:'Payment requests could not be loaded.');});
+    return()=>{current=false;abort.abort();};
+  },[api,groupId,version,cursor]);
+  const eligible=payments.filter(payment=>payment.fromUserId===selfId);
+  async function submit(){
+    if(!recipient||!parentId){setMessage('Choose a suggested payment and a linked parent.');return;}
+    const selected=eligible.find(payment=>payment.toUserId===recipient); const amountMinor=currencyMinor(amount,knownCurrency);
+    if(!selected||!amountMinor||BigInt(amountMinor)>BigInt(selected.amountMinor)){setMessage('Enter an amount within the suggested payment.');return;}
+    setBusy(true);setMessage('');
+    try{retryKey.current||=parentPaymentKey();await api.create(groupId,{parentId,toUserId:recipient,amountMinor},retryKey.current);if(!mounted.current)return;retryKey.current='';setMessage('Parent payment request sent.');setParentId('');setAmount('');setVersion(value=>value+1);}
+    catch(error){if(mounted.current)setMessage(error instanceof Error?error.message:'Payment request could not be sent.');}
+    finally{if(mounted.current)setBusy(false);}
+  }
+  return <>
+    <Line text="Parent payment requests" />
+    <Button label="Refresh parent payment requests" press={()=>{setItems(undefined);setCursor(undefined);setVersion(value=>value+1);refreshExpenses();}} disabled={busy} />
+    {items?.map(item=>{
+      const settlement=item.settlementId?settlements.find(payment=>payment.id===item.settlementId):undefined;
+      const status=item.status==='approved'&&settlement?.status==='pending'?'approved · pending creditor confirmation':item.status==='approved'&&settlement?.status==='confirmed'?'approved · confirmed':item.status;
+      return <Line key={item.id} text={`${expenseMemberName(members,selfId,item.toUserId)} · ${moneyLabel(item.currency,item.amountMinor)} · ${status}`} />;
+    })}
+    {items?.length===0&&<Line text="No parent payment requests yet." />}
+    {nextCursor&&<Button label="Load more parent requests" press={()=>setCursor(nextCursor)} disabled={busy} />}
+    {!items&&<Line text="Loading parent payment requests…" />}
+    {message&&<Line text={message} />}
+    {parents.length>0&&eligible.length>0&&<>
+      <Line text="Ask a parent to pay" />
+      {eligible.map(payment=><Button key={payment.toUserId} label={'Request payment to '+expenseMemberName(members,selfId,payment.toUserId)} press={()=>{retryKey.current='';setRecipient(payment.toUserId);setAmount(formatInputAmount(payment.amountMinor,knownCurrency));}} disabled={busy} />)}
+      <Line text={'Recipient: '+(recipient?expenseMemberName(members,selfId,recipient):'Choose a suggested payment')} />
+      {parents.map(parent=><Button key={parent.id} label={'Choose parent · '+parent.displayName} press={()=>{retryKey.current='';setParentId(parent.id);}} disabled={busy||parentId===parent.id} />)}
+      <Field label={'Parent payment amount ('+knownCurrency+')'} value={amount} change={value=>{retryKey.current='';setAmount(value);}} />
+      <Button label="Send parent payment request" press={()=>void submit()} disabled={busy||!recipient||!parentId} />
+    </>}
+  </>;
+}
+
 /** Expenses for one signed-in group. The inner key clears drafts when the account or group changes. */
 export function GroupExpenses(props: GroupExpensesProps) {
   const identity = props.session.identity;
@@ -334,6 +389,7 @@ function ExpensePanel(props: GroupExpensesProps) {
             disabled={state.saving}
           />}
       </React.Fragment>)}
+      <StudentParentPayments groupId={groupId} origin={origin} session={session} selfId={selfId} members={members} payments={state.balances.suggestedPayments} settlements={state.settlements} currency={currency} refreshExpenses={()=>void controller.refresh()} controls={props} />
       <Line text="Payment history" />
       {state.settlements.length === 0 && <Line text="No payments recorded yet." />}
       {state.settlements.map(payment => <React.Fragment key={payment.id}>
