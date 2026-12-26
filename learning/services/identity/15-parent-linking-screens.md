@@ -6,6 +6,13 @@ CU-113 adds shared controls for teen and parent linking. The web and native scre
 
 Source: [shared parent-link controls and client](../../../packages/member-ui/guardians.tsx), [member session](../../../packages/member-ui/session.ts), [shared sign-in](../../../packages/member-ui/SignIn.tsx), [native login controller](../../../apps/mobile/features/auth/controller.ts), and [browser acceptance tests](../../../tests/guardian-browser.test.ts).
 
+The disposable browser fixture waits for its PostgreSQL clients to emit `end`
+after draining the pool, then drops its database without `FORCE`. Pool removal
+can finish before the underlying socket closes. Force-dropping during that gap
+can terminate a closing client and fail CI with an unhandled shutdown error,
+even when the browser assertions passed. Waiting for the owned connections
+preserves real cleanup failures instead of suppressing them.
+
 | Flow | Before | After |
 |---|---|---|
 | Teen verifies a signup code | No waiting screen explained the limited session | Waiting screen explains approval and offers parent requests |
