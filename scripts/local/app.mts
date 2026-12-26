@@ -426,6 +426,9 @@ try {
           ...(process.env.NODE_ENV === 'test' && process.env.ADMIN_USERS_DEMO === '1'
             ? ['users.read', 'users.moderate']
             : []),
+          ...(process.env.ADMIN_GROUPS_DEMO === '1'
+            ? ['groups.read', 'groups.moderate']
+            : []),
         ].map(domain => ({
           domain,
           type: 'global',

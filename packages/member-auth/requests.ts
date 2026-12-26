@@ -84,7 +84,12 @@ export function installMembers(
     try {
       if (!token || token.length > 8192) throw new Error('Missing member token');
 
-      if (request.url.startsWith('/v1/admin/policies/')) {
+      const path = request.url.split('?')[0];
+      if (
+        path.startsWith('/v1/admin/policies/') ||
+        path === '/v1/admin/groups' ||
+        path.startsWith('/v1/admin/groups/')
+      ) {
         const actor = await (await ready).admin.verify(token);
 
         await status.check(actor.userId, actor.sessionId);
