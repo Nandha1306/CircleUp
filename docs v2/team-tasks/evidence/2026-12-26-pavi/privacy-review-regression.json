@@ -1,0 +1,22 @@
+{
+  "reviewCommit": "83f684cd20dd504f5a14058d7e17358a4aacf4c4",
+  "reviewBase": "7bac1bcf3f4bd63a0868e0c893dbf076081c17d9",
+  "command": "vitest run tests/member-session.test.ts tests/member-waiting-session.test.ts",
+  "result": {
+    "passed": 31,
+    "failed": 0,
+    "skipped": 0
+  },
+  "cases": {
+    "member-session": 23,
+    "member-waiting-session": 8
+  },
+  "reasonForRerun": "New review-only replacement-login/refresh race correction; prior browser and unrelated successful tests were not repeated.",
+  "scope": "Deferred cleanup ordering; unregister/disposal; cleanup failure; replacement during cleanup/logout/refresh; later replacement refresh.",
+  "browserEvidenceBoundary": "Original live before/after logout ordering evidence is retained separately; this review follow-up is covered by the targeted tests, not claimed as a new full browser acceptance run.",
+  "checks": {
+    "rootTypecheck": "PASS",
+    "mobileTypecheck": "PASS",
+    "focusedLint": "PASS"
+  }
+}

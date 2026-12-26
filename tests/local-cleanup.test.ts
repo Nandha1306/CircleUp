@@ -1,7 +1,7 @@
 import { expect, it } from 'vitest';
 // JavaScript is shared with the plain-Node stop command.
 // @ts-expect-error The runtime helper deliberately needs no TypeScript loader.
-import { cleanupTargets } from '../scripts/local/cleanup.mjs';
+import { cleanupTargets, owns } from '../scripts/local/cleanup.mjs';
 
 const directory = '/acceptance';
 const state = { directory, pid: 123, instance: 'fixture', container: 'circleup-local-gateway-abcd',
@@ -26,6 +26,13 @@ it('fails closed on a project collision, wrong checkout, invalid record or missi
   expect(() => cleanupTargets(state, '/another', [])).toThrow('Invalid');
   expect(() => cleanupTargets({ ...state, projectName: undefined }, directory, [])).toThrow('Invalid');
   expect(() => cleanupTargets(state, directory, [container(state.container, '', '')])).toThrow('ownership');
+});
+
+it('keeps using resources made before ownership labels, whatever the drive letter case', () => {
+  const old = { Id: 'old-db', Name: '/old-db', Config: { Labels: { 'com.docker.compose.project': state.projectName } } };
+  expect(cleanupTargets(state, directory, [old])).toEqual(['old-db']);
+  expect(owns({ 'circleup.local.directory': 'D:\\circleup' }, 'd:\\circleup')).toBe(true);
+  expect(owns({ 'circleup.local.directory': '/older' }, directory)).toBe(false);
 });
 
 it('allows cleanup after provisioning fails before the gateway exists, without deleting volumes', () => {

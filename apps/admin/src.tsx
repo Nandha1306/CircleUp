@@ -3,6 +3,7 @@ import { Shell } from '../../packages/browser/Shell';
 import { Editor, Audit } from './features/policies/Editor';
 import { Teachers } from './features/teachers/Teachers';
 import { Users } from './features/users/Users';
+import { Reports } from './features/reports/Reports';
 import { Groups } from './features/groups/Groups';
 
 // The admin web app: one policy editor per service, teacher accounts, user access and group moderation.
@@ -15,10 +16,11 @@ createRoot(document.getElementById('root')!).render(
       Teachers: <Teachers />,
       Groups: <Editor key="groups" domain="groups" />,
       'Group Moderation': <Groups />,
+      Reports: <Reports />,
       Media: <Editor key="media" domain="media" />,
       Location: <Editor key="location" domain="location" />,
       Expenses: <Editor key="expenses" domain="expenses" />,
-      ...(import.meta.env.MODE !== 'desktop-local' && { Audit: <Audit /> }),
+      Audit: <Audit />,
     }}
   />,
 );

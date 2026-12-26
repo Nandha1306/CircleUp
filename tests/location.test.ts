@@ -138,6 +138,7 @@ it.skipIf(!process.env.GROUPS_TEST_URL)(
         'groups/migrations/003_policy_version',
         'groups/migrations/004_event_outbox',
         'groups/migrations/005_scoped_policy',
+        'groups/migrations/009_member_blocks',
         'location/migrations/001_location',
         'location/migrations/002_organization_scope',
         'location/migrations/003_event_outbox',

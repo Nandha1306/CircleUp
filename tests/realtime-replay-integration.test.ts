@@ -90,7 +90,7 @@ describe.skipIf(process.env.REPLAY_TEST !== '1')('replay/client with actual Grou
     vi.stubEnv('DATABASE_URL', url.href);
     database = getPool();
     await database.query('CREATE SCHEMA ' + schema);
-    for (const file of ['001_group_foundation', '002_invites', '003_policy_version', '004_event_outbox', '005_scoped_policy']) {
+    for (const file of ['001_group_foundation', '002_invites', '003_policy_version', '004_event_outbox', '005_scoped_policy', '009_member_blocks']) {
       await database.query(readFileSync('services/groups/migrations/' + file + '.sql', 'utf8'));
     }
     group = randomUUID();
@@ -100,7 +100,7 @@ describe.skipIf(process.env.REPLAY_TEST !== '1')('replay/client with actual Grou
     }
     rpc = await startMembership(0);
     membership = new MembershipClient(
-      '127.0.0.1:' + rpc.port,
+      'localhost:' + rpc.port,
       credentials.createSsl(
         certificates.read('ca.pem'),
         certificates.read('groups-key.pem'),

@@ -11,13 +11,14 @@ describe.each(names)('%s service', (name) => {
     vi.stubEnv('LOCATION_DATABASE_URL', '');
     vi.stubEnv('EXPENSES_DATABASE_URL', '');
     vi.stubEnv('CALLS_DATABASE_URL', '');
+    vi.stubEnv('ADMIN_DATABASE_URL', '');
     const { register } = await import('../services/' + name + '/src/routes.ts');
     const app = createService(name, register);
     try {
       for (const url of ['/healthz', '/readyz']) {
         const response = await app.inject({ method: 'GET', url });
         // Liveness remains independent of the database. Readiness must fail closed.
-        if (['groups', 'location', 'calls'].includes(name) && url === '/readyz') {
+        if (['groups', 'location', 'calls', 'admin'].includes(name) && url === '/readyz') {
           expect(response.statusCode).toBe(503);
           expect(response.json().status).toBe('unavailable');
           continue;

@@ -112,6 +112,8 @@ function httpError(status: number, code: string): ApiError {
     INVALID_OTP: 'That code is invalid or unavailable. Check it or request a new code.',
     RESEND_COOLDOWN: 'Please wait before requesting another code.',
     INVALID_EMAIL: 'Enter a valid email address.',
+    ACCOUNT_BEING_ERASED:
+      'This account is being deleted. You can register again when it is finished.',
   };
 
   const message =

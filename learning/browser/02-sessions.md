@@ -32,3 +32,26 @@ and check the live local cookie flow with identity-browser.mjs.
 Next [Scoped policies](03-policies.md)
 
 Connected member pages now bind the existing MemberSession before mounting Albums/Inbox. See the [integration walkthrough](../tasks/05-integration.md) for the actual effect, refresh ownership and late-response guard. Identity separately allowlists the exact optional admin HTTPS origin; this is browser transport permission, not an admin grant.
+
+## Stop authenticated Location work before explicit logout
+
+Before the 26 December fix, the member session was revoked first. Location then unmounted and could no longer authenticate its share-stop request, so a peer could see the last point until its expiry. The connected client now registers cleanup while its view is mounted:
+
+```ts
+useEffect(() => session.onBeforeLogout?.(stop), [session, stop]);
+```
+
+`?.` makes registration optional for older adapters and small test doubles. The returned function unregisters the callback when React removes or replaces that view. The concrete `MemberSession.logout()` records the current generation, user ID and session ID before awaiting cleanup. It checks that the same login still owns the session after cleanup and again after obtaining a credential. If another login replaced it, the old logout returns without sending DELETE or clearing the replacement. Its `finally` block also clears memory only while the original login still owns the session. `Promise.allSettled` waits for successful and failed cleanup attempts, so a failed Location request cannot trap someone in a signed-in state.
+
+The identity check matters because `verify()` can finish while an asynchronous cleanup is pending. A replacement login must not be revoked by that older logout. A same-session refresh is allowed because it preserves both IDs. If replacement happens after the DELETE request has already started, the guard can prevent old logout cleanup from clearing new in-memory state, but it cannot cancel a server request already sent. The final focused review run passed 31 tests: 23 member-session cases and 8 waiting-session cases. A verified replacement advances the session generation and detaches any older refresh promise, preventing a delayed rotation from restoring the old login or poisoning the replacement's next refresh.
+
+This is a shared client lifecycle change; it changes no Identity server endpoint, token format or RPC. See the [Location logout walkthrough](../services/location/13-arrival-alerts.md#stop-an-active-share-before-logout) for the source excerpts, input-to-output order, failure boundary and regression evidence. The PR description links the separately published dated browser acceptance record and its before/after live evidence.
+
+The feature-facing type keeps that capability optional:
+
+```ts
+export type MemberSessionAccess = Pick<MemberSession, 'identity' | 'access'> &
+  Partial<Pick<MemberSession, 'onBeforeLogout'>>;
+```
+
+`Pick` selects named properties from the full class. The `|` lists either property name, and `&` combines the selected property sets. `Partial` makes the selected logout-registration method optional. The actual member app has the method, while older adapters and focused test doubles remain compatible. This type describes what a feature can use; the concrete session class owns the logout sequence.

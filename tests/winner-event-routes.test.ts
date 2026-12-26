@@ -5,6 +5,7 @@ import { register } from '../services/events/src/routes.js';
 import { EventRepository } from '../services/events/src/repository.js';
 
 vi.mock('../packages/member-auth/requests.js', () => ({
+  memberMode: () => false,
   installMembers: vi.fn(), memberFor: vi.fn(() => ({ userId: '00000000-0000-4000-8000-000000000001' })),
 }));
 const group = '00000000-0000-4000-8000-000000000002';

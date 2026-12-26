@@ -11,7 +11,7 @@ import { readFileSync } from 'node:fs';
 type Page = { user_ids: string[]; next_page_token: string };
 type MemberListClient = Client & {
   listEligibleGroupMembers(
-    input: { group_id: string; page_size: number; page_token: string; include_forming: boolean },
+    input: { group_id: string; page_size: number; page_token: string; include_forming: boolean; caused_by: string },
     options: { deadline: Date },
     callback: (error: ServiceError | null, result?: Page) => void,
   ): unknown;
@@ -41,8 +41,8 @@ export class EligibleMembersGrpc {
       error ? reject(Error('Groups member list unavailable')) : resolve()));
   }
 
-  /** Fetch every page, rejecting malformed or cyclic cursors before fan-out. */
-  async currentMembers(groupId: string): Promise<string[]> {
+  /** Fetch every page, without members who blocked the person behind the notification. */
+  async currentMembers(groupId: string, causedBy = ''): Promise<string[]> {
     if (!/^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i.test(groupId))
       throw Error('Invalid group ID');
     const ids = new Set<string>();
@@ -52,7 +52,7 @@ export class EligibleMembersGrpc {
     for (let pageNumber = 0; pageNumber < 1000; pageNumber++) {
       if (Date.now() >= deadline) throw Error('Groups member list timed out');
       const page = await new Promise<Page>((resolve, reject) => this.client.listEligibleGroupMembers(
-        { group_id: groupId, page_size: 200, page_token: pageToken, include_forming: true },
+        { group_id: groupId, page_size: 200, page_token: pageToken, include_forming: true, caused_by: causedBy },
         { deadline: new Date(deadline) },
         (error, response) => error || !response
           ? reject(Error('Groups member list unavailable'))

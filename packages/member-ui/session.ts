@@ -52,7 +52,10 @@ export class MemberSession {
   identity?: MemberIdentity;
   waitingIdentity?: MemberIdentity;
 
-  /** Changes each time the login is disposed, so late answers can be recognised. */
+  /** Why the app signed the member out, shown on the sign-in form. */
+  endedNotice?: string;
+
+  /** Changes when a login is accepted or disposed, so late answers can be recognised. */
   get sessionEpoch(): number {
     return this.generation;
   }
@@ -66,6 +69,7 @@ export class MemberSession {
   private refreshToken?: string;
   private refreshing?: Promise<string>;
   private generation = 0;
+  private readonly beforeLogout = new Set<() => Promise<void>>();
 
   /** Receive the owning screen's transport policy and render callback. */
   constructor(private readonly options: SessionOptions) {}
@@ -104,11 +108,18 @@ export class MemberSession {
       });
 
       if (!response.ok) {
+        // Only the status 409 problem body is read, to explain an account that is being erased.
+        const erasing =
+          response.status === 409 &&
+          (await response.json().catch(() => undefined))?.code === 'ACCOUNT_BEING_ERASED';
+
         const error = Object.assign(
           new Error(
-            response.status === 429
-              ? 'Wait before requesting another code.'
-              : 'Identity request denied or unavailable.',
+            erasing
+              ? 'This account is being deleted. You can register again when it is finished.'
+              : response.status === 429
+                ? 'Wait before requesting another code.'
+                : 'Identity request denied or unavailable.',
           ),
           { status: response.status },
         );
@@ -157,6 +168,10 @@ export class MemberSession {
     const epoch = this.generation;
     const result = await this.call('otp/verify', { email, code, ...(profile ? { profile } : {}) });
     if (epoch !== this.generation) return;
+
+    // A verified replacement must not inherit an older in-flight token rotation.
+    this.generation++;
+    this.refreshing = undefined;
     this.accept(result);
   }
 
@@ -205,6 +220,7 @@ export class MemberSession {
 
     const identity = readMemberIdentity(result.accessToken);
 
+    this.endedNotice = undefined;
     this.identity = result.accountState === 'WAITING_FOR_PARENT' ? undefined : identity;
     this.waitingIdentity = result.accountState === 'WAITING_FOR_PARENT' ? identity : undefined;
     this.token = result.accessToken;
@@ -293,10 +309,47 @@ export class MemberSession {
     await this.credential(signal, true);
   }
 
+  /** Register authenticated client cleanup that must finish before this login is revoked. */
+  onBeforeLogout(cleanup: () => Promise<void>): () => void {
+    this.beforeLogout.add(cleanup);
+    return () => {
+      this.beforeLogout.delete(cleanup);
+    };
+  }
+
   /** Revoke the server login and clear memory even when the network cannot confirm the logout. */
   async logout(): Promise<void> {
+    const epoch = this.generation;
+    const startingIdentity = this.identity ?? this.waitingIdentity;
+    const userId = startingIdentity?.userId;
+    const sessionId = startingIdentity?.sessionId;
+    const isStartingSession = () => {
+      const current = this.identity ?? this.waitingIdentity;
+
+      return (
+        this.generation === epoch &&
+        current?.userId === userId &&
+        current?.sessionId === sessionId
+      );
+    };
+
     try {
-      const token = await this.guardianAccess();
+      await Promise.allSettled(
+        [...this.beforeLogout].map(cleanup => Promise.resolve().then(cleanup)),
+      );
+
+      if (!isStartingSession()) return;
+
+      let token: string;
+
+      try {
+        token = await this.guardianAccess();
+      } catch (error) {
+        if (!isStartingSession()) return;
+        throw error;
+      }
+
+      if (!isStartingSession()) return;
 
       await this.call(
         'session',
@@ -305,13 +358,20 @@ export class MemberSession {
         this.options.platform === 'mobile' ? token : undefined,
       );
     } finally {
-      this.dispose();
+      if (isStartingSession()) this.dispose();
     }
+  }
+
+  /** Forget a login that the server already revoked, and say why on the sign-in form. */
+  endWithNotice(notice: string): void {
+    this.endedNotice = notice;
+    this.dispose();
   }
 
   /** Account disposal invalidates pending callbacks; native persistence belongs to the owning auth feature. */
   dispose(notify = true): void {
     this.generation++;
+    this.beforeLogout.clear();
     this.token = this.refreshToken = undefined;
     this.refreshing = undefined;
     this.identity = undefined;
@@ -321,4 +381,5 @@ export class MemberSession {
 }
 
 /** Feature clients need credential access and display identity, not another login owner. */
-export type MemberSessionAccess = Pick<MemberSession, 'identity' | 'access'>;
+export type MemberSessionAccess = Pick<MemberSession, 'identity' | 'access'> &
+  Partial<Pick<MemberSession, 'onBeforeLogout'>>;

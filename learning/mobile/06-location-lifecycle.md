@@ -1,5 +1,11 @@
 # 06. Location lifecycle (CU-117)
 
+For the prepared two-phone validation steps and evidence fields, use the
+[Pavi/Mohan Android handoff](../../docs%20v2/team-tasks/pavi-mohan-android-acceptance-2026-12-26.md).
+That checklist is not a device pass: it requires an existing installable artifact,
+a trusted device-reachable gateway and physical Android evidence. No compilation
+retry or production behavior change is part of the handoff.
+
 [Previous: onboarding recovery](05-mobile-onboarding.md) | [Next: app icon and splash screen](07-app-icon-splash.md) | [Learning index](README.md)
 
 ## Before and after

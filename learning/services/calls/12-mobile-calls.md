@@ -178,7 +178,7 @@ server `origin`.
 ## Limits
 
 - Calls work only while the app is open on the circle screen. Calls in the
-  background, ringing outside the circle screen and push ringing belong to CU-121.
+  background, ringing a closed app through push notifications belong to CU-121.
 - Leaving the circle screen leaves the call.
 - No speaker or camera switch buttons.
 
@@ -198,6 +198,49 @@ On 24 Dec 2026:
 `.\gradlew.bat assembleDebug --no-daemon` stopped before compiling the app
 because DNS (the lookup from a hostname to an IP address) could not find
 `repo.maven.apache.org`. That says nothing about package compatibility.
+
+## Ringing on every screen
+
+| Before | Now |
+| --- | --- |
+| A call showed only when that circle was open | A banner appears above every signed-in screen |
+| No signal without looking at the phone | The phone vibrates until you answer, decline or time runs out |
+
+[`PhoneRinging.tsx`](../../../apps/mobile/features/calls/PhoneRinging.tsx) uses the
+same [`Ringer`](../../../packages/calls-ui/ringer.ts) as the web. It follows all
+circles over one live connection and reports which calls should ring now. The
+phone adds only what is different: a native banner and vibration.
+
+```tsx
+useEffect(() => {
+  if (!buzz) return;
+
+  Vibration.vibrate(RING_PATTERN, true);
+
+  return () => Vibration.cancel();
+}, [buzz]);
+```
+
+`true` repeats the pattern. React runs the returned function when `buzz` becomes
+false or the banner goes away, so the phone can never keep vibrating after
+sign-out. `buzz` is false during another call.
+
+**Answering, step by step.** Ana's phone shows the inbox. Ben calls from "Hikers".
+
+1. The banner shows "Hikers" and Ana presses **Answer**.
+2. The shell stores `{ groupId, callId }`, closes the inbox and opens the circles
+   page on "Hikers".
+3. `GroupCalls` reads the stored call from `AnsweringCall`, a React *context*: a
+   value that every component below it can read without passing it through each
+   one. It clears the value and joins.
+
+Clearing first matters. Otherwise the panel would join again each time it is drawn.
+
+The banner sits outside the scrolling page, so scrolling down cannot hide a call.
+
+**Limits:** it rings only while the app is open. A closed or background app needs
+push notifications. It vibrates but plays no sound. It has not been tried on a
+real phone yet.
 
 ## Trying it on a phone
 

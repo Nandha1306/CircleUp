@@ -121,11 +121,11 @@ checks. For isolated database tests also set CU059_TEST_URL privately to a
 disposable Notifications database and include tests/announcement-inbox.test.ts
 in the focused Vitest command above.
 
-Only the local launcher wires the publisher and consumer. It uses the demo
-owner's authenticated Groups roster for CircleUp demo and a fixture owner for
-the acceptance group. Other groups have no registered lookup and stay pending.
-Standalone Events persists requests but requires publisher and consumer hosting
-and an approved service roster adapter before deployment. Apply Notifications
+The local launcher runs the announcement and reminder pipeline. It uses the
+same authenticated Groups eligible-member RPC as Polls for every circle.
+Standalone Events persists requests. Deployment still requires worker hosting
+and private Notifications certificate and Groups endpoint configuration.
+Apply Notifications
 migrations 003 and 004 after 001 and 002 in its own database. Upgrade all
 consumers before enabling updated writers. Review sender-less legacy IDs in
 `announcement_sender_quarantine` before any manual recovery. No external provider runs

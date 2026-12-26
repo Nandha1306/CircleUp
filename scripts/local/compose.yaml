@@ -48,6 +48,5 @@ services:
       timeout: 3s
       retries: 30
 volumes:
+  # No label here: changing a volume's settings makes Compose offer to recreate it, losing the data.
   local-postgres:
-    labels:
-      circleup.local.directory: "${CIRCLEUP_LOCAL_DIRECTORY:?Launch with pnpm local:up}"

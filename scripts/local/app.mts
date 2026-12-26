@@ -2,6 +2,8 @@ import { EventAnnouncementOutbox } from '../../services/events/src/outbox';
 import { AnnouncementConsumer } from '../../services/notifications/src/announcements';
 import { PollInboxConsumer } from '../../services/notifications/src/poll-inbox';
 import { EligibleMembersGrpc } from '../../services/notifications/src/eligible-members-grpc';
+import { ArrivalConsumer } from '../../services/notifications/src/arrival-consumer';
+import { ArrivalChecks } from '../../services/notifications/src/arrival-checks';
 import { PaymentReminderConsumer } from '../../services/notifications/src/payment-reminders';
 import { ReminderMembership } from '../../services/notifications/src/reminder-membership';
 import { execFileSync } from 'node:child_process';
@@ -24,7 +26,10 @@ import { EventCalls } from '../../services/events/src/calls';
 import { localGateway } from './gateway';
 import { localDashboard } from './dashboard';
 import { localRuntimeConfig } from './runtime-config';
+// @ts-expect-error Shared with the plain-Node stop command, so it has no types.
+import { owns } from './cleanup.mjs';
 import { createService } from '../../packages/server';
+import { register as adminRoutes } from '../../services/admin/src/routes';
 import { register as mediaRoutes } from '../../services/media/src/routes';
 import { register as notificationRoutes } from '../../services/notifications/src/routes';
 import { register as expenseRoutes } from '../../services/expenses/src/routes';
@@ -135,16 +140,8 @@ const dockerRead = (...args: string[]) => execFileSync('docker', args, { encodin
 const existingIds = dockerRead('ps', '-aq', '--filter', `label=com.docker.compose.project=${projectName}`);
 for (const id of existingIds.split(/\s+/).filter(Boolean)) {
   const [container] = JSON.parse(dockerRead('inspect', id));
-  if (container.Config.Labels?.['circleup.local.directory'] !== resolve('.')) {
+  if (!owns(container.Config.Labels, resolve('.'))) {
     throw Error('Compose project belongs to another runtime: ' + projectName);
-  }
-}
-const volumeName = projectName + '_local-postgres';
-const existingVolumes = dockerRead('volume', 'ls', '--format', '{{.Name}}').split(/\s+/);
-if (existingVolumes.includes(volumeName)) {
-  const [volume] = JSON.parse(dockerRead('volume', 'inspect', volumeName));
-  if (volume.Labels?.['circleup.local.directory'] !== resolve('.')) {
-    throw Error('PostgreSQL volume belongs to another runtime: ' + volumeName);
   }
 }
 
@@ -179,6 +176,7 @@ try {
     'expenses',
     'calls',
     'events',
+    'admin',
   ]) {
     const database = 'circleup_' + name;
 
@@ -266,6 +264,9 @@ async function migrate(pool: pg.Pool, folder: string) {
 await migrate(eventPool, 'services/events/migrations');
 await migrate(mediaPool, 'services/media/migrations');
 await migrate(notificationPool, 'services/notifications/migrations');
+const adminPool = new pg.Pool({ connectionString: base + 'circleup_admin' });
+await migrate(adminPool, 'services/admin/migrations');
+const adminService = createService('admin', app => adminRoutes(app, { pool: adminPool }));
 
 const peer = new GrpcMembership({
   address: 'localhost:' + providers.membershipPort,
@@ -299,6 +300,8 @@ const media = createService('media', app =>
     // Without this store, Media answers every delete request with 503.
     deletions: new DeletionStore(mediaPool),
     folders: new FolderStore(mediaPool),
+    // Download my data and account deletion read this member's photos directly.
+    pool: mediaPool,
     access: memberAccess(peer),
     outbox: dispatcher,
     membershipPeer: peer,
@@ -346,6 +349,7 @@ const urls = {
   expenses: await address(expenses),
   media: await address(media),
   notifications: await address(notifications),
+  admin: await address(adminService),
 };
 
 const gateway = localGateway(urls, providers.tls, providers.clientTls, ports.gateway);
@@ -399,27 +403,38 @@ const paymentReminders = new PaymentReminderConsumer(
 );
 const pollEvents = new EventStream(process.env.EVENTS_VALKEY_URL!, 'events.events');
 const pollPublisher = new ProducerOutbox(eventPool, 'events');
-// Local demo sessions can use the member-only Groups roster. Never put a
-// bearer token in the stream or use this fixture as a deployment credential.
-const rosterSessions = new Map<string, () => Awaited<ReturnType<typeof providers.nativeLogin>>>();
 const announcements = new EventStream(process.env.EVENTS_VALKEY_URL!, 'events.events');
 const announcementOutbox = new EventAnnouncementOutbox(eventPool);
-const inbox = new AnnouncementConsumer(process.env.EVENTS_VALKEY_URL!, async groupId => {
-  const session = rosterSessions.get(groupId)?.();
-  if (!session) throw Error('No local roster session');
-  const result = await providers.api(session, urls.groups, '/v1/groups/' + groupId + '/members');
-  if (result.status !== 200) throw Error('Groups roster unavailable');
-  return result.body.items.map((member: { userId: string }) => member.userId);
-}, data => announcementOutbox.canDeliverReminder(data));
-const pollMembers = new EligibleMembersGrpc({
+const eligibleMembers = new EligibleMembersGrpc({
   address: 'localhost:' + providers.membershipPort,
   caPath: join(providers.notificationTls, 'ca.pem'),
   certPath: join(providers.notificationTls, 'cert.pem'),
   keyPath: join(providers.notificationTls, 'key.pem'),
 });
-await pollMembers.ready();
-const pollInbox = new PollInboxConsumer(process.env.EVENTS_VALKEY_URL!, groupId => pollMembers.currentMembers(groupId));
-let rosterReady = false;
+await eligibleMembers.ready();
+const eventMembers = {
+  currentMembers: (groupId: string, causedBy?: string) =>
+    eligibleMembers.currentMembers(groupId, causedBy),
+};
+const inbox = new AnnouncementConsumer(
+  process.env.EVENTS_VALKEY_URL!,
+  (groupId, causedBy) => eventMembers.currentMembers(groupId, causedBy),
+  data => announcementOutbox.canDeliverReminder(data),
+);
+const pollInbox = new PollInboxConsumer(process.env.EVENTS_VALKEY_URL!, (groupId, causedBy) => eligibleMembers.currentMembers(groupId, causedBy));
+// Local Identity trusts the Groups workload certificate; Groups and Location trust Notifications.
+const arrivalChecks = new ArrivalChecks({
+  location: 'localhost:' + providers.arrivalRpcPort,
+  groups: 'localhost:' + providers.membershipPort,
+  identity: process.env.MEMBER_IDENTITY_TARGET!,
+  tlsDirectory: providers.notificationTls,
+  identityTlsDirectory: providers.memberTls,
+});
+const arrivals = new ArrivalConsumer(
+  process.env.EVENTS_VALKEY_URL!,
+  (groupId, causedBy) => eligibleMembers.currentMembers(groupId, causedBy),
+  arrivalChecks,
+);
 let workerStatus = 'running';
 
 expensePublisherPool.on('error', () => {
@@ -456,9 +471,9 @@ const worker = (async () => {
         await announcements.ready();
         await announcements.publish(body);
       });
-      // Reclaimed announcements can be waiting before demo login is ready.
-      if (rosterReady) await inbox.tick();
+      await inbox.tick();
       await pollInbox.tick();
+      await arrivals.tick();
       workerStatus = 'running';
     } catch {
       workerStatus = 'retrying a dependency';
@@ -487,7 +502,12 @@ const authenticator = new TOTP({ secret });
 
 try {
   const members = [];
-  for (const account of accounts) members.push(await providers.nativeLogin(account.email));
+  for (const account of accounts) {
+    const member = await providers.nativeLogin(account.email, { displayName: account.name });
+    // Reserved fixtures can already exist in the persistent local database.
+    await member.profile(account.name);
+    members.push(member);
+  }
   const owner = members[0];
   writeFileSync(
     providers.adminGrantsFile,
@@ -502,12 +522,11 @@ try {
           'media',
           'calls',
           'expenses',
-          ...(process.env.NODE_ENV === 'test' && process.env.ADMIN_USERS_DEMO === '1'
-            ? ['users.read', 'users.moderate']
-            : []),
-          ...(process.env.ADMIN_GROUPS_DEMO === '1'
-            ? ['groups.read', 'groups.moderate']
-            : []),
+          'users.read',
+          'users.moderate',
+          'groups.read',
+          'groups.moderate',
+          'reports',
         ].map(domain => ({
           domain,
           type: 'global',
@@ -545,7 +564,6 @@ try {
 
     if (joined.status !== 204) throw new Error('Local demo join failed');
   }
-  rosterSessions.set(circle.id, () => owner);
   // This reserved fixture admin is reprovisioned before any browser listener starts.
   await providers.identityPool.query('DELETE FROM identity.admin_mfa_state WHERE account_id=$1', [
     owner.identity!.userId,
@@ -679,14 +697,6 @@ await providers.identityPool.query(
   [accounts.map(account => account.email)],
 );
 
-// Exercise a real rotation after restoring the default transport in acceptance runs.
-if (process.env.CU058_ACCEPTANCE === '1' || process.env.CU059_CHECK_ROSTER_REFRESH === '1') {
-  const getOwner = rosterSessions.values().next().value;
-  if (!getOwner) throw Error('Missing local roster session');
-  await getOwner().refresh();
-  console.log('CU-059 local roster session refreshed after bootstrap');
-}
-rosterReady = true;
 providers.mailbox.clear();
 
 const proxy = {
@@ -774,7 +784,9 @@ async function close() {
   reminderMembership.close();
   pollEvents.close();
   await expensePublisherPool.end();
-  announcements.close(); inbox.close(); pollInbox.close(); pollMembers.close();
+  arrivals.close();
+  arrivalChecks.close();
+  announcements.close(); inbox.close(); pollInbox.close(); eligibleMembers.close();
   await Promise.all([web.close(), admin.close()]);
   await new Promise<void>(resolve => dashboard.close(() => resolve()));
   relay.close();
@@ -785,6 +797,8 @@ async function close() {
   await events.close();
   await eventPool.end();
   await notificationPool.end();
+  await adminService.close();
+  await adminPool.end();
   await mediaPool.end();
   await providers.close();
 }
@@ -871,7 +885,7 @@ if (process.env.APP_US_033_ACCEPTANCE === '1') {
 } else if (process.env.CU058_ACCEPTANCE === '1') {
   try {
     const { verifyEvents } = await import('../../tests/acceptance/events-live');
-    await verifyEvents(providers, gateway.origin, eventUrl, rosterSessions);
+    await verifyEvents(providers, gateway.origin, eventUrl, eventMembers);
   } finally {
     await close();
   }

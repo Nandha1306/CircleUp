@@ -471,6 +471,11 @@ export class LoginController {
     this.clearSession('Your session has expired. Please sign in again.');
   }
 
+  /** The server revoked every login when deletion was scheduled; explain that on sign-in. */
+  endForDeletion(notice: string): void {
+    this.clearSession(notice);
+  }
+
   /** Remove everything private from memory and return to sign-in. */
   private clearSession(error?: string) {
     this.guardianEpoch++;

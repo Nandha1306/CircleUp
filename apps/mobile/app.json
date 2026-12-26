@@ -45,7 +45,8 @@
         "backgroundColor": "#f5efe5"
       },
       "permissions": [
-        "POST_NOTIFICATIONS"
+        "POST_NOTIFICATIONS",
+        "VIBRATE"
       ]
     }
   }

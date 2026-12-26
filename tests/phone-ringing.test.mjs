@@ -1,0 +1,164 @@
+import { isValidElement } from 'react';
+import { afterEach, describe, expect, it, vi } from 'vitest';
+
+// No React Native renderer exists here, so hooks run in a tiny runtime and the tree is read directly.
+const hooks = vi.hoisted(() => ({
+  slots: [],
+  cursor: 0,
+  cleanups: [],
+}));
+const phone = vi.hoisted(() => ({ vibrate: vi.fn(), cancel: vi.fn() }));
+const ringer = vi.hoisted(() => ({
+  options: undefined,
+  handle: vi.fn(),
+  close: vi.fn(),
+  start: vi.fn(),
+}));
+const decline = vi.hoisted(() => vi.fn(async () => {}));
+
+/** The three hooks this component uses, over the real module for everything else. */
+const reactMock = vi.hoisted(() => async importOriginal => {
+  const actual = await importOriginal();
+  const slot = initial => {
+    const index = hooks.cursor++;
+    hooks.slots[index] ??= { value: initial };
+
+    return hooks.slots[index];
+  };
+  const mocked = {
+    ...actual,
+    useState: initial => {
+      const held = slot(initial);
+
+      return [held.value, next => (held.value = next)];
+    },
+    useRef: initial => slot({ current: initial }).value,
+    useEffect: (effect, deps) => {
+      const held = slot({ index: hooks.cursor }).value;
+      if (held.deps?.every((value, index) => Object.is(value, deps[index]))) return;
+
+      hooks.cleanups[held.index]?.();
+      held.deps = deps;
+      hooks.cleanups[held.index] = effect() ?? undefined;
+    },
+  };
+
+  return { ...mocked, default: mocked };
+});
+vi.mock('react', reactMock);
+vi.mock('../apps/mobile/node_modules/react', reactMock);
+vi.mock('../apps/mobile/node_modules/react-native', () => ({
+  StyleSheet: { create: styles => styles },
+  Text: 'Text',
+  View: 'View',
+  Vibration: phone,
+}));
+vi.mock('../apps/mobile/MemberControls', () => ({ memberControls: { Button: 'Button' } }));
+vi.mock('../apps/mobile/features/shell/member-session', () => ({
+  controllerMemberSession: async () => ({
+    identity: { userId: 'ben', sessionId: 's1' },
+    access: async () => 'token',
+  }),
+}));
+vi.mock('../packages/realtime-client/native', () => ({ createNativeClient: vi.fn() }));
+vi.mock('../packages/calls-ui/api', () => ({ createCallApi: () => ({ decline }) }));
+vi.mock('../packages/calls-ui/ringer', () => ({
+  Ringer: class {
+    constructor(options) {
+      ringer.options = options;
+    }
+    start = ringer.start;
+    handle = ringer.handle;
+    close = ringer.close;
+  },
+}));
+
+import { PhoneRinging } from '../apps/mobile/features/calls/PhoneRinging';
+
+const incoming = calleeId => ({
+  circle: { id: 'circle-1', name: 'Hikers', status: 'active' },
+  call: { id: 'call-1', mode: 'audio', status: 'ringing', startedBy: 'ana', response: 'none',
+    declinedCount: 0, expiresAt: '', ringsUntil: '', ...(calleeId ? { calleeId } : {}) },
+});
+
+afterEach(() => {
+  hooks.slots = [];
+  hooks.cleanups = [];
+  vi.clearAllMocks();
+});
+
+describe('ringing on the phone', () => {
+  /** Mount the banner for one signed-in member. */
+  async function mount() {
+    const answer = vi.fn();
+    const controller = { sessionEpoch: 1 };
+
+    /** Draw again and list every element, however deep. */
+    function render() {
+      hooks.cursor = 0;
+      const found = [];
+      const visit = node => {
+        for (const item of [node].flat(4)) {
+          if (!isValidElement(item)) continue;
+          found.push(item);
+          visit(item.props.children);
+        }
+      };
+      visit(PhoneRinging({ controller, origin: 'https://gateway.example', answer }));
+
+      return found;
+    }
+
+    render();
+    await new Promise(resolve => setTimeout(resolve, 0));
+
+    return {
+      answer,
+      text: () => render().filter(item => item.type === 'Text').map(item => item.props.children).join(' | '),
+      press: label => render().find(item => item.props.label === label).props.press(),
+      ring: (calls, inCall = false) => {
+        ringer.options.update(calls, inCall);
+        render();
+      },
+      unmount: () => hooks.cleanups.forEach(cleanup => cleanup?.()),
+    };
+  }
+
+  it('buzzes, answers with the right call and stops', async () => {
+    const view = await mount();
+    expect(ringer.start).toHaveBeenCalledOnce();
+    expect(view.text()).toBe('');
+
+    view.ring([incoming()]);
+    expect(phone.vibrate).toHaveBeenCalledExactlyOnceWith(expect.any(Array), true);
+    expect(view.text()).toBe('Hikers | Incoming call (audio)');
+
+    view.press('Answer');
+    expect(view.answer).toHaveBeenCalledWith({ groupId: 'circle-1', callId: 'call-1' });
+    expect(ringer.handle).toHaveBeenCalledWith('call-1');
+
+    view.ring([]);
+    expect(phone.cancel).toHaveBeenCalledOnce();
+  });
+
+  it('declines on the server without answering', async () => {
+    const view = await mount();
+    view.ring([incoming('ben')]);
+    expect(view.text()).toContain('calling only you');
+    view.press('Decline');
+    expect(decline).toHaveBeenCalledWith('call-1');
+    expect(view.answer).not.toHaveBeenCalled();
+  });
+
+  it('stays silent during another call and stops everything on sign-out', async () => {
+    const view = await mount();
+    view.ring([incoming()], true);
+    expect(phone.vibrate).not.toHaveBeenCalled();
+    expect(view.text()).toContain('Answering leaves your current call');
+
+    view.ring([incoming()]);
+    view.unmount();
+    expect(phone.cancel).toHaveBeenCalled();
+    expect(ringer.close).toHaveBeenCalledOnce();
+  });
+});

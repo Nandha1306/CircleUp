@@ -17,9 +17,19 @@ import { GroupCalls } from '../calls/GroupCalls';
 import { ParentLinking } from '../../../../packages/member-ui/guardians';
 import { controllerGuardianApi } from '../auth/parent-links';
 import { ExportMyData } from './ExportMyData';
+import { DeleteMyAccount } from './DeleteMyAccount';
 
 /** The circles area for a signed-in member, with parent links and the family list below it. */
-export function ConnectedGroups({ controller, baseUrl }: { controller: LoginController; baseUrl: string }) {
+export function ConnectedGroups({
+  controller,
+  baseUrl,
+  openGroup,
+}: {
+  controller: LoginController;
+  baseUrl: string;
+  /** Open this circle first, for example when a call from it was answered. */
+  openGroup?: string;
+}) {
   const [session, setSession] = useState<MemberSessionAccess>();
   const [failed, setFailed] = useState(false);
   const guardianEpoch = controller.sessionEpoch;
@@ -59,7 +69,9 @@ export function ConnectedGroups({ controller, baseUrl }: { controller: LoginCont
       session={session}
       Expenses={GroupExpenses}
       Calls={GroupCalls}
+      openGroup={openGroup}
       openUrl={openUrl}
+      reportOrigin={origin}
       origin={origin}
       webOrigin={process.env.EXPO_PUBLIC_WEB_ORIGIN}
       locationOrigin={origin}
@@ -84,6 +96,14 @@ export function ConnectedGroups({ controller, baseUrl }: { controller: LoginCont
         calls: origin,
         events: origin,
       }}
+    />
+    <DeleteMyAccount
+      sessionKey={guardianEpoch}
+      identityOrigin={origin}
+      groupsOrigin={origin}
+      session={session}
+      signedOut={notice => controller.endForDeletion(notice)}
+      current={() => controller.sessionEpoch === guardianEpoch}
     />
     <Family
       embedded

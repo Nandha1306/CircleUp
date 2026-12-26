@@ -1,0 +1,2036 @@
+{
+  "releaseCommit": "310e856ca311c068ede854cd9c34e0fe782d48e4",
+  "branch": "docs/pavi-decisions-acceptance",
+  "environment": {
+    "project": "circleup-pavi-acceptance-20261226",
+    "browser": "Chrome 159.0.8154.108 headless",
+    "node": "24.24.0",
+    "member": "http://localhost:25173",
+    "dashboard": "http://localhost:25175",
+    "admin": "http://localhost:25174",
+    "ports": {
+      "events": 28110,
+      "member": 25173,
+      "admin": 25174,
+      "dashboard": 25175,
+      "gateway": 38444,
+      "webhook": 38445,
+      "postgres": 55434,
+      "valkey": 56380,
+      "livekitHttp": 27880,
+      "livekitTcp": 27881,
+      "livekitUdp": 27882
+    },
+    "sensorBoundary": "Synthetic geolocation helper; native watch blocked by provider error 2",
+    "mediaBoundary": "Chrome fake devices; real LiveKit, no physical-device acceptance"
+  },
+  "counts": {
+    "PASS": 49,
+    "BLOCKED": 2,
+    "FAIL": 3,
+    "NOT TESTED": 1
+  },
+  "attempts": 94,
+  "finalScenarios": 55,
+  "supersededHarnessRows": [
+    "GRP-1R",
+    "event-rsvp-change-notify-inbox",
+    "event-second-account-notify-inbox",
+    "poll-close-winner-tie-no-votes",
+    "shared-journey-limitations"
+  ],
+  "rows": [
+    {
+      "id": "AUTH-1",
+      "scenario": "Synthetic account UI OTP sign-in, isolated browser context",
+      "expected": "OTP accepted and authenticated member shell appears",
+      "status": "PASS",
+      "actual": "nandha.demo@example.test; verification HTTP 200; own context; credentials retained only in memory",
+      "owner": "Nandha",
+      "at": "2026-12-26T07:27:45.719Z",
+      "releaseCommit": "310e856ca311c068ede854cd9c34e0fe782d48e4",
+      "environment": {
+        "project": "circleup-pavi-acceptance-20261226",
+        "browser": "Chrome 159.0.8154.108 headless",
+        "node": "24.24.0",
+        "member": "http://localhost:25173",
+        "dashboard": "http://localhost:25175",
+        "admin": "http://localhost:25174",
+        "ports": {
+          "events": 28110,
+          "member": 25173,
+          "admin": 25174,
+          "dashboard": 25175,
+          "gateway": 38444,
+          "webhook": 38445,
+          "postgres": 55434,
+          "valkey": 56380,
+          "livekitHttp": 27880,
+          "livekitTcp": 27881,
+          "livekitUdp": 27882
+        },
+        "sensorBoundary": "Synthetic geolocation helper; native watch blocked by provider error 2",
+        "mediaBoundary": "Chrome fake devices; real LiveKit, no physical-device acceptance"
+      },
+      "evidence": [
+        "final-results.json"
+      ]
+    },
+    {
+      "id": "AUTH-2",
+      "scenario": "Synthetic account UI OTP sign-in, isolated browser context",
+      "expected": "OTP accepted and authenticated member shell appears",
+      "status": "PASS",
+      "actual": "pavi.demo@example.test; verification HTTP 200; own context; credentials retained only in memory",
+      "owner": "Nandha",
+      "at": "2026-12-26T07:27:48.249Z",
+      "releaseCommit": "310e856ca311c068ede854cd9c34e0fe782d48e4",
+      "environment": {
+        "project": "circleup-pavi-acceptance-20261226",
+        "browser": "Chrome 159.0.8154.108 headless",
+        "node": "24.24.0",
+        "member": "http://localhost:25173",
+        "dashboard": "http://localhost:25175",
+        "admin": "http://localhost:25174",
+        "ports": {
+          "events": 28110,
+          "member": 25173,
+          "admin": 25174,
+          "dashboard": 25175,
+          "gateway": 38444,
+          "webhook": 38445,
+          "postgres": 55434,
+          "valkey": 56380,
+          "livekitHttp": 27880,
+          "livekitTcp": 27881,
+          "livekitUdp": 27882
+        },
+        "sensorBoundary": "Synthetic geolocation helper; native watch blocked by provider error 2",
+        "mediaBoundary": "Chrome fake devices; real LiveKit, no physical-device acceptance"
+      },
+      "evidence": [
+        "final-results.json"
+      ]
+    },
+    {
+      "id": "AUTH-3",
+      "scenario": "Synthetic account UI OTP sign-in, isolated browser context",
+      "expected": "OTP accepted and authenticated member shell appears",
+      "status": "PASS",
+      "actual": "mohan.demo@example.test; verification HTTP 200; own context; credentials retained only in memory",
+      "owner": "Nandha",
+      "at": "2026-12-26T07:27:51.377Z",
+      "releaseCommit": "310e856ca311c068ede854cd9c34e0fe782d48e4",
+      "environment": {
+        "project": "circleup-pavi-acceptance-20261226",
+        "browser": "Chrome 159.0.8154.108 headless",
+        "node": "24.24.0",
+        "member": "http://localhost:25173",
+        "dashboard": "http://localhost:25175",
+        "admin": "http://localhost:25174",
+        "ports": {
+          "events": 28110,
+          "member": 25173,
+          "admin": 25174,
+          "dashboard": 25175,
+          "gateway": 38444,
+          "webhook": 38445,
+          "postgres": 55434,
+          "valkey": 56380,
+          "livekitHttp": 27880,
+          "livekitTcp": 27881,
+          "livekitUdp": 27882
+        },
+        "sensorBoundary": "Synthetic geolocation helper; native watch blocked by provider error 2",
+        "mediaBoundary": "Chrome fake devices; real LiveKit, no physical-device acceptance"
+      },
+      "evidence": [
+        "final-results.json"
+      ]
+    },
+    {
+      "id": "AUTH-4",
+      "scenario": "Session isolation across three contexts",
+      "expected": "Each browser displays only its own identity",
+      "status": "PASS",
+      "actual": "Three distinct user IDs and signed-in labels in separate contexts",
+      "owner": "Nandha",
+      "at": "2026-12-26T07:29:28.553Z",
+      "releaseCommit": "310e856ca311c068ede854cd9c34e0fe782d48e4",
+      "environment": {
+        "project": "circleup-pavi-acceptance-20261226",
+        "browser": "Chrome 159.0.8154.108 headless",
+        "node": "24.24.0",
+        "member": "http://localhost:25173",
+        "dashboard": "http://localhost:25175",
+        "admin": "http://localhost:25174",
+        "ports": {
+          "events": 28110,
+          "member": 25173,
+          "admin": 25174,
+          "dashboard": 25175,
+          "gateway": 38444,
+          "webhook": 38445,
+          "postgres": 55434,
+          "valkey": 56380,
+          "livekitHttp": 27880,
+          "livekitTcp": 27881,
+          "livekitUdp": 27882
+        },
+        "sensorBoundary": "Synthetic geolocation helper; native watch blocked by provider error 2",
+        "mediaBoundary": "Chrome fake devices; real LiveKit, no physical-device acceptance"
+      },
+      "evidence": [
+        "final-results.json"
+      ]
+    },
+    {
+      "id": "GRP-1",
+      "scenario": "CircleUp demo: three named members",
+      "expected": "Seeded circle shows three synthetic members with meaningful names",
+      "status": "PASS",
+      "actual": "Three members; Groups API resolves all names; UI shows You owner plus Pavi synthetic and Mohan synthetic. Initial generic seed names corrected via Profile UI.",
+      "owner": "Pavi",
+      "at": "2026-12-26T07:52:23.744Z",
+      "releaseCommit": "310e856ca311c068ede854cd9c34e0fe782d48e4",
+      "environment": {
+        "project": "circleup-pavi-acceptance-20261226",
+        "browser": "Chrome 159.0.8154.108 headless",
+        "node": "24.24.0",
+        "member": "http://localhost:25173",
+        "dashboard": "http://localhost:25175",
+        "admin": "http://localhost:25174",
+        "ports": {
+          "events": 28110,
+          "member": 25173,
+          "admin": 25174,
+          "dashboard": 25175,
+          "gateway": 38444,
+          "webhook": 38445,
+          "postgres": 55434,
+          "valkey": 56380,
+          "livekitHttp": 27880,
+          "livekitTcp": 27881,
+          "livekitUdp": 27882
+        },
+        "sensorBoundary": "Synthetic geolocation helper; native watch blocked by provider error 2",
+        "mediaBoundary": "Chrome fake devices; real LiveKit, no physical-device acceptance"
+      },
+      "evidence": [
+        "final-results.json",
+        "demo-three-named-members.png"
+      ]
+    },
+    {
+      "id": "GRP-2",
+      "scenario": "Create fresh circle through UI",
+      "expected": "New owned group appears",
+      "status": "PASS",
+      "actual": "Fresh synthetic circle created through screen; groupId 44a30ac3-972c-4833-a4e6-4da136f3efb5",
+      "owner": "Pavi",
+      "at": "2026-12-26T07:29:29.517Z",
+      "releaseCommit": "310e856ca311c068ede854cd9c34e0fe782d48e4",
+      "environment": {
+        "project": "circleup-pavi-acceptance-20261226",
+        "browser": "Chrome 159.0.8154.108 headless",
+        "node": "24.24.0",
+        "member": "http://localhost:25173",
+        "dashboard": "http://localhost:25175",
+        "admin": "http://localhost:25174",
+        "ports": {
+          "events": 28110,
+          "member": 25173,
+          "admin": 25174,
+          "dashboard": 25175,
+          "gateway": 38444,
+          "webhook": 38445,
+          "postgres": 55434,
+          "valkey": 56380,
+          "livekitHttp": 27880,
+          "livekitTcp": 27881,
+          "livekitUdp": 27882
+        },
+        "sensorBoundary": "Synthetic geolocation helper; native watch blocked by provider error 2",
+        "mediaBoundary": "Chrome fake devices; real LiveKit, no physical-device acceptance"
+      },
+      "evidence": [
+        "final-results.json",
+        "groups-named-members.png"
+      ]
+    },
+    {
+      "id": "GRP-3",
+      "scenario": "Email invitation and acceptance UI",
+      "expected": "Intended recipient accepts and membership becomes visible",
+      "status": "PASS",
+      "actual": "Email-targeted link uses isolated port; recipient accepted; two members",
+      "owner": "Pavi",
+      "at": "2026-12-26T07:30:06.336Z",
+      "releaseCommit": "310e856ca311c068ede854cd9c34e0fe782d48e4",
+      "environment": {
+        "project": "circleup-pavi-acceptance-20261226",
+        "browser": "Chrome 159.0.8154.108 headless",
+        "node": "24.24.0",
+        "member": "http://localhost:25173",
+        "dashboard": "http://localhost:25175",
+        "admin": "http://localhost:25174",
+        "ports": {
+          "events": 28110,
+          "member": 25173,
+          "admin": 25174,
+          "dashboard": 25175,
+          "gateway": 38444,
+          "webhook": 38445,
+          "postgres": 55434,
+          "valkey": 56380,
+          "livekitHttp": 27880,
+          "livekitTcp": 27881,
+          "livekitUdp": 27882
+        },
+        "sensorBoundary": "Synthetic geolocation helper; native watch blocked by provider error 2",
+        "mediaBoundary": "Chrome fake devices; real LiveKit, no physical-device acceptance"
+      },
+      "evidence": [
+        "final-results.json"
+      ]
+    },
+    {
+      "id": "GRP-4",
+      "scenario": "Decline invitation UI",
+      "expected": "Declining does not create membership",
+      "status": "PASS",
+      "actual": "Recipient declined; membership stayed at two",
+      "owner": "Pavi",
+      "at": "2026-12-26T07:30:06.897Z",
+      "releaseCommit": "310e856ca311c068ede854cd9c34e0fe782d48e4",
+      "environment": {
+        "project": "circleup-pavi-acceptance-20261226",
+        "browser": "Chrome 159.0.8154.108 headless",
+        "node": "24.24.0",
+        "member": "http://localhost:25173",
+        "dashboard": "http://localhost:25175",
+        "admin": "http://localhost:25174",
+        "ports": {
+          "events": 28110,
+          "member": 25173,
+          "admin": 25174,
+          "dashboard": 25175,
+          "gateway": 38444,
+          "webhook": 38445,
+          "postgres": 55434,
+          "valkey": 56380,
+          "livekitHttp": 27880,
+          "livekitTcp": 27881,
+          "livekitUdp": 27882
+        },
+        "sensorBoundary": "Synthetic geolocation helper; native watch blocked by provider error 2",
+        "mediaBoundary": "Chrome fake devices; real LiveKit, no physical-device acceptance"
+      },
+      "evidence": [
+        "final-results.json"
+      ]
+    },
+    {
+      "id": "GRP-5",
+      "scenario": "New invitation after decline",
+      "expected": "Recipient can accept a fresh invitation",
+      "status": "PASS",
+      "actual": "Fresh invitation accepted; circle active with three members",
+      "owner": "Pavi",
+      "at": "2026-12-26T07:30:07.413Z",
+      "releaseCommit": "310e856ca311c068ede854cd9c34e0fe782d48e4",
+      "environment": {
+        "project": "circleup-pavi-acceptance-20261226",
+        "browser": "Chrome 159.0.8154.108 headless",
+        "node": "24.24.0",
+        "member": "http://localhost:25173",
+        "dashboard": "http://localhost:25175",
+        "admin": "http://localhost:25174",
+        "ports": {
+          "events": 28110,
+          "member": 25173,
+          "admin": 25174,
+          "dashboard": 25175,
+          "gateway": 38444,
+          "webhook": 38445,
+          "postgres": 55434,
+          "valkey": 56380,
+          "livekitHttp": 27880,
+          "livekitTcp": 27881,
+          "livekitUdp": 27882
+        },
+        "sensorBoundary": "Synthetic geolocation helper; native watch blocked by provider error 2",
+        "mediaBoundary": "Chrome fake devices; real LiveKit, no physical-device acceptance"
+      },
+      "evidence": [
+        "final-results.json"
+      ]
+    },
+    {
+      "id": "GRP-6",
+      "scenario": "Remove member through owner UI",
+      "expected": "Removed member loses roster and Location access",
+      "status": "PASS",
+      "actual": "Owner removed member; removed roster HTTP 404, Location HTTP 403",
+      "owner": "Pavi",
+      "at": "2026-12-26T07:30:48.098Z",
+      "releaseCommit": "310e856ca311c068ede854cd9c34e0fe782d48e4",
+      "environment": {
+        "project": "circleup-pavi-acceptance-20261226",
+        "browser": "Chrome 159.0.8154.108 headless",
+        "node": "24.24.0",
+        "member": "http://localhost:25173",
+        "dashboard": "http://localhost:25175",
+        "admin": "http://localhost:25174",
+        "ports": {
+          "events": 28110,
+          "member": 25173,
+          "admin": 25174,
+          "dashboard": 25175,
+          "gateway": 38444,
+          "webhook": 38445,
+          "postgres": 55434,
+          "valkey": 56380,
+          "livekitHttp": 27880,
+          "livekitTcp": 27881,
+          "livekitUdp": 27882
+        },
+        "sensorBoundary": "Synthetic geolocation helper; native watch blocked by provider error 2",
+        "mediaBoundary": "Chrome fake devices; real LiveKit, no physical-device acceptance"
+      },
+      "evidence": [
+        "final-results.json"
+      ]
+    },
+    {
+      "id": "GRP-7",
+      "scenario": "Member leaves circle UI",
+      "expected": "Leaving removes membership and ends private Location access",
+      "status": "PASS",
+      "actual": "Leave UI succeeded; subsequent Location HTTP 403",
+      "owner": "Pavi",
+      "at": "2026-12-26T07:32:08.740Z",
+      "releaseCommit": "310e856ca311c068ede854cd9c34e0fe782d48e4",
+      "environment": {
+        "project": "circleup-pavi-acceptance-20261226",
+        "browser": "Chrome 159.0.8154.108 headless",
+        "node": "24.24.0",
+        "member": "http://localhost:25173",
+        "dashboard": "http://localhost:25175",
+        "admin": "http://localhost:25174",
+        "ports": {
+          "events": 28110,
+          "member": 25173,
+          "admin": 25174,
+          "dashboard": 25175,
+          "gateway": 38444,
+          "webhook": 38445,
+          "postgres": 55434,
+          "valkey": 56380,
+          "livekitHttp": 27880,
+          "livekitTcp": 27881,
+          "livekitUdp": 27882
+        },
+        "sensorBoundary": "Synthetic geolocation helper; native watch blocked by provider error 2",
+        "mediaBoundary": "Chrome fake devices; real LiveKit, no physical-device acceptance"
+      },
+      "evidence": [
+        "final-results.json"
+      ]
+    },
+    {
+      "id": "GRP-8",
+      "scenario": "Non-owner authorization",
+      "expected": "Member cannot remove peers; unauthenticated roster denied",
+      "status": "PASS",
+      "actual": "Unauthorized removal HTTP 403; anonymous roster HTTP 401",
+      "owner": "Pavi",
+      "at": "2026-12-26T07:32:09.848Z",
+      "releaseCommit": "310e856ca311c068ede854cd9c34e0fe782d48e4",
+      "environment": {
+        "project": "circleup-pavi-acceptance-20261226",
+        "browser": "Chrome 159.0.8154.108 headless",
+        "node": "24.24.0",
+        "member": "http://localhost:25173",
+        "dashboard": "http://localhost:25175",
+        "admin": "http://localhost:25174",
+        "ports": {
+          "events": 28110,
+          "member": 25173,
+          "admin": 25174,
+          "dashboard": 25175,
+          "gateway": 38444,
+          "webhook": 38445,
+          "postgres": 55434,
+          "valkey": 56380,
+          "livekitHttp": 27880,
+          "livekitTcp": 27881,
+          "livekitUdp": 27882
+        },
+        "sensorBoundary": "Synthetic geolocation helper; native watch blocked by provider error 2",
+        "mediaBoundary": "Chrome fake devices; real LiveKit, no physical-device acceptance"
+      },
+      "evidence": [
+        "final-results.json"
+      ]
+    },
+    {
+      "id": "LOC-1",
+      "scenario": "Real map tiles and required attribution",
+      "expected": "Real external map tiles load; provider and copyright attribution visible",
+      "status": "PASS",
+      "actual": "data-map-tiles-ready=true; 46 OpenFreeMap resources; external provider attribution rendered",
+      "owner": "Pavi",
+      "at": "2026-12-26T07:32:49.266Z",
+      "releaseCommit": "310e856ca311c068ede854cd9c34e0fe782d48e4",
+      "environment": {
+        "project": "circleup-pavi-acceptance-20261226",
+        "browser": "Chrome 159.0.8154.108 headless",
+        "node": "24.24.0",
+        "member": "http://localhost:25173",
+        "dashboard": "http://localhost:25175",
+        "admin": "http://localhost:25174",
+        "ports": {
+          "events": 28110,
+          "member": 25173,
+          "admin": 25174,
+          "dashboard": 25175,
+          "gateway": 38444,
+          "webhook": 38445,
+          "postgres": 55434,
+          "valkey": 56380,
+          "livekitHttp": 27880,
+          "livekitTcp": 27881,
+          "livekitUdp": 27882
+        },
+        "sensorBoundary": "Synthetic geolocation helper; native watch blocked by provider error 2",
+        "mediaBoundary": "Chrome fake devices; real LiveKit, no physical-device acceptance"
+      },
+      "evidence": [
+        "final-results.json",
+        "real-map-tiles-attribution.png"
+      ]
+    },
+    {
+      "id": "LOC-2",
+      "scenario": "Location permission denied in isolated context",
+      "expected": "Clear denial message and no share POST",
+      "status": "PASS",
+      "actual": "Verified browser permission=denied in correct context; clear UI message; zero new shares",
+      "owner": "Pavi",
+      "at": "2026-12-26T07:34:08.922Z",
+      "releaseCommit": "310e856ca311c068ede854cd9c34e0fe782d48e4",
+      "environment": {
+        "project": "circleup-pavi-acceptance-20261226",
+        "browser": "Chrome 159.0.8154.108 headless",
+        "node": "24.24.0",
+        "member": "http://localhost:25173",
+        "dashboard": "http://localhost:25175",
+        "admin": "http://localhost:25174",
+        "ports": {
+          "events": 28110,
+          "member": 25173,
+          "admin": 25174,
+          "dashboard": 25175,
+          "gateway": 38444,
+          "webhook": 38445,
+          "postgres": 55434,
+          "valkey": 56380,
+          "livekitHttp": 27880,
+          "livekitTcp": 27881,
+          "livekitUdp": 27882
+        },
+        "sensorBoundary": "Synthetic geolocation helper; native watch blocked by provider error 2",
+        "mediaBoundary": "Chrome fake devices; real LiveKit, no physical-device acceptance"
+      },
+      "evidence": [
+        "final-results.json"
+      ]
+    },
+    {
+      "id": "LOC-3",
+      "scenario": "Explicit consent and cancellation",
+      "expected": "No share or point POST until explicit confirmation",
+      "status": "PASS",
+      "actual": "Cancel consent; no active share and no share creation",
+      "owner": "Pavi",
+      "at": "2026-12-26T07:34:09.140Z",
+      "releaseCommit": "310e856ca311c068ede854cd9c34e0fe782d48e4",
+      "environment": {
+        "project": "circleup-pavi-acceptance-20261226",
+        "browser": "Chrome 159.0.8154.108 headless",
+        "node": "24.24.0",
+        "member": "http://localhost:25173",
+        "dashboard": "http://localhost:25175",
+        "admin": "http://localhost:25174",
+        "ports": {
+          "events": 28110,
+          "member": 25173,
+          "admin": 25174,
+          "dashboard": 25175,
+          "gateway": 38444,
+          "webhook": 38445,
+          "postgres": 55434,
+          "valkey": 56380,
+          "livekitHttp": 27880,
+          "livekitTcp": 27881,
+          "livekitUdp": 27882
+        },
+        "sensorBoundary": "Synthetic geolocation helper; native watch blocked by provider error 2",
+        "mediaBoundary": "Chrome fake devices; real LiveKit, no physical-device acceptance"
+      },
+      "evidence": [
+        "final-results.json"
+      ]
+    },
+    {
+      "id": "LOC-4",
+      "scenario": "Two simulated sensor watch streams",
+      "expected": "Two independent points visible through real Location service",
+      "status": "PASS",
+      "actual": "Repository synthetic watch helper (emitter restored after tsx init helper issue); real backend and two map positions",
+      "owner": "Pavi",
+      "at": "2026-12-26T07:41:02.727Z",
+      "releaseCommit": "310e856ca311c068ede854cd9c34e0fe782d48e4",
+      "environment": {
+        "project": "circleup-pavi-acceptance-20261226",
+        "browser": "Chrome 159.0.8154.108 headless",
+        "node": "24.24.0",
+        "member": "http://localhost:25173",
+        "dashboard": "http://localhost:25175",
+        "admin": "http://localhost:25174",
+        "ports": {
+          "events": 28110,
+          "member": 25173,
+          "admin": 25174,
+          "dashboard": 25175,
+          "gateway": 38444,
+          "webhook": 38445,
+          "postgres": 55434,
+          "valkey": 56380,
+          "livekitHttp": 27880,
+          "livekitTcp": 27881,
+          "livekitUdp": 27882
+        },
+        "sensorBoundary": "Synthetic geolocation helper; native watch blocked by provider error 2",
+        "mediaBoundary": "Chrome fake devices; real LiveKit, no physical-device acceptance"
+      },
+      "evidence": [
+        "final-results.json",
+        "two-synthetic-locations.png"
+      ]
+    },
+    {
+      "id": "LOC-5",
+      "scenario": "Synthetic movement",
+      "expected": "New coordinate observed by peer",
+      "status": "PASS",
+      "actual": "Peer snapshot moved to (0.0015,0.0015)",
+      "owner": "Pavi",
+      "at": "2026-12-26T07:41:04.012Z",
+      "releaseCommit": "310e856ca311c068ede854cd9c34e0fe782d48e4",
+      "environment": {
+        "project": "circleup-pavi-acceptance-20261226",
+        "browser": "Chrome 159.0.8154.108 headless",
+        "node": "24.24.0",
+        "member": "http://localhost:25173",
+        "dashboard": "http://localhost:25175",
+        "admin": "http://localhost:25174",
+        "ports": {
+          "events": 28110,
+          "member": 25173,
+          "admin": 25174,
+          "dashboard": 25175,
+          "gateway": 38444,
+          "webhook": 38445,
+          "postgres": 55434,
+          "valkey": 56380,
+          "livekitHttp": 27880,
+          "livekitTcp": 27881,
+          "livekitUdp": 27882
+        },
+        "sensorBoundary": "Synthetic geolocation helper; native watch blocked by provider error 2",
+        "mediaBoundary": "Chrome fake devices; real LiveKit, no physical-device acceptance"
+      },
+      "evidence": [
+        "final-results.json"
+      ]
+    },
+    {
+      "id": "LOC-NATIVE",
+      "scenario": "Native Chromium geolocation watch",
+      "expected": "Native watch produces continuous synthetic positions",
+      "status": "BLOCKED",
+      "actual": "Installed Chrome native watch returns POSITION_UNAVAILABLE (code 2), while direct synthetic getCurrentPosition succeeds. Further motion uses repository tests/helpers/map-geolocation.ts; real services unchanged.",
+      "owner": "Test environment",
+      "at": "2026-12-26T07:39:15.535Z",
+      "releaseCommit": "310e856ca311c068ede854cd9c34e0fe782d48e4",
+      "environment": {
+        "project": "circleup-pavi-acceptance-20261226",
+        "browser": "Chrome 159.0.8154.108 headless",
+        "node": "24.24.0",
+        "member": "http://localhost:25173",
+        "dashboard": "http://localhost:25175",
+        "admin": "http://localhost:25174",
+        "ports": {
+          "events": 28110,
+          "member": 25173,
+          "admin": 25174,
+          "dashboard": 25175,
+          "gateway": 38444,
+          "webhook": 38445,
+          "postgres": 55434,
+          "valkey": 56380,
+          "livekitHttp": 27880,
+          "livekitTcp": 27881,
+          "livekitUdp": 27882
+        },
+        "sensorBoundary": "Synthetic geolocation helper; native watch blocked by provider error 2",
+        "mediaBoundary": "Chrome fake devices; real LiveKit, no physical-device acceptance"
+      },
+      "evidence": [
+        "final-results.json"
+      ]
+    },
+    {
+      "id": "LOC-9",
+      "scenario": "Real two-minute share expiry",
+      "expected": "Expired member positions disappear and late points are rejected",
+      "status": "PASS",
+      "actual": "Real 120-second deadline elapsed; shares empty; post-expiry point HTTP 409",
+      "owner": "Pavi",
+      "at": "2026-12-26T07:41:47.381Z",
+      "releaseCommit": "310e856ca311c068ede854cd9c34e0fe782d48e4",
+      "environment": {
+        "project": "circleup-pavi-acceptance-20261226",
+        "browser": "Chrome 159.0.8154.108 headless",
+        "node": "24.24.0",
+        "member": "http://localhost:25173",
+        "dashboard": "http://localhost:25175",
+        "admin": "http://localhost:25174",
+        "ports": {
+          "events": 28110,
+          "member": 25173,
+          "admin": 25174,
+          "dashboard": 25175,
+          "gateway": 38444,
+          "webhook": 38445,
+          "postgres": 55434,
+          "valkey": 56380,
+          "livekitHttp": 27880,
+          "livekitTcp": 27881,
+          "livekitUdp": 27882
+        },
+        "sensorBoundary": "Synthetic geolocation helper; native watch blocked by provider error 2",
+        "mediaBoundary": "Chrome fake devices; real LiveKit, no physical-device acceptance"
+      },
+      "evidence": [
+        "final-results.json"
+      ]
+    },
+    {
+      "id": "LOC-7",
+      "scenario": "Explicit Stop sharing UI",
+      "expected": "Only stopped member point disappears; other share remains",
+      "status": "PASS",
+      "actual": "Stop cancelled browser watcher and durable share; peer share remains",
+      "owner": "Pavi",
+      "at": "2026-12-26T07:41:48.611Z",
+      "releaseCommit": "310e856ca311c068ede854cd9c34e0fe782d48e4",
+      "environment": {
+        "project": "circleup-pavi-acceptance-20261226",
+        "browser": "Chrome 159.0.8154.108 headless",
+        "node": "24.24.0",
+        "member": "http://localhost:25173",
+        "dashboard": "http://localhost:25175",
+        "admin": "http://localhost:25174",
+        "ports": {
+          "events": 28110,
+          "member": 25173,
+          "admin": 25174,
+          "dashboard": 25175,
+          "gateway": 38444,
+          "webhook": 38445,
+          "postgres": 55434,
+          "valkey": 56380,
+          "livekitHttp": 27880,
+          "livekitTcp": 27881,
+          "livekitUdp": 27882
+        },
+        "sensorBoundary": "Synthetic geolocation helper; native watch blocked by provider error 2",
+        "mediaBoundary": "Chrome fake devices; real LiveKit, no physical-device acceptance"
+      },
+      "evidence": [
+        "final-results.json"
+      ]
+    },
+    {
+      "id": "LOC-8",
+      "scenario": "Arrival Alerts explicit opt-in and revoke",
+      "expected": "Selected pin alert requires separate consent; revoke keeps sharing",
+      "status": "PASS",
+      "actual": "Pin chosen; separate checkbox initially unchecked, explicit opt-in saved; revoke removed alert while share remained; then stopped",
+      "owner": "Pavi",
+      "at": "2026-12-26T07:43:51.057Z",
+      "releaseCommit": "310e856ca311c068ede854cd9c34e0fe782d48e4",
+      "environment": {
+        "project": "circleup-pavi-acceptance-20261226",
+        "browser": "Chrome 159.0.8154.108 headless",
+        "node": "24.24.0",
+        "member": "http://localhost:25173",
+        "dashboard": "http://localhost:25175",
+        "admin": "http://localhost:25174",
+        "ports": {
+          "events": 28110,
+          "member": 25173,
+          "admin": 25174,
+          "dashboard": 25175,
+          "gateway": 38444,
+          "webhook": 38445,
+          "postgres": 55434,
+          "valkey": 56380,
+          "livekitHttp": 27880,
+          "livekitTcp": 27881,
+          "livekitUdp": 27882
+        },
+        "sensorBoundary": "Synthetic geolocation helper; native watch blocked by provider error 2",
+        "mediaBoundary": "Chrome fake devices; real LiveKit, no physical-device acceptance"
+      },
+      "evidence": [
+        "final-results.json",
+        "arrival-alert-revoked.png"
+      ]
+    },
+    {
+      "id": "LOC-6",
+      "scenario": "Stationary refresh with no synthetic movement emissions",
+      "expected": "Thirty-second bridge refresh resends position while stationary",
+      "status": "PASS",
+      "actual": "No manual watch emissions after initial fix; bridge getCurrentPosition refresh produced another HTTP 204 after >=30s; point remains",
+      "owner": "Pavi",
+      "at": "2026-12-26T07:43:07.712Z",
+      "releaseCommit": "310e856ca311c068ede854cd9c34e0fe782d48e4",
+      "environment": {
+        "project": "circleup-pavi-acceptance-20261226",
+        "browser": "Chrome 159.0.8154.108 headless",
+        "node": "24.24.0",
+        "member": "http://localhost:25173",
+        "dashboard": "http://localhost:25175",
+        "admin": "http://localhost:25174",
+        "ports": {
+          "events": 28110,
+          "member": 25173,
+          "admin": 25174,
+          "dashboard": 25175,
+          "gateway": 38444,
+          "webhook": 38445,
+          "postgres": 55434,
+          "valkey": 56380,
+          "livekitHttp": 27880,
+          "livekitTcp": 27881,
+          "livekitUdp": 27882
+        },
+        "sensorBoundary": "Synthetic geolocation helper; native watch blocked by provider error 2",
+        "mediaBoundary": "Chrome fake devices; real LiveKit, no physical-device acceptance"
+      },
+      "evidence": [
+        "final-results.json"
+      ]
+    },
+    {
+      "id": "LOC-10",
+      "scenario": "Leaving Location screen",
+      "expected": "Navigating away stops collection and durable sharing",
+      "status": "PASS",
+      "actual": "Home navigation unmounted Location, cleared watcher and stopped server share",
+      "owner": "Pavi",
+      "at": "2026-12-26T07:43:21.266Z",
+      "releaseCommit": "310e856ca311c068ede854cd9c34e0fe782d48e4",
+      "environment": {
+        "project": "circleup-pavi-acceptance-20261226",
+        "browser": "Chrome 159.0.8154.108 headless",
+        "node": "24.24.0",
+        "member": "http://localhost:25173",
+        "dashboard": "http://localhost:25175",
+        "admin": "http://localhost:25174",
+        "ports": {
+          "events": 28110,
+          "member": 25173,
+          "admin": 25174,
+          "dashboard": 25175,
+          "gateway": 38444,
+          "webhook": 38445,
+          "postgres": 55434,
+          "valkey": 56380,
+          "livekitHttp": 27880,
+          "livekitTcp": 27881,
+          "livekitUdp": 27882
+        },
+        "sensorBoundary": "Synthetic geolocation helper; native watch blocked by provider error 2",
+        "mediaBoundary": "Chrome fake devices; real LiveKit, no physical-device acceptance"
+      },
+      "evidence": [
+        "final-results.json"
+      ]
+    },
+    {
+      "id": "LOC-11",
+      "scenario": "Permission revoked during sharing",
+      "expected": "Collection stops and share disappears after browser permission withdrawal",
+      "status": "PASS",
+      "actual": "Mid-share permission revocation removed browser watcher and server share",
+      "owner": "Pavi",
+      "at": "2026-12-26T07:43:23.130Z",
+      "releaseCommit": "310e856ca311c068ede854cd9c34e0fe782d48e4",
+      "environment": {
+        "project": "circleup-pavi-acceptance-20261226",
+        "browser": "Chrome 159.0.8154.108 headless",
+        "node": "24.24.0",
+        "member": "http://localhost:25173",
+        "dashboard": "http://localhost:25175",
+        "admin": "http://localhost:25174",
+        "ports": {
+          "events": 28110,
+          "member": 25173,
+          "admin": 25174,
+          "dashboard": 25175,
+          "gateway": 38444,
+          "webhook": 38445,
+          "postgres": 55434,
+          "valkey": 56380,
+          "livekitHttp": 27880,
+          "livekitTcp": 27881,
+          "livekitUdp": 27882
+        },
+        "sensorBoundary": "Synthetic geolocation helper; native watch blocked by provider error 2",
+        "mediaBoundary": "Chrome fake devices; real LiveKit, no physical-device acceptance"
+      },
+      "evidence": [
+        "final-results.json"
+      ]
+    },
+    {
+      "id": "LOC-12",
+      "scenario": "Production Arrival Alerts inbox delivery",
+      "expected": "Production consumer remains disabled until owner integration",
+      "status": "BLOCKED",
+      "actual": "Only local alert consent/revocation is covered; production fanout intentionally unconnected, with Notifications/Identity prerequisites pending.",
+      "owner": "Niviya / Nandha",
+      "at": "2026-12-26T07:43:51.059Z",
+      "releaseCommit": "310e856ca311c068ede854cd9c34e0fe782d48e4",
+      "environment": {
+        "project": "circleup-pavi-acceptance-20261226",
+        "browser": "Chrome 159.0.8154.108 headless",
+        "node": "24.24.0",
+        "member": "http://localhost:25173",
+        "dashboard": "http://localhost:25175",
+        "admin": "http://localhost:25174",
+        "ports": {
+          "events": 28110,
+          "member": 25173,
+          "admin": 25174,
+          "dashboard": 25175,
+          "gateway": 38444,
+          "webhook": 38445,
+          "postgres": 55434,
+          "valkey": 56380,
+          "livekitHttp": 27880,
+          "livekitTcp": 27881,
+          "livekitUdp": 27882
+        },
+        "sensorBoundary": "Synthetic geolocation helper; native watch blocked by provider error 2",
+        "mediaBoundary": "Chrome fake devices; real LiveKit, no physical-device acceptance"
+      },
+      "evidence": [
+        "final-results.json"
+      ]
+    },
+    {
+      "id": "LOC-13",
+      "scenario": "Membership revoked during active sharing",
+      "expected": "Removed browser stops collection; private point absent after restored circle activation",
+      "status": "PASS",
+      "actual": "Prior removal verified watcher count 0 and removed-member HTTP 403. Below-minimum group also denies owner Location. After re-inviting to restore three members, old point remains absent.",
+      "owner": "Pavi",
+      "at": "2026-12-26T07:44:44.768Z",
+      "releaseCommit": "310e856ca311c068ede854cd9c34e0fe782d48e4",
+      "environment": {
+        "project": "circleup-pavi-acceptance-20261226",
+        "browser": "Chrome 159.0.8154.108 headless",
+        "node": "24.24.0",
+        "member": "http://localhost:25173",
+        "dashboard": "http://localhost:25175",
+        "admin": "http://localhost:25174",
+        "ports": {
+          "events": 28110,
+          "member": 25173,
+          "admin": 25174,
+          "dashboard": 25175,
+          "gateway": 38444,
+          "webhook": 38445,
+          "postgres": 55434,
+          "valkey": 56380,
+          "livekitHttp": 27880,
+          "livekitTcp": 27881,
+          "livekitUdp": 27882
+        },
+        "sensorBoundary": "Synthetic geolocation helper; native watch blocked by provider error 2",
+        "mediaBoundary": "Chrome fake devices; real LiveKit, no physical-device acceptance"
+      },
+      "evidence": [
+        "final-results.json"
+      ]
+    },
+    {
+      "id": "AUTH-5",
+      "scenario": "Browser session restoration",
+      "expected": "Page reload restores each account through its own refresh cookie",
+      "status": "PASS",
+      "actual": "Three contexts reloaded during synthetic sensor setup; each restored its own signed-in member shell without another OTP.",
+      "owner": "Nandha",
+      "at": "2026-12-26T07:44:24.884Z",
+      "releaseCommit": "310e856ca311c068ede854cd9c34e0fe782d48e4",
+      "environment": {
+        "project": "circleup-pavi-acceptance-20261226",
+        "browser": "Chrome 159.0.8154.108 headless",
+        "node": "24.24.0",
+        "member": "http://localhost:25173",
+        "dashboard": "http://localhost:25175",
+        "admin": "http://localhost:25174",
+        "ports": {
+          "events": 28110,
+          "member": 25173,
+          "admin": 25174,
+          "dashboard": 25175,
+          "gateway": 38444,
+          "webhook": 38445,
+          "postgres": 55434,
+          "valkey": 56380,
+          "livekitHttp": 27880,
+          "livekitTcp": 27881,
+          "livekitUdp": 27882
+        },
+        "sensorBoundary": "Synthetic geolocation helper; native watch blocked by provider error 2",
+        "mediaBoundary": "Chrome fake devices; real LiveKit, no physical-device acceptance"
+      },
+      "evidence": [
+        "final-results.json"
+      ]
+    },
+    {
+      "id": "photo-upload-ready",
+      "scenario": "Photos: upload and processing",
+      "expected": "Upload a synthetic PNG from the real Memories UI and wait for image processing.",
+      "status": "PASS",
+      "actual": "Real UI uploaded synthetic photo acceptance-photo-16660779; API reports ready.",
+      "owner": "Mohan",
+      "at": "2026-12-26T07:47:46.112Z",
+      "releaseCommit": "310e856ca311c068ede854cd9c34e0fe782d48e4",
+      "environment": {
+        "project": "circleup-pavi-acceptance-20261226",
+        "browser": "Chrome 159.0.8154.108 headless",
+        "node": "24.24.0",
+        "member": "http://localhost:25173",
+        "dashboard": "http://localhost:25175",
+        "admin": "http://localhost:25174",
+        "ports": {
+          "events": 28110,
+          "member": 25173,
+          "admin": 25174,
+          "dashboard": 25175,
+          "gateway": 38444,
+          "webhook": 38445,
+          "postgres": 55434,
+          "valkey": 56380,
+          "livekitHttp": 27880,
+          "livekitTcp": 27881,
+          "livekitUdp": 27882
+        },
+        "sensorBoundary": "Synthetic geolocation helper; native watch blocked by provider error 2",
+        "mediaBoundary": "Chrome fake devices; real LiveKit, no physical-device acceptance"
+      },
+      "evidence": [
+        "final-results.json"
+      ]
+    },
+    {
+      "id": "photo-view-download",
+      "scenario": "Photos: preview and download",
+      "expected": "Preview opens; browser download decodes as expected synthetic image",
+      "status": "PASS",
+      "actual": "Preview UI opened; downloaded-synthetic.webp saved and decoded as WebP 128x96; synthetic fixture deleted via UI",
+      "owner": "Mohan",
+      "at": "2026-12-26T07:50:23.297Z",
+      "releaseCommit": "310e856ca311c068ede854cd9c34e0fe782d48e4",
+      "environment": {
+        "project": "circleup-pavi-acceptance-20261226",
+        "browser": "Chrome 159.0.8154.108 headless",
+        "node": "24.24.0",
+        "member": "http://localhost:25173",
+        "dashboard": "http://localhost:25175",
+        "admin": "http://localhost:25174",
+        "ports": {
+          "events": 28110,
+          "member": 25173,
+          "admin": 25174,
+          "dashboard": 25175,
+          "gateway": 38444,
+          "webhook": 38445,
+          "postgres": 55434,
+          "valkey": 56380,
+          "livekitHttp": 27880,
+          "livekitTcp": 27881,
+          "livekitUdp": 27882
+        },
+        "sensorBoundary": "Synthetic geolocation helper; native watch blocked by provider error 2",
+        "mediaBoundary": "Chrome fake devices; real LiveKit, no physical-device acceptance"
+      },
+      "evidence": [
+        "final-results.json",
+        "downloaded-synthetic.webp"
+      ]
+    },
+    {
+      "id": "photo-folder-cover",
+      "scenario": "Photos: folders and cover",
+      "expected": "Create folder; move synthetic image; set and clear cover through UI",
+      "status": "PASS",
+      "actual": "128x96 synthetic image filed in new folder; coverPhotoId matched image; Clear folder cover persisted null; prior failure was locator scoped to photo instead of folder card",
+      "owner": "Mohan",
+      "at": "2026-12-26T07:50:21.886Z",
+      "releaseCommit": "310e856ca311c068ede854cd9c34e0fe782d48e4",
+      "environment": {
+        "project": "circleup-pavi-acceptance-20261226",
+        "browser": "Chrome 159.0.8154.108 headless",
+        "node": "24.24.0",
+        "member": "http://localhost:25173",
+        "dashboard": "http://localhost:25175",
+        "admin": "http://localhost:25174",
+        "ports": {
+          "events": 28110,
+          "member": 25173,
+          "admin": 25174,
+          "dashboard": 25175,
+          "gateway": 38444,
+          "webhook": 38445,
+          "postgres": 55434,
+          "valkey": 56380,
+          "livekitHttp": 27880,
+          "livekitTcp": 27881,
+          "livekitUdp": 27882
+        },
+        "sensorBoundary": "Synthetic geolocation helper; native watch blocked by provider error 2",
+        "mediaBoundary": "Chrome fake devices; real LiveKit, no physical-device acceptance"
+      },
+      "evidence": [
+        "final-results.json",
+        "photo-folder-cover.png"
+      ]
+    },
+    {
+      "id": "photo-delete",
+      "scenario": "Photos: deletion",
+      "expected": "Delete the synthetic photo in the browser UI and verify it no longer appears.",
+      "status": "PASS",
+      "actual": "Synthetic photo was deleted through UI and disappeared from the API album list.",
+      "owner": "Mohan",
+      "at": "2026-12-26T07:48:04.938Z",
+      "releaseCommit": "310e856ca311c068ede854cd9c34e0fe782d48e4",
+      "environment": {
+        "project": "circleup-pavi-acceptance-20261226",
+        "browser": "Chrome 159.0.8154.108 headless",
+        "node": "24.24.0",
+        "member": "http://localhost:25173",
+        "dashboard": "http://localhost:25175",
+        "admin": "http://localhost:25174",
+        "ports": {
+          "events": 28110,
+          "member": 25173,
+          "admin": 25174,
+          "dashboard": 25175,
+          "gateway": 38444,
+          "webhook": 38445,
+          "postgres": 55434,
+          "valkey": 56380,
+          "livekitHttp": 27880,
+          "livekitTcp": 27881,
+          "livekitUdp": 27882
+        },
+        "sensorBoundary": "Synthetic geolocation helper; native watch blocked by provider error 2",
+        "mediaBoundary": "Chrome fake devices; real LiveKit, no physical-device acceptance"
+      },
+      "evidence": [
+        "final-results.json"
+      ]
+    },
+    {
+      "id": "expense-equal-split",
+      "scenario": "Expenses: equal split",
+      "expected": "Create and verify a equal split through the real Expenses UI.",
+      "status": "PASS",
+      "actual": "equal split saved as 3000 minor units across 3 members.",
+      "owner": "Mohan",
+      "at": "2026-12-26T07:45:07.242Z",
+      "releaseCommit": "310e856ca311c068ede854cd9c34e0fe782d48e4",
+      "environment": {
+        "project": "circleup-pavi-acceptance-20261226",
+        "browser": "Chrome 159.0.8154.108 headless",
+        "node": "24.24.0",
+        "member": "http://localhost:25173",
+        "dashboard": "http://localhost:25175",
+        "admin": "http://localhost:25174",
+        "ports": {
+          "events": 28110,
+          "member": 25173,
+          "admin": 25174,
+          "dashboard": 25175,
+          "gateway": 38444,
+          "webhook": 38445,
+          "postgres": 55434,
+          "valkey": 56380,
+          "livekitHttp": 27880,
+          "livekitTcp": 27881,
+          "livekitUdp": 27882
+        },
+        "sensorBoundary": "Synthetic geolocation helper; native watch blocked by provider error 2",
+        "mediaBoundary": "Chrome fake devices; real LiveKit, no physical-device acceptance"
+      },
+      "evidence": [
+        "final-results.json"
+      ]
+    },
+    {
+      "id": "expense-fixed-split",
+      "scenario": "Expenses: exact-amount split",
+      "expected": "Create and verify a fixed split through the real Expenses UI.",
+      "status": "PASS",
+      "actual": "fixed split saved as 3000 minor units across 3 members.",
+      "owner": "Mohan",
+      "at": "2026-12-26T07:45:08.797Z",
+      "releaseCommit": "310e856ca311c068ede854cd9c34e0fe782d48e4",
+      "environment": {
+        "project": "circleup-pavi-acceptance-20261226",
+        "browser": "Chrome 159.0.8154.108 headless",
+        "node": "24.24.0",
+        "member": "http://localhost:25173",
+        "dashboard": "http://localhost:25175",
+        "admin": "http://localhost:25174",
+        "ports": {
+          "events": 28110,
+          "member": 25173,
+          "admin": 25174,
+          "dashboard": 25175,
+          "gateway": 38444,
+          "webhook": 38445,
+          "postgres": 55434,
+          "valkey": 56380,
+          "livekitHttp": 27880,
+          "livekitTcp": 27881,
+          "livekitUdp": 27882
+        },
+        "sensorBoundary": "Synthetic geolocation helper; native watch blocked by provider error 2",
+        "mediaBoundary": "Chrome fake devices; real LiveKit, no physical-device acceptance"
+      },
+      "evidence": [
+        "final-results.json"
+      ]
+    },
+    {
+      "id": "expense-percent-split",
+      "scenario": "Expenses: percentage split",
+      "expected": "Create and verify a percent split through the real Expenses UI.",
+      "status": "PASS",
+      "actual": "percent split saved as 3000 minor units across 3 members.",
+      "owner": "Mohan",
+      "at": "2026-12-26T07:45:10.324Z",
+      "releaseCommit": "310e856ca311c068ede854cd9c34e0fe782d48e4",
+      "environment": {
+        "project": "circleup-pavi-acceptance-20261226",
+        "browser": "Chrome 159.0.8154.108 headless",
+        "node": "24.24.0",
+        "member": "http://localhost:25173",
+        "dashboard": "http://localhost:25175",
+        "admin": "http://localhost:25174",
+        "ports": {
+          "events": 28110,
+          "member": 25173,
+          "admin": 25174,
+          "dashboard": 25175,
+          "gateway": 38444,
+          "webhook": 38445,
+          "postgres": 55434,
+          "valkey": 56380,
+          "livekitHttp": 27880,
+          "livekitTcp": 27881,
+          "livekitUdp": 27882
+        },
+        "sensorBoundary": "Synthetic geolocation helper; native watch blocked by provider error 2",
+        "mediaBoundary": "Chrome fake devices; real LiveKit, no physical-device acceptance"
+      },
+      "evidence": [
+        "final-results.json"
+      ]
+    },
+    {
+      "id": "expense-settlement-confirm",
+      "scenario": "Expenses: settlement confirmation",
+      "expected": "Record a suggested payment and confirm receipt in the recipient UI.",
+      "status": "PASS",
+      "actual": "Settlement 29c636e6-3a05-4aa3-a87c-4108358092e5 moved from pending to confirmed through recipient UI.",
+      "owner": "Mohan",
+      "at": "2026-12-26T07:45:11.712Z",
+      "releaseCommit": "310e856ca311c068ede854cd9c34e0fe782d48e4",
+      "environment": {
+        "project": "circleup-pavi-acceptance-20261226",
+        "browser": "Chrome 159.0.8154.108 headless",
+        "node": "24.24.0",
+        "member": "http://localhost:25173",
+        "dashboard": "http://localhost:25175",
+        "admin": "http://localhost:25174",
+        "ports": {
+          "events": 28110,
+          "member": 25173,
+          "admin": 25174,
+          "dashboard": 25175,
+          "gateway": 38444,
+          "webhook": 38445,
+          "postgres": 55434,
+          "valkey": 56380,
+          "livekitHttp": 27880,
+          "livekitTcp": 27881,
+          "livekitUdp": 27882
+        },
+        "sensorBoundary": "Synthetic geolocation helper; native watch blocked by provider error 2",
+        "mediaBoundary": "Chrome fake devices; real LiveKit, no physical-device acceptance"
+      },
+      "evidence": [
+        "final-results.json"
+      ]
+    },
+    {
+      "id": "event-create-and-reminder",
+      "scenario": "Events: first-account creation and reminder metadata",
+      "expected": "Create a synthetic event in UI and verify reminder settings in the real API.",
+      "status": "PASS",
+      "actual": "UI created acceptance-event-bbdbc7b1; API confirms one-hour reminder metadata.",
+      "owner": "Niviya",
+      "at": "2026-12-26T07:45:12.441Z",
+      "releaseCommit": "310e856ca311c068ede854cd9c34e0fe782d48e4",
+      "environment": {
+        "project": "circleup-pavi-acceptance-20261226",
+        "browser": "Chrome 159.0.8154.108 headless",
+        "node": "24.24.0",
+        "member": "http://localhost:25173",
+        "dashboard": "http://localhost:25175",
+        "admin": "http://localhost:25174",
+        "ports": {
+          "events": 28110,
+          "member": 25173,
+          "admin": 25174,
+          "dashboard": 25175,
+          "gateway": 38444,
+          "webhook": 38445,
+          "postgres": 55434,
+          "valkey": 56380,
+          "livekitHttp": 27880,
+          "livekitTcp": 27881,
+          "livekitUdp": 27882
+        },
+        "sensorBoundary": "Synthetic geolocation helper; native watch blocked by provider error 2",
+        "mediaBoundary": "Chrome fake devices; real LiveKit, no physical-device acceptance"
+      },
+      "evidence": [
+        "final-results.json"
+      ]
+    },
+    {
+      "id": "event-create-second-account",
+      "scenario": "Events: second-account creation",
+      "expected": "Create a second synthetic event from another signed-in account.",
+      "status": "PASS",
+      "actual": "Second signed-in account created acceptance-event-second-5d8da581 through Events UI.",
+      "owner": "Niviya",
+      "at": "2026-12-26T07:45:13.191Z",
+      "releaseCommit": "310e856ca311c068ede854cd9c34e0fe782d48e4",
+      "environment": {
+        "project": "circleup-pavi-acceptance-20261226",
+        "browser": "Chrome 159.0.8154.108 headless",
+        "node": "24.24.0",
+        "member": "http://localhost:25173",
+        "dashboard": "http://localhost:25175",
+        "admin": "http://localhost:25174",
+        "ports": {
+          "events": 28110,
+          "member": 25173,
+          "admin": 25174,
+          "dashboard": 25175,
+          "gateway": 38444,
+          "webhook": 38445,
+          "postgres": 55434,
+          "valkey": 56380,
+          "livekitHttp": 27880,
+          "livekitTcp": 27881,
+          "livekitUdp": 27882
+        },
+        "sensorBoundary": "Synthetic geolocation helper; native watch blocked by provider error 2",
+        "mediaBoundary": "Chrome fake devices; real LiveKit, no physical-device acceptance"
+      },
+      "evidence": [
+        "final-results.json"
+      ]
+    },
+    {
+      "id": "poll-create-ui",
+      "scenario": "Polls: creation",
+      "expected": "Create a synthetic poll using the real Polls UI.",
+      "status": "PASS",
+      "actual": "Created acceptance-poll-e0e8e6e2 in the Polls UI.",
+      "owner": "Mohan",
+      "at": "2026-12-26T07:45:38.525Z",
+      "releaseCommit": "310e856ca311c068ede854cd9c34e0fe782d48e4",
+      "environment": {
+        "project": "circleup-pavi-acceptance-20261226",
+        "browser": "Chrome 159.0.8154.108 headless",
+        "node": "24.24.0",
+        "member": "http://localhost:25173",
+        "dashboard": "http://localhost:25175",
+        "admin": "http://localhost:25174",
+        "ports": {
+          "events": 28110,
+          "member": 25173,
+          "admin": 25174,
+          "dashboard": 25175,
+          "gateway": 38444,
+          "webhook": 38445,
+          "postgres": 55434,
+          "valkey": 56380,
+          "livekitHttp": 27880,
+          "livekitTcp": 27881,
+          "livekitUdp": 27882
+        },
+        "sensorBoundary": "Synthetic geolocation helper; native watch blocked by provider error 2",
+        "mediaBoundary": "Chrome fake devices; real LiveKit, no physical-device acceptance"
+      },
+      "evidence": [
+        "final-results.json"
+      ]
+    },
+    {
+      "id": "poll-vote-change",
+      "scenario": "Polls: vote and change vote",
+      "expected": "Changing vote replaces the previous option",
+      "status": "PASS",
+      "actual": "After asynchronous UI vote updates completed: first option 0, second option 1, total 1; prior failure was early read",
+      "owner": "Mohan",
+      "at": "2026-12-26T07:47:07.127Z",
+      "releaseCommit": "310e856ca311c068ede854cd9c34e0fe782d48e4",
+      "environment": {
+        "project": "circleup-pavi-acceptance-20261226",
+        "browser": "Chrome 159.0.8154.108 headless",
+        "node": "24.24.0",
+        "member": "http://localhost:25173",
+        "dashboard": "http://localhost:25175",
+        "admin": "http://localhost:25174",
+        "ports": {
+          "events": 28110,
+          "member": 25173,
+          "admin": 25174,
+          "dashboard": 25175,
+          "gateway": 38444,
+          "webhook": 38445,
+          "postgres": 55434,
+          "valkey": 56380,
+          "livekitHttp": 27880,
+          "livekitTcp": 27881,
+          "livekitUdp": 27882
+        },
+        "sensorBoundary": "Synthetic geolocation helper; native watch blocked by provider error 2",
+        "mediaBoundary": "Chrome fake devices; real LiveKit, no physical-device acceptance"
+      },
+      "evidence": [
+        "final-results.json"
+      ]
+    },
+    {
+      "id": "call-ringing-decline",
+      "scenario": "Audio ringing and decline",
+      "expected": "Second account declines through UI and caller sees one decline",
+      "status": "PASS",
+      "actual": "Real call rang second browser; Decline HTTP 204; response=declined; caller ended only this synthetic call",
+      "owner": "Nandha",
+      "at": "2026-12-26T07:49:32.233Z",
+      "releaseCommit": "310e856ca311c068ede854cd9c34e0fe782d48e4",
+      "environment": {
+        "project": "circleup-pavi-acceptance-20261226",
+        "browser": "Chrome 159.0.8154.108 headless",
+        "node": "24.24.0",
+        "member": "http://localhost:25173",
+        "dashboard": "http://localhost:25175",
+        "admin": "http://localhost:25174",
+        "ports": {
+          "events": 28110,
+          "member": 25173,
+          "admin": 25174,
+          "dashboard": 25175,
+          "gateway": 38444,
+          "webhook": 38445,
+          "postgres": 55434,
+          "valkey": 56380,
+          "livekitHttp": 27880,
+          "livekitTcp": 27881,
+          "livekitUdp": 27882
+        },
+        "sensorBoundary": "Synthetic geolocation helper; native watch blocked by provider error 2",
+        "mediaBoundary": "Chrome fake devices; real LiveKit, no physical-device acceptance"
+      },
+      "evidence": [
+        "final-results.json",
+        "audio-declined.png"
+      ]
+    },
+    {
+      "id": "call-video-join-media-leave",
+      "scenario": "Fake-media video call",
+      "expected": "Two contexts join real LiveKit; microphone/camera controls and leave work",
+      "status": "PASS",
+      "actual": "Two real LiveKit participants; fake-device mic mute/unmute, camera off/on, leave HTTP 204; video metadata [{\"width\":1280,\"height\":720,\"readyState\":4,\"liveTracks\":1},{\"width\":1280,\"height\":720,\"readyState\":4,\"liveTracks\":1}]; browser simulation only",
+      "owner": "Nandha",
+      "at": "2026-12-26T07:49:39.073Z",
+      "releaseCommit": "310e856ca311c068ede854cd9c34e0fe782d48e4",
+      "environment": {
+        "project": "circleup-pavi-acceptance-20261226",
+        "browser": "Chrome 159.0.8154.108 headless",
+        "node": "24.24.0",
+        "member": "http://localhost:25173",
+        "dashboard": "http://localhost:25175",
+        "admin": "http://localhost:25174",
+        "ports": {
+          "events": 28110,
+          "member": 25173,
+          "admin": 25174,
+          "dashboard": 25175,
+          "gateway": 38444,
+          "webhook": 38445,
+          "postgres": 55434,
+          "valkey": 56380,
+          "livekitHttp": 27880,
+          "livekitTcp": 27881,
+          "livekitUdp": 27882
+        },
+        "sensorBoundary": "Synthetic geolocation helper; native watch blocked by provider error 2",
+        "mediaBoundary": "Chrome fake devices; real LiveKit, no physical-device acceptance"
+      },
+      "evidence": [
+        "final-results.json",
+        "video-fake-media-two-participants.png"
+      ]
+    },
+    {
+      "id": "expense-balances",
+      "scenario": "Expense balances after confirmed settlement",
+      "expected": "Ledger sums to zero; one debtor settled and remaining debtor owes INR 30",
+      "status": "PASS",
+      "actual": "Confirmed Pavi payment cleared INR 30 debt; owner +3000, Mohan -3000, Pavi 0 minor units; sum zero",
+      "owner": "Mohan",
+      "at": "2026-12-26T07:51:03.268Z",
+      "releaseCommit": "310e856ca311c068ede854cd9c34e0fe782d48e4",
+      "environment": {
+        "project": "circleup-pavi-acceptance-20261226",
+        "browser": "Chrome 159.0.8154.108 headless",
+        "node": "24.24.0",
+        "member": "http://localhost:25173",
+        "dashboard": "http://localhost:25175",
+        "admin": "http://localhost:25174",
+        "ports": {
+          "events": 28110,
+          "member": 25173,
+          "admin": 25174,
+          "dashboard": 25175,
+          "gateway": 38444,
+          "webhook": 38445,
+          "postgres": 55434,
+          "valkey": 56380,
+          "livekitHttp": 27880,
+          "livekitTcp": 27881,
+          "livekitUdp": 27882
+        },
+        "sensorBoundary": "Synthetic geolocation helper; native watch blocked by provider error 2",
+        "mediaBoundary": "Chrome fake devices; real LiveKit, no physical-device acceptance"
+      },
+      "evidence": [
+        "final-results.json"
+      ]
+    },
+    {
+      "id": "event-rsvp-nandha",
+      "scenario": "Events: RSVP replacement on first event",
+      "expected": "Replace the RSVP on acceptance-event-bbdbc7b1 from Yes to Maybe and await both real API writes.",
+      "status": "PASS",
+      "actual": "UI opened acceptance-event-bbdbc7b1; real RSVP PUT responses were 200 then 200; detail confirms Maybe.",
+      "owner": "Niviya",
+      "at": "2026-12-26T07:53:47.697Z",
+      "releaseCommit": "310e856ca311c068ede854cd9c34e0fe782d48e4",
+      "environment": {
+        "project": "circleup-pavi-acceptance-20261226",
+        "browser": "Chrome 159.0.8154.108 headless",
+        "node": "24.24.0",
+        "member": "http://localhost:25173",
+        "dashboard": "http://localhost:25175",
+        "admin": "http://localhost:25174",
+        "ports": {
+          "events": 28110,
+          "member": 25173,
+          "admin": 25174,
+          "dashboard": 25175,
+          "gateway": 38444,
+          "webhook": 38445,
+          "postgres": 55434,
+          "valkey": 56380,
+          "livekitHttp": 27880,
+          "livekitTcp": 27881,
+          "livekitUdp": 27882
+        },
+        "sensorBoundary": "Synthetic geolocation helper; native watch blocked by provider error 2",
+        "mediaBoundary": "Chrome fake devices; real LiveKit, no physical-device acceptance"
+      },
+      "evidence": [
+        "final-results.json"
+      ]
+    },
+    {
+      "id": "event-notify-nandha",
+      "scenario": "Events: fresh-circle announcement from Nandha",
+      "expected": "UI announcement creates recipient inbox item and excludes sender",
+      "status": "FAIL",
+      "actual": "Nandha synthetic event: real UI announcement accepted HTTP202, but no fresh-circle announcement appeared within20s. Final recipient fresh-circle announcements=0. Launcher rosterSessions has only seeded CircleUp demo; recipient callback fails for new groups.",
+      "owner": "Niviya",
+      "at": "2026-12-26T08:04:14.109Z",
+      "releaseCommit": "310e856ca311c068ede854cd9c34e0fe782d48e4",
+      "environment": {
+        "project": "circleup-pavi-acceptance-20261226",
+        "browser": "Chrome 159.0.8154.108 headless",
+        "node": "24.24.0",
+        "member": "http://localhost:25173",
+        "dashboard": "http://localhost:25175",
+        "admin": "http://localhost:25174",
+        "ports": {
+          "events": 28110,
+          "member": 25173,
+          "admin": 25174,
+          "dashboard": 25175,
+          "gateway": 38444,
+          "webhook": 38445,
+          "postgres": 55434,
+          "valkey": 56380,
+          "livekitHttp": 27880,
+          "livekitTcp": 27881,
+          "livekitUdp": 27882
+        },
+        "sensorBoundary": "Synthetic geolocation helper; native watch blocked by provider error 2",
+        "mediaBoundary": "Chrome fake devices; real LiveKit, no physical-device acceptance"
+      },
+      "evidence": [
+        "final-results.json"
+      ]
+    },
+    {
+      "id": "event-rsvp-pavi",
+      "scenario": "Events: RSVP replacement on second event",
+      "expected": "Replace the RSVP on acceptance-event-second-5d8da581 from Yes to Maybe and await both real API writes.",
+      "status": "PASS",
+      "actual": "UI opened acceptance-event-second-5d8da581; real RSVP PUT responses were 200 then 200; detail confirms Maybe.",
+      "owner": "Niviya",
+      "at": "2026-12-26T07:54:12.277Z",
+      "releaseCommit": "310e856ca311c068ede854cd9c34e0fe782d48e4",
+      "environment": {
+        "project": "circleup-pavi-acceptance-20261226",
+        "browser": "Chrome 159.0.8154.108 headless",
+        "node": "24.24.0",
+        "member": "http://localhost:25173",
+        "dashboard": "http://localhost:25175",
+        "admin": "http://localhost:25174",
+        "ports": {
+          "events": 28110,
+          "member": 25173,
+          "admin": 25174,
+          "dashboard": 25175,
+          "gateway": 38444,
+          "webhook": 38445,
+          "postgres": 55434,
+          "valkey": 56380,
+          "livekitHttp": 27880,
+          "livekitTcp": 27881,
+          "livekitUdp": 27882
+        },
+        "sensorBoundary": "Synthetic geolocation helper; native watch blocked by provider error 2",
+        "mediaBoundary": "Chrome fake devices; real LiveKit, no physical-device acceptance"
+      },
+      "evidence": [
+        "final-results.json"
+      ]
+    },
+    {
+      "id": "event-notify-pavi",
+      "scenario": "Events: fresh-circle announcement from Pavi",
+      "expected": "UI announcement creates recipient inbox item and excludes sender",
+      "status": "FAIL",
+      "actual": "Pavi synthetic event: real UI announcement accepted HTTP202, but no fresh-circle announcement appeared within20s. Final recipient fresh-circle announcements=0. Launcher rosterSessions has only seeded CircleUp demo; recipient callback fails for new groups.",
+      "owner": "Niviya",
+      "at": "2026-12-26T08:04:14.111Z",
+      "releaseCommit": "310e856ca311c068ede854cd9c34e0fe782d48e4",
+      "environment": {
+        "project": "circleup-pavi-acceptance-20261226",
+        "browser": "Chrome 159.0.8154.108 headless",
+        "node": "24.24.0",
+        "member": "http://localhost:25173",
+        "dashboard": "http://localhost:25175",
+        "admin": "http://localhost:25174",
+        "ports": {
+          "events": 28110,
+          "member": 25173,
+          "admin": 25174,
+          "dashboard": 25175,
+          "gateway": 38444,
+          "webhook": 38445,
+          "postgres": 55434,
+          "valkey": 56380,
+          "livekitHttp": 27880,
+          "livekitTcp": 27881,
+          "livekitUdp": 27882
+        },
+        "sensorBoundary": "Synthetic geolocation helper; native watch blocked by provider error 2",
+        "mediaBoundary": "Chrome fake devices; real LiveKit, no physical-device acceptance"
+      },
+      "evidence": [
+        "final-results.json"
+      ]
+    },
+    {
+      "id": "event-reminder-live-due",
+      "scenario": "Events: fresh-circle due reminder",
+      "expected": "Real due reminder appears in recipient inbox",
+      "status": "FAIL",
+      "actual": "Synthetic event created HTTP201 with start+65s and reminder offset1 minute; no recipient reminder within30s. Final fresh-circle reminders=0. Same seeded-only local roster callback limitation. Seeded-circle reminder control passed.",
+      "owner": "Niviya",
+      "at": "2026-12-26T08:04:14.112Z",
+      "releaseCommit": "310e856ca311c068ede854cd9c34e0fe782d48e4",
+      "environment": {
+        "project": "circleup-pavi-acceptance-20261226",
+        "browser": "Chrome 159.0.8154.108 headless",
+        "node": "24.24.0",
+        "member": "http://localhost:25173",
+        "dashboard": "http://localhost:25175",
+        "admin": "http://localhost:25174",
+        "ports": {
+          "events": 28110,
+          "member": 25173,
+          "admin": 25174,
+          "dashboard": 25175,
+          "gateway": 38444,
+          "webhook": 38445,
+          "postgres": 55434,
+          "valkey": 56380,
+          "livekitHttp": 27880,
+          "livekitTcp": 27881,
+          "livekitUdp": 27882
+        },
+        "sensorBoundary": "Synthetic geolocation helper; native watch blocked by provider error 2",
+        "mediaBoundary": "Chrome fake devices; real LiveKit, no physical-device acceptance"
+      },
+      "evidence": [
+        "final-results.json"
+      ]
+    },
+    {
+      "id": "poll-winner-existing-close-ui",
+      "scenario": "Polls: winner closure",
+      "expected": "Close the existing one-vote winner poll through UI and verify its final API result.",
+      "status": "PASS",
+      "actual": "UI closed acceptance-winner-377a8324; API result=winner, winnerOptionId=9b2fc979-2b1c-4d61-b291-ace6ce5d8042; UI shows Winner.",
+      "owner": "Mohan",
+      "at": "2026-12-26T07:55:06.908Z",
+      "releaseCommit": "310e856ca311c068ede854cd9c34e0fe782d48e4",
+      "environment": {
+        "project": "circleup-pavi-acceptance-20261226",
+        "browser": "Chrome 159.0.8154.108 headless",
+        "node": "24.24.0",
+        "member": "http://localhost:25173",
+        "dashboard": "http://localhost:25175",
+        "admin": "http://localhost:25174",
+        "ports": {
+          "events": 28110,
+          "member": 25173,
+          "admin": 25174,
+          "dashboard": 25175,
+          "gateway": 38444,
+          "webhook": 38445,
+          "postgres": 55434,
+          "valkey": 56380,
+          "livekitHttp": 27880,
+          "livekitTcp": 27881,
+          "livekitUdp": 27882
+        },
+        "sensorBoundary": "Synthetic geolocation helper; native watch blocked by provider error 2",
+        "mediaBoundary": "Chrome fake devices; real LiveKit, no physical-device acceptance"
+      },
+      "evidence": [
+        "final-results.json"
+      ]
+    },
+    {
+      "id": "poll-tie-close-ui-result",
+      "scenario": "Polls: tie closure",
+      "expected": "Create and close a tied poll, then read its final Tie status in UI.",
+      "status": "PASS",
+      "actual": "API closed acceptance-retry-tie-321fc1fb as tie; UI detail badge is \"Tie · Tie one, Tie two\".",
+      "owner": "Mohan",
+      "at": "2026-12-26T07:55:10.348Z",
+      "releaseCommit": "310e856ca311c068ede854cd9c34e0fe782d48e4",
+      "environment": {
+        "project": "circleup-pavi-acceptance-20261226",
+        "browser": "Chrome 159.0.8154.108 headless",
+        "node": "24.24.0",
+        "member": "http://localhost:25173",
+        "dashboard": "http://localhost:25175",
+        "admin": "http://localhost:25174",
+        "ports": {
+          "events": 28110,
+          "member": 25173,
+          "admin": 25174,
+          "dashboard": 25175,
+          "gateway": 38444,
+          "webhook": 38445,
+          "postgres": 55434,
+          "valkey": 56380,
+          "livekitHttp": 27880,
+          "livekitTcp": 27881,
+          "livekitUdp": 27882
+        },
+        "sensorBoundary": "Synthetic geolocation helper; native watch blocked by provider error 2",
+        "mediaBoundary": "Chrome fake devices; real LiveKit, no physical-device acceptance"
+      },
+      "evidence": [
+        "final-results.json"
+      ]
+    },
+    {
+      "id": "poll-no-votes-close-ui-result",
+      "scenario": "Polls: no-vote closure",
+      "expected": "Close a poll with no votes and read its final No votes status in UI.",
+      "status": "PASS",
+      "actual": "API closed acceptance-retry-empty-57f047b4 with zero votes; UI detail badge is \"No votes\".",
+      "owner": "Mohan",
+      "at": "2026-12-26T07:55:11.894Z",
+      "releaseCommit": "310e856ca311c068ede854cd9c34e0fe782d48e4",
+      "environment": {
+        "project": "circleup-pavi-acceptance-20261226",
+        "browser": "Chrome 159.0.8154.108 headless",
+        "node": "24.24.0",
+        "member": "http://localhost:25173",
+        "dashboard": "http://localhost:25175",
+        "admin": "http://localhost:25174",
+        "ports": {
+          "events": 28110,
+          "member": 25173,
+          "admin": 25174,
+          "dashboard": 25175,
+          "gateway": 38444,
+          "webhook": 38445,
+          "postgres": 55434,
+          "valkey": 56380,
+          "livekitHttp": 27880,
+          "livekitTcp": 27881,
+          "livekitUdp": 27882
+        },
+        "sensorBoundary": "Synthetic geolocation helper; native watch blocked by provider error 2",
+        "mediaBoundary": "Chrome fake devices; real LiveKit, no physical-device acceptance"
+      },
+      "evidence": [
+        "final-results.json"
+      ]
+    },
+    {
+      "id": "event-seeded-notification",
+      "scenario": "Seeded circle announcement and sender exclusion",
+      "expected": "Other member receives UI announcement; sender gets no copy",
+      "status": "PASS",
+      "actual": "API fixture in seeded circle; real UI Notify everyone/Send notification HTTP 202; recipient inbox +1, sender unchanged; inbox UI rendered announcement",
+      "owner": "Niviya",
+      "at": "2026-12-26T07:56:03.126Z",
+      "releaseCommit": "310e856ca311c068ede854cd9c34e0fe782d48e4",
+      "environment": {
+        "project": "circleup-pavi-acceptance-20261226",
+        "browser": "Chrome 159.0.8154.108 headless",
+        "node": "24.24.0",
+        "member": "http://localhost:25173",
+        "dashboard": "http://localhost:25175",
+        "admin": "http://localhost:25174",
+        "ports": {
+          "events": 28110,
+          "member": 25173,
+          "admin": 25174,
+          "dashboard": 25175,
+          "gateway": 38444,
+          "webhook": 38445,
+          "postgres": 55434,
+          "valkey": 56380,
+          "livekitHttp": 27880,
+          "livekitTcp": 27881,
+          "livekitUdp": 27882
+        },
+        "sensorBoundary": "Synthetic geolocation helper; native watch blocked by provider error 2",
+        "mediaBoundary": "Chrome fake devices; real LiveKit, no physical-device acceptance"
+      },
+      "evidence": [
+        "final-results.json",
+        "seeded-event-recipient-inbox.png"
+      ]
+    },
+    {
+      "id": "event-seeded-reminder",
+      "scenario": "Seeded circle live reminder delivery",
+      "expected": "Due reminder delivered by existing workers and visible in inbox",
+      "status": "PASS",
+      "actual": "API event starts in 65s with reminder offset 1 minute; real scheduler/outbox/consumer delivered after about 5s; recipient inbox UI shows reminder",
+      "owner": "Niviya",
+      "at": "2026-12-26T07:56:09.026Z",
+      "releaseCommit": "310e856ca311c068ede854cd9c34e0fe782d48e4",
+      "environment": {
+        "project": "circleup-pavi-acceptance-20261226",
+        "browser": "Chrome 159.0.8154.108 headless",
+        "node": "24.24.0",
+        "member": "http://localhost:25173",
+        "dashboard": "http://localhost:25175",
+        "admin": "http://localhost:25174",
+        "ports": {
+          "events": 28110,
+          "member": 25173,
+          "admin": 25174,
+          "dashboard": 25175,
+          "gateway": 38444,
+          "webhook": 38445,
+          "postgres": 55434,
+          "valkey": 56380,
+          "livekitHttp": 27880,
+          "livekitTcp": 27881,
+          "livekitUdp": 27882
+        },
+        "sensorBoundary": "Synthetic geolocation helper; native watch blocked by provider error 2",
+        "mediaBoundary": "Chrome fake devices; real LiveKit, no physical-device acceptance"
+      },
+      "evidence": [
+        "final-results.json",
+        "seeded-event-reminder-inbox.png"
+      ]
+    },
+    {
+      "id": "AUTH-6",
+      "scenario": "Logout revocation and isolated contexts after fix",
+      "expected": "Departed bearer is denied and other accounts remain authenticated",
+      "status": "PASS",
+      "actual": "Signed-out token HTTP401; other two contexts HTTP200",
+      "owner": "Nandha",
+      "at": "2026-12-26T08:02:57.455Z",
+      "releaseCommit": "310e856ca311c068ede854cd9c34e0fe782d48e4",
+      "environment": {
+        "project": "circleup-pavi-acceptance-20261226",
+        "browser": "Chrome 159.0.8154.108 headless",
+        "node": "24.24.0",
+        "member": "http://localhost:25173",
+        "dashboard": "http://localhost:25175",
+        "admin": "http://localhost:25174",
+        "ports": {
+          "events": 28110,
+          "member": 25173,
+          "admin": 25174,
+          "dashboard": 25175,
+          "gateway": 38444,
+          "webhook": 38445,
+          "postgres": 55434,
+          "valkey": 56380,
+          "livekitHttp": 27880,
+          "livekitTcp": 27881,
+          "livekitUdp": 27882
+        },
+        "sensorBoundary": "Synthetic geolocation helper; native watch blocked by provider error 2",
+        "mediaBoundary": "Chrome fake devices; real LiveKit, no physical-device acceptance"
+      },
+      "evidence": [
+        "final-results.json"
+      ]
+    },
+    {
+      "id": "LOC-14",
+      "scenario": "Logout cleanup ordering and peer privacy after fix",
+      "expected": "Share DELETE succeeds before auth logout; no residual peer point",
+      "status": "PASS",
+      "actual": "Fresh browser picked up client fix; active point confirmed first; share DELETE204 precedes auth DELETE204; watcher0; peer has no residual share/point",
+      "owner": "Pavi",
+      "at": "2026-12-26T08:02:57.282Z",
+      "releaseCommit": "310e856ca311c068ede854cd9c34e0fe782d48e4",
+      "environment": {
+        "project": "circleup-pavi-acceptance-20261226",
+        "browser": "Chrome 159.0.8154.108 headless",
+        "node": "24.24.0",
+        "member": "http://localhost:25173",
+        "dashboard": "http://localhost:25175",
+        "admin": "http://localhost:25174",
+        "ports": {
+          "events": 28110,
+          "member": 25173,
+          "admin": 25174,
+          "dashboard": 25175,
+          "gateway": 38444,
+          "webhook": 38445,
+          "postgres": 55434,
+          "valkey": 56380,
+          "livekitHttp": 27880,
+          "livekitTcp": 27881,
+          "livekitUdp": 27882
+        },
+        "sensorBoundary": "Synthetic geolocation helper; native watch blocked by provider error 2",
+        "mediaBoundary": "Chrome fake devices; real LiveKit, no physical-device acceptance"
+      },
+      "evidence": [
+        "final-results.json",
+        "logout-after-fix.json"
+      ]
+    },
+    {
+      "id": "PHYSICAL-1",
+      "scenario": "Physical Android and actual GPS/media hardware",
+      "expected": "Physical-device acceptance requires real-device evidence",
+      "status": "NOT TESTED",
+      "actual": "Browser simulated coordinates and Chrome fake camera/microphone are not physical-device acceptance. No Android compilation or device tests attempted.",
+      "owner": "Mohan",
+      "at": "2026-12-26T08:04:14.126Z",
+      "releaseCommit": "310e856ca311c068ede854cd9c34e0fe782d48e4",
+      "environment": {
+        "project": "circleup-pavi-acceptance-20261226",
+        "browser": "Chrome 159.0.8154.108 headless",
+        "node": "24.24.0",
+        "member": "http://localhost:25173",
+        "dashboard": "http://localhost:25175",
+        "admin": "http://localhost:25174",
+        "ports": {
+          "events": 28110,
+          "member": 25173,
+          "admin": 25174,
+          "dashboard": 25175,
+          "gateway": 38444,
+          "webhook": 38445,
+          "postgres": 55434,
+          "valkey": 56380,
+          "livekitHttp": 27880,
+          "livekitTcp": 27881,
+          "livekitUdp": 27882
+        },
+        "sensorBoundary": "Synthetic geolocation helper; native watch blocked by provider error 2",
+        "mediaBoundary": "Chrome fake devices; real LiveKit, no physical-device acceptance"
+      },
+      "evidence": [
+        "final-results.json"
+      ]
+    }
+  ]
+}

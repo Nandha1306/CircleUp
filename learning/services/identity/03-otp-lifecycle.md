@@ -149,7 +149,7 @@ issue(email: string): OtpIssueResult {
   const issued = this.rules.issue(key, this.challenges.get(key));
   if (!issued.issued) return issued;
   this.challenges.set(key, issued.challenge);
-  return { issued: true, code: issued.code, expiresAt: issued.expiresAt };
+  return { issued: true, deliveryId: issued.challenge.id, code: issued.code, expiresAt: issued.expiresAt };
 }
 
 verify(email: string, code: string): OtpVerifyResult {
@@ -158,7 +158,7 @@ verify(email: string, code: string): OtpVerifyResult {
 }
 ```
 
-Map.get reads the previous record; Map.set replaces it. The adapter no longer implements hashing, generation, expiry or comparison itself. Its emailKey still trims surrounding whitespace as before; durable account normalization also lowercases the domain. This intentional difference is preserved rather than silently changing account keys during a refactor.
+The challenge UUID follows one issuance into delivery. A replacement gets a new UUID. Map.get reads the previous record; Map.set replaces it. The adapter no longer implements hashing, generation, expiry or comparison itself. Its emailKey still trims surrounding whitespace as before; durable account normalization also lowercases the domain. This intentional difference is preserved rather than silently changing account keys during a refactor.
 
 The constructor generates a process-local secret and creates OtpRules. Restart loses memory state. otp.ts re-exports its original types/defaults so existing imports keep working; source of those contracts is now otp-rules.ts.
 

@@ -94,16 +94,16 @@ interpolation of user-controlled values into SQL statements.
 
 ## Location arrival handoff boundary
 
-The local/testable `src/arrival.ts` helper pages active, policy-eligible members through
+The `src/arrival.ts` helper pages active, policy-eligible members through
 Groups `ListEligibleGroupMembers`, excludes the arriving member, checks current eligibility
 immediately before inbox insertion, honors muted-group preferences and deduplicates by
 `(event_id,user_id)`. It writes inbox rows only; push and email are not used.
 
-The helper is deliberately not registered with `src/consumer.ts` or a production runtime.
-A production Location-event consumer is blocked until Groups certificate allowlisting,
-a Location current-alert adapter and a trusted account-suspension check are provisioned.
-The helper is a local/testable boundary, not a claim that production arrival notifications
-are being delivered.
+`src/arrival-consumer.ts` reads `location.events` with its own consumer group. Before each insert,
+`src/arrival-checks.ts` asks Location (is the share still on?), Groups (still a member?) and
+Identity (account active?). The local app runs it. Elsewhere, start `pnpm notifications:arrivals`
+with `DATABASE_URL`, `EVENTS_VALKEY_URL`, `NOTIFICATIONS_GROUPS_TARGET`, `NOTIFICATIONS_LOCATION_TARGET`,
+`MEMBER_IDENTITY_TARGET` and `NOTIFICATIONS_GROUPS_TLS_DIR`. That deployment has not been verified.
 
 ## Architecture and Request Flow
 
@@ -658,11 +658,11 @@ upstream without logging the payload. Only the test harness uses plaintext loopb
   invitation expiry and cancellation. Return undefined only for a verified
   external invite. A lookup failure must throw. Never trust event.subject
   as a recipient.
-- Niviya needs provider selection and idempotency support confirmed with
-  Nandha. The provider key combines the event type and stable business
-  UUID. Direct identityEmail is test-only. Production must resolve an opaque
-  delivery ID through workload-authenticated Identity. Keep codes out of
-  public APIs, logs and streams. No live adapter or exactly-once guarantee is in place.
+- Identity sends OTPs directly through its own OtpDelivery adapter.
+  The Notifications identityEmail helper remains test-only. No second stream
+  send or OTP RPC is needed. The custom delivery key provides correlation
+  only. Groups invitation content still needs a separate approved contract.
+  See [the Brevo guide](../../learning/notifications/08-brevo-email.md).
 - Current local policy for Nandha and Pavi to confirm uses the database
   default of email off for members. An unmuted invite creates an inbox item
   even with email disabled. A muted group suppresses both. Optional member

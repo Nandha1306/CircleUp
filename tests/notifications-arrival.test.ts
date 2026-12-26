@@ -49,7 +49,7 @@ it('deduplicates recipients, excludes the arriving member, honors mute, and rech
   });
 
   expect(count).toBe(1);
-  expect(eligible).toHaveBeenCalledWith(event.data.groupId);
+  expect(eligible).toHaveBeenCalledWith(event.data.groupId, event.data.arrivedUserId);
   expect(isMuted).toHaveBeenCalledWith(event.data.groupId, active);
   expect(insertInbox).toHaveBeenCalledOnce();
   expect(insertInbox).toHaveBeenCalledWith(active, expect.objectContaining({ id: event.id }));
