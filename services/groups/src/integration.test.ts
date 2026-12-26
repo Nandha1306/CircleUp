@@ -278,6 +278,16 @@ it.skipIf(!process.env.GROUPS_TEST_URL)(
       const newOwnerId = members.find(
         (m: { role: string }) => m.role === 'member',
       ).userId;
+      const checkTlsDirectory = mkdtempSync(pathJoin(tmpdir(), 'circleup-groups-check-'));
+      const checkCertificates = localCertificates(checkTlsDirectory);
+      writeFileSync(pathJoin(checkTlsDirectory, 'key.pem'), checkCertificates.read('server-key.pem'));
+      writeFileSync(pathJoin(checkTlsDirectory, 'cert.pem'), checkCertificates.read('server.pem'));
+      writeFileSync(pathJoin(checkTlsDirectory, 'ca.pem'), checkCertificates.read('ca.pem'));
+      vi.stubEnv('GROUPS_MEMBERSHIP_TLS_DIR', checkTlsDirectory);
+      vi.stubEnv(
+        'GROUPS_MEMBERSHIP_CHECK_CLIENT_FINGERPRINTS',
+        checkCertificates.groupsFingerprint,
+      );
       const { server, port } = await startMembership(0);
       const Client = grpc.makeGenericClientConstructor(
         membershipService(),
@@ -285,7 +295,12 @@ it.skipIf(!process.env.GROUPS_TEST_URL)(
       );
       const client = new Client(
         '127.0.0.1:' + port,
-        grpc.credentials.createInsecure(),
+        grpc.credentials.createSsl(
+          checkCertificates.read('ca.pem'),
+          checkCertificates.read('groups-key.pem'),
+          checkCertificates.read('groups.pem'),
+        ),
+        { 'grpc.ssl_target_name_override': 'localhost' },
       );
       try {
         const list = (
@@ -338,11 +353,12 @@ it.skipIf(!process.env.GROUPS_TEST_URL)(
         await db.query('UPDATE groups SET is_disabled=false WHERE id=$1', [group.id]);
         await expect(check(newOwnerId, randomUUID())).rejects.toMatchObject({ code: grpc.status.NOT_FOUND });
         await expect(list(client, group.id, 1)).rejects.toMatchObject({
-          code: grpc.status.UNAUTHENTICATED,
+          code: grpc.status.PERMISSION_DENIED,
         });
       } finally {
         client.close();
         server.forceShutdown();
+        rmSync(checkTlsDirectory, { recursive: true, force: true });
       }
 
       const requestMembers = (
@@ -381,7 +397,7 @@ it.skipIf(!process.env.GROUPS_TEST_URL)(
           certificates.eventsFingerprint + ',not-a-fingerprint',
         );
         await expect(startMembership(0)).rejects.toThrow(
-          'Invalid member-list client certificate fingerprint configuration',
+          'Invalid GROUPS_MEMBERSHIP_MEMBER_LIST_CLIENT_FINGERPRINTS certificate fingerprint configuration',
         );
         vi.stubEnv(
           'GROUPS_MEMBERSHIP_MEMBER_LIST_CLIENT_FINGERPRINTS',

@@ -17,5 +17,5 @@ COPY ["docs v2/internal.proto", "docs v2/internal.proto"]
 COPY ["docs v2/openapi.json", "docs v2/openapi.json"]
 COPY ["docs v2/valkey-events.schema.json", "docs v2/valkey-events.schema.json"]
 USER node
-EXPOSE 8105
+EXPOSE 8105 9105
 CMD ["node", "server.mjs"]

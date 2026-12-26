@@ -8,13 +8,13 @@ const uuidPattern = /^[0-9a-f]{8}-(?:[0-9a-f]{4}-){3}[0-9a-f]{12}$/i;
 const fingerprintPattern = /^(?:[0-9a-f]{2}:){31}[0-9a-f]{2}$/i;
 const maxMemberPageSize = 200;
 
-function allowedMemberListFingerprints() {
-  const configured = process.env.GROUPS_MEMBERSHIP_MEMBER_LIST_CLIENT_FINGERPRINTS;
+function allowedClientFingerprints(variable: string) {
+  const configured = process.env[variable];
   if (!configured?.trim()) return new Set<string>();
 
   const fingerprints = configured.split(',').map(value => value.trim());
   if (fingerprints.some(value => !fingerprintPattern.test(value))) {
-    throw new Error('Invalid member-list client certificate fingerprint configuration');
+    throw new Error(`Invalid ${variable} certificate fingerprint configuration`);
   }
 
   return new Set(fingerprints.map(value => value.replaceAll(':', '').toUpperCase()));
@@ -71,13 +71,32 @@ export function membershipService() {
 /** Start the private gRPC server for membership checks and eligible member pages. */
 export async function startMembership(port = 9102) {
   const server = new grpc.Server();
-  const allowedFingerprints = allowedMemberListFingerprints();
+  const allowedCheckMembershipFingerprints = allowedClientFingerprints(
+    'GROUPS_MEMBERSHIP_CHECK_CLIENT_FINGERPRINTS',
+  );
+  const allowedMemberListFingerprints = allowedClientFingerprints(
+    'GROUPS_MEMBERSHIP_MEMBER_LIST_CLIENT_FINGERPRINTS',
+  );
 
   server.addService(membershipService(), {
     CheckMembership: async (
       call: grpc.ServerUnaryCall<{ groupId: string; userId: string }, unknown>,
       done: grpc.sendUnaryData<unknown>,
     ) => {
+      const fingerprint = peerFingerprint(call);
+      if (!fingerprint) {
+        return done({
+          code: grpc.status.UNAUTHENTICATED,
+          message: 'Client certificate required',
+        });
+      }
+      if (!allowedCheckMembershipFingerprints.has(fingerprint)) {
+        return done({
+          code: grpc.status.PERMISSION_DENIED,
+          message: 'Workload is not authorized',
+        });
+      }
+
       try {
         // role: 0 none, 1 member, 2 owner. A disabled group counts as no role.
         const {
@@ -123,7 +142,7 @@ export async function startMembership(port = 9102) {
           message: 'Client certificate required',
         });
       }
-      if (!allowedFingerprints.has(fingerprint)) {
+      if (!allowedMemberListFingerprints.has(fingerprint)) {
         return done({
           code: grpc.status.PERMISSION_DENIED,
           message: 'Workload is not authorized',
