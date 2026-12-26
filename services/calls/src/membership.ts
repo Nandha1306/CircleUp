@@ -40,7 +40,7 @@ export function groupsMembership(): Membership {
   const Client = grpc.makeGenericClientConstructor(service, 'MembershipService');
 
   const client = new Client(
-    process.env.CALLS_GROUPS_TARGET ?? (local ? '127.0.0.1:9102' : 'groups:9102'),
+    process.env.CALLS_GROUPS_TARGET ?? (local ? 'localhost:9102' : 'groups:9102'),
     credentials,
   );
 
