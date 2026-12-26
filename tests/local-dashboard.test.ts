@@ -11,11 +11,14 @@ it('keeps developer email/MFA tools loopback-only, uncached and unavailable to c
   vi.stubEnv('CIRCLEUP_LOCAL', '1');
   const mailbox = new FakeOtpMailbox();
   await mailbox.send({ recipient: 'demo@example.test', code: '123456', expiresAt: Date.now() + 60_000 });
-  const server = await localDashboard({ port: 0, instance: 'fixture', mailbox,
+  const server = await localDashboard({ port: 0, memberPort: 25173, adminPort: 25174, instance: 'fixture', mailbox,
     authenticator: new TOTP({ secret: new Secret({ size: 20 }) }), accounts: [], workerStatus: () => 'running' });
   const port = (server.address() as AddressInfo).port;
   const base = 'http://127.0.0.1:' + port;
   try {
+    const html = await (await fetch(base)).text();
+    expect(html).toContain('http://localhost:25173');
+    expect(html).toContain('http://localhost:25174');
     const local = await fetch(base + '/api/mailbox?email=demo%40example.test');
     expect(local.headers.get('cache-control')).toBe('no-store');
     expect(await local.json()).toEqual([{ code: '123456' }]);
