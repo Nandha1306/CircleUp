@@ -1,5 +1,6 @@
-import { useState } from 'react';
+import { useContext, useState } from 'react';
 import { api, feedback } from '../../../../packages/browser/api';
+import { WorkspacePageVisible } from '../../../../packages/browser/Workspace';
 import {
   settingsText,
   type PreferenceCircle,
@@ -20,7 +21,8 @@ const preferencesApi: PreferencesApi = {
 
 /** Form for the member's email, browser notice and muted-circle settings, plus this browser's own switch. */
 export function Preferences() {
-  const form = usePreferences(preferencesApi, feedback);
+  const visible = useContext(WorkspacePageVisible);
+  const form = usePreferences(preferencesApi, feedback, visible);
   const [busy, setBusy] = useState(false);
   const [message, setMessage] = useState('');
 
@@ -80,7 +82,7 @@ export function Preferences() {
       </fieldset>
     </form>}
     <p role="status">
-      {form.busy ? form.settings ? 'Saving…' : 'Loading your settings…' : form.message}
+      {form.saving ? 'Saving…' : form.busy ? 'Loading your settings…' : form.message}
     </p>
     {!form.settings && !form.busy && <button onClick={() => void form.load()}>Try again</button>}
     <p role="status">{message}</p>

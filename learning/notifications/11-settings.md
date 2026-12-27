@@ -12,6 +12,7 @@ A member chooses email on or off, browser notices on or off, and which circles a
 | Web form | Empty, with a warning and a "Replace all previous settings" box | Shows the saved choices |
 | Failed load | Did not matter, the form was always empty | No form, only **Try again** |
 | Phone | No screen | **Notifications → Notification settings** |
+| When it reads | Never | Each time the member opens the screen |
 
 There is no new table or migration. The database already had the row; nobody could read it.
 
@@ -20,8 +21,8 @@ There is no new table or migration. The database already had the row; nobody cou
 Ana has email on and muted two circles: Hikers, and a circle she has since left.
 
 ```text
-1. Screen opens → GET settings → { email: true, push: false, mutedGroupIds: [left, hikers] }
-2.              → GET circles  → Hikers, Family
+1. Ana opens the screen → GET settings → { email: true, push: false, mutedGroupIds: [left, hikers] }
+2.                      → GET circles  → Hikers, Family
 3. Ana unmutes Hikers. Only the screen changes.
 4. Save → PUT { email: true, push: false, mutedGroupIds: [left] }
 5. The server answers with what it stored, and the screen shows that.
@@ -78,24 +79,76 @@ a missing field. Otherwise a missing `push` could silently become "off".
 ### A failed load cannot erase anything
 
 ```ts
-const [settings, setSettings] = useState<LoadedSettings>();
+const settings = held?.api === api ? held : undefined;
 ```
 
-`settings` starts as `undefined` and gets a value only after **both** requests succeed. The
+`held` is the state. It starts as `undefined` and gets a value only after **both** requests
+succeed. `?.` reads `api` only if `held` exists. The comparison hides choices from an earlier
+session, because a new session brings a new `api`. The
 screens draw the form only when it exists, and `save` stops without it:
 
 ```ts
-if (!settings || saving.current) return;
+if (!settings || locked.current) return;
 ```
 
-`saving` is a **ref**: a value that changes at once. State changes only on the next draw, so
-two fast clicks would both see the old state and send two requests.
+`locked` is a **ref**: a value that changes at once. State changes only on the next draw, so
+two fast clicks would both see the old state and send two requests. It is also on during a load.
+
+### Every visit reads again
+
+On the web, [`Workspace.tsx`](../../packages/browser/Workspace.tsx) keeps the Notifications page
+in memory while another page is on screen. That keeps the inbox list, but it also means that the
+page is created at sign-in, long before Ana opens it. Loading only once would miss a circle that
+she joins later. So the workspace tells each page whether it is the visible one, through a
+context (see [lesson 01](01-inbox.md)):
+
+```tsx
+<WorkspacePageVisible.Provider value={active === name}>
+  {pages[name]}
+</WorkspacePageVisible.Provider>
+```
+
+The hook gets that value and reacts when it changes:
+
+```ts
+useEffect(() => {
+  if (!visible || saving || !loadDue.current) return;
+
+  loadDue.current = false;
+  void load();
+}, [api, visible, saving]);
+```
+
+React runs an **effect** after drawing, but only if a value in the last list changed. Leaving the
+page sets `loadDue` to `true`, so the next visit loads once. If Ana comes back while a save is
+still running, the effect stops at `saving`. It runs again when the save ends, and loads then.
+
+The phone needs none of this: it creates the screen when you open it and removes it when you leave.
+
+### Unsaved changes survive a visit elsewhere
+
+Ana turns email off, does not save, and joins Book club on another page. Meanwhile her phone
+turned browser notices on. When she returns, `keepChanges` combines three sets of choices:
+
+| | Last confirmed (`stored`) | On her screen (`draft`) | Server now (`fresh`) | Result |
+|---|---|---|---|---|
+| Email | on | **off** | on | off: she changed it |
+| Browser notices | off | off | **on** | on: she did not touch it |
+
+```ts
+email: draft.email === stored.email ? fresh.email : draft.email,
+```
+
+Muted circles work the same way, one circle at a time. Book club appears in the list, not muted.
+
+If this second load fails, a changed form stays open. An unchanged form is replaced by
+**Try again**, because saving old choices could undo a change from the phone.
 
 ### An old answer is dropped
 
 `visit.current` counts loads. Each load remembers its own number and compares it after every
-`await`. If you left the screen or signed in as somebody else, the numbers differ and the
-answer is ignored. The phone also checks `controller.sessionEpoch` after it gets the token, so
+`await`. If the screen was closed, a newer load started, or somebody else signed in, the numbers
+differ and the answer is ignored. The phone also checks `controller.sessionEpoch` after it gets the token, so
 one member's choices are never saved with another member's session.
 
 ### A muted circle that is not in the list
@@ -124,8 +177,9 @@ The loader also follows `nextCursor`, up to 20 pages, so circles on later pages 
 - **A closed poll still reaches the inbox of a member who muted the circle.**
   [`poll-inbox.ts`](../../services/notifications/src/poll-inbox.ts) does not check mutes. The
   browser notice is stopped. This is why the screen says "most of their updates".
-- **The last save wins.** If the web and the phone are both open, the second save replaces the
-  first. A version number on the row would be needed to detect it.
+- **The last save wins.** Choices are read when the screen opens. If the phone saves while the web
+  form is already on screen, saving on the web replaces that. A version number on the row would be
+  needed to detect it.
 
 ## Test it
 
@@ -135,14 +189,14 @@ CU059_TEST_URL=postgres://USER:PASSWORD@127.0.0.1:5432/DB \
 pnpm exec vitest run tests/notification-preferences-db.test.ts
 ```
 
-Expected: 10 and 3 tests pass. Without the variable the database tests are skipped. The screen
+Expected: 17 and 3 tests pass. Without the variable the database tests are skipped. The screen
 tests run the real components with a pretend server and a tiny copy of React's hooks. They do
 not open a browser or a phone, so check the look by hand.
 
 | Problem | Look at |
 |---|---|
 | "Your settings did not load" | Is the Notifications service running, and Groups? Both are needed |
-| Changes are gone after leaving the screen | Press **Save settings**; a switch alone saves nothing |
+| Changes are gone after leaving the phone screen or reloading the web page | Press **Save settings**; a switch alone saves nothing |
 | 404 from the gateway | Its routes are made from `openapi.json`. Create them again and restart |
 
 ## Exercise and interview question
