@@ -81,7 +81,7 @@ Groups needs the email to remove invitations sent to it, and all services need t
 | Shares, points, pins, arrival alerts | |
 | Uploaded photos and captions | |
 | Inbox, preferences, devices | |
-| Event replies, poll votes | Events and polls they created |
+| Event replies, poll votes, who cancelled an event | Events and polls they created; a cancelled event stays cancelled |
 | Call joins and declines | Call history |
 | | Shared expenses and repayments |
 

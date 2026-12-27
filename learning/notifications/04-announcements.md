@@ -69,6 +69,27 @@ poll can reclaim it. If only the acknowledgement failed, the prior receipt
 makes the next attempt a no-op. Try running the personal test and explaining
 why a second click with a fresh key creates another occurrence.
 
+## Edits and cancellations use the same path
+
+Changing or cancelling an event sends `event.updated` or `event.cancelled` with the
+same three ids. `receiveEventChange` passes them to the function above, so the
+sender, blocked people and muted circles are left out in the same way. Only the
+fixed title differs.
+
+```ts
+const titles = {
+  'event.announce_requested': 'Group event announcement',
+  'event.reminder_due': 'Group event reminder',
+  'event.updated': 'Group event updated',
+  'event.cancelled': 'Group event cancelled',
+} as const;
+```
+
+`as const` tells TypeScript that these keys and texts never change. `keyof typeof titles`
+then gives a type that accepts exactly those four names. The event's own title is not
+here because it could appear on a locked screen. See
+[Edit or cancel an event](../events/10-edit-cancel.md) for the sending side.
+
 ## When a queued request takes too long
 
 An HTTP 202 means Events saved the request. The inbox worker still needs

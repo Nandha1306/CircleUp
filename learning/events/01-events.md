@@ -116,11 +116,19 @@ per accepted announce and lets downstream consumers distinguish requests.
 
 ```ts
 const payload = {
-  id: outboxId, type: 'event.announce_requested', version: 1, source: 'events', occurredAt,
-  subject: userId, requestId: randomUUID(),
-  data: { groupId, eventId, occurrenceId },
+  id,
+  type,
+  version: 1,
+  source: 'events',
+  occurredAt: new Date().toISOString(),
+  subject: userId,
+  requestId: randomUUID(),
+  data: { groupId, eventId, occurrenceId: randomUUID() },
 };
 ```
+
+This lives in `queueNotice`. Here `type` is `'event.announce_requested'`; an edit or
+cancellation uses the same function with [its own type](10-edit-cancel.md).
 
 The publisher API is `EventAnnouncementOutbox.tick(publish)`. It serializes the
 stored payload and passes the exact body string to the callback. It leases up

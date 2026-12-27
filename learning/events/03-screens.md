@@ -20,6 +20,9 @@ return {
 };
 ```
 
+Editing reuses this form, but reads the time in the event's own zone. See
+[lesson 10](10-edit-cancel.md).
+
 The API stores the instant as UTC and the zone alongside it. The screen can show the instant in the device's local zone. `reminderMinutes` is an optional array in the event response; this screen does not configure or send reminders.
 
 ## Request and state flow
