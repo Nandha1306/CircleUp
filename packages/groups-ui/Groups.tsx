@@ -79,6 +79,8 @@ type Controls = {
     Field: Controls['Field'];
     Line: Controls['Line'];
   }>;
+  /** Told when the list of active circles changes, so incoming calls are watched there too. */
+  circlesChanged?: () => void;
   /** Open this circle, for example when a call from it is answered on another page. */
   openGroup?: string;
   openPoll?: { groupId: string; pollId: string; requestId: number };
@@ -111,6 +113,7 @@ export function Groups({
   openPoll,
   openUrl,
   reportOrigin,
+  circlesChanged,
 }: Controls) {
   const [account, switchTo] = useState(1);
 
@@ -141,6 +144,7 @@ export function Groups({
         openPoll,
         openUrl,
         reportOrigin,
+        circlesChanged,
       }}
     />;
   }
@@ -183,6 +187,7 @@ function Panel({
   openPoll,
   openUrl,
   reportOrigin,
+  circlesChanged,
 }: Controls & { account: number }) {
   const snapshots = useRef(new ConditionalSnapshots());
   const [groups, setGroups] = useState<Group[]>([]);
@@ -373,6 +378,17 @@ function Panel({
       client.close();
     };
   }, [session, feed?.origin, feed?.socketUrl, feed?.platform, locationOrigin, id, active?.status]);
+
+  const activeIds = groups
+    .filter(group => group.status === 'active')
+    .map(group => group.id)
+    .sort()
+    .join();
+
+  // A joined or newly active circle can ring at once; a left one is dropped at the next regular check.
+  useEffect(() => {
+    if (activeIds) circlesChanged?.();
+  }, [activeIds, circlesChanged]);
 
   // Forming groups cannot subscribe until the owner's minimum size is reached.
   useEffect(() => {

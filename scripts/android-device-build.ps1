@@ -7,6 +7,14 @@ param(
 )
 
 $ErrorActionPreference = 'Stop'
+
+# Windows PowerShell 5 treats redirected error output of a program as a failure under 'Stop'.
+# Programs run through this helper are judged by their exit code instead.
+function Invoke-Program([scriptblock]$Command) {
+  $ErrorActionPreference = 'Continue'
+  & $Command
+}
+
 $workspace = Split-Path -Parent $PSScriptRoot
 $mobile = Join-Path $workspace 'apps/mobile'
 $logDirectory = Join-Path $workspace '.tmp/android-device'
@@ -20,7 +28,7 @@ if (!(Test-Path -LiteralPath (Join-Path $workspace 'node_modules'))) {
 }
 $nodeVersion = & node --version
 if ($LASTEXITCODE -ne 0 -or $nodeVersion -notmatch '^v24\.') { throw 'Use the project Node 24 runtime.' }
-$javaVersion = (& $java -version 2>&1 | Out-String)
+$javaVersion = (Invoke-Program { & $java -version 2>&1 } | Out-String)
 if ($javaVersion -notmatch 'version "21\.') { throw 'Use JDK 21 for this tested Android build path.' }
 
 # Settings apply only to this PowerShell process; do not change Windows user/system settings.
@@ -44,7 +52,7 @@ try {
   $configPath = Join-Path $mobile 'app.json'
   $originalConfig = [IO.File]::ReadAllBytes($configPath)
   try {
-    & pnpm exec expo prebuild --platform android --no-install *> (Join-Path $logDirectory 'prebuild.log')
+    Invoke-Program { & pnpm exec expo prebuild --platform android --no-install *> (Join-Path $logDirectory 'prebuild.log') }
     if ($LASTEXITCODE -ne 0) { throw 'Expo prebuild failed; inspect .tmp/android-device/prebuild.log.' }
   } finally {
     # Plugins may normalize permissions in app.json while generating the native manifest.
@@ -57,7 +65,7 @@ try {
 
   Push-Location (Join-Path $mobile 'android')
   try {
-    & .\gradlew.bat :app:assembleDebug "-PreactNativeArchitectures=$Architecture" --max-workers=1 --no-daemon '-Dorg.gradle.jvmargs=-Xmx1536m -XX:MaxMetaspaceSize=384m -XX:ActiveProcessorCount=2' '-Pkotlin.compiler.execution.strategy=in-process' "-Dcircleup.cmakeRoot=$(Join-Path $workspace '.tmp/android-cxx')" -I (Join-Path $workspace 'scripts/android-cmake-paths.gradle') *> (Join-Path $logDirectory 'gradle.log')
+    Invoke-Program { & .\gradlew.bat :app:assembleDebug "-PreactNativeArchitectures=$Architecture" --max-workers=1 --no-daemon '-Dorg.gradle.jvmargs=-Xmx1536m -XX:MaxMetaspaceSize=1024m -XX:ActiveProcessorCount=2' '-Pkotlin.compiler.execution.strategy=in-process' "-Dcircleup.cmakeRoot=$(Join-Path $workspace '.tmp/android-cxx')" -I (Join-Path $workspace 'scripts/android-cmake-paths.gradle') *> (Join-Path $logDirectory 'gradle.log') }
     if ($LASTEXITCODE -ne 0) { throw 'Native Android build failed; inspect .tmp/android-device/gradle.log.' }
   } finally { Pop-Location }
 

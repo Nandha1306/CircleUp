@@ -1,0 +1,3327 @@
+{
+  "release": "9110cdedd1b04483cf4cd8e09d1adfb630a17be6",
+  "environment": "circleup-pavi-demo-20261227",
+  "generatedAt": "2026-12-27T03:42:05.634Z",
+  "notice": "Observations, not independent automated test-suite counts. Aliases consolidate corrected harness checks; every original attempt is retained separately. R1 preliminary rehearsal failed in the harness; R2 and R3 are the two accepted browser rehearsals.",
+  "counts": {
+    "attempts": {
+      "PASS": 163,
+      "FAIL": 27,
+      "BLOCKED": 12,
+      "NOT TESTED": 1
+    },
+    "finalAcceptance": {
+      "PASS": 158,
+      "FAIL": 0,
+      "BLOCKED": 12,
+      "NOT TESTED": 1
+    },
+    "preliminaryHarness": {
+      "PASS": 0,
+      "FAIL": 1,
+      "BLOCKED": 0,
+      "NOT TESTED": 0
+    }
+  },
+  "scenarios": [
+    {
+      "id": "UI-member-home-0",
+      "scenario": "Layout/controls at 1440px",
+      "expected": "No horizontal overflow; controls rendered",
+      "status": "PASS",
+      "actual": "{\"width\":1440,\"documentWidth\":1440,\"bodyWidth\":1440,\"buttons\":9}",
+      "owner": "Pavi",
+      "evidence": [],
+      "at": "2026-12-27T02:48:07.222Z",
+      "release": "9110cdedd1b04483cf4cd8e09d1adfb630a17be6",
+      "attempt": 1,
+      "canonicalId": "UI-member-home-0",
+      "tester": "Pavi",
+      "verification": "local browser/API observation",
+      "scope": "acceptance",
+      "attempts": [
+        1
+      ]
+    },
+    {
+      "id": "UI-member-home-1",
+      "scenario": "Layout/controls at 1440px",
+      "expected": "No horizontal overflow; controls rendered",
+      "status": "PASS",
+      "actual": "{\"width\":1440,\"documentWidth\":1440,\"bodyWidth\":1440,\"buttons\":9}",
+      "owner": "Pavi",
+      "evidence": [],
+      "at": "2026-12-27T02:48:07.240Z",
+      "release": "9110cdedd1b04483cf4cd8e09d1adfb630a17be6",
+      "attempt": 2,
+      "canonicalId": "UI-member-home-1",
+      "tester": "Pavi",
+      "verification": "local browser/API observation",
+      "scope": "acceptance",
+      "attempts": [
+        2
+      ]
+    },
+    {
+      "id": "UI-member-home-2",
+      "scenario": "Layout/controls at 1440px",
+      "expected": "No horizontal overflow; controls rendered",
+      "status": "PASS",
+      "actual": "{\"width\":1440,\"documentWidth\":1440,\"bodyWidth\":1440,\"buttons\":9}",
+      "owner": "Pavi",
+      "evidence": [],
+      "at": "2026-12-27T02:48:07.265Z",
+      "release": "9110cdedd1b04483cf4cd8e09d1adfb630a17be6",
+      "attempt": 3,
+      "canonicalId": "UI-member-home-2",
+      "tester": "Pavi",
+      "verification": "local browser/API observation",
+      "scope": "acceptance",
+      "attempts": [
+        3
+      ]
+    },
+    {
+      "id": "ANDROID-PRECHECK",
+      "scenario": "Physical Android prerequisites",
+      "expected": "Connected compatible device and artifact",
+      "status": "BLOCKED",
+      "actual": "ADB devices list empty at27Dec08:16IST; reviewed earlier phone evidence is older than current teacher/report-photo flows. Recommend browser-only demo until device available.",
+      "owner": "Mohan",
+      "evidence": [],
+      "at": "2026-12-27T02:48:07.491Z",
+      "release": "9110cdedd1b04483cf4cd8e09d1adfb630a17be6",
+      "attempt": 4,
+      "canonicalId": "ANDROID-PRECHECK",
+      "tester": "Pavi",
+      "verification": "prerequisite/document review",
+      "scope": "acceptance",
+      "attempts": [
+        4
+      ]
+    },
+    {
+      "id": "SETUP-ADMIN",
+      "scenario": "Admin OTP and MFA",
+      "expected": "Separate admin session",
+      "status": "PASS",
+      "actual": "HTTP200 after normal OTP cooldown; secret values remain memory-only",
+      "owner": "Nandha",
+      "evidence": [],
+      "at": "2026-12-27T02:48:59.954Z",
+      "release": "9110cdedd1b04483cf4cd8e09d1adfb630a17be6",
+      "attempt": 5,
+      "canonicalId": "SETUP-ADMIN",
+      "tester": "Pavi",
+      "verification": "local browser/API observation",
+      "scope": "acceptance",
+      "attempts": [
+        5
+      ]
+    },
+    {
+      "id": "UI-admin-desktop",
+      "scenario": "Layout/controls at 1440px",
+      "expected": "No horizontal overflow; controls rendered",
+      "status": "PASS",
+      "actual": "{\"width\":1440,\"documentWidth\":1440,\"bodyWidth\":1440,\"buttons\":17}",
+      "owner": "Pavi",
+      "evidence": [],
+      "at": "2026-12-27T02:48:59.975Z",
+      "release": "9110cdedd1b04483cf4cd8e09d1adfb630a17be6",
+      "attempt": 6,
+      "canonicalId": "UI-admin-desktop",
+      "tester": "Pavi",
+      "verification": "local browser/API observation",
+      "scope": "acceptance",
+      "attempts": [
+        6
+      ]
+    },
+    {
+      "id": "TEACHER-SETUP-AGES",
+      "scenario": "Authorized minimum ages",
+      "expected": "Both minima13 through authorized admin UI",
+      "status": "PASS",
+      "actual": "Identity registration and Groups join minima13; scoped panel resolves hidden controls",
+      "owner": "Nandha",
+      "evidence": [],
+      "at": "2026-12-27T02:50:39.625Z",
+      "release": "9110cdedd1b04483cf4cd8e09d1adfb630a17be6",
+      "attempt": 11,
+      "canonicalId": "TEACHER-SETUP-AGES",
+      "tester": "Pavi",
+      "verification": "local browser/API observation",
+      "scope": "acceptance",
+      "attempts": [
+        7,
+        11
+      ]
+    },
+    {
+      "id": "TEACHER-GRANT",
+      "scenario": "Existing teacher administration",
+      "expected": "Adult synthetic Mohan granted teacher role",
+      "status": "PASS",
+      "actual": "Mohan granted teacher through authorized UI; no tracking implementation added",
+      "owner": "Nandha",
+      "evidence": [],
+      "at": "2026-12-27T02:49:25.049Z",
+      "release": "9110cdedd1b04483cf4cd8e09d1adfb630a17be6",
+      "attempt": 8,
+      "canonicalId": "TEACHER-GRANT",
+      "tester": "Pavi",
+      "verification": "local browser/API observation",
+      "scope": "acceptance",
+      "attempts": [
+        8
+      ]
+    },
+    {
+      "id": "TEEN-PARENT-ACCOUNT",
+      "scenario": "Guardian-approved minor account",
+      "expected": "Teen active only after parent acceptance",
+      "status": "PASS",
+      "actual": "Parent accepted through Family; Check approval now opens teen workspace",
+      "owner": "Nandha",
+      "evidence": [],
+      "at": "2026-12-27T02:50:40.541Z",
+      "release": "9110cdedd1b04483cf4cd8e09d1adfb630a17be6",
+      "attempt": 12,
+      "canonicalId": "TEEN-PARENT-ACCOUNT",
+      "tester": "Pavi",
+      "verification": "local browser/API observation",
+      "scope": "acceptance",
+      "attempts": [
+        9,
+        12
+      ]
+    },
+    {
+      "id": "TEACHER-CLASS-CREATE",
+      "scenario": "Teacher roster and parent group approval",
+      "expected": "Teacher+2adultstudents+teen active",
+      "status": "PASS",
+      "actual": "Real Groups API confirms4active members; teen UI refreshed after parent group approval",
+      "owner": "Pavi",
+      "evidence": [],
+      "at": "2026-12-27T02:52:03.900Z",
+      "release": "9110cdedd1b04483cf4cd8e09d1adfb630a17be6",
+      "attempt": 13,
+      "canonicalId": "TEACHER-CLASS-CREATE",
+      "tester": "Pavi",
+      "verification": "local browser/API observation",
+      "scope": "acceptance",
+      "attempts": [
+        10,
+        13
+      ]
+    },
+    {
+      "id": "TEACHER-ADULT-VISIBILITY",
+      "scenario": "Class student privacy",
+      "expected": "Teacher sees2adultshares; each adult sees only own share",
+      "status": "PASS",
+      "actual": "Teacher snapshot2shares; each student snapshot1ownshare; no classmate point leaves API",
+      "owner": "Pavi",
+      "evidence": [],
+      "at": "2026-12-27T02:52:12.309Z",
+      "release": "9110cdedd1b04483cf4cd8e09d1adfb630a17be6",
+      "attempt": 14,
+      "canonicalId": "TEACHER-ADULT-VISIBILITY",
+      "tester": "Pavi",
+      "verification": "local browser/API observation",
+      "scope": "acceptance",
+      "attempts": [
+        14
+      ]
+    },
+    {
+      "id": "TEACHER-TEEN-DENIED",
+      "scenario": "Under18 class share without location consent",
+      "expected": "Share denied despite account+circle approval",
+      "status": "PASS",
+      "actual": "Teen share HTTP403 before parent class-location consent",
+      "owner": "Pavi",
+      "evidence": [],
+      "at": "2026-12-27T02:52:14.003Z",
+      "release": "9110cdedd1b04483cf4cd8e09d1adfb630a17be6",
+      "attempt": 15,
+      "canonicalId": "TEACHER-TEEN-DENIED",
+      "tester": "Pavi",
+      "verification": "local browser/API observation",
+      "scope": "acceptance",
+      "attempts": [
+        15
+      ]
+    },
+    {
+      "id": "TEACHER-PARENT-CONSENT",
+      "scenario": "Parent grants class location consent",
+      "expected": "Teen can share toteacher; classmate cannot see teen",
+      "status": "PASS",
+      "actual": "ParentPUT204; teenPOSTshare201; teacher sees teen and classmate API excludes teen",
+      "owner": "Pavi",
+      "evidence": [],
+      "at": "2026-12-27T02:52:50.460Z",
+      "release": "9110cdedd1b04483cf4cd8e09d1adfb630a17be6",
+      "attempt": 16,
+      "canonicalId": "TEACHER-PARENT-CONSENT",
+      "tester": "Pavi",
+      "verification": "local browser/API observation",
+      "scope": "acceptance",
+      "attempts": [
+        16
+      ]
+    },
+    {
+      "id": "TEACHER-CONSENT-WITHDRAW",
+      "scenario": "Parent withdraws while teen shares",
+      "expected": "Teacher promptly loses teen access and subsequentpoints denied",
+      "status": "PASS",
+      "actual": "ParentDELETE204; immediate teacher snapshot has no teen share",
+      "owner": "Pavi",
+      "evidence": [],
+      "at": "2026-12-27T02:52:54.180Z",
+      "release": "9110cdedd1b04483cf4cd8e09d1adfb630a17be6",
+      "attempt": 17,
+      "canonicalId": "TEACHER-CONSENT-WITHDRAW",
+      "tester": "Pavi",
+      "verification": "local browser/API observation",
+      "scope": "acceptance",
+      "attempts": [
+        17
+      ]
+    },
+    {
+      "id": "TEACHER-RESTORE-AGES",
+      "scenario": "Restore isolated policy minima",
+      "expected": "Admin UI restores prior18values",
+      "status": "PASS",
+      "actual": "Both minimum ages restored to18 via admin UI; changes remained isolated",
+      "owner": "Nandha",
+      "evidence": [],
+      "at": "2026-12-27T02:52:58.699Z",
+      "release": "9110cdedd1b04483cf4cd8e09d1adfb630a17be6",
+      "attempt": 18,
+      "canonicalId": "TEACHER-RESTORE-AGES",
+      "tester": "Pavi",
+      "verification": "local browser/API observation",
+      "scope": "acceptance",
+      "attempts": [
+        18
+      ]
+    },
+    {
+      "id": "J1-GROUP",
+      "scenario": "Full journey circle/invitations",
+      "expected": "Freshcircle3active syntheticmembers without reload",
+      "status": "PASS",
+      "actual": "Owner created and2members accepted through UI; API3members; independent browser contexts",
+      "owner": "Pavi",
+      "evidence": [],
+      "at": "2026-12-27T02:53:48.444Z",
+      "release": "9110cdedd1b04483cf4cd8e09d1adfb630a17be6",
+      "attempt": 19,
+      "canonicalId": "J1-GROUP",
+      "tester": "Pavi",
+      "verification": "local browser/API observation",
+      "scope": "acceptance",
+      "attempts": [
+        19
+      ]
+    },
+    {
+      "id": "UI-circle-desktop",
+      "scenario": "Layout/controls at 1440px",
+      "expected": "No horizontal overflow; controls rendered",
+      "status": "PASS",
+      "actual": "{\"width\":1440,\"documentWidth\":1440,\"bodyWidth\":1440,\"buttons\":53}",
+      "owner": "Pavi",
+      "evidence": [],
+      "at": "2026-12-27T02:53:48.603Z",
+      "release": "9110cdedd1b04483cf4cd8e09d1adfb630a17be6",
+      "attempt": 20,
+      "canonicalId": "UI-circle-desktop",
+      "tester": "Pavi",
+      "verification": "local browser/API observation",
+      "scope": "acceptance",
+      "attempts": [
+        20
+      ]
+    },
+    {
+      "id": "J1-expense-equal",
+      "scenario": "Expenses equal",
+      "expected": "Persist UI-created shares; independent ledger arithmetic",
+      "status": "PASS",
+      "actual": "Previously created UI expense: INR30.00 and expected equal shares confirmed.",
+      "owner": "Mohan",
+      "evidence": [],
+      "at": "2026-12-27T02:59:07.135Z",
+      "release": "9110cdedd1b04483cf4cd8e09d1adfb630a17be6",
+      "attempt": 26,
+      "canonicalId": "J1-expense-equal",
+      "tester": "Pavi",
+      "verification": "local browser/API observation",
+      "scope": "acceptance",
+      "attempts": [
+        21,
+        26
+      ]
+    },
+    {
+      "id": "J1-expense-fixed",
+      "scenario": "Expenses fixed",
+      "expected": "Persist UI-created shares; independent ledger arithmetic",
+      "status": "PASS",
+      "actual": "Previously created UI expense: INR30.00 and expected fixed shares confirmed.",
+      "owner": "Mohan",
+      "evidence": [],
+      "at": "2026-12-27T02:59:07.137Z",
+      "release": "9110cdedd1b04483cf4cd8e09d1adfb630a17be6",
+      "attempt": 27,
+      "canonicalId": "J1-expense-fixed",
+      "tester": "Pavi",
+      "verification": "local browser/API observation",
+      "scope": "acceptance",
+      "attempts": [
+        22,
+        27
+      ]
+    },
+    {
+      "id": "J1-expense-percent",
+      "scenario": "Expenses percent",
+      "expected": "Persist UI-created shares; independent ledger arithmetic",
+      "status": "PASS",
+      "actual": "Previously created UI expense: INR30.00 and expected percent shares confirmed.",
+      "owner": "Mohan",
+      "evidence": [],
+      "at": "2026-12-27T02:59:07.139Z",
+      "release": "9110cdedd1b04483cf4cd8e09d1adfb630a17be6",
+      "attempt": 28,
+      "canonicalId": "J1-expense-percent",
+      "tester": "Pavi",
+      "verification": "local browser/API observation",
+      "scope": "acceptance",
+      "attempts": [
+        23,
+        28
+      ]
+    },
+    {
+      "id": "J1-expense-edit-delete",
+      "scenario": "Expenses edit/delete",
+      "expected": "Invalid fixed-share total blocked; corrected equal split saves; delete restores zero.",
+      "status": "PASS",
+      "actual": "Changed total from12 to33, explicitly chose equal split; balances -11/-11/+22; deletion restored zero. Previous mismatched fixed shares correctly blocked by form validation.",
+      "owner": "Mohan",
+      "evidence": [],
+      "at": "2026-12-27T03:05:05.539Z",
+      "release": "9110cdedd1b04483cf4cd8e09d1adfb630a17be6",
+      "attempt": 38,
+      "canonicalId": "J1-expense-edit-delete",
+      "tester": "Pavi",
+      "verification": "local browser/API observation",
+      "scope": "acceptance",
+      "attempts": [
+        24,
+        29,
+        35,
+        36,
+        37,
+        38
+      ]
+    },
+    {
+      "id": "J1-expense-settle",
+      "scenario": "Expenses settlement",
+      "expected": "Separate accounts record and confirm payments; pending does not change balances; confirmed all zero.",
+      "status": "PASS",
+      "actual": "Two payments separately recorded/confirmed; pending balances unchanged; final balances zero.",
+      "owner": "Mohan",
+      "evidence": [],
+      "at": "2026-12-27T02:59:16.901Z",
+      "release": "9110cdedd1b04483cf4cd8e09d1adfb630a17be6",
+      "attempt": 30,
+      "canonicalId": "J1-expense-settle",
+      "tester": "Pavi",
+      "verification": "local browser/API observation",
+      "scope": "acceptance",
+      "attempts": [
+        25,
+        30
+      ]
+    },
+    {
+      "id": "J1-photo-upload-ready",
+      "scenario": "Photos",
+      "expected": "Upload a synthetic PNG from the real Memories UI and wait for image processing.",
+      "status": "PASS",
+      "actual": "Real UI uploaded synthetic photo J1-synthetic-photo; API reports ready.",
+      "owner": "Mohan",
+      "evidence": [],
+      "at": "2026-12-27T02:59:56.249Z",
+      "release": "9110cdedd1b04483cf4cd8e09d1adfb630a17be6",
+      "attempt": 31,
+      "canonicalId": "J1-photo-upload-ready",
+      "tester": "Pavi",
+      "verification": "local browser/API observation",
+      "scope": "acceptance",
+      "attempts": [
+        31
+      ]
+    },
+    {
+      "id": "J1-photo-view-download",
+      "scenario": "Photos",
+      "expected": "Open and download the synthetic photo through the browser UI.",
+      "status": "PASS",
+      "actual": "UI preview opened and synthetic download saved as circleup-1cd413ab-689b-40ba-addf-1faddf8cf11b.webp.",
+      "owner": "Mohan",
+      "evidence": [],
+      "at": "2026-12-27T03:00:00.529Z",
+      "release": "9110cdedd1b04483cf4cd8e09d1adfb630a17be6",
+      "attempt": 32,
+      "canonicalId": "J1-photo-view-download",
+      "tester": "Pavi",
+      "verification": "local browser/API observation",
+      "scope": "acceptance",
+      "attempts": [
+        32
+      ]
+    },
+    {
+      "id": "J1-photo-folder-cover",
+      "scenario": "Photos folders/cover",
+      "expected": "Synthetic upload moves into folder; folder cover persists; responsive album layout.",
+      "status": "PASS",
+      "actual": "Folder created, synthetic image moved, API coverPhotoId persisted; screenshots/layout at1440/390/320px.",
+      "owner": "Mohan",
+      "evidence": [],
+      "at": "2026-12-27T03:17:18.932Z",
+      "release": "9110cdedd1b04483cf4cd8e09d1adfb630a17be6",
+      "attempt": 116,
+      "canonicalId": "J1-photo-folder-cover",
+      "tester": "Pavi",
+      "verification": "local browser/API observation",
+      "scope": "acceptance",
+      "attempts": [
+        33,
+        116
+      ]
+    },
+    {
+      "id": "J1-photo-delete",
+      "scenario": "Photos",
+      "expected": "Delete the synthetic photo in the browser UI and verify it no longer appears.",
+      "status": "PASS",
+      "actual": "Synthetic photo was deleted through UI and disappeared from the API album list.",
+      "owner": "Mohan",
+      "evidence": [],
+      "at": "2026-12-27T03:00:23.547Z",
+      "release": "9110cdedd1b04483cf4cd8e09d1adfb630a17be6",
+      "attempt": 34,
+      "canonicalId": "J1-photo-delete",
+      "tester": "Pavi",
+      "verification": "local browser/API observation",
+      "scope": "acceptance",
+      "attempts": [
+        34
+      ]
+    },
+    {
+      "id": "J1-call-group-audio",
+      "scenario": "Calls group audio",
+      "expected": "Real LiveKit connects separate contexts, fake media controls work; decline/rejoin/leave persist.",
+      "status": "PASS",
+      "actual": "Separate contexts connected through actual local LiveKit; fake browser microphone/camera toggled; third account declined; second left/rejoined; owner ended group call. No physical-device media claim.",
+      "owner": "Nandha",
+      "evidence": [],
+      "at": "2026-12-27T03:07:09.641Z",
+      "release": "9110cdedd1b04483cf4cd8e09d1adfb630a17be6",
+      "attempt": 44,
+      "canonicalId": "J1-call-group-audio",
+      "tester": "Pavi",
+      "verification": "local browser/API observation",
+      "scope": "acceptance",
+      "attempts": [
+        39,
+        44
+      ]
+    },
+    {
+      "id": "J1-call-direct-audio",
+      "scenario": "Calls one-to-one audio",
+      "expected": "Real LiveKit connects separate contexts, fake media controls work; decline/rejoin/leave persist.",
+      "status": "PASS",
+      "actual": "Separate contexts connected through actual local LiveKit; fake browser microphone/camera toggled; hang-up ended direct call. No physical-device media claim.",
+      "owner": "Nandha",
+      "evidence": [],
+      "at": "2026-12-27T03:07:17.147Z",
+      "release": "9110cdedd1b04483cf4cd8e09d1adfb630a17be6",
+      "attempt": 46,
+      "canonicalId": "J1-call-direct-audio",
+      "tester": "Pavi",
+      "verification": "local browser/API observation",
+      "scope": "acceptance",
+      "attempts": [
+        40,
+        46
+      ]
+    },
+    {
+      "id": "J1-call-group-video",
+      "scenario": "Calls group video",
+      "expected": "Real LiveKit connects separate contexts, fake media controls work; decline/rejoin/leave persist.",
+      "status": "PASS",
+      "actual": "Separate contexts connected through actual local LiveKit; fake browser microphone/camera toggled; third account declined; second left/rejoined; owner ended group call. No physical-device media claim.",
+      "owner": "Nandha",
+      "evidence": [],
+      "at": "2026-12-27T03:07:31.037Z",
+      "release": "9110cdedd1b04483cf4cd8e09d1adfb630a17be6",
+      "attempt": 48,
+      "canonicalId": "J1-call-group-video",
+      "tester": "Pavi",
+      "verification": "local browser/API observation",
+      "scope": "acceptance",
+      "attempts": [
+        41,
+        48
+      ]
+    },
+    {
+      "id": "J1-call-direct-video",
+      "scenario": "Calls one-to-one video",
+      "expected": "Real LiveKit connects separate contexts, fake media controls work; decline/rejoin/leave persist.",
+      "status": "PASS",
+      "actual": "Separate contexts connected through actual local LiveKit; fake browser microphone/camera toggled; hang-up ended direct call. No physical-device media claim.",
+      "owner": "Nandha",
+      "evidence": [],
+      "at": "2026-12-27T03:07:40.055Z",
+      "release": "9110cdedd1b04483cf4cd8e09d1adfb630a17be6",
+      "attempt": 50,
+      "canonicalId": "J1-call-direct-video",
+      "tester": "Pavi",
+      "verification": "local browser/API observation",
+      "scope": "acceptance",
+      "attempts": [
+        42,
+        50
+      ]
+    },
+    {
+      "id": "UI-J1-call-group-audio-desktop",
+      "scenario": "Layout/controls at 1440px",
+      "expected": "No horizontal overflow; controls rendered",
+      "status": "PASS",
+      "actual": "{\"width\":1440,\"documentWidth\":1440,\"bodyWidth\":1440,\"buttons\":44}",
+      "owner": "Pavi",
+      "evidence": [],
+      "at": "2026-12-27T03:07:06.109Z",
+      "release": "9110cdedd1b04483cf4cd8e09d1adfb630a17be6",
+      "attempt": 43,
+      "canonicalId": "UI-J1-call-group-audio-desktop",
+      "tester": "Pavi",
+      "verification": "local browser/API observation",
+      "scope": "acceptance",
+      "attempts": [
+        43
+      ]
+    },
+    {
+      "id": "UI-J1-call-direct-audio-desktop",
+      "scenario": "Layout/controls at 1440px",
+      "expected": "No horizontal overflow; controls rendered",
+      "status": "PASS",
+      "actual": "{\"width\":1440,\"documentWidth\":1440,\"bodyWidth\":1440,\"buttons\":43}",
+      "owner": "Pavi",
+      "evidence": [],
+      "at": "2026-12-27T03:07:14.664Z",
+      "release": "9110cdedd1b04483cf4cd8e09d1adfb630a17be6",
+      "attempt": 45,
+      "canonicalId": "UI-J1-call-direct-audio-desktop",
+      "tester": "Pavi",
+      "verification": "local browser/API observation",
+      "scope": "acceptance",
+      "attempts": [
+        45
+      ]
+    },
+    {
+      "id": "UI-J1-call-group-video-desktop",
+      "scenario": "Layout/controls at 1440px",
+      "expected": "No horizontal overflow; controls rendered",
+      "status": "PASS",
+      "actual": "{\"width\":1440,\"documentWidth\":1440,\"bodyWidth\":1440,\"buttons\":45}",
+      "owner": "Pavi",
+      "evidence": [],
+      "at": "2026-12-27T03:07:25.609Z",
+      "release": "9110cdedd1b04483cf4cd8e09d1adfb630a17be6",
+      "attempt": 47,
+      "canonicalId": "UI-J1-call-group-video-desktop",
+      "tester": "Pavi",
+      "verification": "local browser/API observation",
+      "scope": "acceptance",
+      "attempts": [
+        47
+      ]
+    },
+    {
+      "id": "UI-J1-call-direct-video-desktop",
+      "scenario": "Layout/controls at 1440px",
+      "expected": "No horizontal overflow; controls rendered",
+      "status": "PASS",
+      "actual": "{\"width\":1440,\"documentWidth\":1440,\"bodyWidth\":1440,\"buttons\":44}",
+      "owner": "Pavi",
+      "evidence": [],
+      "at": "2026-12-27T03:07:37.681Z",
+      "release": "9110cdedd1b04483cf4cd8e09d1adfb630a17be6",
+      "attempt": 49,
+      "canonicalId": "UI-J1-call-direct-video-desktop",
+      "tester": "Pavi",
+      "verification": "local browser/API observation",
+      "scope": "acceptance",
+      "attempts": [
+        49
+      ]
+    },
+    {
+      "id": "J1-event-create-ui",
+      "scenario": "Events",
+      "expected": "Create an event in the real UI with its default one-hour reminder.",
+      "status": "PASS",
+      "actual": "Created J1-event; API confirms the one-hour reminder.",
+      "owner": "Pavi",
+      "evidence": [],
+      "at": "2026-12-27T03:07:53.761Z",
+      "release": "9110cdedd1b04483cf4cd8e09d1adfb630a17be6",
+      "attempt": 51,
+      "canonicalId": "J1-event-create-ui",
+      "tester": "Pavi",
+      "verification": "local browser/API observation",
+      "scope": "acceptance",
+      "attempts": [
+        51
+      ]
+    },
+    {
+      "id": "J1-event-rsvp-change",
+      "scenario": "Events",
+      "expected": "A second member sets and changes an RSVP; API counts match.",
+      "status": "PASS",
+      "actual": "Second member changed Yes to Maybe; API reports the Maybe response.",
+      "owner": "Pavi",
+      "evidence": [],
+      "at": "2026-12-27T03:08:04.011Z",
+      "release": "9110cdedd1b04483cf4cd8e09d1adfb630a17be6",
+      "attempt": 52,
+      "canonicalId": "J1-event-rsvp-change",
+      "tester": "Pavi",
+      "verification": "local browser/API observation",
+      "scope": "acceptance",
+      "attempts": [
+        52
+      ]
+    },
+    {
+      "id": "J1-event-notify-recipient-excludes-sender",
+      "scenario": "Events",
+      "expected": "Announce the already-created event; recipient gets the event notification and sender does not.",
+      "status": "PASS",
+      "actual": "Existing event announced; recipient event-kind count=1, sender count=0.",
+      "owner": "Pavi",
+      "evidence": [],
+      "at": "2026-12-27T03:10:41.811Z",
+      "release": "9110cdedd1b04483cf4cd8e09d1adfb630a17be6",
+      "attempt": 58,
+      "canonicalId": "J1-event-notify-recipient-excludes-sender",
+      "tester": "Pavi",
+      "verification": "local browser/API observation",
+      "scope": "acceptance",
+      "attempts": [
+        53,
+        58
+      ]
+    },
+    {
+      "id": "J1-poll-create-ui",
+      "scenario": "Polls",
+      "expected": "Create a two-option synthetic poll through the UI.",
+      "status": "PASS",
+      "actual": "Created J1-poll through Polls UI.",
+      "owner": "Pavi",
+      "evidence": [],
+      "at": "2026-12-27T03:08:20.146Z",
+      "release": "9110cdedd1b04483cf4cd8e09d1adfb630a17be6",
+      "attempt": 54,
+      "canonicalId": "J1-poll-create-ui",
+      "tester": "Pavi",
+      "verification": "local browser/API observation",
+      "scope": "acceptance",
+      "attempts": [
+        54
+      ]
+    },
+    {
+      "id": "J1-poll-vote-change-close-winner-event",
+      "scenario": "Polls",
+      "expected": "Close the existing poll after its vote B response; create and verify the linked winner event.",
+      "status": "PASS",
+      "actual": "Closed poll with vote B winner and created linked event J1-winner-event.",
+      "owner": "Pavi",
+      "evidence": [],
+      "at": "2026-12-27T03:10:45.783Z",
+      "release": "9110cdedd1b04483cf4cd8e09d1adfb630a17be6",
+      "attempt": 59,
+      "canonicalId": "J1-poll-vote-change-close-winner-event",
+      "tester": "Pavi",
+      "verification": "local browser/API observation",
+      "scope": "acceptance",
+      "attempts": [
+        55,
+        59
+      ]
+    },
+    {
+      "id": "J1-location-consent-move-stop",
+      "scenario": "Location",
+      "expected": "Consent required; synthetic movement reaches another context; stopping removes access.",
+      "status": "PASS",
+      "actual": "No share before explicit confirmation; synthetic movement ending at0.002 coordinates visible to another account; tile hosts tiles.openfreemap.org and attribution rendered; stop DELETE204 and no remaining share. Browser simulation only.",
+      "owner": "Pavi",
+      "evidence": [],
+      "at": "2026-12-27T03:10:17.365Z",
+      "release": "9110cdedd1b04483cf4cd8e09d1adfb630a17be6",
+      "attempt": 57,
+      "canonicalId": "J1-location-consent-move-stop",
+      "tester": "Pavi",
+      "verification": "local browser/API observation",
+      "scope": "acceptance",
+      "attempts": [
+        56,
+        57
+      ]
+    },
+    {
+      "id": "AUTH-admin-resume",
+      "scenario": "Authentication",
+      "expected": "Admin requires email OTP and MFA; separate browser context",
+      "status": "PASS",
+      "actual": "Resumed admin via local mailbox and authenticator; secrets kept only in memory.",
+      "owner": "Pavi",
+      "evidence": [],
+      "at": "2026-12-27T03:32:22.457Z",
+      "release": "9110cdedd1b04483cf4cd8e09d1adfb630a17be6",
+      "attempt": 184,
+      "canonicalId": "AUTH-admin-resume",
+      "tester": "Pavi",
+      "verification": "local browser/API observation",
+      "scope": "acceptance",
+      "attempts": [
+        60,
+        118,
+        140,
+        175,
+        184
+      ]
+    },
+    {
+      "id": "UI-member-home-1440",
+      "scenario": "Layout/controls at 1440px",
+      "expected": "No horizontal overflow; controls rendered",
+      "status": "PASS",
+      "actual": "{\"width\":1440,\"documentWidth\":1440,\"bodyWidth\":1440,\"buttons\":9}",
+      "owner": "Pavi",
+      "evidence": [],
+      "at": "2026-12-27T03:11:32.508Z",
+      "release": "9110cdedd1b04483cf4cd8e09d1adfb630a17be6",
+      "attempt": 61,
+      "canonicalId": "UI-member-home-1440",
+      "tester": "Pavi",
+      "verification": "local browser/API observation",
+      "scope": "acceptance",
+      "attempts": [
+        61
+      ]
+    },
+    {
+      "id": "UI-member-home-390",
+      "scenario": "Layout/controls at 390px",
+      "expected": "No horizontal overflow; controls rendered",
+      "status": "PASS",
+      "actual": "{\"width\":390,\"documentWidth\":390,\"bodyWidth\":390,\"buttons\":9}",
+      "owner": "Pavi",
+      "evidence": [],
+      "at": "2026-12-27T03:11:32.931Z",
+      "release": "9110cdedd1b04483cf4cd8e09d1adfb630a17be6",
+      "attempt": 62,
+      "canonicalId": "UI-member-home-390",
+      "tester": "Pavi",
+      "verification": "local browser/API observation",
+      "scope": "acceptance",
+      "attempts": [
+        62
+      ]
+    },
+    {
+      "id": "UI-member-home-320",
+      "scenario": "Layout/controls at 320px",
+      "expected": "No horizontal overflow; controls rendered",
+      "status": "PASS",
+      "actual": "{\"width\":320,\"documentWidth\":320,\"bodyWidth\":320,\"buttons\":9}",
+      "owner": "Pavi",
+      "evidence": [],
+      "at": "2026-12-27T03:11:33.238Z",
+      "release": "9110cdedd1b04483cf4cd8e09d1adfb630a17be6",
+      "attempt": 63,
+      "canonicalId": "UI-member-home-320",
+      "tester": "Pavi",
+      "verification": "local browser/API observation",
+      "scope": "acceptance",
+      "attempts": [
+        63
+      ]
+    },
+    {
+      "id": "ui-member-home",
+      "scenario": "UI audit",
+      "expected": "Inspect Home at desktop, 390px and 320px.",
+      "status": "PASS",
+      "actual": "Captured Home at 1440px, 390px and 320px. Layout measurements are in UI audit rows.",
+      "owner": "Pavi",
+      "evidence": [],
+      "at": "2026-12-27T03:11:33.365Z",
+      "release": "9110cdedd1b04483cf4cd8e09d1adfb630a17be6",
+      "attempt": 64,
+      "canonicalId": "ui-member-home",
+      "tester": "Pavi",
+      "verification": "local browser/API observation",
+      "scope": "acceptance",
+      "attempts": [
+        64
+      ]
+    },
+    {
+      "id": "UI-member-circles-1440",
+      "scenario": "Layout/controls at 1440px",
+      "expected": "No horizontal overflow; controls rendered",
+      "status": "PASS",
+      "actual": "{\"width\":1440,\"documentWidth\":1440,\"bodyWidth\":1440,\"buttons\":14}",
+      "owner": "Pavi",
+      "evidence": [],
+      "at": "2026-12-27T03:11:33.641Z",
+      "release": "9110cdedd1b04483cf4cd8e09d1adfb630a17be6",
+      "attempt": 65,
+      "canonicalId": "UI-member-circles-1440",
+      "tester": "Pavi",
+      "verification": "local browser/API observation",
+      "scope": "acceptance",
+      "attempts": [
+        65
+      ]
+    },
+    {
+      "id": "UI-member-circles-390",
+      "scenario": "Layout/controls at 390px",
+      "expected": "No horizontal overflow; controls rendered",
+      "status": "PASS",
+      "actual": "{\"width\":390,\"documentWidth\":390,\"bodyWidth\":390,\"buttons\":14}",
+      "owner": "Pavi",
+      "evidence": [],
+      "at": "2026-12-27T03:11:34.086Z",
+      "release": "9110cdedd1b04483cf4cd8e09d1adfb630a17be6",
+      "attempt": 66,
+      "canonicalId": "UI-member-circles-390",
+      "tester": "Pavi",
+      "verification": "local browser/API observation",
+      "scope": "acceptance",
+      "attempts": [
+        66
+      ]
+    },
+    {
+      "id": "UI-member-circles-320",
+      "scenario": "Layout/controls at 320px",
+      "expected": "No horizontal overflow; controls rendered",
+      "status": "PASS",
+      "actual": "{\"width\":320,\"documentWidth\":320,\"bodyWidth\":320,\"buttons\":14}",
+      "owner": "Pavi",
+      "evidence": [],
+      "at": "2026-12-27T03:11:34.424Z",
+      "release": "9110cdedd1b04483cf4cd8e09d1adfb630a17be6",
+      "attempt": 67,
+      "canonicalId": "UI-member-circles-320",
+      "tester": "Pavi",
+      "verification": "local browser/API observation",
+      "scope": "acceptance",
+      "attempts": [
+        67
+      ]
+    },
+    {
+      "id": "ui-member-circles",
+      "scenario": "UI audit",
+      "expected": "Inspect My circles at desktop, 390px and 320px.",
+      "status": "PASS",
+      "actual": "Captured My circles at 1440px, 390px and 320px. Layout measurements are in UI audit rows.",
+      "owner": "Pavi",
+      "evidence": [],
+      "at": "2026-12-27T03:11:34.560Z",
+      "release": "9110cdedd1b04483cf4cd8e09d1adfb630a17be6",
+      "attempt": 68,
+      "canonicalId": "ui-member-circles",
+      "tester": "Pavi",
+      "verification": "local browser/API observation",
+      "scope": "acceptance",
+      "attempts": [
+        68
+      ]
+    },
+    {
+      "id": "UI-member-location-1440",
+      "scenario": "Layout/controls at 1440px",
+      "expected": "No horizontal overflow; controls rendered",
+      "status": "PASS",
+      "actual": "{\"width\":1440,\"documentWidth\":1440,\"bodyWidth\":1440,\"buttons\":14}",
+      "owner": "Pavi",
+      "evidence": [],
+      "at": "2026-12-27T03:11:34.905Z",
+      "release": "9110cdedd1b04483cf4cd8e09d1adfb630a17be6",
+      "attempt": 69,
+      "canonicalId": "UI-member-location-1440",
+      "tester": "Pavi",
+      "verification": "local browser/API observation",
+      "scope": "acceptance",
+      "attempts": [
+        69
+      ]
+    },
+    {
+      "id": "UI-member-location-390",
+      "scenario": "Layout/controls at 390px",
+      "expected": "No horizontal overflow; controls rendered",
+      "status": "PASS",
+      "actual": "{\"width\":390,\"documentWidth\":390,\"bodyWidth\":390,\"buttons\":14}",
+      "owner": "Pavi",
+      "evidence": [],
+      "at": "2026-12-27T03:11:35.381Z",
+      "release": "9110cdedd1b04483cf4cd8e09d1adfb630a17be6",
+      "attempt": 70,
+      "canonicalId": "UI-member-location-390",
+      "tester": "Pavi",
+      "verification": "local browser/API observation",
+      "scope": "acceptance",
+      "attempts": [
+        70
+      ]
+    },
+    {
+      "id": "UI-member-location-320",
+      "scenario": "Layout/controls at 320px",
+      "expected": "No horizontal overflow; controls rendered",
+      "status": "PASS",
+      "actual": "{\"width\":320,\"documentWidth\":320,\"bodyWidth\":320,\"buttons\":14}",
+      "owner": "Pavi",
+      "evidence": [],
+      "at": "2026-12-27T03:11:35.721Z",
+      "release": "9110cdedd1b04483cf4cd8e09d1adfb630a17be6",
+      "attempt": 71,
+      "canonicalId": "UI-member-location-320",
+      "tester": "Pavi",
+      "verification": "local browser/API observation",
+      "scope": "acceptance",
+      "attempts": [
+        71
+      ]
+    },
+    {
+      "id": "ui-member-location",
+      "scenario": "UI audit",
+      "expected": "Inspect Live location at desktop, 390px and 320px.",
+      "status": "PASS",
+      "actual": "Captured Live location at 1440px, 390px and 320px. Layout measurements are in UI audit rows.",
+      "owner": "Pavi",
+      "evidence": [],
+      "at": "2026-12-27T03:11:35.876Z",
+      "release": "9110cdedd1b04483cf4cd8e09d1adfb630a17be6",
+      "attempt": 72,
+      "canonicalId": "ui-member-location",
+      "tester": "Pavi",
+      "verification": "local browser/API observation",
+      "scope": "acceptance",
+      "attempts": [
+        72
+      ]
+    },
+    {
+      "id": "UI-member-memories-1440",
+      "scenario": "Layout/controls at 1440px",
+      "expected": "No horizontal overflow; controls rendered",
+      "status": "PASS",
+      "actual": "{\"width\":1440,\"documentWidth\":1440,\"bodyWidth\":1440,\"buttons\":9}",
+      "owner": "Pavi",
+      "evidence": [],
+      "at": "2026-12-27T03:11:36.160Z",
+      "release": "9110cdedd1b04483cf4cd8e09d1adfb630a17be6",
+      "attempt": 73,
+      "canonicalId": "UI-member-memories-1440",
+      "tester": "Pavi",
+      "verification": "local browser/API observation",
+      "scope": "acceptance",
+      "attempts": [
+        73
+      ]
+    },
+    {
+      "id": "UI-member-memories-390",
+      "scenario": "Layout/controls at 390px",
+      "expected": "No horizontal overflow; controls rendered",
+      "status": "PASS",
+      "actual": "{\"width\":390,\"documentWidth\":390,\"bodyWidth\":390,\"buttons\":9}",
+      "owner": "Pavi",
+      "evidence": [],
+      "at": "2026-12-27T03:11:36.533Z",
+      "release": "9110cdedd1b04483cf4cd8e09d1adfb630a17be6",
+      "attempt": 74,
+      "canonicalId": "UI-member-memories-390",
+      "tester": "Pavi",
+      "verification": "local browser/API observation",
+      "scope": "acceptance",
+      "attempts": [
+        74
+      ]
+    },
+    {
+      "id": "UI-member-memories-320",
+      "scenario": "Layout/controls at 320px",
+      "expected": "No horizontal overflow; controls rendered",
+      "status": "PASS",
+      "actual": "{\"width\":320,\"documentWidth\":320,\"bodyWidth\":320,\"buttons\":9}",
+      "owner": "Pavi",
+      "evidence": [],
+      "at": "2026-12-27T03:11:36.862Z",
+      "release": "9110cdedd1b04483cf4cd8e09d1adfb630a17be6",
+      "attempt": 75,
+      "canonicalId": "UI-member-memories-320",
+      "tester": "Pavi",
+      "verification": "local browser/API observation",
+      "scope": "acceptance",
+      "attempts": [
+        75
+      ]
+    },
+    {
+      "id": "ui-member-memories",
+      "scenario": "UI audit",
+      "expected": "Inspect Memories at desktop, 390px and 320px.",
+      "status": "PASS",
+      "actual": "Captured Memories at 1440px, 390px and 320px. Layout measurements are in UI audit rows.",
+      "owner": "Pavi",
+      "evidence": [],
+      "at": "2026-12-27T03:11:36.985Z",
+      "release": "9110cdedd1b04483cf4cd8e09d1adfb630a17be6",
+      "attempt": 76,
+      "canonicalId": "ui-member-memories",
+      "tester": "Pavi",
+      "verification": "local browser/API observation",
+      "scope": "acceptance",
+      "attempts": [
+        76
+      ]
+    },
+    {
+      "id": "UI-member-notifications-1440",
+      "scenario": "Layout/controls at 1440px",
+      "expected": "No horizontal overflow; controls rendered",
+      "status": "PASS",
+      "actual": "{\"width\":1440,\"documentWidth\":1440,\"bodyWidth\":1440,\"buttons\":13}",
+      "owner": "Pavi",
+      "evidence": [],
+      "at": "2026-12-27T03:11:37.242Z",
+      "release": "9110cdedd1b04483cf4cd8e09d1adfb630a17be6",
+      "attempt": 77,
+      "canonicalId": "UI-member-notifications-1440",
+      "tester": "Pavi",
+      "verification": "local browser/API observation",
+      "scope": "acceptance",
+      "attempts": [
+        77
+      ]
+    },
+    {
+      "id": "UI-member-notifications-390",
+      "scenario": "Layout/controls at 390px",
+      "expected": "No horizontal overflow; controls rendered",
+      "status": "PASS",
+      "actual": "{\"width\":390,\"documentWidth\":390,\"bodyWidth\":390,\"buttons\":13}",
+      "owner": "Pavi",
+      "evidence": [],
+      "at": "2026-12-27T03:11:37.639Z",
+      "release": "9110cdedd1b04483cf4cd8e09d1adfb630a17be6",
+      "attempt": 78,
+      "canonicalId": "UI-member-notifications-390",
+      "tester": "Pavi",
+      "verification": "local browser/API observation",
+      "scope": "acceptance",
+      "attempts": [
+        78
+      ]
+    },
+    {
+      "id": "UI-member-notifications-320",
+      "scenario": "Layout/controls at 320px",
+      "expected": "No horizontal overflow; controls rendered",
+      "status": "PASS",
+      "actual": "{\"width\":320,\"documentWidth\":320,\"bodyWidth\":320,\"buttons\":13}",
+      "owner": "Pavi",
+      "evidence": [],
+      "at": "2026-12-27T03:11:37.980Z",
+      "release": "9110cdedd1b04483cf4cd8e09d1adfb630a17be6",
+      "attempt": 79,
+      "canonicalId": "UI-member-notifications-320",
+      "tester": "Pavi",
+      "verification": "local browser/API observation",
+      "scope": "acceptance",
+      "attempts": [
+        79
+      ]
+    },
+    {
+      "id": "ui-member-notifications",
+      "scenario": "UI audit",
+      "expected": "Inspect Notifications at desktop, 390px and 320px.",
+      "status": "PASS",
+      "actual": "Captured Notifications at 1440px, 390px and 320px. Layout measurements are in UI audit rows.",
+      "owner": "Pavi",
+      "evidence": [],
+      "at": "2026-12-27T03:11:38.108Z",
+      "release": "9110cdedd1b04483cf4cd8e09d1adfb630a17be6",
+      "attempt": 80,
+      "canonicalId": "ui-member-notifications",
+      "tester": "Pavi",
+      "verification": "local browser/API observation",
+      "scope": "acceptance",
+      "attempts": [
+        80
+      ]
+    },
+    {
+      "id": "UI-member-profile-1440",
+      "scenario": "Layout/controls at 1440px",
+      "expected": "No horizontal overflow; controls rendered",
+      "status": "PASS",
+      "actual": "{\"width\":1440,\"documentWidth\":1440,\"bodyWidth\":1440,\"buttons\":12}",
+      "owner": "Pavi",
+      "evidence": [],
+      "at": "2026-12-27T03:11:38.380Z",
+      "release": "9110cdedd1b04483cf4cd8e09d1adfb630a17be6",
+      "attempt": 81,
+      "canonicalId": "UI-member-profile-1440",
+      "tester": "Pavi",
+      "verification": "local browser/API observation",
+      "scope": "acceptance",
+      "attempts": [
+        81
+      ]
+    },
+    {
+      "id": "UI-member-profile-390",
+      "scenario": "Layout/controls at 390px",
+      "expected": "No horizontal overflow; controls rendered",
+      "status": "PASS",
+      "actual": "{\"width\":390,\"documentWidth\":390,\"bodyWidth\":390,\"buttons\":12}",
+      "owner": "Pavi",
+      "evidence": [],
+      "at": "2026-12-27T03:11:38.761Z",
+      "release": "9110cdedd1b04483cf4cd8e09d1adfb630a17be6",
+      "attempt": 82,
+      "canonicalId": "UI-member-profile-390",
+      "tester": "Pavi",
+      "verification": "local browser/API observation",
+      "scope": "acceptance",
+      "attempts": [
+        82
+      ]
+    },
+    {
+      "id": "UI-member-profile-320",
+      "scenario": "Layout/controls at 320px",
+      "expected": "No horizontal overflow; controls rendered",
+      "status": "PASS",
+      "actual": "{\"width\":320,\"documentWidth\":320,\"bodyWidth\":320,\"buttons\":12}",
+      "owner": "Pavi",
+      "evidence": [],
+      "at": "2026-12-27T03:11:39.037Z",
+      "release": "9110cdedd1b04483cf4cd8e09d1adfb630a17be6",
+      "attempt": 83,
+      "canonicalId": "UI-member-profile-320",
+      "tester": "Pavi",
+      "verification": "local browser/API observation",
+      "scope": "acceptance",
+      "attempts": [
+        83
+      ]
+    },
+    {
+      "id": "ui-member-profile",
+      "scenario": "UI audit",
+      "expected": "Inspect Profile at desktop, 390px and 320px.",
+      "status": "PASS",
+      "actual": "Captured Profile at 1440px, 390px and 320px. Layout measurements are in UI audit rows.",
+      "owner": "Pavi",
+      "evidence": [],
+      "at": "2026-12-27T03:11:39.149Z",
+      "release": "9110cdedd1b04483cf4cd8e09d1adfb630a17be6",
+      "attempt": 84,
+      "canonicalId": "ui-member-profile",
+      "tester": "Pavi",
+      "verification": "local browser/API observation",
+      "scope": "acceptance",
+      "attempts": [
+        84
+      ]
+    },
+    {
+      "id": "UI-admin-identity-1440",
+      "scenario": "Layout/controls at 1440px",
+      "expected": "No horizontal overflow; controls rendered",
+      "status": "PASS",
+      "actual": "{\"width\":1440,\"documentWidth\":1440,\"bodyWidth\":1440,\"buttons\":17}",
+      "owner": "Pavi",
+      "evidence": [],
+      "at": "2026-12-27T03:11:39.413Z",
+      "release": "9110cdedd1b04483cf4cd8e09d1adfb630a17be6",
+      "attempt": 85,
+      "canonicalId": "UI-admin-identity-1440",
+      "tester": "Pavi",
+      "verification": "local browser/API observation",
+      "scope": "acceptance",
+      "attempts": [
+        85
+      ]
+    },
+    {
+      "id": "UI-admin-identity-390",
+      "scenario": "Layout/controls at 390px",
+      "expected": "No horizontal overflow; controls rendered",
+      "status": "PASS",
+      "actual": "{\"width\":390,\"documentWidth\":390,\"bodyWidth\":390,\"buttons\":17}",
+      "owner": "Pavi",
+      "evidence": [],
+      "at": "2026-12-27T03:11:39.793Z",
+      "release": "9110cdedd1b04483cf4cd8e09d1adfb630a17be6",
+      "attempt": 86,
+      "canonicalId": "UI-admin-identity-390",
+      "tester": "Pavi",
+      "verification": "local browser/API observation",
+      "scope": "acceptance",
+      "attempts": [
+        86
+      ]
+    },
+    {
+      "id": "UI-admin-identity-320",
+      "scenario": "Layout/controls at 320px",
+      "expected": "No horizontal overflow; controls rendered",
+      "status": "PASS",
+      "actual": "{\"width\":320,\"documentWidth\":320,\"bodyWidth\":320,\"buttons\":17}",
+      "owner": "Pavi",
+      "evidence": [],
+      "at": "2026-12-27T03:11:40.054Z",
+      "release": "9110cdedd1b04483cf4cd8e09d1adfb630a17be6",
+      "attempt": 87,
+      "canonicalId": "UI-admin-identity-320",
+      "tester": "Pavi",
+      "verification": "local browser/API observation",
+      "scope": "acceptance",
+      "attempts": [
+        87
+      ]
+    },
+    {
+      "id": "ui-admin-identity",
+      "scenario": "UI audit",
+      "expected": "Inspect admin Identity at desktop, 390px and 320px.",
+      "status": "PASS",
+      "actual": "Captured admin Identity at 1440px, 390px and 320px.",
+      "owner": "Pavi",
+      "evidence": [],
+      "at": "2026-12-27T03:11:40.133Z",
+      "release": "9110cdedd1b04483cf4cd8e09d1adfb630a17be6",
+      "attempt": 88,
+      "canonicalId": "ui-admin-identity",
+      "tester": "Pavi",
+      "verification": "local browser/API observation",
+      "scope": "acceptance",
+      "attempts": [
+        88
+      ]
+    },
+    {
+      "id": "UI-admin-groups-1440",
+      "scenario": "Layout/controls at 1440px",
+      "expected": "No horizontal overflow; controls rendered",
+      "status": "PASS",
+      "actual": "{\"width\":1440,\"documentWidth\":1440,\"bodyWidth\":1440,\"buttons\":17}",
+      "owner": "Pavi",
+      "evidence": [],
+      "at": "2026-12-27T03:11:40.420Z",
+      "release": "9110cdedd1b04483cf4cd8e09d1adfb630a17be6",
+      "attempt": 89,
+      "canonicalId": "UI-admin-groups-1440",
+      "tester": "Pavi",
+      "verification": "local browser/API observation",
+      "scope": "acceptance",
+      "attempts": [
+        89
+      ]
+    },
+    {
+      "id": "UI-admin-groups-390",
+      "scenario": "Layout/controls at 390px",
+      "expected": "No horizontal overflow; controls rendered",
+      "status": "PASS",
+      "actual": "{\"width\":390,\"documentWidth\":390,\"bodyWidth\":390,\"buttons\":17}",
+      "owner": "Pavi",
+      "evidence": [],
+      "at": "2026-12-27T03:11:40.791Z",
+      "release": "9110cdedd1b04483cf4cd8e09d1adfb630a17be6",
+      "attempt": 90,
+      "canonicalId": "UI-admin-groups-390",
+      "tester": "Pavi",
+      "verification": "local browser/API observation",
+      "scope": "acceptance",
+      "attempts": [
+        90
+      ]
+    },
+    {
+      "id": "UI-admin-groups-320",
+      "scenario": "Layout/controls at 320px",
+      "expected": "No horizontal overflow; controls rendered",
+      "status": "PASS",
+      "actual": "{\"width\":320,\"documentWidth\":320,\"bodyWidth\":320,\"buttons\":17}",
+      "owner": "Pavi",
+      "evidence": [],
+      "at": "2026-12-27T03:11:41.068Z",
+      "release": "9110cdedd1b04483cf4cd8e09d1adfb630a17be6",
+      "attempt": 91,
+      "canonicalId": "UI-admin-groups-320",
+      "tester": "Pavi",
+      "verification": "local browser/API observation",
+      "scope": "acceptance",
+      "attempts": [
+        91
+      ]
+    },
+    {
+      "id": "ui-admin-groups",
+      "scenario": "UI audit",
+      "expected": "Inspect admin Groups at desktop, 390px and 320px.",
+      "status": "PASS",
+      "actual": "Captured admin Groups at 1440px, 390px and 320px.",
+      "owner": "Pavi",
+      "evidence": [],
+      "at": "2026-12-27T03:11:41.145Z",
+      "release": "9110cdedd1b04483cf4cd8e09d1adfb630a17be6",
+      "attempt": 92,
+      "canonicalId": "ui-admin-groups",
+      "tester": "Pavi",
+      "verification": "local browser/API observation",
+      "scope": "acceptance",
+      "attempts": [
+        92
+      ]
+    },
+    {
+      "id": "UI-admin-calls-1440",
+      "scenario": "Layout/controls at 1440px",
+      "expected": "No horizontal overflow; controls rendered",
+      "status": "PASS",
+      "actual": "{\"width\":1440,\"documentWidth\":1440,\"bodyWidth\":1440,\"buttons\":17}",
+      "owner": "Pavi",
+      "evidence": [],
+      "at": "2026-12-27T03:11:41.408Z",
+      "release": "9110cdedd1b04483cf4cd8e09d1adfb630a17be6",
+      "attempt": 93,
+      "canonicalId": "UI-admin-calls-1440",
+      "tester": "Pavi",
+      "verification": "local browser/API observation",
+      "scope": "acceptance",
+      "attempts": [
+        93
+      ]
+    },
+    {
+      "id": "UI-admin-calls-390",
+      "scenario": "Layout/controls at 390px",
+      "expected": "No horizontal overflow; controls rendered",
+      "status": "PASS",
+      "actual": "{\"width\":390,\"documentWidth\":390,\"bodyWidth\":390,\"buttons\":17}",
+      "owner": "Pavi",
+      "evidence": [],
+      "at": "2026-12-27T03:11:41.730Z",
+      "release": "9110cdedd1b04483cf4cd8e09d1adfb630a17be6",
+      "attempt": 94,
+      "canonicalId": "UI-admin-calls-390",
+      "tester": "Pavi",
+      "verification": "local browser/API observation",
+      "scope": "acceptance",
+      "attempts": [
+        94
+      ]
+    },
+    {
+      "id": "UI-admin-calls-320",
+      "scenario": "Layout/controls at 320px",
+      "expected": "No horizontal overflow; controls rendered",
+      "status": "PASS",
+      "actual": "{\"width\":320,\"documentWidth\":320,\"bodyWidth\":320,\"buttons\":17}",
+      "owner": "Pavi",
+      "evidence": [],
+      "at": "2026-12-27T03:11:42.005Z",
+      "release": "9110cdedd1b04483cf4cd8e09d1adfb630a17be6",
+      "attempt": 95,
+      "canonicalId": "UI-admin-calls-320",
+      "tester": "Pavi",
+      "verification": "local browser/API observation",
+      "scope": "acceptance",
+      "attempts": [
+        95
+      ]
+    },
+    {
+      "id": "ui-admin-calls",
+      "scenario": "UI audit",
+      "expected": "Inspect admin Calls at desktop, 390px and 320px.",
+      "status": "PASS",
+      "actual": "Captured admin Calls at 1440px, 390px and 320px.",
+      "owner": "Pavi",
+      "evidence": [],
+      "at": "2026-12-27T03:11:42.069Z",
+      "release": "9110cdedd1b04483cf4cd8e09d1adfb630a17be6",
+      "attempt": 96,
+      "canonicalId": "ui-admin-calls",
+      "tester": "Pavi",
+      "verification": "local browser/API observation",
+      "scope": "acceptance",
+      "attempts": [
+        96
+      ]
+    },
+    {
+      "id": "UI-admin-teachers-1440",
+      "scenario": "Layout/controls at 1440px",
+      "expected": "No horizontal overflow; controls rendered",
+      "status": "PASS",
+      "actual": "{\"width\":1440,\"documentWidth\":1440,\"bodyWidth\":1440,\"buttons\":18}",
+      "owner": "Pavi",
+      "evidence": [],
+      "at": "2026-12-27T03:11:42.327Z",
+      "release": "9110cdedd1b04483cf4cd8e09d1adfb630a17be6",
+      "attempt": 97,
+      "canonicalId": "UI-admin-teachers-1440",
+      "tester": "Pavi",
+      "verification": "local browser/API observation",
+      "scope": "acceptance",
+      "attempts": [
+        97
+      ]
+    },
+    {
+      "id": "UI-admin-teachers-390",
+      "scenario": "Layout/controls at 390px",
+      "expected": "No horizontal overflow; controls rendered",
+      "status": "PASS",
+      "actual": "{\"width\":390,\"documentWidth\":390,\"bodyWidth\":390,\"buttons\":18}",
+      "owner": "Pavi",
+      "evidence": [],
+      "at": "2026-12-27T03:11:42.651Z",
+      "release": "9110cdedd1b04483cf4cd8e09d1adfb630a17be6",
+      "attempt": 98,
+      "canonicalId": "UI-admin-teachers-390",
+      "tester": "Pavi",
+      "verification": "local browser/API observation",
+      "scope": "acceptance",
+      "attempts": [
+        98
+      ]
+    },
+    {
+      "id": "UI-admin-teachers-320",
+      "scenario": "Layout/controls at 320px",
+      "expected": "No horizontal overflow; controls rendered",
+      "status": "PASS",
+      "actual": "{\"width\":320,\"documentWidth\":320,\"bodyWidth\":320,\"buttons\":18}",
+      "owner": "Pavi",
+      "evidence": [],
+      "at": "2026-12-27T03:11:42.951Z",
+      "release": "9110cdedd1b04483cf4cd8e09d1adfb630a17be6",
+      "attempt": 99,
+      "canonicalId": "UI-admin-teachers-320",
+      "tester": "Pavi",
+      "verification": "local browser/API observation",
+      "scope": "acceptance",
+      "attempts": [
+        99
+      ]
+    },
+    {
+      "id": "ui-admin-teachers",
+      "scenario": "UI audit",
+      "expected": "Inspect admin Teachers at desktop, 390px and 320px.",
+      "status": "PASS",
+      "actual": "Captured admin Teachers at 1440px, 390px and 320px.",
+      "owner": "Pavi",
+      "evidence": [],
+      "at": "2026-12-27T03:11:43.063Z",
+      "release": "9110cdedd1b04483cf4cd8e09d1adfb630a17be6",
+      "attempt": 100,
+      "canonicalId": "ui-admin-teachers",
+      "tester": "Pavi",
+      "verification": "local browser/API observation",
+      "scope": "acceptance",
+      "attempts": [
+        100
+      ]
+    },
+    {
+      "id": "UI-admin-reports-1440",
+      "scenario": "Layout/controls at 1440px",
+      "expected": "No horizontal overflow; controls rendered",
+      "status": "PASS",
+      "actual": "{\"width\":1440,\"documentWidth\":1440,\"bodyWidth\":1440,\"buttons\":17}",
+      "owner": "Pavi",
+      "evidence": [],
+      "at": "2026-12-27T03:11:43.376Z",
+      "release": "9110cdedd1b04483cf4cd8e09d1adfb630a17be6",
+      "attempt": 101,
+      "canonicalId": "UI-admin-reports-1440",
+      "tester": "Pavi",
+      "verification": "local browser/API observation",
+      "scope": "acceptance",
+      "attempts": [
+        101
+      ]
+    },
+    {
+      "id": "UI-admin-reports-390",
+      "scenario": "Layout/controls at 390px",
+      "expected": "No horizontal overflow; controls rendered",
+      "status": "PASS",
+      "actual": "{\"width\":390,\"documentWidth\":390,\"bodyWidth\":390,\"buttons\":17}",
+      "owner": "Pavi",
+      "evidence": [],
+      "at": "2026-12-27T03:11:43.747Z",
+      "release": "9110cdedd1b04483cf4cd8e09d1adfb630a17be6",
+      "attempt": 102,
+      "canonicalId": "UI-admin-reports-390",
+      "tester": "Pavi",
+      "verification": "local browser/API observation",
+      "scope": "acceptance",
+      "attempts": [
+        102
+      ]
+    },
+    {
+      "id": "UI-admin-reports-320",
+      "scenario": "Layout/controls at 320px",
+      "expected": "No horizontal overflow; controls rendered",
+      "status": "PASS",
+      "actual": "{\"width\":320,\"documentWidth\":320,\"bodyWidth\":320,\"buttons\":17}",
+      "owner": "Pavi",
+      "evidence": [],
+      "at": "2026-12-27T03:11:44.009Z",
+      "release": "9110cdedd1b04483cf4cd8e09d1adfb630a17be6",
+      "attempt": 103,
+      "canonicalId": "UI-admin-reports-320",
+      "tester": "Pavi",
+      "verification": "local browser/API observation",
+      "scope": "acceptance",
+      "attempts": [
+        103
+      ]
+    },
+    {
+      "id": "ui-admin-reports",
+      "scenario": "UI audit",
+      "expected": "Inspect admin Reports at desktop, 390px and 320px.",
+      "status": "PASS",
+      "actual": "Captured admin Reports at 1440px, 390px and 320px.",
+      "owner": "Pavi",
+      "evidence": [],
+      "at": "2026-12-27T03:11:44.107Z",
+      "release": "9110cdedd1b04483cf4cd8e09d1adfb630a17be6",
+      "attempt": 104,
+      "canonicalId": "ui-admin-reports",
+      "tester": "Pavi",
+      "verification": "local browser/API observation",
+      "scope": "acceptance",
+      "attempts": [
+        104
+      ]
+    },
+    {
+      "id": "UI-policy-required-reason",
+      "scenario": "Admin validation",
+      "expected": "Blank policy reason disables save without a policy write.",
+      "status": "PASS",
+      "actual": "Empty reason kept Save policy disabled; no mutation submitted. Global registration minimum remained18.",
+      "owner": "Pavi",
+      "evidence": [],
+      "at": "2026-12-27T03:29:58.289Z",
+      "release": "9110cdedd1b04483cf4cd8e09d1adfb630a17be6",
+      "attempt": 178,
+      "canonicalId": "UI-policy-required-reason",
+      "tester": "Pavi",
+      "verification": "local browser/API observation",
+      "scope": "acceptance",
+      "attempts": [
+        105,
+        178
+      ]
+    },
+    {
+      "id": "ui-keyboard-focus",
+      "scenario": "UI audit",
+      "expected": "Inspect visible keyboard focus in member navigation.",
+      "status": "PASS",
+      "actual": "{\"tag\":\"BUTTON\",\"label\":\"My circles\",\"outline\":true,\"outlineStyle\":\"solid\",\"outlineWidth\":\"3px\",\"boxShadow\":false}",
+      "owner": "Pavi",
+      "evidence": [],
+      "at": "2026-12-27T03:11:59.420Z",
+      "release": "9110cdedd1b04483cf4cd8e09d1adfb630a17be6",
+      "attempt": 106,
+      "canonicalId": "ui-keyboard-focus",
+      "tester": "Pavi",
+      "verification": "local browser/API observation",
+      "scope": "acceptance",
+      "attempts": [
+        106
+      ]
+    },
+    {
+      "id": "ui-sensitive-input-screenshot-mask",
+      "scenario": "UI audit",
+      "expected": "Keep invitation and credential-like values out of audit screenshots.",
+      "status": "PASS",
+      "actual": "No sensitive invitation, token, code or password values were present in inputs.",
+      "owner": "Pavi",
+      "evidence": [],
+      "at": "2026-12-27T03:11:59.430Z",
+      "release": "9110cdedd1b04483cf4cd8e09d1adfb630a17be6",
+      "attempt": 107,
+      "canonicalId": "ui-sensitive-input-screenshot-mask",
+      "tester": "Pavi",
+      "verification": "local browser/API observation",
+      "scope": "acceptance",
+      "attempts": [
+        107
+      ]
+    },
+    {
+      "id": "J1-call-capacity",
+      "scenario": "Admin call capacity",
+      "expected": "New group call admits two; third receives full-call message; original policy restored.",
+      "status": "PASS",
+      "actual": "Admin UI set cap2; caller and second joined real LiveKit; third displayed full-call message; owner ended disposable call.",
+      "owner": "Nandha",
+      "evidence": [],
+      "at": "2026-12-27T03:13:53.756Z",
+      "release": "9110cdedd1b04483cf4cd8e09d1adfb630a17be6",
+      "attempt": 108,
+      "canonicalId": "J1-call-capacity",
+      "tester": "Pavi",
+      "verification": "local browser/API observation",
+      "scope": "acceptance",
+      "attempts": [
+        108
+      ]
+    },
+    {
+      "id": "J1-call-capacity-restore",
+      "scenario": "Admin policy cleanup",
+      "expected": "Restore original call limit",
+      "status": "PASS",
+      "actual": "Original call Max Participants 8 restored through isolated admin UI.",
+      "owner": "Pavi",
+      "evidence": [],
+      "at": "2026-12-27T03:13:54.079Z",
+      "release": "9110cdedd1b04483cf4cd8e09d1adfb630a17be6",
+      "attempt": 109,
+      "canonicalId": "J1-call-capacity-restore",
+      "tester": "Pavi",
+      "verification": "local browser/API observation",
+      "scope": "acceptance",
+      "attempts": [
+        109
+      ]
+    },
+    {
+      "id": "J1-arrival-local-inbox",
+      "scenario": "Arrival Alerts local only",
+      "expected": "One local inbox item per other eligible member; sender excluded; repeated point does not duplicate.",
+      "status": "PASS",
+      "actual": "Existing actual arrival delivered location_arrival inbox counts sender0/recipient1/recipient1; repeated inside-pin synthetic point did not duplicate; inbox contains no coordinates/place label; sharing stopped. Production remained disabled.",
+      "owner": "Pavi",
+      "evidence": [],
+      "at": "2026-12-27T03:16:50.638Z",
+      "release": "9110cdedd1b04483cf4cd8e09d1adfb630a17be6",
+      "attempt": 112,
+      "canonicalId": "J1-arrival-local-inbox",
+      "tester": "Pavi",
+      "verification": "local browser/API observation",
+      "scope": "acceptance",
+      "attempts": [
+        110,
+        111,
+        112
+      ]
+    },
+    {
+      "id": "UI-J1-album-1440",
+      "scenario": "Layout/controls at 1440px",
+      "expected": "No horizontal overflow; controls rendered",
+      "status": "PASS",
+      "actual": "{\"width\":1440,\"documentWidth\":1440,\"bodyWidth\":1440,\"buttons\":27}",
+      "owner": "Pavi",
+      "evidence": [],
+      "at": "2026-12-27T03:17:18.347Z",
+      "release": "9110cdedd1b04483cf4cd8e09d1adfb630a17be6",
+      "attempt": 113,
+      "canonicalId": "UI-J1-album-1440",
+      "tester": "Pavi",
+      "verification": "local browser/API observation",
+      "scope": "acceptance",
+      "attempts": [
+        113
+      ]
+    },
+    {
+      "id": "UI-J1-album-390",
+      "scenario": "Layout/controls at 390px",
+      "expected": "No horizontal overflow; controls rendered",
+      "status": "PASS",
+      "actual": "{\"width\":390,\"documentWidth\":390,\"bodyWidth\":390,\"buttons\":27}",
+      "owner": "Pavi",
+      "evidence": [],
+      "at": "2026-12-27T03:17:18.585Z",
+      "release": "9110cdedd1b04483cf4cd8e09d1adfb630a17be6",
+      "attempt": 114,
+      "canonicalId": "UI-J1-album-390",
+      "tester": "Pavi",
+      "verification": "local browser/API observation",
+      "scope": "acceptance",
+      "attempts": [
+        114
+      ]
+    },
+    {
+      "id": "UI-J1-album-320",
+      "scenario": "Layout/controls at 320px",
+      "expected": "No horizontal overflow; controls rendered",
+      "status": "PASS",
+      "actual": "{\"width\":320,\"documentWidth\":320,\"bodyWidth\":320,\"buttons\":27}",
+      "owner": "Pavi",
+      "evidence": [],
+      "at": "2026-12-27T03:17:18.787Z",
+      "release": "9110cdedd1b04483cf4cd8e09d1adfb630a17be6",
+      "attempt": 115,
+      "canonicalId": "UI-J1-album-320",
+      "tester": "Pavi",
+      "verification": "local browser/API observation",
+      "scope": "acceptance",
+      "attempts": [
+        115
+      ]
+    },
+    {
+      "id": "J1-photo-report-remove",
+      "scenario": "Photo reporting",
+      "expected": "Different member reports synthetic image; admin removes and resolves; album no longer contains photo.",
+      "status": "PASS",
+      "actual": "Other synthetic member submitted report; admin removed only test photo and resolved report; API album excludes photo.",
+      "owner": "Mohan",
+      "evidence": [],
+      "at": "2026-12-27T03:18:36.346Z",
+      "release": "9110cdedd1b04483cf4cd8e09d1adfb630a17be6",
+      "attempt": 119,
+      "canonicalId": "J1-photo-report-remove",
+      "tester": "Pavi",
+      "verification": "local browser/API observation",
+      "scope": "acceptance",
+      "attempts": [
+        117,
+        119
+      ]
+    },
+    {
+      "id": "R1-GROUP",
+      "scenario": "Fresh circle/invitations",
+      "expected": "UI invitation acceptance in separate accounts produces eligible members",
+      "status": "PASS",
+      "actual": "Created circle and 3 accepted email-targeted links; 4 members confirmed; no invitation emails/provider delivery.",
+      "owner": "Pavi",
+      "evidence": [],
+      "at": "2026-12-27T03:19:55.128Z",
+      "release": "9110cdedd1b04483cf4cd8e09d1adfb630a17be6",
+      "attempt": 120,
+      "canonicalId": "R1-GROUP",
+      "tester": "Pavi",
+      "verification": "local browser/API observation",
+      "scope": "acceptance",
+      "attempts": [
+        120
+      ]
+    },
+    {
+      "id": "R1-location-consent-move-stop",
+      "scenario": "Location",
+      "expected": "Consent required; synthetic movement reaches another context; stopping removes access.",
+      "status": "PASS",
+      "actual": "No share before explicit confirmation; synthetic movement ending at0.002 coordinates visible to another account; tile hosts tiles.openfreemap.org and attribution rendered; stop DELETE204 and no remaining share. Browser simulation only.",
+      "owner": "Pavi",
+      "evidence": [],
+      "at": "2026-12-27T03:20:03.569Z",
+      "release": "9110cdedd1b04483cf4cd8e09d1adfb630a17be6",
+      "attempt": 121,
+      "canonicalId": "R1-location-consent-move-stop",
+      "tester": "Pavi",
+      "verification": "local browser/API observation",
+      "scope": "acceptance",
+      "attempts": [
+        121
+      ]
+    },
+    {
+      "id": "R1-photo-demo",
+      "scenario": "Demo photo",
+      "expected": "Upload synthetic image; ready preview loads in member UI; other members receive activity inbox.",
+      "status": "PASS",
+      "actual": "Synthetic image processed toReady; decoded preview displayed; another account received photo.ready notice.",
+      "owner": "Mohan",
+      "evidence": [],
+      "at": "2026-12-27T03:20:12.802Z",
+      "release": "9110cdedd1b04483cf4cd8e09d1adfb630a17be6",
+      "attempt": 122,
+      "canonicalId": "R1-photo-demo",
+      "tester": "Pavi",
+      "verification": "local browser/API observation",
+      "scope": "acceptance",
+      "attempts": [
+        122
+      ]
+    },
+    {
+      "id": "R1-expense-rehearsal",
+      "scenario": "Demo expense/payment",
+      "expected": "Equal expense UI shares/balances match independent arithmetic; each debtor pays and creditor confirms.",
+      "status": "PASS",
+      "actual": "INR12.00 equal split into 4 shares INR3; 3 separate payment confirmations; final balances zero.",
+      "owner": "Mohan",
+      "evidence": [],
+      "at": "2026-12-27T03:20:33.649Z",
+      "release": "9110cdedd1b04483cf4cd8e09d1adfb630a17be6",
+      "attempt": 123,
+      "canonicalId": "R1-expense-rehearsal",
+      "tester": "Pavi",
+      "verification": "local browser/API observation",
+      "scope": "acceptance",
+      "attempts": [
+        123
+      ]
+    },
+    {
+      "id": "R1-event-create-ui",
+      "scenario": "Events",
+      "expected": "Create an event in the real UI with its default one-hour reminder.",
+      "status": "PASS",
+      "actual": "Created R1-event; API confirms the one-hour reminder.",
+      "owner": "Pavi",
+      "evidence": [],
+      "at": "2026-12-27T03:20:35.851Z",
+      "release": "9110cdedd1b04483cf4cd8e09d1adfb630a17be6",
+      "attempt": 124,
+      "canonicalId": "R1-event-create-ui",
+      "tester": "Pavi",
+      "verification": "local browser/API observation",
+      "scope": "acceptance",
+      "attempts": [
+        124
+      ]
+    },
+    {
+      "id": "R1-event-rsvp-change",
+      "scenario": "Events RSVP",
+      "expected": "UI replacement Yes toMaybe persists",
+      "status": "PASS",
+      "actual": "Existing completed UI writes inspected after completion: Maybe1; no RSVP retried.",
+      "owner": "Pavi",
+      "evidence": [],
+      "at": "2026-12-27T03:22:14.426Z",
+      "release": "9110cdedd1b04483cf4cd8e09d1adfb630a17be6",
+      "attempt": 139,
+      "canonicalId": "R1-event-rsvp-change",
+      "tester": "Pavi",
+      "verification": "local browser/API observation",
+      "scope": "acceptance",
+      "attempts": [
+        125,
+        139
+      ]
+    },
+    {
+      "id": "R1-event-notify-recipient-excludes-sender",
+      "scenario": "Events",
+      "expected": "Announce the already-created event; recipient gets the event notification and sender does not.",
+      "status": "PASS",
+      "actual": "Existing event announced; recipient event-kind count=1, sender count=0.",
+      "owner": "Pavi",
+      "evidence": [],
+      "at": "2026-12-27T03:22:10.315Z",
+      "release": "9110cdedd1b04483cf4cd8e09d1adfb630a17be6",
+      "attempt": 137,
+      "canonicalId": "R1-event-notify-recipient-excludes-sender",
+      "tester": "Pavi",
+      "verification": "local browser/API observation",
+      "scope": "acceptance",
+      "attempts": [
+        126,
+        137
+      ]
+    },
+    {
+      "id": "R1-poll-create-ui",
+      "scenario": "Polls",
+      "expected": "Create a two-option synthetic poll through the UI.",
+      "status": "PASS",
+      "actual": "Created R1-poll through Polls UI.",
+      "owner": "Pavi",
+      "evidence": [],
+      "at": "2026-12-27T03:20:45.380Z",
+      "release": "9110cdedd1b04483cf4cd8e09d1adfb630a17be6",
+      "attempt": 127,
+      "canonicalId": "R1-poll-create-ui",
+      "tester": "Pavi",
+      "verification": "local browser/API observation",
+      "scope": "acceptance",
+      "attempts": [
+        127
+      ]
+    },
+    {
+      "id": "R1-poll-vote-change-close-winner-event",
+      "scenario": "Polls",
+      "expected": "Close the existing poll after its vote B response; create and verify the linked winner event.",
+      "status": "PASS",
+      "actual": "Closed poll with vote B winner and created linked event R1-winner-event.",
+      "owner": "Pavi",
+      "evidence": [],
+      "at": "2026-12-27T03:22:14.213Z",
+      "release": "9110cdedd1b04483cf4cd8e09d1adfb630a17be6",
+      "attempt": 138,
+      "canonicalId": "R1-poll-vote-change-close-winner-event",
+      "tester": "Pavi",
+      "verification": "local browser/API observation",
+      "scope": "acceptance",
+      "attempts": [
+        128,
+        138
+      ]
+    },
+    {
+      "id": "UI-R1-call-mobile",
+      "scenario": "Layout/controls at 390px",
+      "expected": "No horizontal overflow; controls rendered",
+      "status": "PASS",
+      "actual": "{\"width\":390,\"documentWidth\":390,\"bodyWidth\":390,\"buttons\":51}",
+      "owner": "Pavi",
+      "evidence": [],
+      "at": "2026-12-27T03:20:58.983Z",
+      "release": "9110cdedd1b04483cf4cd8e09d1adfb630a17be6",
+      "attempt": 129,
+      "canonicalId": "UI-R1-call-mobile",
+      "tester": "Pavi",
+      "verification": "local browser/API observation",
+      "scope": "acceptance",
+      "attempts": [
+        129
+      ]
+    },
+    {
+      "id": "R1-demo-call",
+      "scenario": "Demo group voice call",
+      "expected": "Two separate browsers answer/join actual LiveKit and owner ends call.",
+      "status": "PASS",
+      "actual": "Group voice call answered/joined in separate contexts through real local LiveKit; fake microphone; 390px controls captured; owner ended call.",
+      "owner": "Nandha",
+      "evidence": [],
+      "at": "2026-12-27T03:21:01.003Z",
+      "release": "9110cdedd1b04483cf4cd8e09d1adfb630a17be6",
+      "attempt": 130,
+      "canonicalId": "R1-demo-call",
+      "tester": "Pavi",
+      "verification": "local browser/API observation",
+      "scope": "acceptance",
+      "attempts": [
+        130
+      ]
+    },
+    {
+      "id": "R1-call-capacity",
+      "scenario": "Admin call capacity",
+      "expected": "New group call admits two; third receives full-call message; original policy restored.",
+      "status": "PASS",
+      "actual": "Admin UI set cap2; caller and second joined real LiveKit; third displayed full-call message; owner ended disposable call.",
+      "owner": "Nandha",
+      "evidence": [],
+      "at": "2026-12-27T03:21:13.427Z",
+      "release": "9110cdedd1b04483cf4cd8e09d1adfb630a17be6",
+      "attempt": 131,
+      "canonicalId": "R1-call-capacity",
+      "tester": "Pavi",
+      "verification": "local browser/API observation",
+      "scope": "acceptance",
+      "attempts": [
+        131
+      ]
+    },
+    {
+      "id": "R1-call-capacity-restore",
+      "scenario": "Admin policy cleanup",
+      "expected": "Restore original call limit",
+      "status": "PASS",
+      "actual": "Original call Max Participants 8 restored through isolated admin UI.",
+      "owner": "Pavi",
+      "evidence": [],
+      "at": "2026-12-27T03:21:14.426Z",
+      "release": "9110cdedd1b04483cf4cd8e09d1adfb630a17be6",
+      "attempt": 132,
+      "canonicalId": "R1-call-capacity-restore",
+      "tester": "Pavi",
+      "verification": "local browser/API observation",
+      "scope": "acceptance",
+      "attempts": [
+        132
+      ]
+    },
+    {
+      "id": "UI-R1-populated-circle-1440",
+      "scenario": "Layout/controls at 1440px",
+      "expected": "No horizontal overflow; controls rendered",
+      "status": "PASS",
+      "actual": "{\"width\":1440,\"documentWidth\":1440,\"bodyWidth\":1440,\"buttons\":58}",
+      "owner": "Pavi",
+      "evidence": [],
+      "at": "2026-12-27T03:21:17.699Z",
+      "release": "9110cdedd1b04483cf4cd8e09d1adfb630a17be6",
+      "attempt": 133,
+      "canonicalId": "UI-R1-populated-circle-1440",
+      "tester": "Pavi",
+      "verification": "local browser/API observation",
+      "scope": "acceptance",
+      "attempts": [
+        133
+      ]
+    },
+    {
+      "id": "UI-R1-populated-circle-390",
+      "scenario": "Layout/controls at 390px",
+      "expected": "No horizontal overflow; controls rendered",
+      "status": "PASS",
+      "actual": "{\"width\":390,\"documentWidth\":390,\"bodyWidth\":390,\"buttons\":58}",
+      "owner": "Pavi",
+      "evidence": [],
+      "at": "2026-12-27T03:21:18.720Z",
+      "release": "9110cdedd1b04483cf4cd8e09d1adfb630a17be6",
+      "attempt": 134,
+      "canonicalId": "UI-R1-populated-circle-390",
+      "tester": "Pavi",
+      "verification": "local browser/API observation",
+      "scope": "acceptance",
+      "attempts": [
+        134
+      ]
+    },
+    {
+      "id": "UI-R1-populated-circle-320",
+      "scenario": "Layout/controls at 320px",
+      "expected": "No horizontal overflow; controls rendered",
+      "status": "PASS",
+      "actual": "{\"width\":320,\"documentWidth\":320,\"bodyWidth\":320,\"buttons\":58}",
+      "owner": "Pavi",
+      "evidence": [],
+      "at": "2026-12-27T03:21:19.357Z",
+      "release": "9110cdedd1b04483cf4cd8e09d1adfb630a17be6",
+      "attempt": 135,
+      "canonicalId": "UI-R1-populated-circle-320",
+      "tester": "Pavi",
+      "verification": "local browser/API observation",
+      "scope": "acceptance",
+      "attempts": [
+        135
+      ]
+    },
+    {
+      "id": "R1-BROWSER-REHEARSAL",
+      "scenario": "Full browser demo rehearsal",
+      "expected": "Fresh multi-account circle, map/photo/expense/event/poll/call and capacity steps pass.",
+      "status": "FAIL",
+      "actual": "Owner pavi.demo@example.test; 16 scenario/layout rows; teacher walkthrough tracked separately; phone excluded.",
+      "owner": "Pavi",
+      "evidence": [],
+      "at": "2026-12-27T03:21:19.863Z",
+      "release": "9110cdedd1b04483cf4cd8e09d1adfb630a17be6",
+      "attempt": 136,
+      "canonicalId": "R1-BROWSER-REHEARSAL",
+      "tester": "Pavi",
+      "verification": "preliminary harness outcome",
+      "scope": "harness-only",
+      "attempts": [
+        136
+      ]
+    },
+    {
+      "id": "R2-GROUP",
+      "scenario": "Fresh circle/invitations",
+      "expected": "UI invitation acceptance in separate accounts produces eligible members",
+      "status": "PASS",
+      "actual": "Created circle and 3 accepted email-targeted links; 4 members confirmed; no invitation emails/provider delivery.",
+      "owner": "Pavi",
+      "evidence": [],
+      "at": "2026-12-27T03:22:44.321Z",
+      "release": "9110cdedd1b04483cf4cd8e09d1adfb630a17be6",
+      "attempt": 141,
+      "canonicalId": "R2-GROUP",
+      "tester": "Pavi",
+      "verification": "local browser/API observation",
+      "scope": "acceptance",
+      "attempts": [
+        141
+      ]
+    },
+    {
+      "id": "R2-location-consent-move-stop",
+      "scenario": "Location",
+      "expected": "Consent required; synthetic movement reaches another context; stopping removes access.",
+      "status": "PASS",
+      "actual": "No share before explicit confirmation; synthetic movement ending at0.002 coordinates visible to another account; tile hosts tiles.openfreemap.org and attribution rendered; stop DELETE204 and no remaining share. Browser simulation only.",
+      "owner": "Pavi",
+      "evidence": [],
+      "at": "2026-12-27T03:22:52.331Z",
+      "release": "9110cdedd1b04483cf4cd8e09d1adfb630a17be6",
+      "attempt": 142,
+      "canonicalId": "R2-location-consent-move-stop",
+      "tester": "Pavi",
+      "verification": "local browser/API observation",
+      "scope": "acceptance",
+      "attempts": [
+        142
+      ]
+    },
+    {
+      "id": "R2-photo-demo",
+      "scenario": "Demo photo",
+      "expected": "Upload synthetic image; ready preview loads in member UI; other members receive activity inbox.",
+      "status": "PASS",
+      "actual": "Synthetic image processed toReady; decoded preview displayed; another account received photo.ready notice.",
+      "owner": "Mohan",
+      "evidence": [],
+      "at": "2026-12-27T03:23:01.055Z",
+      "release": "9110cdedd1b04483cf4cd8e09d1adfb630a17be6",
+      "attempt": 143,
+      "canonicalId": "R2-photo-demo",
+      "tester": "Pavi",
+      "verification": "local browser/API observation",
+      "scope": "acceptance",
+      "attempts": [
+        143
+      ]
+    },
+    {
+      "id": "R2-expense-rehearsal",
+      "scenario": "Demo expense/payment",
+      "expected": "Equal expense UI shares/balances match independent arithmetic; each debtor pays and creditor confirms.",
+      "status": "PASS",
+      "actual": "INR12.00 equal split into 4 shares INR3; 3 separate payment confirmations; final balances zero.",
+      "owner": "Mohan",
+      "evidence": [],
+      "at": "2026-12-27T03:23:17.199Z",
+      "release": "9110cdedd1b04483cf4cd8e09d1adfb630a17be6",
+      "attempt": 144,
+      "canonicalId": "R2-expense-rehearsal",
+      "tester": "Pavi",
+      "verification": "local browser/API observation",
+      "scope": "acceptance",
+      "attempts": [
+        144
+      ]
+    },
+    {
+      "id": "R2-event-create-ui",
+      "scenario": "Events",
+      "expected": "Create an event in the real UI with its default one-hour reminder.",
+      "status": "PASS",
+      "actual": "Created R2-event; API confirms the one-hour reminder.",
+      "owner": "Pavi",
+      "evidence": [],
+      "at": "2026-12-27T03:23:19.593Z",
+      "release": "9110cdedd1b04483cf4cd8e09d1adfb630a17be6",
+      "attempt": 145,
+      "canonicalId": "R2-event-create-ui",
+      "tester": "Pavi",
+      "verification": "local browser/API observation",
+      "scope": "acceptance",
+      "attempts": [
+        145
+      ]
+    },
+    {
+      "id": "R2-event-rsvp-change",
+      "scenario": "Events",
+      "expected": "A second member sets and changes an RSVP; API counts match.",
+      "status": "PASS",
+      "actual": "Second member changed Yes to Maybe; API reports the Maybe response.",
+      "owner": "Pavi",
+      "evidence": [],
+      "at": "2026-12-27T03:23:22.114Z",
+      "release": "9110cdedd1b04483cf4cd8e09d1adfb630a17be6",
+      "attempt": 146,
+      "canonicalId": "R2-event-rsvp-change",
+      "tester": "Pavi",
+      "verification": "local browser/API observation",
+      "scope": "acceptance",
+      "attempts": [
+        146
+      ]
+    },
+    {
+      "id": "R2-event-notify-recipient-excludes-sender",
+      "scenario": "Events",
+      "expected": "Send an event announcement and verify inbox kind and group counts.",
+      "status": "PASS",
+      "actual": "Inbox kind event.announce_requested for group matched; other member count=1, sender count=0.",
+      "owner": "Pavi",
+      "evidence": [],
+      "at": "2026-12-27T03:23:25.732Z",
+      "release": "9110cdedd1b04483cf4cd8e09d1adfb630a17be6",
+      "attempt": 147,
+      "canonicalId": "R2-event-notify-recipient-excludes-sender",
+      "tester": "Pavi",
+      "verification": "local browser/API observation",
+      "scope": "acceptance",
+      "attempts": [
+        147
+      ]
+    },
+    {
+      "id": "R2-poll-create-ui",
+      "scenario": "Polls",
+      "expected": "Create a two-option synthetic poll through the UI.",
+      "status": "PASS",
+      "actual": "Created R2-poll through Polls UI.",
+      "owner": "Pavi",
+      "evidence": [],
+      "at": "2026-12-27T03:23:28.571Z",
+      "release": "9110cdedd1b04483cf4cd8e09d1adfb630a17be6",
+      "attempt": 148,
+      "canonicalId": "R2-poll-create-ui",
+      "tester": "Pavi",
+      "verification": "local browser/API observation",
+      "scope": "acceptance",
+      "attempts": [
+        148
+      ]
+    },
+    {
+      "id": "R2-poll-vote-change-close-winner-event",
+      "scenario": "Polls",
+      "expected": "Change a vote, close the poll, and create an event from its winner through UI.",
+      "status": "PASS",
+      "actual": "Second member changed vote; owner closed poll and created a winner event in UI.",
+      "owner": "Pavi",
+      "evidence": [],
+      "at": "2026-12-27T03:23:38.761Z",
+      "release": "9110cdedd1b04483cf4cd8e09d1adfb630a17be6",
+      "attempt": 149,
+      "canonicalId": "R2-poll-vote-change-close-winner-event",
+      "tester": "Pavi",
+      "verification": "local browser/API observation",
+      "scope": "acceptance",
+      "attempts": [
+        149
+      ]
+    },
+    {
+      "id": "UI-R2-call-mobile",
+      "scenario": "Layout/controls at 390px",
+      "expected": "No horizontal overflow; controls rendered",
+      "status": "PASS",
+      "actual": "{\"width\":390,\"documentWidth\":390,\"bodyWidth\":390,\"buttons\":53}",
+      "owner": "Pavi",
+      "evidence": [],
+      "at": "2026-12-27T03:23:45.503Z",
+      "release": "9110cdedd1b04483cf4cd8e09d1adfb630a17be6",
+      "attempt": 150,
+      "canonicalId": "UI-R2-call-mobile",
+      "tester": "Pavi",
+      "verification": "local browser/API observation",
+      "scope": "acceptance",
+      "attempts": [
+        150
+      ]
+    },
+    {
+      "id": "R2-demo-call",
+      "scenario": "Demo group voice call",
+      "expected": "Two separate browsers answer/join actual LiveKit and owner ends call.",
+      "status": "PASS",
+      "actual": "Group voice call answered/joined in separate contexts through real local LiveKit; fake microphone; 390px controls captured; owner ended call.",
+      "owner": "Nandha",
+      "evidence": [],
+      "at": "2026-12-27T03:23:47.569Z",
+      "release": "9110cdedd1b04483cf4cd8e09d1adfb630a17be6",
+      "attempt": 151,
+      "canonicalId": "R2-demo-call",
+      "tester": "Pavi",
+      "verification": "local browser/API observation",
+      "scope": "acceptance",
+      "attempts": [
+        151
+      ]
+    },
+    {
+      "id": "R2-call-capacity",
+      "scenario": "Admin call capacity",
+      "expected": "New group call admits two; third receives full-call message; original policy restored.",
+      "status": "PASS",
+      "actual": "Admin UI set cap2; caller and second joined real LiveKit; third displayed full-call message; owner ended disposable call.",
+      "owner": "Nandha",
+      "evidence": [],
+      "at": "2026-12-27T03:23:58.666Z",
+      "release": "9110cdedd1b04483cf4cd8e09d1adfb630a17be6",
+      "attempt": 152,
+      "canonicalId": "R2-call-capacity",
+      "tester": "Pavi",
+      "verification": "local browser/API observation",
+      "scope": "acceptance",
+      "attempts": [
+        152
+      ]
+    },
+    {
+      "id": "R2-call-capacity-restore",
+      "scenario": "Admin policy cleanup",
+      "expected": "Restore original call limit",
+      "status": "PASS",
+      "actual": "Original call Max Participants 8 restored through isolated admin UI.",
+      "owner": "Pavi",
+      "evidence": [],
+      "at": "2026-12-27T03:23:58.992Z",
+      "release": "9110cdedd1b04483cf4cd8e09d1adfb630a17be6",
+      "attempt": 153,
+      "canonicalId": "R2-call-capacity-restore",
+      "tester": "Pavi",
+      "verification": "local browser/API observation",
+      "scope": "acceptance",
+      "attempts": [
+        153
+      ]
+    },
+    {
+      "id": "UI-R2-populated-circle-1440",
+      "scenario": "Layout/controls at 1440px",
+      "expected": "No horizontal overflow; controls rendered",
+      "status": "PASS",
+      "actual": "{\"width\":1440,\"documentWidth\":1440,\"bodyWidth\":1440,\"buttons\":61}",
+      "owner": "Pavi",
+      "evidence": [],
+      "at": "2026-12-27T03:24:02.646Z",
+      "release": "9110cdedd1b04483cf4cd8e09d1adfb630a17be6",
+      "attempt": 154,
+      "canonicalId": "UI-R2-populated-circle-1440",
+      "tester": "Pavi",
+      "verification": "local browser/API observation",
+      "scope": "acceptance",
+      "attempts": [
+        154
+      ]
+    },
+    {
+      "id": "UI-R2-populated-circle-390",
+      "scenario": "Layout/controls at 390px",
+      "expected": "No horizontal overflow; controls rendered",
+      "status": "PASS",
+      "actual": "{\"width\":390,\"documentWidth\":390,\"bodyWidth\":390,\"buttons\":61}",
+      "owner": "Pavi",
+      "evidence": [],
+      "at": "2026-12-27T03:24:03.714Z",
+      "release": "9110cdedd1b04483cf4cd8e09d1adfb630a17be6",
+      "attempt": 155,
+      "canonicalId": "UI-R2-populated-circle-390",
+      "tester": "Pavi",
+      "verification": "local browser/API observation",
+      "scope": "acceptance",
+      "attempts": [
+        155
+      ]
+    },
+    {
+      "id": "UI-R2-populated-circle-320",
+      "scenario": "Layout/controls at 320px",
+      "expected": "No horizontal overflow; controls rendered",
+      "status": "PASS",
+      "actual": "{\"width\":320,\"documentWidth\":320,\"bodyWidth\":320,\"buttons\":61}",
+      "owner": "Pavi",
+      "evidence": [],
+      "at": "2026-12-27T03:24:04.249Z",
+      "release": "9110cdedd1b04483cf4cd8e09d1adfb630a17be6",
+      "attempt": 156,
+      "canonicalId": "UI-R2-populated-circle-320",
+      "tester": "Pavi",
+      "verification": "local browser/API observation",
+      "scope": "acceptance",
+      "attempts": [
+        156
+      ]
+    },
+    {
+      "id": "R2-BROWSER-REHEARSAL",
+      "scenario": "Full browser demo rehearsal",
+      "expected": "Fresh multi-account circle, map/photo/expense/event/poll/call and capacity steps pass.",
+      "status": "PASS",
+      "actual": "Owner mohan.demo@example.test; 16 scenario/layout rows; teacher walkthrough tracked separately; phone excluded.",
+      "owner": "Pavi",
+      "evidence": [],
+      "at": "2026-12-27T03:24:04.828Z",
+      "release": "9110cdedd1b04483cf4cd8e09d1adfb630a17be6",
+      "attempt": 157,
+      "canonicalId": "R2-BROWSER-REHEARSAL",
+      "tester": "Pavi",
+      "verification": "local browser/API observation",
+      "scope": "acceptance",
+      "attempts": [
+        157
+      ]
+    },
+    {
+      "id": "R3-GROUP",
+      "scenario": "Fresh circle/invitations",
+      "expected": "UI invitation acceptance in separate accounts produces eligible members",
+      "status": "PASS",
+      "actual": "Created circle and 3 accepted email-targeted links; 4 members confirmed; no invitation emails/provider delivery.",
+      "owner": "Pavi",
+      "evidence": [],
+      "at": "2026-12-27T03:24:43.364Z",
+      "release": "9110cdedd1b04483cf4cd8e09d1adfb630a17be6",
+      "attempt": 158,
+      "canonicalId": "R3-GROUP",
+      "tester": "Pavi",
+      "verification": "local browser/API observation",
+      "scope": "acceptance",
+      "attempts": [
+        158
+      ]
+    },
+    {
+      "id": "R3-location-consent-move-stop",
+      "scenario": "Location",
+      "expected": "Consent required; synthetic movement reaches another context; stopping removes access.",
+      "status": "PASS",
+      "actual": "No share before explicit confirmation; synthetic movement ending at0.002 coordinates visible to another account; tile hosts tiles.openfreemap.org and attribution rendered; stop DELETE204 and no remaining share. Browser simulation only.",
+      "owner": "Pavi",
+      "evidence": [],
+      "at": "2026-12-27T03:24:51.986Z",
+      "release": "9110cdedd1b04483cf4cd8e09d1adfb630a17be6",
+      "attempt": 159,
+      "canonicalId": "R3-location-consent-move-stop",
+      "tester": "Pavi",
+      "verification": "local browser/API observation",
+      "scope": "acceptance",
+      "attempts": [
+        159
+      ]
+    },
+    {
+      "id": "R3-photo-demo",
+      "scenario": "Demo photo",
+      "expected": "Upload synthetic image; ready preview loads in member UI; other members receive activity inbox.",
+      "status": "PASS",
+      "actual": "Synthetic image processed toReady; decoded preview displayed; another account received photo.ready notice.",
+      "owner": "Mohan",
+      "evidence": [],
+      "at": "2026-12-27T03:25:01.317Z",
+      "release": "9110cdedd1b04483cf4cd8e09d1adfb630a17be6",
+      "attempt": 160,
+      "canonicalId": "R3-photo-demo",
+      "tester": "Pavi",
+      "verification": "local browser/API observation",
+      "scope": "acceptance",
+      "attempts": [
+        160
+      ]
+    },
+    {
+      "id": "R3-expense-rehearsal",
+      "scenario": "Demo expense/payment",
+      "expected": "Equal expense UI shares/balances match independent arithmetic; each debtor pays and creditor confirms.",
+      "status": "PASS",
+      "actual": "INR12.00 equal split into 4 shares INR3; 3 separate payment confirmations; final balances zero.",
+      "owner": "Mohan",
+      "evidence": [],
+      "at": "2026-12-27T03:25:19.340Z",
+      "release": "9110cdedd1b04483cf4cd8e09d1adfb630a17be6",
+      "attempt": 161,
+      "canonicalId": "R3-expense-rehearsal",
+      "tester": "Pavi",
+      "verification": "local browser/API observation",
+      "scope": "acceptance",
+      "attempts": [
+        161
+      ]
+    },
+    {
+      "id": "R3-event-create-ui",
+      "scenario": "Events",
+      "expected": "Create an event in the real UI with its default one-hour reminder.",
+      "status": "PASS",
+      "actual": "Created R3-event; API confirms the one-hour reminder.",
+      "owner": "Pavi",
+      "evidence": [],
+      "at": "2026-12-27T03:25:21.873Z",
+      "release": "9110cdedd1b04483cf4cd8e09d1adfb630a17be6",
+      "attempt": 162,
+      "canonicalId": "R3-event-create-ui",
+      "tester": "Pavi",
+      "verification": "local browser/API observation",
+      "scope": "acceptance",
+      "attempts": [
+        162
+      ]
+    },
+    {
+      "id": "R3-event-rsvp-change",
+      "scenario": "Events",
+      "expected": "A second member sets and changes an RSVP; API counts match.",
+      "status": "PASS",
+      "actual": "Second member changed Yes to Maybe; API reports the Maybe response.",
+      "owner": "Pavi",
+      "evidence": [],
+      "at": "2026-12-27T03:25:25.362Z",
+      "release": "9110cdedd1b04483cf4cd8e09d1adfb630a17be6",
+      "attempt": 163,
+      "canonicalId": "R3-event-rsvp-change",
+      "tester": "Pavi",
+      "verification": "local browser/API observation",
+      "scope": "acceptance",
+      "attempts": [
+        163
+      ]
+    },
+    {
+      "id": "R3-event-notify-recipient-excludes-sender",
+      "scenario": "Events",
+      "expected": "Send an event announcement and verify inbox kind and group counts.",
+      "status": "PASS",
+      "actual": "Inbox kind event.announce_requested for group matched; other member count=1, sender count=0.",
+      "owner": "Pavi",
+      "evidence": [],
+      "at": "2026-12-27T03:25:29.455Z",
+      "release": "9110cdedd1b04483cf4cd8e09d1adfb630a17be6",
+      "attempt": 164,
+      "canonicalId": "R3-event-notify-recipient-excludes-sender",
+      "tester": "Pavi",
+      "verification": "local browser/API observation",
+      "scope": "acceptance",
+      "attempts": [
+        164
+      ]
+    },
+    {
+      "id": "R3-poll-create-ui",
+      "scenario": "Polls",
+      "expected": "Create a two-option synthetic poll through the UI.",
+      "status": "PASS",
+      "actual": "Created R3-poll through Polls UI.",
+      "owner": "Pavi",
+      "evidence": [],
+      "at": "2026-12-27T03:25:31.752Z",
+      "release": "9110cdedd1b04483cf4cd8e09d1adfb630a17be6",
+      "attempt": 165,
+      "canonicalId": "R3-poll-create-ui",
+      "tester": "Pavi",
+      "verification": "local browser/API observation",
+      "scope": "acceptance",
+      "attempts": [
+        165
+      ]
+    },
+    {
+      "id": "R3-poll-vote-change-close-winner-event",
+      "scenario": "Polls",
+      "expected": "Change a vote, close the poll, and create an event from its winner through UI.",
+      "status": "PASS",
+      "actual": "Second member changed vote; owner closed poll and created a winner event in UI.",
+      "owner": "Pavi",
+      "evidence": [],
+      "at": "2026-12-27T03:25:40.901Z",
+      "release": "9110cdedd1b04483cf4cd8e09d1adfb630a17be6",
+      "attempt": 166,
+      "canonicalId": "R3-poll-vote-change-close-winner-event",
+      "tester": "Pavi",
+      "verification": "local browser/API observation",
+      "scope": "acceptance",
+      "attempts": [
+        166
+      ]
+    },
+    {
+      "id": "UI-R3-call-mobile",
+      "scenario": "Layout/controls at 390px",
+      "expected": "No horizontal overflow; controls rendered",
+      "status": "PASS",
+      "actual": "{\"width\":390,\"documentWidth\":390,\"bodyWidth\":390,\"buttons\":55}",
+      "owner": "Pavi",
+      "evidence": [],
+      "at": "2026-12-27T03:25:49.241Z",
+      "release": "9110cdedd1b04483cf4cd8e09d1adfb630a17be6",
+      "attempt": 167,
+      "canonicalId": "UI-R3-call-mobile",
+      "tester": "Pavi",
+      "verification": "local browser/API observation",
+      "scope": "acceptance",
+      "attempts": [
+        167
+      ]
+    },
+    {
+      "id": "R3-demo-call",
+      "scenario": "Demo group voice call",
+      "expected": "Two separate browsers answer/join actual LiveKit and owner ends call.",
+      "status": "PASS",
+      "actual": "Group voice call answered/joined in separate contexts through real local LiveKit; fake microphone; 390px controls captured; owner ended call.",
+      "owner": "Nandha",
+      "evidence": [],
+      "at": "2026-12-27T03:25:50.703Z",
+      "release": "9110cdedd1b04483cf4cd8e09d1adfb630a17be6",
+      "attempt": 168,
+      "canonicalId": "R3-demo-call",
+      "tester": "Pavi",
+      "verification": "local browser/API observation",
+      "scope": "acceptance",
+      "attempts": [
+        168
+      ]
+    },
+    {
+      "id": "R3-call-capacity",
+      "scenario": "Admin call capacity",
+      "expected": "New group call admits two; third receives full-call message; original policy restored.",
+      "status": "PASS",
+      "actual": "Admin UI set cap2; caller and second joined real LiveKit; third displayed full-call message; owner ended disposable call.",
+      "owner": "Nandha",
+      "evidence": [],
+      "at": "2026-12-27T03:26:02.810Z",
+      "release": "9110cdedd1b04483cf4cd8e09d1adfb630a17be6",
+      "attempt": 169,
+      "canonicalId": "R3-call-capacity",
+      "tester": "Pavi",
+      "verification": "local browser/API observation",
+      "scope": "acceptance",
+      "attempts": [
+        169
+      ]
+    },
+    {
+      "id": "R3-call-capacity-restore",
+      "scenario": "Admin policy cleanup",
+      "expected": "Restore original call limit",
+      "status": "PASS",
+      "actual": "Original call Max Participants 8 restored through isolated admin UI.",
+      "owner": "Pavi",
+      "evidence": [],
+      "at": "2026-12-27T03:26:03.303Z",
+      "release": "9110cdedd1b04483cf4cd8e09d1adfb630a17be6",
+      "attempt": 170,
+      "canonicalId": "R3-call-capacity-restore",
+      "tester": "Pavi",
+      "verification": "local browser/API observation",
+      "scope": "acceptance",
+      "attempts": [
+        170
+      ]
+    },
+    {
+      "id": "UI-R3-populated-circle-1440",
+      "scenario": "Layout/controls at 1440px",
+      "expected": "No horizontal overflow; controls rendered",
+      "status": "PASS",
+      "actual": "{\"width\":1440,\"documentWidth\":1440,\"bodyWidth\":1440,\"buttons\":61}",
+      "owner": "Pavi",
+      "evidence": [],
+      "at": "2026-12-27T03:26:06.881Z",
+      "release": "9110cdedd1b04483cf4cd8e09d1adfb630a17be6",
+      "attempt": 171,
+      "canonicalId": "UI-R3-populated-circle-1440",
+      "tester": "Pavi",
+      "verification": "local browser/API observation",
+      "scope": "acceptance",
+      "attempts": [
+        171
+      ]
+    },
+    {
+      "id": "UI-R3-populated-circle-390",
+      "scenario": "Layout/controls at 390px",
+      "expected": "No horizontal overflow; controls rendered",
+      "status": "PASS",
+      "actual": "{\"width\":390,\"documentWidth\":390,\"bodyWidth\":390,\"buttons\":61}",
+      "owner": "Pavi",
+      "evidence": [],
+      "at": "2026-12-27T03:26:07.888Z",
+      "release": "9110cdedd1b04483cf4cd8e09d1adfb630a17be6",
+      "attempt": 172,
+      "canonicalId": "UI-R3-populated-circle-390",
+      "tester": "Pavi",
+      "verification": "local browser/API observation",
+      "scope": "acceptance",
+      "attempts": [
+        172
+      ]
+    },
+    {
+      "id": "UI-R3-populated-circle-320",
+      "scenario": "Layout/controls at 320px",
+      "expected": "No horizontal overflow; controls rendered",
+      "status": "PASS",
+      "actual": "{\"width\":320,\"documentWidth\":320,\"bodyWidth\":320,\"buttons\":61}",
+      "owner": "Pavi",
+      "evidence": [],
+      "at": "2026-12-27T03:26:08.456Z",
+      "release": "9110cdedd1b04483cf4cd8e09d1adfb630a17be6",
+      "attempt": 173,
+      "canonicalId": "UI-R3-populated-circle-320",
+      "tester": "Pavi",
+      "verification": "local browser/API observation",
+      "scope": "acceptance",
+      "attempts": [
+        173
+      ]
+    },
+    {
+      "id": "R3-BROWSER-REHEARSAL",
+      "scenario": "Full browser demo rehearsal",
+      "expected": "Fresh multi-account circle, map/photo/expense/event/poll/call and capacity steps pass.",
+      "status": "PASS",
+      "actual": "Owner nandha.demo@example.test; 16 scenario/layout rows; teacher walkthrough tracked separately; phone excluded.",
+      "owner": "Pavi",
+      "evidence": [],
+      "at": "2026-12-27T03:26:08.951Z",
+      "release": "9110cdedd1b04483cf4cd8e09d1adfb630a17be6",
+      "attempt": 174,
+      "canonicalId": "R3-BROWSER-REHEARSAL",
+      "tester": "Pavi",
+      "verification": "local browser/API observation",
+      "scope": "acceptance",
+      "attempts": [
+        174
+      ]
+    },
+    {
+      "id": "R2-teacher-walkthrough",
+      "scenario": "Teacher class location privacy",
+      "expected": "Reuse the existing seeded class; two adults share, teen is blocked before parent class consent, becomes visible only after consent, stays hidden from classmates, and disappears after withdrawal. Restore global age minima and stop all demo shares.",
+      "status": "PASS",
+      "actual": "Existing class walkthrough completed; synthetic browser locations only, no coordinates recorded.",
+      "owner": "Pavi",
+      "evidence": [],
+      "at": "2026-12-27T03:27:29.128Z",
+      "release": "9110cdedd1b04483cf4cd8e09d1adfb630a17be6",
+      "attempt": 176,
+      "canonicalId": "R2-teacher-walkthrough",
+      "tester": "Pavi",
+      "verification": "local browser/API observation",
+      "scope": "acceptance",
+      "attempts": [
+        176
+      ]
+    },
+    {
+      "id": "R3-teacher-walkthrough",
+      "scenario": "Teacher class location privacy",
+      "expected": "Reuse the existing seeded class; two adults share, teen is blocked before parent class consent, becomes visible only after consent, stays hidden from classmates, and disappears after withdrawal. Restore global age minima and stop all demo shares.",
+      "status": "PASS",
+      "actual": "Existing class walkthrough completed; synthetic browser locations only, no coordinates recorded.",
+      "owner": "Pavi",
+      "evidence": [],
+      "at": "2026-12-27T03:28:57.687Z",
+      "release": "9110cdedd1b04483cf4cd8e09d1adfb630a17be6",
+      "attempt": 177,
+      "canonicalId": "R3-teacher-walkthrough",
+      "tester": "Pavi",
+      "verification": "local browser/API observation",
+      "scope": "acceptance",
+      "attempts": [
+        177
+      ]
+    },
+    {
+      "id": "CALL-direct-decline-targeting",
+      "scenario": "One-to-one call decline",
+      "expected": "Only selected account rings; other group member cannot see private call; decline ends it.",
+      "status": "PASS",
+      "actual": "Callee rang and declined HTTP204; non-recipient got404 NO_ACTIVE_CALL; caller returned to idle. Fake microphone only.",
+      "owner": "Nandha",
+      "evidence": [],
+      "at": "2026-12-27T03:30:06.414Z",
+      "release": "9110cdedd1b04483cf4cd8e09d1adfb630a17be6",
+      "attempt": 179,
+      "canonicalId": "CALL-direct-decline-targeting",
+      "tester": "Pavi",
+      "verification": "local browser/API observation",
+      "scope": "acceptance",
+      "attempts": [
+        179
+      ]
+    },
+    {
+      "id": "PHOTO-recipient-download-bytes",
+      "scenario": "Shared photo download",
+      "expected": "Another member downloads a valid synthetic image, not just a filename.",
+      "status": "PASS",
+      "actual": "Recipient downloaded 102 bytes; decoded webp128x96; SHA256 578bd28c2dd20ea7893a9dcc53e26207f6544303d344b4dd793b700528ba055b.",
+      "owner": "Mohan",
+      "evidence": [],
+      "at": "2026-12-27T03:30:09.478Z",
+      "release": "9110cdedd1b04483cf4cd8e09d1adfb630a17be6",
+      "attempt": 180,
+      "canonicalId": "PHOTO-recipient-download-bytes",
+      "tester": "Pavi",
+      "verification": "local browser/API observation",
+      "scope": "acceptance",
+      "attempts": [
+        180
+      ]
+    },
+    {
+      "id": "PHOTO-cover-cleanup",
+      "scenario": "Folder cover after deletion",
+      "expected": "Deleted synthetic covers are cleared rather than left pointing at unavailable photos.",
+      "status": "PASS",
+      "actual": "Both owner deletion and admin removal left no unavailable photo ID as a folder cover.",
+      "owner": "Mohan",
+      "evidence": [],
+      "at": "2026-12-27T03:30:09.751Z",
+      "release": "9110cdedd1b04483cf4cd8e09d1adfb630a17be6",
+      "attempt": 181,
+      "canonicalId": "PHOTO-cover-cleanup",
+      "tester": "Pavi",
+      "verification": "local browser/API observation",
+      "scope": "acceptance",
+      "attempts": [
+        181
+      ]
+    },
+    {
+      "id": "R2-notification-recipient-counts",
+      "scenario": "Activity/event inbox audience",
+      "expected": "Four-member circle gives each other account one photo, expense and announcement notice; sender none; each debtor gets own confirmation.",
+      "status": "PASS",
+      "actual": "{\"sender\":{\"photo.ready\":0,\"expense.created\":0,\"event.announce_requested\":0,\"settlement.confirmed\":0},\"threeRecipients\":[{\"photo.ready\":1,\"expense.created\":1,\"event.announce_requested\":1,\"settlement.confirmed\":1},{\"photo.ready\":1,\"expense.created\":1,\"event.announce_requested\":1,\"settlement.confirmed\":1},{\"photo.ready\":1,\"expense.created\":1,\"event.announce_requested\":1,\"settlement.confirmed\":1}]}",
+      "owner": "Niviya",
+      "evidence": [],
+      "at": "2026-12-27T03:30:10.311Z",
+      "release": "9110cdedd1b04483cf4cd8e09d1adfb630a17be6",
+      "attempt": 182,
+      "canonicalId": "R2-notification-recipient-counts",
+      "tester": "Pavi",
+      "verification": "local browser/API observation",
+      "scope": "acceptance",
+      "attempts": [
+        182
+      ]
+    },
+    {
+      "id": "R3-notification-recipient-counts",
+      "scenario": "Activity/event inbox audience",
+      "expected": "Four-member circle gives each other account one photo, expense and announcement notice; sender none; each debtor gets own confirmation.",
+      "status": "PASS",
+      "actual": "{\"sender\":{\"photo.ready\":0,\"expense.created\":0,\"event.announce_requested\":0,\"settlement.confirmed\":0},\"threeRecipients\":[{\"photo.ready\":1,\"expense.created\":1,\"event.announce_requested\":1,\"settlement.confirmed\":1},{\"photo.ready\":1,\"expense.created\":1,\"event.announce_requested\":1,\"settlement.confirmed\":1},{\"photo.ready\":1,\"expense.created\":1,\"event.announce_requested\":1,\"settlement.confirmed\":1}]}",
+      "owner": "Niviya",
+      "evidence": [],
+      "at": "2026-12-27T03:30:10.909Z",
+      "release": "9110cdedd1b04483cf4cd8e09d1adfb630a17be6",
+      "attempt": 183,
+      "canonicalId": "R3-notification-recipient-counts",
+      "tester": "Pavi",
+      "verification": "local browser/API observation",
+      "scope": "acceptance",
+      "attempts": [
+        183
+      ]
+    },
+    {
+      "id": "CLEANUP-policies",
+      "scenario": "Isolated fixture cleanup",
+      "expected": "Restore both minimum ages18 and call limit8",
+      "status": "PASS",
+      "actual": "Read current admin policies after walkthroughs: Identity18, Groups18, Calls8.",
+      "owner": "Pavi",
+      "evidence": [],
+      "at": "2026-12-27T03:32:23.458Z",
+      "release": "9110cdedd1b04483cf4cd8e09d1adfb630a17be6",
+      "attempt": 185,
+      "canonicalId": "CLEANUP-policies",
+      "tester": "Pavi",
+      "verification": "local browser/API observation",
+      "scope": "acceptance",
+      "attempts": [
+        185
+      ]
+    },
+    {
+      "id": "CLEANUP-location",
+      "scenario": "Location privacy cleanup",
+      "expected": "No active synthetic shares remain",
+      "status": "PASS",
+      "actual": "All four ordinary circles and the school class have zero active shares.",
+      "owner": "Pavi",
+      "evidence": [],
+      "at": "2026-12-27T03:32:24.717Z",
+      "release": "9110cdedd1b04483cf4cd8e09d1adfb630a17be6",
+      "attempt": 186,
+      "canonicalId": "CLEANUP-location",
+      "tester": "Pavi",
+      "verification": "local browser/API observation",
+      "scope": "acceptance",
+      "attempts": [
+        186
+      ]
+    },
+    {
+      "id": "ANDROID-Location permission denial/withdrawal",
+      "scenario": "Physical Android: Location permission denial/withdrawal",
+      "expected": "Compatible connected phone and trusted gateway",
+      "status": "BLOCKED",
+      "actual": "ADB devices -l listed no device at08:16IST; compatible APK/gateway on this host not confirmed. Existing Mohan phone evidence reviewed separately; no new physical pass claimed.",
+      "owner": "Mohan / Pavi",
+      "evidence": [],
+      "at": "2026-12-27T03:32:24.724Z",
+      "release": "9110cdedd1b04483cf4cd8e09d1adfb630a17be6",
+      "attempt": 187,
+      "canonicalId": "ANDROID-Location permission denial/withdrawal",
+      "tester": "Pavi",
+      "verification": "prerequisite/document review",
+      "scope": "acceptance",
+      "attempts": [
+        187
+      ]
+    },
+    {
+      "id": "ANDROID-Location foreground/background and movement",
+      "scenario": "Physical Android: Location foreground/background and movement",
+      "expected": "Compatible connected phone and trusted gateway",
+      "status": "BLOCKED",
+      "actual": "ADB devices -l listed no device at08:16IST; compatible APK/gateway on this host not confirmed. Existing Mohan phone evidence reviewed separately; no new physical pass claimed.",
+      "owner": "Mohan / Pavi",
+      "evidence": [],
+      "at": "2026-12-27T03:32:24.751Z",
+      "release": "9110cdedd1b04483cf4cd8e09d1adfb630a17be6",
+      "attempt": 188,
+      "canonicalId": "ANDROID-Location foreground/background and movement",
+      "tester": "Pavi",
+      "verification": "prerequisite/document review",
+      "scope": "acceptance",
+      "attempts": [
+        188
+      ]
+    },
+    {
+      "id": "ANDROID-Location stop/expiry/logout/membership-loss",
+      "scenario": "Physical Android: Location stop/expiry/logout/membership-loss",
+      "expected": "Compatible connected phone and trusted gateway",
+      "status": "BLOCKED",
+      "actual": "ADB devices -l listed no device at08:16IST; compatible APK/gateway on this host not confirmed. Existing Mohan phone evidence reviewed separately; no new physical pass claimed.",
+      "owner": "Mohan / Pavi",
+      "evidence": [],
+      "at": "2026-12-27T03:32:24.782Z",
+      "release": "9110cdedd1b04483cf4cd8e09d1adfb630a17be6",
+      "attempt": 189,
+      "canonicalId": "ANDROID-Location stop/expiry/logout/membership-loss",
+      "tester": "Pavi",
+      "verification": "prerequisite/document review",
+      "scope": "acceptance",
+      "attempts": [
+        189
+      ]
+    },
+    {
+      "id": "ANDROID-Arrival Alerts phone trigger/inbox",
+      "scenario": "Physical Android: Arrival Alerts phone trigger/inbox",
+      "expected": "Compatible connected phone and trusted gateway",
+      "status": "BLOCKED",
+      "actual": "ADB devices -l listed no device at08:16IST; compatible APK/gateway on this host not confirmed. Existing Mohan phone evidence reviewed separately; no new physical pass claimed.",
+      "owner": "Mohan / Pavi",
+      "evidence": [],
+      "at": "2026-12-27T03:32:24.785Z",
+      "release": "9110cdedd1b04483cf4cd8e09d1adfb630a17be6",
+      "attempt": 190,
+      "canonicalId": "ANDROID-Arrival Alerts phone trigger/inbox",
+      "tester": "Pavi",
+      "verification": "prerequisite/document review",
+      "scope": "acceptance",
+      "attempts": [
+        190
+      ]
+    },
+    {
+      "id": "ANDROID-New Report Photo phone flow",
+      "scenario": "Physical Android: New Report Photo phone flow",
+      "expected": "Compatible connected phone and trusted gateway",
+      "status": "BLOCKED",
+      "actual": "ADB devices -l listed no device at08:16IST; compatible APK/gateway on this host not confirmed. Existing Mohan phone evidence reviewed separately; no new physical pass claimed.",
+      "owner": "Mohan / Pavi",
+      "evidence": [],
+      "at": "2026-12-27T03:32:24.827Z",
+      "release": "9110cdedd1b04483cf4cd8e09d1adfb630a17be6",
+      "attempt": 191,
+      "canonicalId": "ANDROID-New Report Photo phone flow",
+      "tester": "Pavi",
+      "verification": "prerequisite/document review",
+      "scope": "acceptance",
+      "attempts": [
+        191
+      ]
+    },
+    {
+      "id": "PART-B-GATE",
+      "scenario": "Optional Part B",
+      "expected": "Start only after mandatory Part A is complete",
+      "status": "NOT TESTED",
+      "actual": "Android portion of Part A remains BLOCKED. No invite/call latency, physical-phone 3-second, 4G 10MB, full keyboard-only audit or pnpm check result claimed.",
+      "owner": "Pavi",
+      "evidence": [],
+      "at": "2026-12-27T03:32:24.831Z",
+      "release": "9110cdedd1b04483cf4cd8e09d1adfb630a17be6",
+      "attempt": 192,
+      "canonicalId": "PART-B-GATE",
+      "tester": "Pavi",
+      "verification": "not executed; prerequisite gate",
+      "scope": "acceptance",
+      "attempts": [
+        192
+      ]
+    },
+    {
+      "id": "UI-map-controls-390",
+      "scenario": "Layout/controls at 390px",
+      "expected": "No horizontal overflow; controls rendered",
+      "status": "PASS",
+      "actual": "{\"width\":390,\"documentWidth\":390,\"bodyWidth\":390,\"buttons\":55}",
+      "owner": "Pavi",
+      "evidence": [],
+      "at": "2026-12-27T03:34:38.976Z",
+      "release": "9110cdedd1b04483cf4cd8e09d1adfb630a17be6",
+      "attempt": 193,
+      "canonicalId": "UI-map-controls-390",
+      "tester": "Pavi",
+      "verification": "local browser/API observation",
+      "scope": "acceptance",
+      "attempts": [
+        193
+      ]
+    },
+    {
+      "id": "UI-map-controls",
+      "scenario": "Map controls",
+      "expected": "Existing synthetic pin supports fit and zoom; attribution readable on mobile.",
+      "status": "PASS",
+      "actual": "Fit/zoom in/zoom out operated on saved synthetic pin; real OpenFreeMap attribution visible and390px document had no overflow.",
+      "owner": "Pavi",
+      "evidence": [],
+      "at": "2026-12-27T03:34:39.556Z",
+      "release": "9110cdedd1b04483cf4cd8e09d1adfb630a17be6",
+      "attempt": 194,
+      "canonicalId": "UI-map-controls",
+      "tester": "Pavi",
+      "verification": "local browser/API observation",
+      "scope": "acceptance",
+      "attempts": [
+        194
+      ]
+    },
+    {
+      "id": "UI-primary-contrast",
+      "scenario": "Sampled readability",
+      "expected": "Primary heading and navigation text meet4.5:1 contrast; full WCAG audit not claimed.",
+      "status": "PASS",
+      "actual": "{\"samples\":[{\"name\":\"member-heading\",\"foreground\":[24,24,24],\"background\":[245,239,229],\"ratio\":15.52},{\"name\":\"member-navigation\",\"foreground\":[238,231,221],\"background\":[24,24,24],\"ratio\":14.47},{\"name\":\"admin-navigation\",\"foreground\":[21,52,76],\"background\":[255,255,255],\"ratio\":12.9}],\"boundary\":\"Three primary text samples; no full WCAG or all-muted-text audit claim.\"}",
+      "owner": "Pavi",
+      "evidence": [],
+      "at": "2026-12-27T03:34:39.824Z",
+      "release": "9110cdedd1b04483cf4cd8e09d1adfb630a17be6",
+      "attempt": 195,
+      "canonicalId": "UI-primary-contrast",
+      "tester": "Pavi",
+      "verification": "local browser/API observation",
+      "scope": "acceptance",
+      "attempts": [
+        195
+      ]
+    },
+    {
+      "id": "ENV-preservation",
+      "scenario": "Environment preservation",
+      "expected": "All pre-existing containers and volumes remain unchanged",
+      "status": "PASS",
+      "actual": "Read-only comparison:32 existing container IDs/states/start times/mounts match;12 existing volumes retained; oldPID30632 and isolatedPID37196 running.",
+      "owner": "Pavi",
+      "evidence": [],
+      "at": "2026-12-27T03:36:19.338Z",
+      "release": "9110cdedd1b04483cf4cd8e09d1adfb630a17be6",
+      "attempt": 196,
+      "canonicalId": "ENV-preservation",
+      "tester": "Pavi",
+      "verification": "local browser/API observation",
+      "scope": "acceptance",
+      "attempts": [
+        196
+      ]
+    },
+    {
+      "id": "AUTH-admin-expiry",
+      "scenario": "Admin session expiry",
+      "expected": "Expired admin session loses admin workspace and requires freshOTP/MFA",
+      "status": "PASS",
+      "actual": "Observed Sign in screen with only Email and Request email code after expiry; fresh local emailOTP plus authenticator restored admin context.",
+      "owner": "Pavi",
+      "evidence": [],
+      "at": "2026-12-27T03:36:19.344Z",
+      "release": "9110cdedd1b04483cf4cd8e09d1adfb630a17be6",
+      "attempt": 197,
+      "canonicalId": "AUTH-admin-expiry",
+      "tester": "Pavi",
+      "verification": "local browser/API observation",
+      "scope": "acceptance",
+      "attempts": [
+        197
+      ]
+    },
+    {
+      "id": "PART-B-invite",
+      "scenario": "Optional Invite/member under2seconds",
+      "expected": "Run only after Part A complete",
+      "status": "BLOCKED",
+      "actual": "Not executed: physical Android portion of mandatory Part A remains blocked; no performance or full keyboard/4G claim.",
+      "owner": "Pavi",
+      "evidence": [],
+      "at": "2026-12-27T03:36:19.352Z",
+      "release": "9110cdedd1b04483cf4cd8e09d1adfb630a17be6",
+      "attempt": 198,
+      "canonicalId": "PART-B-invite",
+      "tester": "Pavi",
+      "verification": "not executed; prerequisite gate",
+      "scope": "acceptance",
+      "attempts": [
+        198
+      ]
+    },
+    {
+      "id": "PART-B-phone-location",
+      "scenario": "Optional Physical phone location under3seconds",
+      "expected": "Run only after Part A complete",
+      "status": "BLOCKED",
+      "actual": "Not executed: physical Android portion of mandatory Part A remains blocked; no performance or full keyboard/4G claim.",
+      "owner": "Pavi",
+      "evidence": [],
+      "at": "2026-12-27T03:36:19.359Z",
+      "release": "9110cdedd1b04483cf4cd8e09d1adfb630a17be6",
+      "attempt": 199,
+      "canonicalId": "PART-B-phone-location",
+      "tester": "Pavi",
+      "verification": "not executed; prerequisite gate",
+      "scope": "acceptance",
+      "attempts": [
+        199
+      ]
+    },
+    {
+      "id": "PART-B-call",
+      "scenario": "Optional Call connect under5seconds",
+      "expected": "Run only after Part A complete",
+      "status": "BLOCKED",
+      "actual": "Not executed: physical Android portion of mandatory Part A remains blocked; no performance or full keyboard/4G claim.",
+      "owner": "Pavi",
+      "evidence": [],
+      "at": "2026-12-27T03:36:19.413Z",
+      "release": "9110cdedd1b04483cf4cd8e09d1adfb630a17be6",
+      "attempt": 200,
+      "canonicalId": "PART-B-call",
+      "tester": "Pavi",
+      "verification": "not executed; prerequisite gate",
+      "scope": "acceptance",
+      "attempts": [
+        200
+      ]
+    },
+    {
+      "id": "PART-B-4g-photo",
+      "scenario": "Optional 10MB photo under5seconds on physical4G",
+      "expected": "Run only after Part A complete",
+      "status": "BLOCKED",
+      "actual": "Not executed: physical Android portion of mandatory Part A remains blocked; no performance or full keyboard/4G claim.",
+      "owner": "Pavi",
+      "evidence": [],
+      "at": "2026-12-27T03:36:19.419Z",
+      "release": "9110cdedd1b04483cf4cd8e09d1adfb630a17be6",
+      "attempt": 201,
+      "canonicalId": "PART-B-4g-photo",
+      "tester": "Pavi",
+      "verification": "not executed; prerequisite gate",
+      "scope": "acceptance",
+      "attempts": [
+        201
+      ]
+    },
+    {
+      "id": "PART-B-keyboard",
+      "scenario": "Optional Full main-screen keyboard-only accessibility",
+      "expected": "Run only after Part A complete",
+      "status": "BLOCKED",
+      "actual": "Not executed: physical Android portion of mandatory Part A remains blocked; no performance or full keyboard/4G claim.",
+      "owner": "Pavi",
+      "evidence": [],
+      "at": "2026-12-27T03:36:19.452Z",
+      "release": "9110cdedd1b04483cf4cd8e09d1adfb630a17be6",
+      "attempt": 202,
+      "canonicalId": "PART-B-keyboard",
+      "tester": "Pavi",
+      "verification": "not executed; prerequisite gate",
+      "scope": "acceptance",
+      "attempts": [
+        202
+      ]
+    },
+    {
+      "id": "PART-B-check",
+      "scenario": "Optional pnpm check once",
+      "expected": "Run only after Part A complete",
+      "status": "BLOCKED",
+      "actual": "Not executed: physical Android portion of mandatory Part A remains blocked; no performance or full keyboard/4G claim.",
+      "owner": "Pavi",
+      "evidence": [],
+      "at": "2026-12-27T03:36:19.456Z",
+      "release": "9110cdedd1b04483cf4cd8e09d1adfb630a17be6",
+      "attempt": 203,
+      "canonicalId": "PART-B-check",
+      "tester": "Pavi",
+      "verification": "not executed; prerequisite gate",
+      "scope": "acceptance",
+      "attempts": [
+        203
+      ]
+    }
+  ]
+}
