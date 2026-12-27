@@ -385,7 +385,7 @@ function Panel({
     .sort()
     .join();
 
-  // Joining, leaving or reaching the minimum size changes where calls can ring.
+  // A joined or newly active circle can ring at once; a left one is dropped at the next regular check.
   useEffect(() => {
     if (activeIds) circlesChanged?.();
   }, [activeIds, circlesChanged]);

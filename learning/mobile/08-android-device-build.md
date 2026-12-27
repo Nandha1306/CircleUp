@@ -28,7 +28,7 @@ The script changes environment variables only while it runs, then restores them 
 
 The script runs in Windows PowerShell 5, which stops when a program's error output is redirected, and `java -version` prints its normal answer there. `Invoke-Program` turns that rule off for one command, and the script checks the exit code instead.
 
-Build from a short folder with only English letters, such as `D:\cu-apk`. On 27 December both `x86_64` (emulator) and `arm64-v8a` (phone) debug builds passed there from release `9110cde`. Neither was installed or tested.
+Build from a short folder with only English letters, such as `D:\cu-apk`. On 27 December both `x86_64` (emulator) and `arm64-v8a` (phone) debug builds passed there from release `9110cde`, using the script's steps run by hand with two changes: more metaspace, and the Gradle cache on `D:`. Neither was installed or tested.
 
 ## Phone connection and gateway
 

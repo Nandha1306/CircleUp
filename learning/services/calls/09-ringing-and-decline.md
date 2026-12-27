@@ -105,7 +105,8 @@ if (this.checking) {
 A change can arrive while an older list is still being read. The ringer then remembers
 to read the list once more, so the new circle is not lost.
 
-A member who is on another page still waits for the 30-second check.
+A member still waits for the 30-second check if they are on another page, do not have
+that new circle open while it fills up, or have just left their only active circle.
 
 ```ts
 } catch (error) {
