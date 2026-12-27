@@ -11,3 +11,9 @@ Static checks: root TypeScript PASS, mobile TypeScript PASS, focused ESLint PASS
 Blocked: Firebase project/service-account configuration and approved native client configuration/app ID, later authorized native build and device acceptance. Worker remains disabled without PHONE_PUSH_ENABLED=1 and FIREBASE_SERVICE_ACCOUNT_FILE. No production sender, existing runtime, database migration or certificate was changed. Push transport is best effort and may retry generic notices; no exactly-once or physical-device acceptance is claimed.
 
 Status: implemented locally, static checks verified; draft publication/review and mandatory CI are separate gates.
+
+Mandatory first-CI findings: main/teen-parent checks rejected delayed local
+logout, and account-deletion fixtures reused one Android token for two users.
+Corrected by preserving immediate UI clearing, passing the departing credential
+only to cleanup, scoping stored device IDs per account, and making deletion
+fixtures use distinct synthetic tokens. Follow-up mandatory CI remains required.

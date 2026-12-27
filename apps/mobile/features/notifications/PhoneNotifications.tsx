@@ -3,8 +3,9 @@ import { Button, Platform, Text, View } from 'react-native';
 import * as Notifications from 'expo-notifications';
 import * as SecureStore from 'expo-secure-store';
 import type { LoginController } from '../auth/controller';
+import { readMemberIdentity } from '../../../../packages/member-ui/session';
 
-const deviceKey = 'circleup-phone-notification-device';
+const deviceKey = (token: string) => 'circleup-phone-notification-device.' + readMemberIdentity(token).userId;
 
 /** Explicit opt-in; registration credentials are removed before session revocation. */
 export function PhoneNotifications({ controller, baseUrl, openInbox }: {
@@ -18,9 +19,9 @@ export function PhoneNotifications({ controller, baseUrl, openInbox }: {
   const registered = useRef<string | undefined>(undefined);
   const epoch = controller.sessionEpoch;
 
-  async function request(method: 'PUT' | 'DELETE', id: string, body?: object) {
-    const token = await controller.accessToken();
-    if (controller.sessionEpoch !== epoch) throw new Error('Session changed');
+  async function request(method: 'PUT' | 'DELETE', id: string, body?: object, logoutToken?: string) {
+    const token = logoutToken ?? await controller.accessToken();
+    if (!logoutToken && controller.sessionEpoch !== epoch) throw new Error('Session changed');
     const abort = new AbortController();
     const timer = setTimeout(() => abort.abort(), 10000);
     try {
@@ -35,12 +36,14 @@ export function PhoneNotifications({ controller, baseUrl, openInbox }: {
     } finally { clearTimeout(timer); }
   }
 
-  async function unregister() {
-    const id = registered.current ?? await SecureStore.getItemAsync(deviceKey);
+  async function unregister(logoutToken?: string) {
+    const token = logoutToken ?? await controller.accessToken();
+    const key = deviceKey(token);
+    const id = registered.current ?? await SecureStore.getItemAsync(key);
     if (!id) return;
-    await request('DELETE', id);
+    await request('DELETE', id, undefined, token);
     registered.current = undefined;
-    await SecureStore.deleteItemAsync(deviceKey);
+    if (await SecureStore.getItemAsync(key) === id) await SecureStore.deleteItemAsync(key);
   }
 
   useEffect(() => {
@@ -75,7 +78,8 @@ export function PhoneNotifications({ controller, baseUrl, openInbox }: {
       const device = await Notifications.getDevicePushTokenAsync();
       // iOS requires its own APNs provider adapter; never register an APNs
       // token with the FCM sender as if it were a Firebase registration token.
-      let id = await SecureStore.getItemAsync(deviceKey);
+      const key = deviceKey(await controller.accessToken());
+      let id = await SecureStore.getItemAsync(key);
       if (!id) {
         // This is an ownership-scoped row identifier, never a credential.
         // API authentication and token uniqueness supply the security boundary.
@@ -86,7 +90,7 @@ export function PhoneNotifications({ controller, baseUrl, openInbox }: {
       }
       await request('PUT', id, { platform: 'android', token: String(device.data) });
       registered.current = id;
-      await SecureStore.setItemAsync(deviceKey, id);
+      await SecureStore.setItemAsync(key, id);
       if (mounted.current) say('This phone is registered. Delivery requires configured Firebase service.');
     } catch { if (mounted.current) say('Phone notifications are unavailable. Check app and Firebase setup.'); }
     finally { if (mounted.current) setBusy(false); }

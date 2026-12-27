@@ -362,7 +362,7 @@ describe.skipIf(!testUrl)('account deletion in the other services', () => {
         await db.query('INSERT INTO notification_preferences(user_id) VALUES ($1)', [person]);
         await db.query(
           `INSERT INTO notification_devices(device_id,user_id,platform,token) VALUES ($1,$2,'android',$3)`,
-          [randomUUID(), person, 'device-token-'.padEnd(64, 'x')],
+          [randomUUID(), person, ('synthetic-device-' + person).padEnd(64, 'x')],
         );
         await db.query(
           `INSERT INTO notification_delivery(event_id,kind,reference_id,member_id,group_id) VALUES ($1,'invite.created',$2,$3,$4)`,

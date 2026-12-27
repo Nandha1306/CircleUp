@@ -51,8 +51,10 @@ asks permission only after **Turn on phone notifications**. Android channels
 are private on the lock screen. Device identifiers live in SecureStore and
 tokens are registered over the authenticated devices route. Disable and logout
 use the new owner-scoped DELETE; another account cannot delete that row.
-The login controller awaits bounded cleanup before clearing its session, and
-abandons obsolete logout work if the session generation changed.
+The login controller clears its local UI immediately and passes the departing
+session token only to its bounded cleanup callbacks. It waits for those callbacks
+before server revocation. Device identifiers are stored per account, so cleanup
+from one account does not erase another account's registration.
 
 ```ts
 const token = invitationFromUrl(url);
@@ -91,3 +93,13 @@ closed-app ringing or physical-device acceptance is claimed.
 
 Exercise: explain why a custom-scheme link must still pass server recipient
 checks, and why a generic push must not be treated as permission to join a call.
+
+## Mandatory CI corrections
+
+The first hosted run found the existing immediate-local-logout invariant and a
+deletion fixture that reused one Android token for two users. Logout now retains
+its immediate local clearing behavior and supplies the departing token only to
+cleanup. The account-deletion fixture now uses distinct synthetic device tokens,
+matching the new token-ownership constraint. The original deletion assertion is
+unchanged. These failures are corrected for the next required CI run; no local
+acceptance suite or APK build was repeated.
