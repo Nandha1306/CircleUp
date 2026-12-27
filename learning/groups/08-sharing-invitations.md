@@ -1,8 +1,8 @@
 # 08 · Share invitations by phone and email
 
-Previous: [Teacher classes and school roster](07-teacher-classes.md) · [Index](README.md)
+Previous: [Teacher classes and school roster](07-teacher-classes.md) · [Index](README.md) · Next: [Paginated eligible-member RPC](09-eligible-member-list-rpc.md)
 
-Task: CU-140. A circle owner can type an email address or a phone number, create the invitation, and tap a button that opens their own email, SMS or WhatsApp app with the invitation message already filled in. **CircleUp itself sends nothing** and the server API stays unchanged.
+Task: CU-140 plus invitation email delivery. Owners can still share links through their own apps. When email delivery is enabled, Groups queues a private email notification and signed-in recipients can accept or decline from My circles.
 
 ## Before and after
 
@@ -187,11 +187,31 @@ return {
 ## Limits and planned replacement
 
 - Invitations expire after **24 hours** (the existing `group_invites` rule).
-- **CircleUp sends nothing itself.** The owner must review and send the message in their own app.
+- Configured email delivery sends a link-free invitation email; the recipient signs in to review the invitation.
 - **Phone invitations are bearer links**: anyone holding the link can use it until it expires.
 - **WhatsApp** must be installed on the device, or the recipient/owner must use WhatsApp Web.
-- **Planned replacement**: when CircleUp adds a real SMS or email provider (and verified member phone numbers), the provider will deliver invitations directly and phone invites can become recipient-bound like email invites.
+- **Still planned**: phone-number verification and SMS delivery are separate work. They are not part of invitation email delivery.
 
+
+## Email delivery and the signed-in inbox
+
+Groups queues an email only after it has saved the invite. The helper records the queue timestamp and writes an outbox event containing identifiers and the channel:
+
+~~~ts
+const event = {
+  type: 'invite.created',
+  data: { groupId, inviteId, channel: 'email' },
+};
+await db.query('INSERT INTO group_event_outbox(id,payload) VALUES($1,$2)', [event.id, event]);
+~~~
+
+queueInviteEmail() writes this event in the same transaction as the invite. It serializes address-limit checks with a transaction advisory lock, marks the queued timestamp, and applies the daily per-circle and per-address limits. The email address and invite token never enter the outbox.
+
+Notifications uses its mTLS certificate to call Groups GetInviteEmail(inviteId) immediately before sending. Groups returns an address only while the email invite is open, unexpired and its circle is enabled. The text tells the recipient to sign in; it contains no bearer link. The existing delivery receipt and provider key based on the invite id make stream redelivery safe across worker restarts. A missing or closed invite resolves to no letter and is suppressed.
+
+After login, the route derives the recipient from the verified session email. Its list query uses that address and excludes closed circles, expired invites and active members. The answer route locks the circle and invite, checks the email again, then calls the same age eligibility, seat and parent-approval logic used by link acceptance. Repeating the same answer is safe; another person’s invite returns not found.
+
+The member screen mounts [MyInvites](../../packages/groups-ui/MyInvites.tsx) on both web and mobile through the shared Groups screen. It reloads when the screen refreshes and offers Accept and Decline. Owners still receive the private link and can share it themselves.
 ## Practice
 
 Unit tests are in [invite-share.test.ts](../../tests/invite-share.test.ts) and [groups-actor-email.test.ts](../../tests/groups-actor-email.test.ts).

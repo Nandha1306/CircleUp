@@ -2,9 +2,7 @@
 
 **For:** the CircleUp developers · **Written:** 27 December 2026, from `release` at `9110cde`
 
-This is a proposal. Nothing here is built, and nobody should start it before the demo.
-The owners come from the [pending tasks](pending-tasks.md). File, route and event names
-marked **new** are suggestions, so agree on them before you write code.
+This remains a proposal for features not yet started. Feature 5, Invitation emails, is implemented on the feat/invitation-emails worktree; its source and learning guide are linked below. The owners come from the [pending tasks](pending-tasks.md). File, route and event names marked **new** are suggestions for the remaining features.
 
 ## Suggested order
 
@@ -102,25 +100,13 @@ calling the API directly.
 
 ## 5. Invitation emails
 
-**Today:** Notifications can already receive `invite.created`, but Groups does not publish it. Groups
-stores only a hash of the invite token, so no service can rebuild the private link later.
+**Status:** Implemented on feat/invitation-emails; see [Groups invitation flow](../../learning/groups/08-sharing-invitations.md) and [Notifications email delivery](../../learning/notifications/11-invitation-email-delivery.md). Brevo credentials and sender configuration remain deployment requirements.
 
-**Suggested design:** send an email that says "You have an invitation. Sign in to CircleUp with this
-address". Show the invitation in the app after sign-in. This keeps the private token out of
-events, queues and logs.
+**Implemented:** Groups publishes a token-free invite.created event and Notifications privately resolves current invite details over mTLS. The recipient signs in to see the invitation, so no service needs to rebuild a private link.
 
-**Build**
+The implemented flow is documented in [Groups invitation flow](../../learning/groups/08-sharing-invitations.md) and [Notifications email delivery](../../learning/notifications/11-invitation-email-delivery.md). It writes an id-only outbox event in the invite transaction, uses an authorized Groups mTLS RPC for just-in-time address lookup, sends through the existing Brevo delivery path, and lets the verified recipient accept or decline in My circles with the existing age and parent checks. Per-circle and per-address daily caps report queued, limited or off to the owner. The event receipt and provider delivery key make retries idempotent.
 
-1. Groups: when an email invite is saved, write `invite.created` to `group_event_outbox` in the same transaction. Include the invite id, circle id and channel, but no address or token.
-2. Groups: a **new** private RPC that gives Notifications the address and circle name for one invite id. Allow only the Notifications certificate, and refuse expired or answered invites.
-3. Notifications: ask for the address just before sending, and use the existing [Brevo mailer](../../services/notifications/src/brevo.ts) and delivery table.
-4. Groups: **new** `GET /v1/groups/invites/mine`, which lists open invites for the member's **verified** email. Add accept and decline by invite id, with the same age and parent checks as the link.
-5. Show **Invitations for you** on My circles, on web and phone. Keep the copy-link button.
-6. Limit emails per circle and per address per day.
-
-**Done when:** one invite sends one email even after a restart, another account cannot see or accept
-it, and the address never appears in events or logs.
-
+Brevo credentials, sender-domain setup and the public HTTPS member origin remain deployment requirements.
 ## 6. Open an invite in the phone app
 
 **Today:** the web reads the token from `/join#token` with `takeInvite` in

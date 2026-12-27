@@ -52,3 +52,5 @@ Returned links require manual private sharing. This does not send mail, import
 CSV columns, authorize teachers or implement guardian consent. After an interrupted
 creation request, inspect the group list before retrying.
 See [the roster guide](../../learning/groups/01-roster-groups.md).
+
+For direct invitation email delivery, set GROUPS_INVITE_EMAIL_CLIENT_FINGERPRINTS to the Notifications client certificate fingerprint. The method allowlist is separate from GROUPS_MEMBERSHIP_MEMBER_LIST_CLIENT_FINGERPRINTS.

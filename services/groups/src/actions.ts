@@ -1,10 +1,12 @@
 import { groupPolicyRoutes } from './policies.js';
 import { identityClients } from './eligibility.js';
-import { approvalRoutes, askParent, isWaiting } from './approvals.js';
+import { approvalRoutes } from './approvals.js';
 import { blockRoutes } from './blocks.js';
 import { childRoutes } from './children.js';
 import { classRoutes } from './classes.js';
-import { addMember, bump, fail, joinPolicy, lock, requireSeat, transaction } from './joining.js';
+import { queueInviteEmail } from './invite-emails.js';
+import { answerInvite, lockInvite, myInviteRoutes } from './invites.js';
+import { bump, fail, lock, transaction } from './joining.js';
 import type { FastifyInstance, FastifyRequest } from 'fastify';
 import { randomBytes, createHash } from 'node:crypto';
 import { getPool } from './db.js';
@@ -85,6 +87,7 @@ export function registerActions(app: FastifyInstance) {
   approvalRoutes(app, { userId, children, eligible });
   childRoutes(app, { userId, children });
   blockRoutes(app, { userId });
+  myInviteRoutes(app, { actor: request => actor(request as FastifyRequest)!, eligible });
   classRoutes(app, { actor: request => actor(request)!, teacher, names });
 
   app.get(base + '/members', async (r) => {
@@ -173,19 +176,20 @@ export function registerActions(app: FastifyInstance) {
 
             const token = randomBytes(32).toString('hex');
 
+            const recipient =
+              channel === 'link' ? null : channel === 'email' ? email.toLowerCase() : phone;
+
             const {
               rows: [row],
             } = await db.query(
               'INSERT INTO group_invites(group_id,channel,recipient,token_hash) VALUES($1,$2,$3,$4) RETURNING id,expires_at AS "expiresAt"',
-              [
-                id,
-                channel,
-                channel === 'link' ? null : channel === 'email' ? email.toLowerCase() : phone,
-                hash(token),
-              ],
+              [id, channel, recipient, hash(token)],
             );
 
-            return { ...row, status: 'created', link: '/join#' + token };
+            const created = { ...row, status: 'created', link: '/join#' + token };
+            if (channel !== 'email' || !recipient) return created;
+
+            return { ...created, emailStatus: await queueInviteEmail(db, id, row.id, recipient) };
           }
 
           // An owner must transfer ownership before leaving.
@@ -247,75 +251,29 @@ export function registerActions(app: FastifyInstance) {
         if (typeof token !== 'string' || !/^[a-f0-9]{64}$/.test(token)) fail(400);
 
         const preview = await transaction(async (db) => {
-          const key = hash(token);
-
-          const {
-            rows: [ref],
-          } = await db.query('SELECT group_id FROM group_invites WHERE token_hash=$1', [key]);
-
-          if (!ref) fail(404);
-
-          const id = ref.group_id,
-            g = await lock(db, id);
-
-          const {
-            rows: [i],
-          } = await db.query(
-            'SELECT * FROM group_invites WHERE token_hash=$1 AND expires_at>clock_timestamp() FOR UPDATE',
-            [key],
-          );
-
-          if (!i) fail(404);
+          const found = await lockInvite(db, 'token_hash', hash(token));
+          const { group, invite } = found;
 
           if (
-            (i.channel === 'email' && i.recipient !== u.email) ||
-            (i.channel === 'phone' && i.recipient !== u.phone)
+            (invite.channel === 'email' && invite.recipient !== u.email) ||
+            (invite.channel === 'phone' && invite.recipient !== u.phone)
           ) {
             fail(403);
           }
 
-          const decision = (r.body as { decision?: string } | undefined)?.decision;
-
-          // Repeating the same answer is safe; changing it is refused.
-          if (i.decision) {
-            if (method === 'POST' && i.decision === decision && i.decided_by === u.id) {
-              return decision === 'accept' && (await isWaiting(db, id, u.id)) ? waiting : undefined;
-            }
-
-            fail(409);
-          }
-
           if (method === 'GET') {
+            if (invite.decision) fail(409);
+
             return {
-              groupName: g.name,
-              channel: i.channel,
-              expiresAt: i.expires_at,
+              groupName: group.name,
+              channel: invite.channel,
+              expiresAt: invite.expires_at,
             };
           }
 
-          if (decision !== 'accept' && decision !== 'decline') fail(400);
-          let needsParent = false;
+          const decision = (r.body as { decision?: string } | undefined)?.decision;
 
-          if (decision === 'accept') {
-            const policy = await joinPolicy(db, g);
-            const join = await eligible(u, policy);
-            if (!join.eligible) fail(403);
-            await requireSeat(db, id, u.id, policy);
-            needsParent = join.needsParent;
-
-            if (needsParent) await askParent(db, id, u.id);
-            else await addMember(db, id, u.id);
-          }
-
-          // An invitation can expire during the RPC. Roll back the membership too.
-          const consumed = await db.query(
-            'UPDATE group_invites SET decision=$1,decided_by=$2 WHERE id=$3 AND expires_at>clock_timestamp()',
-            [decision, u.id, i.id],
-          );
-
-          if (!consumed.rowCount) fail(404);
-
-          return needsParent ? waiting : undefined;
+          return (await answerInvite(db, found, u, decision, eligible)) ? waiting : undefined;
         });
 
         if (preview === waiting) reply.code(202);

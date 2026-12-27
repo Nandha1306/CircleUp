@@ -64,6 +64,7 @@ it.skipIf(!process.env.GROUPS_TEST_URL)(
         '008_admin_groups',
         '009_member_blocks',
         '010_class_location',
+        '011_invite_emails',
       ])
         await db.query(
           readFileSync('services/groups/migrations/' + file + '.sql', 'utf8'),

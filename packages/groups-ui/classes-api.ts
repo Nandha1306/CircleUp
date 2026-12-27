@@ -1,4 +1,5 @@
 import type { MemberSessionAccess } from '../member-ui/session';
+import type { InviteEmailStatus } from './invite-share';
 
 /** One student's progress across invitations and membership for a class. */
 export type StudentStatus =
@@ -31,6 +32,7 @@ export interface NewStudentInvite {
   expiresAt: string;
   status: string;
   link: string;
+  emailStatus?: InviteEmailStatus;
 }
 
 /** Readable status labels shown next to each student. */

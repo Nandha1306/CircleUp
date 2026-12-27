@@ -783,3 +783,7 @@ with `include_forming: true`, so the Notifications client certificate SHA-256
 fingerprint must be allowlisted in Groups via
 `GROUPS_MEMBERSHIP_MEMBER_LIST_CLIENT_FINGERPRINTS`. See
 [lesson 05](../../learning/notifications/05-poll-inbox.md).
+
+## Invitation email worker
+
+Run pnpm notifications:invites as a separate worker. Configure DATABASE_URL, EVENTS_VALKEY_URL, GROUPS_MEMBERSHIP_ADDRESS, GROUPS_MEMBERSHIP_TLS_DIR and MEMBER_WEB_ORIGIN. Production delivery requires BREVO_API_KEY and BREVO_SENDER_EMAIL; keep these in the deployment secret store. Groups must explicitly set GROUPS_INVITE_EMAILS=1 and allowlist the worker certificate with GROUPS_INVITE_EMAIL_CLIENT_FINGERPRINTS. Without provider credentials, the worker stays idle. Local development captures demo-address email in the local mailbox.

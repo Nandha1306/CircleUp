@@ -7,6 +7,10 @@ import { pushIdentity, sendBrowserPushes } from '../../services/notifications/sr
 import { ArrivalConsumer } from '../../services/notifications/src/arrival-consumer';
 import { ArrivalChecks } from '../../services/notifications/src/arrival-checks';
 import { PaymentReminderConsumer } from '../../services/notifications/src/payment-reminders';
+import { InviteEmails, inviteLetters, webAddress } from '../../services/notifications/src/invite-emails';
+import { runStreamDelivery } from '../../services/notifications/src/stream';
+import { localMailbox } from '../../services/notifications/src/delivery';
+import { localInviteMailer } from './otp-delivery';
 import { ReminderMembership } from '../../services/notifications/src/reminder-membership';
 import { execFileSync } from 'node:child_process';
 import { createECDH, randomBytes, randomUUID } from 'node:crypto';
@@ -109,6 +113,9 @@ mkdirSync(directory, { recursive: true });
 
 // Optional private settings for the demo, such as the Brevo key. Git ignores this file.
 if (existsSync('.env.demo.local')) process.loadEnvFile('.env.demo.local');
+
+// Without a Brevo key only demo addresses get an invitation email, on the local dashboard.
+process.env.GROUPS_INVITE_EMAILS ??= 'local';
 
 // Browsers subscribe to one key, so it must survive a restart.
 if (!process.env.WEB_PUSH_PRIVATE_KEY) {
@@ -798,12 +805,44 @@ const admin = await createViteServer({
 
 await web.listen();
 await admin.listen();
+
+// The mailbox opens only in an explicit development or test mode.
+process.env.NODE_ENV ??= 'development';
+const inviteMailbox = localMailbox();
+const inviteAddresses = new InviteEmails(
+  'localhost:' + providers.membershipPort,
+  providers.notificationTls,
+);
+const inviteStop = new AbortController();
+
+// Its own loop: a slow mail provider must not hold up the other workers.
+const inviteEmails = (async () => {
+  while (!inviteStop.signal.aborted) {
+    await runStreamDelivery(
+      process.env.EVENTS_VALKEY_URL!,
+      'local-app-' + instance,
+      {
+        kind: 'invite.created',
+        recipient: async () => undefined,
+        resolve: inviteLetters(
+          id => inviteAddresses.find(id),
+          webAddress(`http://localhost:${ports.member}`),
+        ),
+        mail: localInviteMailer(inviteMailbox, process.env),
+      },
+      inviteStop.signal,
+    ).catch(() => {});
+    await new Promise(resolve => setTimeout(resolve, 1000));
+  }
+})();
+
 const dashboard = await localDashboard({
   instance,
   port: ports.dashboard,
   memberPort: ports.member,
   adminPort: ports.admin,
   mailbox: providers.mailbox,
+  invitations: inviteMailbox,
   authenticator,
   accounts,
   workerStatus: () => workerStatus,
@@ -837,6 +876,9 @@ async function close() {
   stopped = true;
   await worker;
   await browserPush;
+  inviteStop.abort();
+  await inviteEmails;
+  inviteAddresses.close();
   expenseEvents.close();
   paymentReminders.close();
   reminderMembership.close();

@@ -231,6 +231,7 @@ export async function startLocalProviders(
     'GROUPS_MEMBERSHIP_MEMBER_LIST_CLIENT_FINGERPRINTS',
     [certificate.eventsFingerprint, certificate.notificationsFingerprint].join(','),
   );
+  setEnvironment('GROUPS_INVITE_EMAIL_CLIENT_FINGERPRINTS', certificate.notificationsFingerprint);
   // The local Expenses client uses this fixture's Groups workload certificate.
   setEnvironment('GROUPS_SCHOOL_EXPENSE_CLIENT_FINGERPRINTS', certificate.groupsFingerprint);
   const membership = await startMembership(0);

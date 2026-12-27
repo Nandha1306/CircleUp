@@ -72,6 +72,9 @@ export type Letter = {
   expiresAt: number;
 };
 
+/** Build the email just before sending; undefined means it must not be sent any more. */
+export type Resolve = (job: Job) => Promise<Letter | undefined>;
+
 /** The email provider interface. */
 export type Mailer = { send(key: string, letter: Letter): Promise<void> };
 
@@ -84,11 +87,13 @@ export function providerKey(kind: Job['kind'], reference: string) {
 /** Send one job and return its new state. */
 export async function deliver(
   job: Job,
-  resolve: (job: Job) => Promise<Letter>,
+  resolve: Resolve,
   mail: Mailer
 ) {
   try {
     const letter = await resolve(job);
+
+    if (!letter) return 'suppressed';
 
     if (!Number.isFinite(letter.expiresAt) || letter.expiresAt <= Date.now()) {
       return 'failed';
@@ -122,15 +127,15 @@ export async function deliver(
 
 // Claim one due receipt without holding a DB connection during network I/O.
 // The attempt number fences late completions after the one-minute lease expires.
-export async function processOne(resolve: (job: Job) => Promise<Letter>, mail: Mailer) {
+export async function processOne(resolve: Resolve, mail: Mailer, kind?: Event['type']) {
   const db = getPool();
 
   const result = await db.query<Job>(`
     UPDATE notification_delivery SET attempts=attempts+1, available_at=now()+interval '1 minute'
     WHERE event_id=(SELECT event_id FROM notification_delivery
-      WHERE state='pending' AND available_at<=now()
+      WHERE state='pending' AND available_at<=now() AND ($1::text IS NULL OR kind=$1)
       ORDER BY available_at,event_id LIMIT 1 FOR UPDATE SKIP LOCKED)
-    RETURNING event_id,kind,reference_id,attempts,member_id,group_id`);
+    RETURNING event_id,kind,reference_id,attempts,member_id,group_id`, [kind ?? null]);
 
   const job = result.rows[0];
 
