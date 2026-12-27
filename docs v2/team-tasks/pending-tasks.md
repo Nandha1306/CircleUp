@@ -65,7 +65,7 @@ video, expenses, photos and polls worked. The newest version has **not** run on 
 
 | # | Task | How to check it | Who | Result |
 |---|---|---|---|---|
-| 8 | Build a new app | Build from the latest `release`. [Build guide](../../learning/mobile/08-android-device-build.md) | Mohan | |
+| 8 | Build a new app | Build from the latest `release`. [Build guide](../../learning/mobile/08-android-device-build.md) | Mohan | PASS for the build: phone (`arm64-v8a`) and emulator debug apps built from `9110cde` on Pavi's laptop. Not installed or tested on a phone |
 | 9 | Location sharing | Test this first, because two people changed this screen. Start, stop, let it run out, and sign out while sharing. In a school class, "Continue in background" must be off | Mohan, Pavi | BLOCKED — no Android device attached; browser fake-location results do not satisfy phone lifecycle acceptance. Android precheck is recorded in the [27 Dec record](../evidence/pavi/pavi-demo-acceptance-2026-12-27.md) |
 | 10 | Incoming call | With the app open, call the phone. It should show the call and vibrate. There is no ringtone sound yet | Mohan | |
 | 11 | Arrival alert | Save a pin, share with an arrival alert, and reach the pin. The other members get a message in their inbox | Pavi | BLOCKED on phone — no Android device attached. Local browser/inbox PASS (sender 0, recipients 1/1, no duplicate); production delivery disabled. Existing CU-127 phone evidence does not cover this flow. See [27 Dec record](../evidence/pavi/pavi-demo-acceptance-2026-12-27.md) |
@@ -127,6 +127,8 @@ is missing, and part 3 says what.
 Do not promise these in the demo. If somebody asks, say "that is planned next".
 **Planned owner** comes from our approved decisions and the full plan. Please
 confirm that you are taking the task before you start.
+
+The proposed steps for each one are in the [build plan](after-demo-build-plan.md).
 
 ### Small gaps in the main features
 
