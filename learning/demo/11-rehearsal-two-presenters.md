@@ -3,7 +3,8 @@
 Previous: [Demo script](10-demo-script.md) · [Index](README.md)
 
 For Pavi and Niviya on 28 December. It uses the same screens as the demo script, split between
-two people. Words in **bold** are the labels on screen. Browsers only: no phone step is included.
+two people. Words in **bold** are the labels on screen. Browsers only: no phone step is included,
+because physical-device testing is assigned to the lead. Use synthetic accounts, photos and positions only.
 
 ## Start (10 minutes before)
 
@@ -65,7 +66,6 @@ Click through sign-in and open one circle before the audience arrives.
 
 ## Do not show
 
-- **Teacher and student location.** Wait for Nandha's written confirmation first. Pavi's
-  [task notes](../../docs%20v2/team-tasks/pavi.md) say teacher tracking needs school-governance approval,
-  while the newer 27 December test list asks us to test it.
+- **Teacher and student location.** It stays out until school-governance approval and authorization
+  are confirmed. See Pavi's [task notes](../../docs%20v2/team-tasks/pavi.md).
 - Phone features, real emails, and anything from pull requests #139 to #148 that is not merged.
