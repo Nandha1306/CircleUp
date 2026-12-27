@@ -303,7 +303,7 @@
                         "null"
                       ],
                       "format": "date-time",
-                      "description": "When Identity recorded that this member turned 18"
+                      "description": "When the notice was created; null if there was none"
                     }
                   }
                 },

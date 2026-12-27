@@ -100,7 +100,7 @@ Probe only schema availability, not event bodies. Migration 003 must exist befor
         SELECT id FROM identity.event_outbox
         WHERE published_at IS NULL AND next_attempt_at <= clock_timestamp()
           AND (lease_until IS NULL OR lease_until <= clock_timestamp())
-        ORDER BY created_at,id LIMIT $1 FOR UPDATE SKIP LOCKED
+        ORDER BY (session_id IS NULL),created_at,id LIMIT $1 FOR UPDATE SKIP LOCKED
       )
       UPDATE identity.event_outbox o SET lease_token=$2,
         lease_until=clock_timestamp()+($3 * interval '1 millisecond'),attempts=attempts+1
@@ -111,7 +111,7 @@ Probe only schema availability, not event bodies. Migration 003 must exist befor
   }
 ```
 
-Validate bounded batch configuration; defaults are ten rows and a 60-second lease. Generate a fencing token for this batch. The CTE selects due unpublished rows whose lease is absent/expired, ordered by creation/ID and locked with SKIP LOCKED. The UPDATE saves token/deadline and increments attempts in the SAME atomic statement; locks end before Valkey I/O. Independent workers get disjoint live claims. If a lease expires during a slow pass, duplicate publication is still possible and safe through receipts; no global ordering is promised for future event types.
+Validate bounded batch configuration; defaults are ten rows and a 60-second lease. Generate a fencing token for this batch. The CTE selects due unpublished rows whose lease is absent/expired, ordered and locked with SKIP LOCKED. `session_id IS NULL` is false for a sign-out and true for a birthday event ([lesson 19](19-turning-18.md)). PostgreSQL sorts false before true, so sign-outs always go first, then older rows before newer ones. The UPDATE saves token/deadline and increments attempts in the SAME atomic statement; locks end before Valkey I/O. Independent workers get disjoint live claims. If a lease expires during a slow pass, duplicate publication is still possible and safe through receipts; no global ordering is promised for future event types.
 
 ### published
 

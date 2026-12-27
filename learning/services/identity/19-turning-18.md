@@ -104,10 +104,14 @@ Its time is close to the birthday, so treat the stream as private, as before.
    **baseline**. Their `event_id` is empty and they get no message. It includes members whose
    birthday is the day of the deployment.
 3. `event_outbox.session_id` may now be empty, because this event is not about a login. A `CHECK`
-   still requires it for every other type of event.
+   still requires it for every other type of event. It uses `IS NOT DISTINCT FROM` instead of `=`:
+   with a missing type, `=` gives `NULL`, and a `CHECK` accepts `NULL`.
 
 The row is deleted with the account (`ON DELETE CASCADE`). "Download my data" shows its time as
-`adultNoticeAt`.
+`adultNoticeAt`. Baseline members got no notice, so for them it is `null`.
+
+Birthday events wait in the same table as sign-out events. The publisher takes sign-outs first, so
+many birthdays on one day cannot delay a sign-out.
 
 ## 5. The inbox row
 
@@ -168,7 +172,7 @@ CU059_TEST_URL=postgres://.../DB ACTIVITY_TEST_VALKEY_URL=redis://127.0.0.1:6379
 pnpm exec vitest run tests/adult-notice-db.test.ts
 ```
 
-Expected: 10 and 5 tests pass. Without the variables they are skipped.
+Expected: 11 and 5 tests pass. Without the variables they are skipped.
 
 **No message?** Look in `identity.adult_notices`:
 
@@ -180,6 +184,9 @@ Expected: 10 and 5 tests pass. Without the variables they are skipped.
 
 ## Limits
 
+- If the publisher or the Notifications worker is down for more than 7 days, a notice written before
+  the member asked for deletion can still arrive after their data is erased. It would leave one
+  inbox row with only the old user id and the fixed text.
 - Nobody has checked the message by hand on the web or on a phone.
 - Changing one parent for another is not built. Its rules are not decided.
 

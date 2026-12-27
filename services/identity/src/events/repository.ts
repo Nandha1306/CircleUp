@@ -49,7 +49,10 @@ export class OutboxRepository {
     await this.pool.query('SELECT id FROM identity.event_outbox LIMIT 0');
   }
 
-  /** Claim one bounded batch atomically; no database lock remains during network publication. */
+  /**
+   * Claim one bounded batch atomically; no database lock remains during network publication.
+   * Sign-outs (rows with a session) go first, so many birthday events cannot delay them.
+   */
   async claim(limit = 10, leaseMs = 60_000): Promise<OutboxClaim[]> {
     if (!Number.isInteger(limit) || limit < 1 || limit > 100 || leaseMs < 1000) {
       throw new Error('Invalid outbox claim configuration');
@@ -63,7 +66,7 @@ export class OutboxRepository {
         SELECT id FROM identity.event_outbox
         WHERE published_at IS NULL AND next_attempt_at <= clock_timestamp()
           AND (lease_until IS NULL OR lease_until <= clock_timestamp())
-        ORDER BY created_at,id LIMIT $1 FOR UPDATE SKIP LOCKED
+        ORDER BY (session_id IS NULL),created_at,id LIMIT $1 FOR UPDATE SKIP LOCKED
       )
       UPDATE identity.event_outbox o SET lease_token=$2,
         lease_until=clock_timestamp()+($3 * interval '1 millisecond'),attempts=attempts+1

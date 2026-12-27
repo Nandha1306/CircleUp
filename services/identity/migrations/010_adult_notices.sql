@@ -17,4 +17,5 @@ WHERE a.date_of_birth <= (now() AT TIME ZONE 'UTC')::date - interval '18 years'
 ALTER TABLE identity.event_outbox
   ALTER COLUMN session_id DROP NOT NULL,
   ADD CONSTRAINT event_outbox_session_required
-    CHECK (session_id IS NOT NULL OR payload->>'type' = 'member.became_adult');
+    -- "=" would give NULL for a payload without a type, and a CHECK accepts NULL.
+    CHECK (session_id IS NOT NULL OR payload->>'type' IS NOT DISTINCT FROM 'member.became_adult');

@@ -4,7 +4,7 @@ import pg from 'pg';
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
 import { AccountDeletions } from '../services/identity/src/deletions.js';
 import { OutboxPublisher } from '../services/identity/src/events/publisher.js';
-import { OutboxRepository } from '../services/identity/src/events/repository.js';
+import { OutboxRepository, enqueueRevocation } from '../services/identity/src/events/repository.js';
 import { memberExport } from '../services/identity/src/export.js';
 import { GuardianRepository } from '../services/identity/src/guardians/repository.js';
 import { GuardianService } from '../services/identity/src/guardians/service.js';
@@ -220,6 +220,8 @@ describe.skipIf(process.env.IDENTITY_DB_TEST !== '1')('you are now 18 job', () =
     expect((await memberExport(db, id)).adultNoticeAt).toBeNull();
     await announceNewAdults(db, at('2026-03-10T09:00:00Z'));
     expect((await memberExport(db, id)).adultNoticeAt).toBe('2026-03-10T09:00:00.000Z');
+    // A baseline member never got a notice.
+    expect((await memberExport(db, early.already)).adultNoticeAt).toBeNull();
 
     await db.query('DELETE FROM identity.accounts WHERE id=$1', [id]);
     const left = await db.query('SELECT 1 FROM identity.adult_notices WHERE account_id=$1', [id]);
@@ -239,9 +241,32 @@ describe.skipIf(process.env.IDENTITY_DB_TEST !== '1')('you are now 18 job', () =
 
     while (await publisher.tick());
     expect(sent.filter(event => event.subject === id)).toHaveLength(1);
-    await expect(db.query(
-      `INSERT INTO identity.event_outbox(id,payload) VALUES($1,'{"type":"account.revoked"}')`,
-      [randomUUID()],
-    )).rejects.toThrow('event_outbox_session_required');
+    for (const payload of [{ type: 'account.revoked' }, {}, { type: null }]) {
+      await expect(db.query(
+        'INSERT INTO identity.event_outbox(id,payload) VALUES($1,$2)', [randomUUID(), payload],
+      )).rejects.toThrow('event_outbox_session_required');
+    }
+  });
+
+  it('lets a sign-out pass many birthday events that were queued earlier', async () => {
+    for (let count = 0; count < 25; count++) await teen('2008-03-10');
+    expect(await announceNewAdults(db, at('2026-03-10T09:00:00Z'))).toBe(25);
+
+    const signOut = randomUUID();
+    const sessionId = randomUUID();
+    const client = await db.connect();
+    try {
+      await enqueueRevocation(client, {
+        id: signOut, type: 'account.revoked', version: 1, source: 'identity',
+        occurredAt: new Date().toISOString(), subject: parent, requestId: 'test',
+        data: { userId: parent, sessionId },
+      });
+    } finally {
+      client.release();
+    }
+
+    const claims = await new OutboxRepository(db).claim();
+    expect(claims).toHaveLength(10);
+    expect(claims.map(claim => claim.id)).toContain(signOut);
   });
 });

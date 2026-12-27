@@ -18,7 +18,7 @@ export async function announceNewAdults(
   try {
     await client.query('BEGIN');
 
-    // A member who asked for deletion is skipped, so no notice arrives after their data is erased.
+    // Skip a member who asked for deletion: the 7-day wait leaves time to deliver events already queued.
     const { rows: candidates } = await client.query<{ id: string; dateOfBirth: string }>(
       `SELECT a.id, a.date_of_birth::text AS "dateOfBirth"
        FROM identity.accounts a
