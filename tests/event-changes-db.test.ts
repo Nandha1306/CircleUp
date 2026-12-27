@@ -187,7 +187,7 @@ describe.skipIf(!url)('editing and cancelling events on PostgreSQL', () => {
     expect((await cancel(organizer)).status).toBe(200);
   });
 
-  it('keeps answers, moves unsent reminders and leaves sent ones alone when the time changes', async () => {
+  it('keeps answers and moves every reminder, sent or not, when the time changes', async () => {
     await call(member, 'PUT', `/${eventId}/rsvp`, { choice: 'yes' });
     expect(await reminders()).toEqual([[60, before(start, 60), false], [15, before(start, 15), false]]);
 
@@ -200,18 +200,89 @@ describe.skipIf(!url)('editing and cancelling events on PostgreSQL', () => {
     const moved = await edit(organizer, { startsAt: later.toISOString(), reminderMinutes: [60, 15, 0] });
     expect(moved.body.rsvpCounts).toEqual({ yes: 1, no: 0, maybe: 0 });
     expect(await reminders()).toEqual([
-      [60, before(start, 60), true], [15, before(later, 15), false], [0, later.toISOString(), false],
+      [60, before(later, 60), false], [15, before(later, 15), false], [0, later.toISOString(), false],
     ]);
 
     // The message for the old time may still be waiting in the outbox or Valkey.
     expect(await outbox.canDeliverReminder(sent, halfHourBefore)).toBe(false);
 
     // The new reminders still go out at the new time.
-    const due = new Date(before(later, 15));
     expect(await outbox.scheduleReminders(new Date(before(start, 15)))).toBe(0);
+    for (const minutes of [60, 15]) {
+      const due = new Date(before(later, minutes));
+      expect(await outbox.scheduleReminders(due)).toBe(1);
+      expect(await outbox.canDeliverReminder(await newestReminder(), due)).toBe(true);
+    }
+  });
+
+  /** Replace the test event with one whose only reminder, an hour before, was just sent. */
+  async function sentReminder(outbox: EventAnnouncementOutbox) {
+    const soon = new Date(Date.now() + 50 * 60_000);
+    const created = await call(organizer, 'POST', '', {
+      ...details, startsAt: soon.toISOString(), reminderMinutes: [60],
+    });
+    eventId = String(created.body.id);
+    expect(await outbox.scheduleReminders()).toBe(1);
+
+    return { soon, sent: await newestReminder() };
+  }
+
+  it('reminds again when an event is postponed after its only reminder was sent', async () => {
+    const outbox = new EventAnnouncementOutbox(db);
+    const { soon, sent } = await sentReminder(outbox);
+    const nextWeek = new Date(soon.getTime() + 7 * 24 * hour);
+
+    await edit(organizer, { startsAt: nextWeek.toISOString(), reminderMinutes: [60] });
+    expect(await reminders()).toEqual([[60, before(nextWeek, 60), false]]);
+    expect(await outbox.canDeliverReminder(sent)).toBe(false);
+    expect(await outbox.scheduleReminders()).toBe(0);
+
+    const due = new Date(before(nextWeek, 60));
     expect(await outbox.scheduleReminders(due)).toBe(1);
+
+    // Notifications skips an occurrence it has already seen, so this one must be new.
     const next = await newestReminder();
+    expect(next.occurrenceId).not.toBe(sent.occurrenceId);
     expect(await outbox.canDeliverReminder(next, due)).toBe(true);
+    expect(await outbox.canDeliverReminder(sent, due)).toBe(false);
+  });
+
+  it('does not repeat a sent reminder after a small shift', async () => {
+    const outbox = new EventAnnouncementOutbox(db);
+    const { soon } = await sentReminder(outbox);
+    const shifted = new Date(soon.getTime() + 5 * 60_000);
+
+    await edit(organizer, { startsAt: shifted.toISOString(), reminderMinutes: [60] });
+    expect(await reminders()).toEqual([[60, before(soon, 60), true]]);
+    expect(await outbox.scheduleReminders()).toBe(0);
+
+    // The kept row must not block a reminder if the event is postponed later.
+    await edit(organizer, { startsAt: later.toISOString(), reminderMinutes: [60] }, 2);
+    expect(await reminders()).toEqual([[60, before(later, 60), false]]);
+  });
+
+  it('saves quick edits but sends one notice per minute, and always tells about a cancellation', async () => {
+    await edit(organizer, { title: 'Lunch' });
+    expect(await edit(owner, { title: 'Dinner' }, 2)).toMatchObject({
+      status: 200, body: { version: 3, details: { title: 'Dinner' } },
+    });
+    expect(await queued()).toEqual(['event.updated']);
+
+    // Another event in the same circle has its own minute.
+    const first = eventId;
+    eventId = String((await call(organizer, 'POST', '', details)).body.id);
+    await edit(organizer, { title: 'Other' });
+    expect(await queued()).toEqual(['event.updated']);
+    eventId = first;
+
+    // Age the notice instead of waiting for a minute.
+    await db.query(
+      `UPDATE event_announce_outbox SET created_at=now()-interval '61 seconds'
+       WHERE payload->'data'->>'eventId'=$1`, [eventId],
+    );
+    await edit(organizer, { title: 'Supper' }, 3);
+    await cancel(organizer);
+    expect(await queued()).toEqual(['event.updated', 'event.updated', 'event.cancelled']);
   });
 
   it('drops an already queued reminder that the edit removed, without touching the rest', async () => {

@@ -78,22 +78,47 @@ if (timeChanged || remindersChanged) {
     [eventId],
   );
 
+  if (timeChanged) {
+    await client.query(
+      `DELETE FROM event_reminder_schedule s USING events e
+       WHERE e.id=$1 AND s.event_id=e.id AND s.transferred_at IS NOT NULL
+         AND e.starts_at - s.reminder_minutes * interval '1 minute' > statement_timestamp()`,
+      [eventId],
+    );
+  }
+
   await saveReminders(client, eventId);
 }
 ```
 
-`transferred_at` is empty until the worker hands a reminder over. Rows still waiting are removed and made again. A row that was handed over stays, and `ON CONFLICT DO NOTHING` in `saveReminders` stops a second one with the same offset.
+`transferred_at` is empty until the worker hands a reminder over. Rows still waiting are always removed and made again.
+
+A sent row is removed only when the time changed and its new moment is still ahead. `USING events e` lets the DELETE read the new start from the other table, and `statement_timestamp()` is the database's time now. The new row gets its own `occurrence_id`, so Notifications does not mistake it for the one it already delivered.
+
+If the row stays, `ON CONFLICT DO NOTHING` in `saveReminders` stops a second one with the same offset.
 
 Ana's picnic starts at 06:30 UTC with reminders 60 and 15 minutes before. At 05:30 the first one goes out. At 05:40 she moves the picnic to 08:30:
 
 | Offset | Before | After |
 | --- | --- | --- |
-| 60 | sent at 05:30 | unchanged, not sent again |
+| 60 | sent at 05:30 | sent again at 07:30 |
 | 15 | waiting for 06:15 | waiting for 08:15 |
+
+Now suppose she moves it by five minutes only, to 06:35. The 60-minute reminder would belong at 05:35, which has passed. It is not sent again, because members had it minutes ago. The 15-minute one moves to 06:20.
 
 A handed-over message can still be waiting in Valkey. [Lesson 02](02-reminders.md#when-the-event-moves-or-is-cancelled) shows the check that stops it.
 
 Ben's yes stays after a move. The notice tells him to look again, and he can change his answer.
+
+## Many edits, one notice
+
+Ana may fix the title, then the place, then the title again. Each edit is saved, but the event queues at most one `event.updated` notice per minute.
+
+```ts
+return (await recentlyNotified(client, groupId, eventId)) ? undefined : 'event.updated';
+```
+
+`recentlyNotified` takes the same circle lock as announcements and looks for a notice of this event from the last 60 seconds. [Migration 009](../../services/events/migrations/009_event_update_notices.sql) adds an index for that search. Skipping is safe because the notice carries no details: whoever opens the event sees the newest version. A cancellation is never skipped.
 
 ## Cancelling keeps the event
 
@@ -107,9 +132,11 @@ Cancelling works while an admin has events turned off. Members should always be 
 
 ## The form on web and mobile
 
-Both apps use [screen.ts](../../packages/events-ui/screen.ts). **Edit event** fills the same form that creates events. Three details need care.
+Both apps use [screen.ts](../../packages/events-ui/screen.ts). **Edit event** fills the same form that creates events. Four details need care.
 
 **The event's own time zone.** If Ana travels to London, her picnic is still at 12:00 in Kolkata. `zonedFields` in [winner.ts](../../packages/events-ui/winner.ts) reads the instant in the event's zone, and `zonedStart` turns it back.
+
+**An unknown zone.** An older phone may not know every zone the server accepts. `eventDraft` then throws an error, so `editEvent` catches it and shows a message instead of opening the form.
 
 **An untouched time.** The form shows minutes only. An event saved through the API at 12:00:15 would lose its seconds, and everybody would hear about a "new" time.
 
@@ -127,9 +154,10 @@ On a conflict the form stays open with what Ana typed. Closing it loads the late
 
 ## Limits
 
-- An offset that was already sent is not sent again, even if the event moves to next week. The update notice is the only reminder then. To change this, let the schedule hold one row per offset *and* start time, and agree on it first.
+- A shift made just before a sent reminder's new moment repeats it soon. Moving the picnic by five minutes at 05:32 sends the 60-minute reminder again at 05:35.
+- After a small shift, a sent reminder still waiting in Valkey for the old time is dropped and not replaced. The update notice is all those members get for that offset.
 - A cancelled event cannot be restored. Create a new one. An event made from a poll keeps its link, so the poll cannot create a second event.
-- Edits have no limit per minute. Announcements have five.
+- A second edit within a minute sends no notice, so somebody who read the first one at once may miss it. Edits do not use up the five announcements.
 - The reminder check runs just before the inbox rows are saved. A change in that very short moment can still let one old reminder through.
 - A call that is already running continues when the event is cancelled.
 - The notice says that something changed, not what.
@@ -145,12 +173,13 @@ pnpm exec vitest run tests/event-changes-db.test.ts tests/announcement-inbox.tes
 pnpm exec vitest run tests/event-edit-ui.test.ts tests/event-web-screen.test.ts tests/events-ui.test.ts
 ```
 
-The first line covers permission, conflicts, retries, reminders, cancelling and the inbox rows. The second covers the form and the buttons with a pretend server. The phone screen shares the same logic; it was type-checked, not run on a phone.
+The first line covers permission, conflicts, retries, reminders, the notice limit, cancelling and the inbox rows. The second covers the form and the buttons with a pretend server. The phone screen shares the same logic; it was type-checked, not run on a phone.
 
 | Problem | Look at |
 | --- | --- |
 | Every edit gives 400 | `reminderMinutes` and `version` are required, and `sourcePollId` is not accepted |
 | `/readyz` says not ready after an upgrade | Migration 008 was not applied |
+| A second edit sent no notice | The first notice is less than a minute old |
 | The event changed but no inbox row came | The announcement worker, then whether that member muted the circle |
 
 **Exercise:** the picnic has reminders 60 and 15. The first was sent. Ana edits only the title. Which rows change?

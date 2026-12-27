@@ -121,7 +121,7 @@ function offsets(minutes: number[]) {
   return [...new Set(minutes)].sort((a, b) => a - b).join();
 }
 
-/** Save one row per reminder offset. An offset that was already sent keeps its old row. */
+/** Save one row per reminder offset. An offset that still has a sent row is not added again. */
 async function saveReminders(client: PoolClient, eventId: string) {
   await client.query(
     `INSERT INTO event_reminder_schedule(event_id,reminder_minutes,group_id,due_at)
@@ -159,6 +159,24 @@ async function queueNotice(
     'INSERT INTO event_announce_outbox(id,payload,created_at) VALUES($1,$2,statement_timestamp())',
     [id, payload],
   );
+}
+
+/** Whether this event already queued an edit notice in the last minute. */
+async function recentlyNotified(client: PoolClient, groupId: string, eventId: string) {
+  // The same lock as announcements, so notices for one circle are counted one at a time.
+  await client.query('SELECT pg_advisory_xact_lock(59,hashtext($1))', [groupId.toLowerCase()]);
+
+  const recent = await client.query<{ found: boolean }>(
+    `SELECT EXISTS (
+       SELECT 1 FROM event_announce_outbox
+       WHERE payload->>'type'='event.updated'
+         AND payload->'data'->>'eventId'=$1
+         AND created_at > statement_timestamp()-interval '1 minute'
+     ) AS found`,
+    [eventId.toLowerCase()],
+  );
+
+  return recent.rows[0].found;
 }
 
 /** All SQL for events and RSVPs. */
@@ -388,10 +406,21 @@ export class EventRepository {
           [eventId],
         );
 
+        if (timeChanged) {
+          // A sent reminder was about the old time, so a postponed event needs a new one. If its
+          // new moment has already passed, as after a five-minute shift, members just had it.
+          await client.query(
+            `DELETE FROM event_reminder_schedule s USING events e
+             WHERE e.id=$1 AND s.event_id=e.id AND s.transferred_at IS NOT NULL
+               AND e.starts_at - s.reminder_minutes * interval '1 minute' > statement_timestamp()`,
+            [eventId],
+          );
+        }
+
         await saveReminders(client, eventId);
       }
 
-      return 'event.updated';
+      return (await recentlyNotified(client, groupId, eventId)) ? undefined : 'event.updated';
     });
   }
 

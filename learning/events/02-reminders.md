@@ -81,8 +81,10 @@ AND s.due_at = e.starts_at - s.reminder_minutes * interval '1 minute'
 ```
 
 `ANY` asks whether the array still contains this offset. The last line repeats the
-calculation used when the row was saved. If a picnic moves from 06:30 to 08:30 UTC,
-the old row says 05:30 but the sum now gives 07:30. They differ, so nobody gets it.
+calculation used when the row was saved. If a picnic moves from 06:30 to 06:35 UTC
+after its one-hour reminder was sent, the old row says 05:30 but the sum now gives
+05:35. They differ, so a message still waiting is dropped. After a longer move the old
+row is gone and a new row has a new `occurrence_id`, so the old message finds no row.
 
 ## One delivery per offset
 
