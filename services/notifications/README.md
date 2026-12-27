@@ -784,6 +784,10 @@ Required environment variables:
 - `GROUPS_MEMBERSHIP_ADDRESS` — Groups gRPC `host:port`
 - `GROUPS_MEMBERSHIP_TLS_DIR` — directory containing `ca.pem`, `cert.pem`, and `key.pem`
 
+Members who muted the circle in `notification_preferences.muted_group_ids` get no
+closed-poll row. The closure receipt is still saved, so unmuting later does not
+produce a late notice.
+
 The worker uses mutual TLS to call `MembershipService.ListEligibleGroupMembers`
 with `include_forming: true`, so the Notifications client certificate SHA-256
 fingerprint must be allowlisted in Groups via

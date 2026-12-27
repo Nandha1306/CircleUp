@@ -94,6 +94,7 @@ jobs:
           node --input-type=module -e "import pg from 'pg'; const client = new pg.Client({database: 'postgres'}); await client.connect(); await client.query('CREATE DATABASE circleup_media'); await client.end();"
           node --import tsx scripts/media.ts migrate
           node --import tsx scripts/media-db-tests.ts
+          pnpm exec vitest run tests/media-folder-client-db.test.ts --maxWorkers=1
   # Real PostgreSQL acceptance is separate because ordinary unit tests deliberately skip this suite.
   identity-db:
     runs-on: ubuntu-latest
@@ -125,6 +126,8 @@ jobs:
       - run: pnpm install --frozen-lockfile
       - name: Verify registration, sessions, HTTPS cookies and private eligibility
         run: pnpm exec vitest run tests/identity-registration-db.test.ts tests/identity-sessions-db.test.ts tests/identity-policies-db.test.ts tests/identity-guardians-db.test.ts tests/identity-teachers-db.test.ts
+      - name: Admin user management
+        run: pnpm exec vitest run tests/admin-users-db.test.ts --maxWorkers=1
   event-delivery:
     runs-on: ubuntu-latest
     timeout-minutes: 15
@@ -233,6 +236,57 @@ jobs:
         env:
           ARRIVAL_LIVE_DATABASE_URL: postgres://event_test:local-events-only@127.0.0.1:5432/circleup_inbox
         run: pnpm exec vitest run tests/arrival-live.test.ts --maxWorkers=1
+      - name: Poll voting, closing and live feed
+        env:
+          EVENTS_DB_TEST: '1'
+          EVENTS_TEST_URL: postgres://event_test:local-events-only@127.0.0.1:5432/circleup_polls
+          POLL_EVENTS_VALKEY_URL: redis://127.0.0.1:6379/7
+        run: |
+          node -e "const {Pool}=require('pg');const p=new Pool({connectionString:process.env.IDENTITY_DATABASE_URL});p.query('CREATE DATABASE circleup_polls').catch(()=>{process.exitCode=1}).finally(()=>p.end())"
+          pnpm exec vitest run services/events/src/polls.test.ts tests/polls-feed-integration.test.ts --maxWorkers=1
+      - name: Announcement and closed-poll inbox
+        env:
+          CU059_TEST_URL: postgres://event_test:local-events-only@127.0.0.1:5432/circleup_notices
+        run: |
+          node -e "const {Pool}=require('pg');const p=new Pool({connectionString:process.env.IDENTITY_DATABASE_URL});p.query('CREATE DATABASE circleup_notices').catch(()=>{process.exitCode=1}).finally(()=>p.end())"
+          pnpm exec vitest run tests/announcement-inbox.test.ts tests/poll-inbox-db.test.ts --maxWorkers=1
+      - name: Account deletion across services
+        env:
+          # The test creates and drops one database per service through this connection.
+          ERASURE_TEST_URL: postgres://event_test:local-events-only@127.0.0.1:5432/circleup_erasure
+        run: |
+          node -e "const {Pool}=require('pg');const p=new Pool({connectionString:process.env.IDENTITY_DATABASE_URL});p.query('CREATE DATABASE circleup_erasure').catch(()=>{process.exitCode=1}).finally(()=>p.end())"
+          pnpm exec vitest run tests/account-deletion-db.test.ts --maxWorkers=1
+      - name: Member export across services
+        env:
+          # The test creates and drops one database per service through this connection.
+          EXPORT_TEST_URL: postgres://event_test:local-events-only@127.0.0.1:5432/circleup_export
+        run: |
+          node -e "const {Pool}=require('pg');const p=new Pool({connectionString:process.env.IDENTITY_DATABASE_URL});p.query('CREATE DATABASE circleup_export').catch(()=>{process.exitCode=1}).finally(()=>p.end())"
+          pnpm exec vitest run tests/member-export-db.test.ts --maxWorkers=1
+      - name: Admin circle management
+        env:
+          GROUPS_DB_TEST: '1'
+          GROUPS_DATABASE_NAME: circleup_admin_groups
+          DATABASE_URL: postgres://event_test:local-events-only@127.0.0.1:5432/circleup_admin_groups
+        run: |
+          node -e "const {Pool}=require('pg');const p=new Pool({connectionString:process.env.IDENTITY_DATABASE_URL});p.query('CREATE DATABASE circleup_admin_groups').catch(()=>{process.exitCode=1}).finally(()=>p.end())"
+          node --import tsx packages/events/domain-cli.ts groups
+          pnpm exec vitest run tests/admin-groups-db.test.ts --maxWorkers=1
+      - name: Arrival inbox insert rules
+        run: |
+          # The test refuses any database without this unique disposable name.
+          export ARRIVAL_READINESS_DATABASE="arrival_readiness_$(openssl rand -hex 16)"
+          export ARRIVAL_READINESS_DATABASE_URL="postgres://event_test:local-events-only@127.0.0.1:5432/$ARRIVAL_READINESS_DATABASE"
+          node -e "const {Pool}=require('pg');const p=new Pool({connectionString:process.env.IDENTITY_DATABASE_URL});p.query('CREATE DATABASE '+process.env.ARRIVAL_READINESS_DATABASE).catch(()=>{process.exitCode=1}).finally(()=>p.end())"
+          pnpm exec vitest run tests/arrival-inbox-readiness.test.ts --maxWorkers=1
+      - name: Arrival validity check over mTLS
+        run: |
+          # The test refuses any database without this unique disposable name.
+          export ARRIVAL_READINESS_DATABASE="arrival_readiness_$(openssl rand -hex 16)"
+          export ARRIVAL_READINESS_DATABASE_URL="postgres://event_test:local-events-only@127.0.0.1:5432/$ARRIVAL_READINESS_DATABASE"
+          node -e "const {Pool}=require('pg');const p=new Pool({connectionString:process.env.IDENTITY_DATABASE_URL});p.query('CREATE DATABASE '+process.env.ARRIVAL_READINESS_DATABASE).catch(()=>{process.exitCode=1}).finally(()=>p.end())"
+          pnpm exec vitest run tests/location-arrival-validity-readiness.test.ts --maxWorkers=1
       - name: Prove APISIX HTTPS and WSS against actual mTLS providers
         env:
           A05_FULL_TEST: '1'
