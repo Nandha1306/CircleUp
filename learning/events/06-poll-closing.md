@@ -106,8 +106,8 @@ stores a deduplicated snapshot invalidation. Clients can fetch the authorized
 poll again. The standalone Notifications poll inbox worker consumes the same
 event through a dedicated Valkey consumer group (`notifications-poll-inbox-v1`),
 resolves current active members through Pavi's authenticated mTLS RPC with
-`include_forming: true`, excludes `closedBy` on manual close, and stores one
-inbox row per recipient atomically. See
+`include_forming: true`, excludes `closedBy` on manual close and members who
+muted the circle, and stores one inbox row per recipient atomically. See
 [Notifications lesson 05](../notifications/05-poll-inbox.md) for details.
 There is no tie selection, reopening, email or push delivery.
 
