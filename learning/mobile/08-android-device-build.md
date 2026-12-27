@@ -24,7 +24,11 @@ The script changes environment variables only while it runs, then restores them 
 & .\gradlew.bat :app:assembleDebug "-PreactNativeArchitectures=$Architecture" --max-workers=1 --no-daemon
 ```
 
-`&` runs the command from PowerShell. The architecture property limits compilation to the selected ABI. `--max-workers=1` bounds local build concurrency. The full script also sets a 1536 MB Java heap, 384 MB metaspace and two active processors, and compiles Kotlin in-process to avoid a second compiler daemon. The first native attempt ran out of native Java memory while a local browser/gateway run was active; those services were stopped before the reduced-memory retry. A debug build uses Android debug signing and requires Metro to serve JavaScript; it is not a standalone release build for final splash acceptance. See [Expo local development](https://docs.expo.dev/guides/local-app-development/) for the native build/Metro distinction.
+`&` runs the command from PowerShell. The architecture property limits compilation to the selected ABI. `--max-workers=1` bounds local build concurrency. The full script also sets a 1536 MB Java heap, 1024 MB metaspace (384 MB ran out on 27 December in a build with two workers) and two active processors, and compiles Kotlin in-process to avoid a second compiler daemon. The first native attempt ran out of native Java memory while a local browser/gateway run was active; those services were stopped before the reduced-memory retry. A debug build uses Android debug signing and requires Metro to serve JavaScript; it is not a standalone release build for final splash acceptance. See [Expo local development](https://docs.expo.dev/guides/local-app-development/) for the native build/Metro distinction.
+
+The script runs in Windows PowerShell 5, which stops when a program's error output is redirected, and `java -version` prints its normal answer there. `Invoke-Program` turns that rule off for one command, and the script checks the exit code instead.
+
+Build from a short folder with only English letters, such as `D:\cu-apk`. On 27 December both `x86_64` (emulator) and `arm64-v8a` (phone) debug builds passed there from release `9110cde`. Neither was installed or tested.
 
 ## Phone connection and gateway
 
