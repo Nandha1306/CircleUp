@@ -36,6 +36,14 @@ export interface RingerOptions {
 const MAX_CIRCLES = 32;
 const RECHECK_MS = 30_000;
 
+/** The ringers running in this app; there is one while a member is signed in. */
+const running = new Set<Ringer>();
+
+/** Look for new circles now, so a call in a circle that just became active rings at once. */
+export function circlesChanged(): void {
+  for (const ringer of running) void ringer.check();
+}
+
 /** Watch every circle of one member and report the calls that should ring. */
 export class Ringer {
   private circles = new Map<string, Circle>();
@@ -46,6 +54,7 @@ export class Ringer {
   private readonly stop = new AbortController();
   private feed?: RingFeed;
   private checking = false;
+  private checkAgain = false;
   private recheck?: ReturnType<typeof setInterval>;
   private silence?: ReturnType<typeof setTimeout>;
 
@@ -54,6 +63,7 @@ export class Ringer {
 
   /** Begin watching, and look for new circles from time to time. */
   start(): void {
+    running.add(this);
     void this.check();
 
     this.recheck = setInterval(() => {
@@ -63,7 +73,13 @@ export class Ringer {
 
   /** Compare the circle list with what we watch, and repeat reads that failed. */
   async check(): Promise<void> {
-    if (this.checking || this.stop.signal.aborted) return;
+    if (this.stop.signal.aborted) return;
+
+    // The list being read now may be older than the change, so read it once more afterwards.
+    if (this.checking) {
+      this.checkAgain = true;
+      return;
+    }
 
     this.checking = true;
 
@@ -96,6 +112,11 @@ export class Ringer {
       // The next check tries again.
     } finally {
       this.checking = false;
+    }
+
+    if (this.checkAgain) {
+      this.checkAgain = false;
+      await this.check();
     }
   }
 
@@ -172,6 +193,7 @@ export class Ringer {
 
   /** Release the connection and the timers. */
   close(): void {
+    running.delete(this);
     this.stop.abort();
     clearInterval(this.recheck);
     clearTimeout(this.silence);

@@ -82,6 +82,31 @@ call". `endIfEmpty` counts its rows, so a decline there could end a live call.
 **one** live-update connection for up to 32 circles and keeps the latest call of
 each. Every 30 seconds it checks for new circles.
 
+It also checks at once when the circles screen sees the list of active circles change.
+Before, a call made just after a circle became active could be missed for up to 30
+seconds. [Groups.tsx](../../../packages/groups-ui/Groups.tsx) now reports the change:
+
+```ts
+useEffect(() => {
+  if (activeIds) circlesChanged?.();
+}, [activeIds, circlesChanged]);
+```
+
+`activeIds` is one text with all active circle ids, such as `"a,b"`. React runs the
+effect only when that text changes. `?.()` calls the function only if the app passed one.
+
+```ts
+if (this.checking) {
+  this.checkAgain = true;
+  return;
+}
+```
+
+A change can arrive while an older list is still being read. The ringer then remembers
+to read the list once more, so the new circle is not lost.
+
+A member who is on another page still waits for the 30-second check.
+
 ```ts
 } catch (error) {
   const refused = error instanceof CallError && [403, 404].includes(error.status);

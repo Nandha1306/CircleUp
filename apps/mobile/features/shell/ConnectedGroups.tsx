@@ -2,6 +2,7 @@ import React, { useEffect, useMemo, useState } from 'react';
 import { Text } from 'react-native';
 import { GroupEvents } from '../GroupEvents';
 import { GroupPolls } from '../GroupPolls';
+import { circlesChanged } from '../../../../packages/calls-ui/ringer';
 import { Groups } from '../../../../packages/groups-ui/Groups';
 import { Family } from '../../../../packages/groups-ui/Family';
 import { Classes } from '../../../../packages/groups-ui/Classes';
@@ -71,6 +72,7 @@ export function ConnectedGroups({
       Calls={GroupCalls}
       openGroup={openGroup}
       openUrl={openUrl}
+      circlesChanged={circlesChanged}
       reportOrigin={origin}
       origin={origin}
       webOrigin={process.env.EXPO_PUBLIC_WEB_ORIGIN}
