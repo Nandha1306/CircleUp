@@ -4,7 +4,12 @@ Previous: [Terms](09-terms.md) · [Index](README.md)
 
 Rehearse this twice, word for word. Words in **bold** are the labels on screen.
 
-> **Nothing here has been hand-tested yet.** The steps were written by reading the code. Fix this page wherever a rehearsal shows something different.
+> **Browser-only acceptance:** two fresh four-account automated Chrome rehearsals
+> passed on 27 Dec (R2 and R3, 16 rows each). The existing teacher class privacy
+> walkthrough passed in both. This is synthetic browser evidence, not Android,
+> physical-device, speaker or microphone acceptance. The Android precheck found
+> no attached device; phone tasks remain blocked. See the
+> [27 Dec evidence record](<../../docs v2/evidence/pavi/pavi-demo-acceptance-2026-12-27.md>).
 
 Presenter names are suggestions until the team agrees.
 
@@ -18,12 +23,19 @@ Presenter names are suggestions until the team agrees.
 | Admin window | http://localhost:5174 in a fourth profile |
 | Demo accounts | `nandha.demo@example.test` (also the admin), `pavi.demo@example.test`, `mohan.demo@example.test` |
 | Fourth person (Niviya) | `niviya.demo@example.test`, a new account made in step 1 |
-| A photo on the computer | JPEG, PNG or WebP, up to 12 MiB |
+| A photo on the computer | JPEG, PNG or WebP, smaller than 9 MB (the limit is 10,000,000 bytes) |
 | Phone (extra) | Build and connect it with the [Android guide](../mobile/08-android-device-build.md#phone-connection-and-gateway). If it fails, use browsers only |
 
 **Member sign-in:** type **Email** → **Request code** → read the code on the dashboard → **Verification code** → **Verify and sign in**. A new account also needs **Display name**, **Date of birth (YYYY-MM-DD)** and **Country code** (`IN`).
 
 **Admin sign-in:** **Email** → **Request email code** → **Verify** → type the authenticator code from the dashboard → **Verify**.
+
+**Learned in the 27 December runs:**
+
+- One email can request a code about once every 60 seconds. `nandha.demo@example.test` is both a member and the admin, so sign in to one, wait a minute, then sign in to the other.
+- After a circle becomes active, wait 30 seconds before the first call. The app looks for new circles every 30 seconds, so the **Answer** bar can miss an earlier call. **Join** in the **Calls** section works at once.
+- End calls with **End for everyone** or **Hang up**. If a browser is closed instead, the circle can stay busy for about a minute.
+- To show browser notices, press **Turn on notifications in this browser** a few minutes early. The first time can take more than 30 seconds.
 
 ## The demo
 
