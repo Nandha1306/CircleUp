@@ -60,18 +60,21 @@ function authorize(request: FastifyRequest, scope: Scope): string {
 /** Turn a scope into its database key. */
 const keyOf = (scope: Scope) => (scope.type === 'global' ? 'global' : scope.type + ':' + scope.id);
 
-/** Register the admin read and update routes for Calls policy. */
+/** Read the scope from a query string, rejecting unknown parameters. */
+function queryScope(query: Record<string, unknown>): Scope {
+  if (Object.keys(query).some(key => !['scopeType', 'scopeId'].includes(key))) {
+    return fail(400, 'INVALID_SCOPE');
+  }
+
+  return scopeOf(query.scopeType, query.scopeId);
+}
+
+/** Register the admin routes that read, change, list and restore Calls policy. */
 export function callPolicyRoutes(app: FastifyInstance, pool: Pool) {
   const path = '/v1/admin/policies/calls';
 
   app.get(path, async (request, reply) => {
-    const query = request.query as Record<string, string>;
-
-    if (Object.keys(query).some(key => !['scopeType', 'scopeId'].includes(key))) {
-      return fail(400, 'INVALID_SCOPE');
-    }
-
-    const scope = scopeOf(query.scopeType, query.scopeId);
+    const scope = queryScope(request.query as Record<string, unknown>);
 
     authorize(request, scope);
 
@@ -87,15 +90,17 @@ export function callPolicyRoutes(app: FastifyInstance, pool: Pool) {
     return policyRead(request, reply, view);
   });
 
-  app.put(path, async request => {
+  /** Save new values, or restore an earlier version, as a new version. */
+  async function save(request: FastifyRequest, rollback: boolean) {
     const body = request.body as {
       scope: Scope;
-      values: unknown;
+      values?: unknown;
+      version?: unknown;
       expectedVersion: string;
       reason: string;
     };
 
-    const allowed = ['scope', 'values', 'expectedVersion', 'reason'];
+    const allowed = ['scope', rollback ? 'version' : 'values', 'expectedVersion', 'reason'];
 
     if (
       !body ||
@@ -119,10 +124,15 @@ export function callPolicyRoutes(app: FastifyInstance, pool: Pool) {
       return fail(400, 'INVALID_REASON');
     }
 
-    const values = policyValues(body.values);
+    if (rollback && (typeof body.version !== 'string' || !/^v[1-9][0-9]{0,8}$/.test(body.version))) {
+      return fail(400, 'INVALID_VERSION');
+    }
+
+    // A restore names a version instead of values, so one retry key cannot serve both.
+    const requested = rollback ? { restore: String(body.version) } : policyValues(body.values);
 
     const hash = createHash('sha256')
-      .update(JSON.stringify([scope, body.expectedVersion, body.reason, values]))
+      .update(JSON.stringify([scope, body.expectedVersion, body.reason, requested]))
       .digest('hex');
 
     return transaction(pool, async db => {
@@ -150,6 +160,24 @@ export function callPolicyRoutes(app: FastifyInstance, pool: Pool) {
 
       if ('v' + before.revision !== body.expectedVersion) {
         return fail(conditional ? 412 : 409, 'STALE_VERSION');
+      }
+
+      let values: CallPolicy;
+
+      if ('restore' in requested) {
+        const old = (
+          await db.query(
+            'SELECT after_values FROM call_scoped_history WHERE scope=$1 AND revision=$2',
+            [keyOf(scope), requested.restore.slice(1)],
+          )
+        ).rows[0];
+
+        if (!old) return fail(404, 'POLICY_VERSION_NOT_FOUND');
+
+        // The limits may have become stricter since this version was saved.
+        values = policyValues(old.after_values.values);
+      } else {
+        values = requested;
       }
 
       const revision = (await db.query(`SELECT nextval('call_policy_revision_seq') AS revision`))
@@ -195,5 +223,34 @@ export function callPolicyRoutes(app: FastifyInstance, pool: Pool) {
 
       return response;
     });
+  }
+
+  app.put(path, request => save(request, false));
+  app.post(path + '/rollback', request => save(request, true));
+
+  // Newest first, 100 per page; one extra row is fetched to know if another page exists.
+  app.get(path + '/history', async request => {
+    const { before, ...query } = request.query as Record<string, unknown>;
+    const scope = queryScope(query);
+
+    authorize(request, scope);
+
+    if (before !== undefined && (typeof before !== 'string' || !/^[1-9][0-9]{0,8}$/.test(before))) {
+      return fail(400, 'INVALID_CURSOR');
+    }
+
+    const { rows } = await pool.query(
+      `SELECT id,revision AS version,actor_id AS "actorId",reason,
+         before_values AS before,after_values AS after,created_at AS "createdAt"
+       FROM call_scoped_history
+       WHERE scope=$1 AND ($2::bigint IS NULL OR revision<$2)
+       ORDER BY revision DESC LIMIT 101`,
+      [keyOf(scope), before ?? null],
+    );
+
+    return {
+      items: rows.slice(0, 100).map(row => ({ ...row, version: Number(row.version) })),
+      ...(rows.length > 100 ? { nextCursor: String(rows[99].version) } : {}),
+    };
   });
 }

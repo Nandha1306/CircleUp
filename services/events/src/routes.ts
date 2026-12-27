@@ -95,6 +95,8 @@ export function register(
       ['idempotency_conflict', [409, 'IDEMPOTENCY_CONFLICT']],
       ['policy_disabled', [403, 'FEATURE_DISABLED']],
       ['version_conflict', [409, 'VERSION_CONFLICT']],
+      ['precondition_failed', [412, 'VERSION_CONFLICT']],
+      ['policy_version_not_found', [404, 'POLICY_VERSION_NOT_FOUND']],
       ['rate_limited', [429, 'RATE_LIMITED']],
     ]);
     const badRequest = error instanceof Error && 'statusCode' in error &&
