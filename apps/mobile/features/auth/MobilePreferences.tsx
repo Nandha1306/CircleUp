@@ -47,16 +47,15 @@ export function MobilePreferences({
   }, [baseUrl, controller, epoch]);
 
   const form = usePreferences(api, explain);
-  const isSaving = form.busy && Boolean(form.settings);
 
   // Leaving during a save and coming back could show the old choices, and save them again.
   useEffect(() => {
-    saving.current = isSaving;
+    saving.current = form.saving;
 
     return () => {
       saving.current = false;
     };
-  }, [isSaving, saving]);
+  }, [form.saving, saving]);
 
   /** One labelled on/off row. */
   function choice(label: string, value: boolean, change: (on: boolean) => void) {
@@ -75,7 +74,7 @@ export function MobilePreferences({
     <Text accessibilityRole="header" style={{ fontSize: 26, fontWeight: '700' }}>
       Notification settings
     </Text>
-    <Button label="Back to notifications" press={close} disabled={isSaving} />
+    <Button label="Back to notifications" press={close} disabled={form.saving} />
     {form.settings && <>
       {choice('Email', form.settings.preferences.email, on => form.setChannel('email', on))}
       <Text>{settingsText.email}</Text>
@@ -99,7 +98,7 @@ export function MobilePreferences({
       {!!form.unlisted && <Text>{form.unlisted}</Text>}
       <Button label="Save settings" press={() => void form.save()} disabled={form.busy} />
     </>}
-    <Line text={form.busy ? form.settings ? 'Saving…' : 'Loading your settings…' : form.message} />
+    <Line text={form.saving ? 'Saving…' : form.busy ? 'Loading your settings…' : form.message} />
     {!form.settings && !form.busy && <Button
       label="Try again"
       press={() => void form.load()}

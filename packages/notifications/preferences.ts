@@ -82,6 +82,45 @@ export function setMuted(
   return { ...preferences, mutedGroupIds: muted ? [...others, circleId] : others };
 }
 
+/** Circles that are muted in one set of choices but not in the other. */
+function changedCircles(stored: NotificationPreferences, draft: NotificationPreferences): string[] {
+  return [
+    ...stored.mutedGroupIds.filter(id => !draft.mutedGroupIds.includes(id)),
+    ...draft.mutedGroupIds.filter(id => !stored.mutedGroupIds.includes(id)),
+  ];
+}
+
+/** Whether the member changed something that is not saved yet. */
+export function hasChanges(stored: NotificationPreferences, draft: NotificationPreferences): boolean {
+  return (
+    draft.email !== stored.email ||
+    draft.push !== stored.push ||
+    changedCircles(stored, draft).length > 0
+  );
+}
+
+/**
+ * Put the member's unsaved changes on top of freshly read choices.
+ * What the member did not touch follows the server, so a change made on another device survives.
+ */
+export function keepChanges(
+  stored: NotificationPreferences,
+  draft: NotificationPreferences,
+  fresh: NotificationPreferences,
+): NotificationPreferences {
+  let result: NotificationPreferences = {
+    email: draft.email === stored.email ? fresh.email : draft.email,
+    push: draft.push === stored.push ? fresh.push : draft.push,
+    mutedGroupIds: fresh.mutedGroupIds,
+  };
+
+  for (const id of changedCircles(stored, draft)) {
+    result = setMuted(result, id, draft.mutedGroupIds.includes(id));
+  }
+
+  return result;
+}
+
 /** Explain muted circles that are not in the list, because saving keeps them muted. */
 export function unlistedMutedText({ preferences, circles }: LoadedSettings): string {
   const listed = new Set(circles.map(circle => circle.id));

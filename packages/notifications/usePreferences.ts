@@ -1,6 +1,8 @@
 import { useEffect, useRef, useState } from 'react';
 import {
   checkPreferences,
+  hasChanges,
+  keepChanges,
   loadSettings,
   setMuted,
   unlistedMutedText,
@@ -9,85 +11,137 @@ import {
   type PreferencesApi,
 } from './preferences';
 
+/** What the screen shows, with the choices the server last confirmed. */
+type HeldSettings = LoadedSettings & {
+  api: PreferencesApi;
+  stored: NotificationPreferences;
+};
+
 /**
  * Load, change and save notification settings for one signed-in member.
  * `settings` stays undefined until a load succeeds, so there is nothing to save before that.
+ * Every time `visible` becomes true counts as a visit and reads the choices again.
  * Keep `api` stable between renders: a new one means a new session and starts over.
  */
-export function usePreferences(api: PreferencesApi, explain: (error: unknown) => string) {
-  const [settings, setSettings] = useState<LoadedSettings>();
-  const [busy, setBusy] = useState(true);
+export function usePreferences(
+  api: PreferencesApi,
+  explain: (error: unknown) => string,
+  visible = true,
+) {
+  const [held, setHeld] = useState<HeldSettings>();
+  const [loading, setLoading] = useState(true);
+  const [saving, setSaving] = useState(false);
   const [message, setMessage] = useState('');
   // Each load gets a new number. Answers that carry an old number are dropped.
   const visit = useRef(0);
   // State changes only on the next draw, so a ref is what stops a fast second press.
-  const saving = useRef(false);
+  const locked = useRef(false);
+  // Whether this visit still needs a load. A visit during a save waits for the save to end.
+  const loadDue = useRef(true);
 
-  /** Read the saved choices again, hiding the form until they arrive. */
+  // Choices of an earlier session are never shown or saved.
+  const settings = held?.api === api ? held : undefined;
+
+  /** Read the saved choices again. A form that is already open stays, but locked. */
   async function load() {
     const current = ++visit.current;
 
-    saving.current = false;
-    setSettings(undefined);
-    setBusy(true);
-    setMessage('');
+    locked.current = true;
+    setLoading(true);
+    if (!settings) setMessage('');
 
     try {
-      const loaded = await loadSettings(api);
-      if (current === visit.current) setSettings(loaded);
+      const { preferences, circles } = await loadSettings(api);
+      if (current !== visit.current) return;
+
+      setHeld({
+        api,
+        circles,
+        stored: preferences,
+        preferences: settings
+          ? keepChanges(settings.stored, settings.preferences, preferences)
+          : preferences,
+      });
     } catch (error) {
       if (current !== visit.current) return;
+
+      if (settings && hasChanges(settings.stored, settings.preferences)) {
+        setMessage(`Your settings could not be read again. Your unsaved changes are still here. ${explain(error)}`);
+        return;
+      }
+
+      // Nothing to lose here, and saving old choices could undo a change made on another device.
+      setHeld(undefined);
       setMessage(`Your settings did not load, so they cannot be changed. ${explain(error)}`);
     } finally {
-      if (current === visit.current) setBusy(false);
+      if (current === visit.current) {
+        locked.current = false;
+        setLoading(false);
+      }
     }
   }
 
-  useEffect(() => {
-    void load();
-
-    return () => {
-      visit.current++;
-    };
+  // A new session or a closed screen drops every running answer.
+  useEffect(() => () => {
+    visit.current++;
+    locked.current = false;
+    loadDue.current = true;
+    setSaving(false);
   }, [api]);
+
+  // Leaving clears the old message. A save that ends later can still leave its own.
+  useEffect(() => {
+    if (visible) return;
+
+    loadDue.current = true;
+    setMessage('');
+  }, [visible]);
+
+  useEffect(() => {
+    if (!visible || saving || !loadDue.current) return;
+
+    loadDue.current = false;
+    void load();
+  }, [api, visible, saving]);
 
   /** Put changed choices on the screen. Nothing is sent until save. */
   function change(preferences: NotificationPreferences) {
-    if (!settings || saving.current) return;
+    if (!settings || locked.current) return;
 
-    setSettings({ ...settings, preferences });
+    setHeld({ ...settings, preferences });
     setMessage('');
   }
 
   /** Send the complete choices, then show what the server stored. */
   async function save() {
-    if (!settings || saving.current) return;
+    if (!settings || locked.current) return;
 
     const current = visit.current;
 
-    saving.current = true;
-    setBusy(true);
+    locked.current = true;
+    setSaving(true);
     setMessage('');
 
     try {
       const preferences = checkPreferences(await api.save(settings.preferences));
       if (current !== visit.current) return;
 
-      setSettings({ ...settings, preferences });
+      setHeld({ ...settings, stored: preferences, preferences });
       setMessage('Settings saved.');
     } catch (error) {
       if (current === visit.current) setMessage(`Your changes were not confirmed. ${explain(error)}`);
     } finally {
       if (current === visit.current) {
-        saving.current = false;
-        setBusy(false);
+        locked.current = false;
+        setSaving(false);
       }
     }
   }
 
   return {
     settings,
-    busy,
+    busy: loading || saving,
+    saving,
     message,
     unlisted: settings ? unlistedMutedText(settings) : '',
     load,

@@ -6,6 +6,9 @@ export type PollNavigationTarget = { groupId: string; pollId: string; requestId:
 export const WorkspacePollTarget = createContext<PollNavigationTarget | undefined>(undefined);
 export const WorkspaceNavigation = createContext<((page: string, target?: Omit<PollNavigationTarget, 'requestId'>) => void) | null>(null);
 
+/** Tells a page whether it is the one on screen. Most pages stay mounted while hidden. */
+export const WorkspacePageVisible = createContext(true);
+
 export type Pages = Record<string, ReactNode>;
 
 type Props = {
@@ -51,7 +54,9 @@ export function Workspace({ pages, actions, retainGroups, initial, labels }: Pro
 
       return <section key={name} hidden={active !== name} aria-label={name}>
         <h1>{labels?.[name] ?? name}</h1>
-        {pages[name]}
+        <WorkspacePageVisible.Provider value={active === name}>
+          {pages[name]}
+        </WorkspacePageVisible.Provider>
       </section>;
     })}
   </WorkspaceNavigation.Provider></WorkspacePollTarget.Provider>;

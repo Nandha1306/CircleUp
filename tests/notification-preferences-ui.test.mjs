@@ -1,8 +1,8 @@
-import { isValidElement } from 'react';
+import { createElement, isValidElement } from 'react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 // No screen renderer exists here, so hooks run in a tiny runtime and the tree is read directly.
-const hooks = vi.hoisted(() => ({ slots: [], cursor: 0, cleanups: [] }));
+const hooks = vi.hoisted(() => ({ slots: [], cursor: 0, cleanups: [], contexts: new Map() }));
 const web = vi.hoisted(() => ({ api: vi.fn() }));
 
 /** The hooks these screens use, over the real module for everything else. */
@@ -17,6 +17,8 @@ const reactMock = vi.hoisted(() => async importOriginal => {
 
       return [held.value, next => { held.value = next; }];
     },
+    useContext: context =>
+      hooks.contexts.has(context) ? hooks.contexts.get(context) : context._currentValue,
     useRef: initial => slot(() => ({ current: initial })),
     useMemo: (create, deps) => {
       const held = slot(() => ({}));
@@ -55,7 +57,9 @@ vi.mock('../apps/web/features/notifications/browserPush', () => ({
 }));
 
 import { MobilePreferences } from '../apps/mobile/features/auth/MobilePreferences';
+import { Inbox } from '../apps/web/features/notifications/Inbox';
 import { Preferences } from '../apps/web/features/notifications/Preferences';
+import { Workspace } from '../packages/browser/Workspace';
 
 const hikers = '22222222-2222-4222-8222-222222222222';
 const family = '33333333-3333-4333-8333-333333333333';
@@ -73,6 +77,7 @@ beforeEach(() => {
     stored: saved,
     failing: new Set(),
     puts: [],
+    circles: [circle(hikers, 'Hikers')],
     answer(path, method, body) {
       if (server.failing.has(method + ' ' + path)) throw new Error('offline');
       if (path === '/notifications/preferences' && method === 'PUT') {
@@ -82,7 +87,7 @@ beforeEach(() => {
       if (path === '/notifications/preferences') return server.stored;
       if (path.includes('cursor=next')) return { items: [circle(family, 'Family')] };
 
-      return { items: [circle(hikers, 'Hikers')], nextCursor: 'next' };
+      return { items: server.circles, nextCursor: 'next' };
     },
   };
   web.api.mockImplementation(async (path, method = 'GET', body) => server.answer(path, method, body));
@@ -96,6 +101,7 @@ beforeEach(() => {
 afterEach(() => {
   hooks.slots = [];
   hooks.cleanups = [];
+  hooks.contexts = new Map();
   vi.unstubAllGlobals();
   vi.clearAllMocks();
 });
@@ -111,7 +117,13 @@ async function mount(draw) {
       for (const item of [node].flat(5)) {
         if (!isValidElement(item)) continue;
         found.push(item);
+
+        // A provider lends its value to everything inside it, then the outer value returns.
+        const context = item.type._context ?? (item.type.$$typeof && item.type);
+        const outer = new Map(hooks.contexts);
+        if (context) hooks.contexts.set(context, item.props.value);
         visit(typeof item.type === 'function' ? item.type(item.props) : item.props.children);
+        hooks.contexts = outer;
       }
     };
     visit(draw());
@@ -205,6 +217,137 @@ describe('web notification settings', () => {
     onSubmit({ preventDefault() {} });
     await settle();
     expect(server.puts).toEqual([{ ...saved, email: false }]);
+  });
+});
+
+describe('web notification settings inside the workspace', () => {
+  const pages = { Home: 'Welcome', Inbox: createElement(Inbox) };
+  const open = () => mount(() => createElement(Workspace, { pages }));
+  const select = (view, name) => view.all().find(item =>
+    item.type === 'select' && item.props.name === name)?.props;
+  const requests = () => web.api.mock.calls.map(([path, method = 'GET']) => method + ' ' + path);
+  const loads = () => requests().filter(request => request === 'GET /notifications/preferences').length;
+  const submit = view => view.all().find(item => item.type === 'form').props.onSubmit({ preventDefault() {} });
+
+  /** Press a menu button, let the screen react, and wait for its answers. */
+  async function go(view, page) {
+    view.all().find(item =>
+      item.type === 'button' && 'aria-pressed' in item.props && item.props.children === page).props.onClick();
+    view.all();
+    await settle();
+  }
+
+  it('loads on opening, not at sign-in and not on every draw', async () => {
+    const view = await open();
+    view.all();
+    await settle();
+    expect(requests()).toEqual([]);
+
+    await go(view, 'Inbox');
+    view.all();
+    await settle();
+    expect(loads()).toBe(1);
+    expect(select(view, 'email').value).toBe('on');
+
+    await go(view, 'Home');
+    expect(loads()).toBe(1);
+  });
+
+  it('shows a new circle and phone changes on the second visit and keeps the inbox list', async () => {
+    const answer = server.answer;
+    server.answer = (path, ...rest) => path === '/notifications'
+      ? { items: [{ id: 'n1', kind: 'test', title: 'A loaded update', read: false, createdAt: '2026-12-27T09:00:00Z' }] }
+      : answer(path, ...rest);
+    const view = await open();
+    await go(view, 'Inbox');
+    button(view, 'Load inbox').props.onClick();
+    await settle();
+    await go(view, 'Home');
+
+    server.circles = [...server.circles, circle('new', 'Book club')];
+    server.stored = { ...saved, push: true };
+    await go(view, 'Inbox');
+
+    expect(box(view, 'Book club').checked).toBe(false);
+    expect(select(view, 'push').value).toBe('on');
+    expect(view.text()).toContain('A loaded update');
+    expect(requests().filter(request => request === 'GET /notifications')).toHaveLength(1);
+  });
+
+  it('keeps an unsaved change over a visit elsewhere, with new circles and other phone changes', async () => {
+    const view = await open();
+    await go(view, 'Inbox');
+    select(view, 'email').onChange({ target: { value: 'off' } });
+    box(view, 'Hikers').onChange({ target: { checked: false } });
+    await go(view, 'Home');
+
+    server.circles = [...server.circles, circle('new', 'Book club')];
+    server.stored = { ...saved, push: true, mutedGroupIds: [left, hikers, family] };
+    await go(view, 'Inbox');
+    expect(select(view, 'email').value).toBe('off');
+    expect(box(view, 'Book club').checked).toBe(false);
+
+    submit(view);
+    await settle();
+    expect(server.puts).toEqual([{ email: false, push: true, mutedGroupIds: [left, family] }]);
+  });
+
+  it('keeps unsaved changes when a second load fails, but hides an unchanged form', async () => {
+    const view = await open();
+    await go(view, 'Inbox');
+    select(view, 'email').onChange({ target: { value: 'off' } });
+    await go(view, 'Home');
+    server.failing.add('GET /groups');
+    await go(view, 'Inbox');
+    expect(select(view, 'email').value).toBe('off');
+    expect(view.text()).toContain('Your unsaved changes are still here.');
+
+    select(view, 'email').onChange({ target: { value: 'on' } });
+    await go(view, 'Home');
+    await go(view, 'Inbox');
+    expect(select(view, 'email')).toBeUndefined();
+    expect(button(view, 'Try again')).toBeDefined();
+  });
+
+  it('reports a save that failed while the member was on another page', async () => {
+    const view = await open();
+    await go(view, 'Inbox');
+    select(view, 'email').onChange({ target: { value: 'off' } });
+    server.failing.add('PUT /notifications/preferences');
+    submit(view);
+    await go(view, 'Home');
+    await go(view, 'Inbox');
+
+    expect(select(view, 'email').value).toBe('off');
+    expect(view.text()).toContain('Your changes were not confirmed.');
+  });
+
+  it('waits for a running save before it loads again', async () => {
+    const view = await open();
+    await go(view, 'Inbox');
+    select(view, 'email').onChange({ target: { value: 'off' } });
+
+    let finish;
+    const held = new Promise(resolve => { finish = resolve; });
+    web.api.mockImplementation(async (path, method = 'GET', body) => {
+      if (method === 'PUT') await held;
+      return server.answer(path, method, body);
+    });
+    submit(view);
+    await go(view, 'Home');
+    server.circles = [...server.circles, circle('new', 'Book club')];
+    await go(view, 'Inbox');
+    expect(loads()).toBe(1);
+    expect(view.text()).toContain('Saving…');
+
+    finish();
+    await settle();
+    view.all();
+    await settle();
+    expect(loads()).toBe(2);
+    expect(select(view, 'email').value).toBe('off');
+    expect(box(view, 'Book club')).toBeDefined();
+    expect(view.text()).toContain('Settings saved.');
   });
 });
 
