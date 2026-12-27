@@ -92,10 +92,11 @@ export function useEventScreen(props: EventProps, makeKey: () => string) {
   const [confirmingNotify, setConfirmingNotify] = useState(false);
   const [confirmingCancel, setConfirmingCancel] = useState(false);
 
-  // A confirmation belongs to one event, so opening another event cancels it.
+  // A confirmation or message belongs to one event, so opening another event clears it.
   useEffect(() => {
     setConfirmingNotify(false);
     setConfirmingCancel(false);
+    setValidation('');
   }, [events.detail?.id]);
 
   /** Open the new-event form, or close whichever form is open. */
@@ -116,8 +117,18 @@ export function useEventScreen(props: EventProps, makeKey: () => string) {
     const event = events.detail;
     if (!event || !event.canManage || event.cancelledAt || events.busy) return;
 
+    let filled: typeof empty;
+
+    try {
+      filled = eventDraft(event);
+    } catch {
+      // An older phone may not know a time zone that the server accepted.
+      setValidation(`This device cannot show the time zone ${event.details.timeZone}. Edit the event on another device.`);
+      return;
+    }
+
     setTarget(event);
-    setDraft(eventDraft(event));
+    setDraft(filled);
     setReminderMinutes([...(event.details.reminderMinutes ?? [])]);
     setValidation('');
     setConfirmingNotify(false);
