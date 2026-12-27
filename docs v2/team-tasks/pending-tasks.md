@@ -1,6 +1,6 @@
 # CircleUp: everything the project still needs
 
-**Updated:** 27 December 2026 · **Demo:** 28 December 2026 · **Code:** branch `release`, after PRs #129, #130, #131, #133 and #134
+**Updated:** 27 December 2026 · **Demo:** 28 December 2026 · **Code:** branch `release`, after PRs #129, #130, #131, #132, #133 and #134
 
 The main features are built and merged into `release`. A few smaller parts are missing, and
 nothing is deployed on the internet yet. This file lists all of it.
@@ -14,10 +14,7 @@ nothing is deployed on the internet yet. This file lists all of it.
 | Report a photo, and an admin can remove it | [#131](https://github.com/Nandha1306/CircleUp/pull/131) |
 | Documents: story evidence, rules, decisions, threats | [#133](https://github.com/Nandha1306/CircleUp/pull/133) |
 | Demo script and corrected handbook | [#134](https://github.com/Nandha1306/CircleUp/pull/134) |
-
-**Waiting:** inbox notices for new expenses, confirmed payments and new photos are built in
-[#132](https://github.com/Nandha1306/CircleUp/pull/132). Its checks passed, but it is **not merged**.
-Somebody must merge it on GitHub before 6 pm, or it waits until after the demo.
+| Inbox notices for new expenses, confirmed payments and new photos | [#132](https://github.com/Nandha1306/CircleUp/pull/132) |
 
 | Your question | Go to |
 |---|---|
@@ -53,12 +50,12 @@ has agreed to the task yet.
 
 | # | Task | How to check it | Who | Result |
 |---|---|---|---|---|
-| 1 | Full journey, twice | Sign in, create a circle, invite someone, then use photos, location, an expense, an event, a poll and a call. Nothing should need a page refresh or a second try | Everyone | |
-| 2 | Recommended places | In the admin site, open the places page and add a place. In the member app, create an event and pick that place. Also try "Places near me" | Niviya | |
-| 3 | Event settings, regions and organizations | In the admin site, change an event setting and save it. Add a region name and an organization name. Check that they are suggested on the settings pages | Niviya | |
-| 4 | Teacher sees a class | Follow [Test the teacher feature](#test-the-teacher-feature) below | Pavi | |
-| 5 | Browser notices | In Chrome: Notifications → "Turn on notifications in this browser" → Allow. From another account, close a poll in a shared circle. A notice should appear | Niviya | |
-| 6 | Block a person | Block someone who shares a circle with you. They cannot call you one-to-one, and you get no notices caused by them. Both of you stay in the circle. Then unblock | Nandha (suggested) | |
+| 1 | Full journey, twice | Sign in, create a circle, invite someone, then use photos, location, an expense, an event, a poll and a call. Nothing should need a page refresh or a second try | Everyone | PASS — automated browser-only R2/R3, 16 rows each; Android/physical sound excluded. Evidence: [27 Dec record](../evidence/pavi/pavi-demo-acceptance-2026-12-27.md) |
+| 2 | Recommended places | In the admin site, open the places page and add a place. In the member app, create an event and pick that place. Also try "Places near me" | Niviya | PASS (automated Chrome). [Results](../evidence/pavi/demo-2026-12-27/second-run.md) |
+| 3 | Event settings, regions and organizations | In the admin site, change an event setting and save it. Add a region name and an organization name. Check that they are suggested on the settings pages | Niviya | PASS (automated Chrome). [Results](../evidence/pavi/demo-2026-12-27/second-run.md) |
+| 4 | Teacher sees a class | Follow [Test the teacher feature](#test-the-teacher-feature) below | Pavi | PASS — setup/class creation passed once; existing-class privacy walkthrough repeated in browser R2/R3. No physical-device claim. See [27 Dec record](../evidence/pavi/pavi-demo-acceptance-2026-12-27.md) |
+| 5 | Browser notices | In Chrome: Notifications → "Turn on notifications in this browser" → Allow. From another account, close a poll in a shared circle. A notice should appear | Niviya | PASS (automated Chrome, real Chrome notice). [Results](../evidence/pavi/demo-2026-12-27/second-run.md) |
+| 6 | Block a person | Block someone who shares a circle with you. They cannot call you one-to-one, and you get no notices caused by them. Both of you stay in the circle. Then unblock | Nandha (suggested) | PASS (automated Chrome). [Results](../evidence/pavi/demo-2026-12-27/second-run.md) |
 | 7 | Real sign-in emails | Needs a Brevo key on the demo computer. Request a code for a real email address and check that it arrives. [Setup steps](../../learning/notifications/08-brevo-email.md#real-emails-on-the-demo-computer) | Nandha | |
 
 ### On real phones
@@ -68,10 +65,10 @@ video, expenses, photos and polls worked. The newest version has **not** run on 
 
 | # | Task | How to check it | Who | Result |
 |---|---|---|---|---|
-| 8 | Build a new app | Build from the latest `release`. [Build guide](../../learning/mobile/08-android-device-build.md) | Mohan | |
-| 9 | Location sharing | Test this first, because two people changed this screen. Start, stop, let it run out, and sign out while sharing. In a school class, "Continue in background" must be off | Mohan, Pavi | |
+| 8 | Build a new app | Build from the latest `release`. [Build guide](../../learning/mobile/08-android-device-build.md) | Mohan | PASS for the build: phone (`arm64-v8a`) and emulator debug apps built from `9110cde` on Pavi's laptop. Not installed or tested on a phone |
+| 9 | Location sharing | Test this first, because two people changed this screen. Start, stop, let it run out, and sign out while sharing. In a school class, "Continue in background" must be off | Mohan, Pavi | BLOCKED — no Android device attached; browser fake-location results do not satisfy phone lifecycle acceptance. Android precheck is recorded in the [27 Dec record](../evidence/pavi/pavi-demo-acceptance-2026-12-27.md) |
 | 10 | Incoming call | With the app open, call the phone. It should show the call and vibrate. There is no ringtone sound yet | Mohan | |
-| 11 | Arrival alert | Save a pin, share with an arrival alert, and reach the pin. The other members get a message in their inbox | Pavi | |
+| 11 | Arrival alert | Save a pin, share with an arrival alert, and reach the pin. The other members get a message in their inbox | Pavi | BLOCKED on phone — no Android device attached. Local browser/inbox PASS (sender 0, recipients 1/1, no duplicate); production delivery disabled. Existing CU-127 phone evidence does not cover this flow. See [27 Dec record](../evidence/pavi/pavi-demo-acceptance-2026-12-27.md) |
 
 If the phone build fails, we show the demo in browsers only.
 
@@ -79,10 +76,10 @@ If the phone build fails, we show the demo in browsers only.
 
 | # | Task | Who | Result |
 |---|---|---|---|
-| 12 | Rehearse the [demo script](../../learning/demo/10-demo-script.md) and correct what does not match | Everyone | |
-| 13 | Merge [#132](https://github.com/Nandha1306/CircleUp/pull/132) (inbox notices), or leave it for later. If merged, update the line about it in the demo script | Nandha | |
-| 14 | Try the new features by hand: set the call limit to 2 and add a third person; report a photo and remove it in the admin site | Niviya, Mohan | |
-| 15 | Decide how to show calls. Suggestion: two browsers, with phones as an extra | Nandha | |
+| 12 | Rehearse the [demo script](../../learning/demo/10-demo-script.md) and correct what does not match | Everyone | BLOCKED for the full device-inclusive/team rehearsal — browser-only automated rehearsal passed twice (R2/R3); no spoken presentation or physical-sound acceptance claimed. See [27 Dec record](../evidence/pavi/pavi-demo-acceptance-2026-12-27.md) |
+| 13 | Try the new inbox notices: add an expense, confirm a payment and add a photo, then open **Notifications** as another member | Niviya | PASS (automated Chrome). [Morning run](../evidence/pavi/pavi-demo-acceptance-2026-12-27.md) |
+| 14 | Try the new features by hand: set the call limit to 2 and add a third person; report a photo and remove it in the admin site | Niviya, Mohan | PASS in Pavi's independent automated browser acceptance — cap 2 rejected the third participant; synthetic photo reported, admin removed/resolved. Owner handoff prepared; no owner acknowledgement or physical-device pass claimed. [Evidence](../evidence/pavi/pavi-demo-acceptance-2026-12-27.md) |
+| 15 | Decide how to show calls. Suggestion: two browsers, with phones as an extra | Nandha | DECIDED: two browsers, as Nandha asked in the 27 December plan |
 | 16 | On the morning of 28 December, get the latest code and restart the app. Its certificates last only one day | Nandha | |
 
 ### Test the teacher feature
@@ -131,6 +128,8 @@ Do not promise these in the demo. If somebody asks, say "that is planned next".
 **Planned owner** comes from our approved decisions and the full plan. Please
 confirm that you are taking the task before you start.
 
+The proposed steps for each one are in the [build plan](after-demo-build-plan.md).
+
 ### Small gaps in the main features
 
 | Task | What works today | What is missing | Planned owner |
@@ -147,7 +146,7 @@ confirm that you are taking the task before you start.
 | Invitation emails (CU-140) | You can copy the invite link and send it yourself | CircleUp does not send the email | Pavi |
 | Phone number invites (CU-140) | The server can store an invite for a phone number | Nobody can verify a phone number, so the invited person cannot be matched. Real SMS costs money | Pavi |
 | Open an invite in the phone app (CU-124) | Paste the link into the app | Tapping the link does not open the app | Niviya |
-| Notices for expenses and photos (CU-076) | Built in [#132](https://github.com/Nandha1306/CircleUp/pull/132) | Merge it. When hosting is set up, also start its new worker | Niviya |
+| Start the new notices worker (CU-076) | It runs in the app on our computers | When hosting is set up, also start `activity-worker` there | Ishwarya |
 | Notification choices (CU-077) | A member can change them on the web | A screen on phones, and a parent lock for teens | Niviya |
 | Circles in an organization (US-056) | An admin can name organizations and give them rules | No screen to put a circle in an organization, and no student list in the admin site | Niviya |
 | Admin dashboard (CU-091) | The history of admin actions | A page with totals, such as users, circles and open reports | Niviya |

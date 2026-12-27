@@ -1,0 +1,146 @@
+{
+  "at": "2026-12-27T03:33:00.990Z",
+  "release": "9110cdedd1b04483cf4cd8e09d1adfb630a17be6",
+  "branch": "test/pavi-demo-acceptance-20261227",
+  "node": "v24.24.0",
+  "pnpm": "10.28.2",
+  "projectName": "circleup-pavi-demo-20261227",
+  "ports": {
+    "events": 31110,
+    "member": 28173,
+    "admin": 28174,
+    "dashboard": 28175,
+    "gateway": 41444,
+    "webhook": 41445,
+    "postgres": 58434,
+    "valkey": 59380,
+    "livekitHttp": 30880,
+    "livekitTcp": 30881,
+    "livekitUdp": 30882
+  },
+  "runtimePid": 37196,
+  "gateway": {
+    "name": "/circleup-local-gateway-24867b9e-f177-4ea2-9ba1-55a1b961a4f5",
+    "status": "running"
+  },
+  "webHealth": [
+    {
+      "name": "member",
+      "port": 28173,
+      "status": 200
+    },
+    {
+      "name": "admin",
+      "port": 28174,
+      "status": 200
+    },
+    {
+      "name": "dashboard",
+      "port": 28175,
+      "status": 200
+    }
+  ],
+  "certificates": [
+    {
+      "name": "ca.pem",
+      "validTo": "2026-12-28T02:46:23.000Z"
+    },
+    {
+      "name": "cert.pem",
+      "validTo": "2026-12-28T02:46:25.000Z"
+    },
+    {
+      "name": "ca.pem",
+      "validTo": "2026-12-28T02:46:23.000Z"
+    },
+    {
+      "name": "cert.pem",
+      "validTo": "2026-12-28T02:46:27.000Z"
+    },
+    {
+      "name": "ca.pem",
+      "validTo": "2026-12-28T02:46:23.000Z"
+    },
+    {
+      "name": "cert.pem",
+      "validTo": "2026-12-28T02:46:27.000Z"
+    },
+    {
+      "name": "ca.pem",
+      "validTo": "2026-12-28T02:46:23.000Z"
+    },
+    {
+      "name": "cert.pem",
+      "validTo": "2026-12-28T02:46:24.000Z"
+    },
+    {
+      "name": "ca.pem",
+      "validTo": "2026-12-28T02:46:23.000Z"
+    },
+    {
+      "name": "cert.pem",
+      "validTo": "2026-12-28T02:46:26.000Z"
+    },
+    {
+      "name": "ca.pem",
+      "validTo": "2026-12-28T02:46:23.000Z"
+    },
+    {
+      "name": "events.pem",
+      "validTo": "2026-12-28T02:46:26.000Z"
+    },
+    {
+      "name": "groups.pem",
+      "validTo": "2026-12-28T02:46:25.000Z"
+    },
+    {
+      "name": "location.pem",
+      "validTo": "2026-12-28T02:46:27.000Z"
+    },
+    {
+      "name": "notifications.pem",
+      "validTo": "2026-12-28T02:46:27.000Z"
+    },
+    {
+      "name": "other.pem",
+      "validTo": "2026-12-28T02:46:29.000Z"
+    },
+    {
+      "name": "server.pem",
+      "validTo": "2026-12-28T02:46:24.000Z"
+    }
+  ],
+  "productionArrivalDelivery": "disabled; only local synthetic inbox path exercised",
+  "physicalDevice": "ADB list empty at08:16IST; no APK rebuilt or installed",
+  "preservation": {
+    "at": "2026-12-27T03:30:54.513Z",
+    "status": "PASS",
+    "existingContainers": 32,
+    "existingVolumes": 12,
+    "baselineIdsStatesStartTimesMountsMatch": true,
+    "allBaselineVolumesPresent": true,
+    "newProject": "circleup-pavi-demo-20261227",
+    "newContainers": [
+      {
+        "name": "/circleup-pavi-demo-20261227-postgres-1",
+        "status": "running",
+        "health": "healthy"
+      },
+      {
+        "name": "/circleup-pavi-demo-20261227-valkey-1",
+        "status": "running",
+        "health": "healthy"
+      },
+      {
+        "name": "/circleup-pavi-demo-20261227-livekit-1",
+        "status": "running",
+        "health": "healthy"
+      }
+    ],
+    "newVolumes": [
+      "circleup-pavi-demo-20261227_local-postgres"
+    ],
+    "problems": [],
+    "actions": "Read-only docker ps/inspect/volume ls. No stop/restart/remove/down/reset/stream mutation performed."
+  }
+}

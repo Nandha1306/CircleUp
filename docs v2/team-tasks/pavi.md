@@ -59,6 +59,29 @@ two-phone app/location/call test on 25 December morning.
 - **APP-US-024 Arrival Alerts:** Niviya owns production Notifications consumer integration. Keep production delivery disabled until integration and end-to-end acceptance pass.
 - **CU-145 Android:** Mohan owns Android compilation and device setup. Do not retry compilation or claim device acceptance until that work is verified.
 
+## Browser acceptance update — 27 Dec 2026
+
+- Two fresh four-account automated Chrome rehearsals, R2 (08:52:44–08:54:04 IST)
+  and R3 (08:54:43–08:56:08 IST), passed 16 browser rows each. The existing
+  teacher class privacy walkthrough also passed in both runs. Teacher role,
+  policy and class setup passed once; the existing class was reused for the
+  repeated privacy walkthroughs.
+- This is local automated browser evidence with synthetic accounts and fake
+  browser media. It does not establish Android location lifecycle, physical
+  phone, speaker or microphone acceptance. ADB had no attached device, so
+  phone tasks 9 and 11 remain blocked; task 12 is browser-only partial.
+- A second run the same morning covered places, event settings, regions, browser
+  notices, blocking, keyboard use and Part B timings. `pnpm check` had two test
+  failures that passed when run alone; one more full run is needed. No app code
+  changed. See the [second run](../evidence/pavi/demo-2026-12-27/second-run.md).
+- APP-US-024 dependencies are present on tested release `9110cde`: Identity
+  account status, Groups membership and Location validity RPCs, and the
+  Notifications consumer. Local synthetic arrival-to-inbox acceptance passed
+  with recipient counts 0/1/1 and no duplicate or location disclosure.
+  Production delivery remains disabled; phone and deployment evidence remain
+  pending. No new Teacher Tracking functionality was implemented.
+- Evidence: [27 Dec demo acceptance](../evidence/pavi/pavi-demo-acceptance-2026-12-27.md).
+
 ---
 
 # Prompt for the coding agent
