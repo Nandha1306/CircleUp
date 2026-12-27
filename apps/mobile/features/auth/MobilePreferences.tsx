@@ -1,4 +1,4 @@
-import React, { useMemo } from 'react';
+import React, { useEffect, useMemo, type RefObject } from 'react';
 import { Switch, Text, View } from 'react-native';
 import { settingsText, type PreferencesApi } from '../../../../packages/notifications/preferences';
 import { usePreferences } from '../../../../packages/notifications/usePreferences';
@@ -18,10 +18,13 @@ export function MobilePreferences({
   controller,
   baseUrl,
   close,
+  saving,
 }: {
   controller: LoginController;
   baseUrl: string;
   close: () => void;
+  /** Set while a save is on its way, so Android Back waits for it too. */
+  saving: RefObject<boolean>;
 }) {
   const epoch = controller.sessionEpoch;
 
@@ -44,6 +47,16 @@ export function MobilePreferences({
   }, [baseUrl, controller, epoch]);
 
   const form = usePreferences(api, explain);
+  const isSaving = form.busy && Boolean(form.settings);
+
+  // Leaving during a save and coming back could show the old choices, and save them again.
+  useEffect(() => {
+    saving.current = isSaving;
+
+    return () => {
+      saving.current = false;
+    };
+  }, [isSaving, saving]);
 
   /** One labelled on/off row. */
   function choice(label: string, value: boolean, change: (on: boolean) => void) {
@@ -62,7 +75,7 @@ export function MobilePreferences({
     <Text accessibilityRole="header" style={{ fontSize: 26, fontWeight: '700' }}>
       Notification settings
     </Text>
-    <Button label="Back to notifications" press={close} disabled={false} />
+    <Button label="Back to notifications" press={close} disabled={isSaving} />
     {form.settings && <>
       {choice('Email', form.settings.preferences.email, on => form.setChannel('email', on))}
       <Text>{settingsText.email}</Text>

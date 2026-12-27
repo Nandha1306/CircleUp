@@ -1,4 +1,4 @@
-import React, { useEffect, useMemo, useState, useSyncExternalStore } from 'react';
+import React, { useEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react';
 import {
   ActivityIndicator,
   AppState,
@@ -102,6 +102,7 @@ export function LoginShell({
   const [inboxOpen, setInboxOpen] = useState(false);
   // Belongs to the inbox: it counts only while the inbox is open, and opening the inbox resets it.
   const [settingsOpen, setSettingsOpen] = useState(false);
+  const savingSettings = useRef(false);
   const [communityOpen, setCommunityOpen] = useState(false);
   const [selectedId, setSelectedId] = useState<string>();
   const [pollTarget, setPollTarget] = useState<GroupPollTarget>();
@@ -212,7 +213,7 @@ export function LoginShell({
         },
         circles: () => {
           if (inboxOpen && settingsOpen) {
-            setSettingsOpen(false);
+            if (!savingSettings.current) setSettingsOpen(false);
             return;
           }
 
@@ -303,6 +304,7 @@ export function LoginShell({
                     controller={controller}
                     baseUrl={config.baseUrl}
                     close={() => setSettingsOpen(false)}
+                    saving={savingSettings}
                   />
                 ) : inboxOpen ? (
                   <MobileInbox

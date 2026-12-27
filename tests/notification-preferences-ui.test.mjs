@@ -211,8 +211,9 @@ describe('web notification settings', () => {
 describe('phone notification settings', () => {
   const controller = { sessionEpoch: 1, accessToken: async () => 'token' };
   const close = vi.fn();
+  const saving = { current: false };
   const open = () => mount(() =>
-    MobilePreferences({ controller, baseUrl: 'https://gateway.example/v1', close }));
+    MobilePreferences({ controller, baseUrl: 'https://gateway.example/v1', close, saving }));
   const toggle = (view, label) => view.all().find(item =>
     item.type === 'Switch' && item.props.accessibilityLabel === label).props;
   const press = (view, title) => view.all().find(item =>
@@ -241,6 +242,19 @@ describe('phone notification settings', () => {
     expect(server.puts).toEqual([{ ...saved, mutedGroupIds: [left] }]);
     expect(fetch.mock.lastCall[1].headers.Authorization).toBe('Bearer token');
     expect(view.text()).toContain('Settings saved.');
+  });
+
+  it('waits for a save before it can be left', async () => {
+    const view = await open();
+    const back = () => view.all().find(item =>
+      item.type === 'NativeButton' && item.props.title === 'Back to notifications').props.disabled;
+    expect([back(), saving.current]).toEqual([false, false]);
+
+    press(view, 'Save settings')();
+    expect([back(), saving.current]).toEqual([true, true]);
+
+    await settle();
+    expect([back(), saving.current]).toEqual([false, false]);
   });
 
   it('cannot save after a failed load', async () => {
