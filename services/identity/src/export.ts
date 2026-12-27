@@ -33,9 +33,11 @@ export interface IdentityExport {
   profile: ExportedProfile;
   sessions: ExportedSession[];
   parentLinks: ExportedParentLink[];
+  /** When the "you are now 18" notice was created, or null if there was none. */
+  adultNoticeAt: string | null;
 }
 
-/** Read one member's own profile, session history and answered parent links. */
+/** Read one member's own profile, session history, answered parent links and turning-18 notice time. */
 export async function memberExport(db: Pool, userId: string): Promise<IdentityExport> {
   const accountResult = await db.query<{
     id: string;
@@ -101,6 +103,14 @@ export async function memberExport(db: Pool, userId: string): Promise<IdentityEx
     [userId],
   );
 
+  // Without an event id, the member was already 18 at the first deployment and got no notice.
+  const adultNoticeResult = await db.query<{ recordedAt: Date }>(
+    `SELECT recorded_at AS "recordedAt"
+     FROM identity.adult_notices
+     WHERE account_id = $1 AND event_id IS NOT NULL`,
+    [userId],
+  );
+
   return {
     profile: {
       id: account.id,
@@ -123,5 +133,6 @@ export async function memberExport(db: Pool, userId: string): Promise<IdentityEx
       createdAt: row.createdAt.toISOString(),
       endedAt: row.endedAt ? row.endedAt.toISOString() : null,
     })),
+    adultNoticeAt: adultNoticeResult.rows[0]?.recordedAt.toISOString() ?? null,
   };
 }

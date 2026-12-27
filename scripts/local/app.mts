@@ -2,6 +2,7 @@ import { EventAnnouncementOutbox } from '../../services/events/src/outbox';
 import { AnnouncementConsumer } from '../../services/notifications/src/announcements';
 import { PollInboxConsumer } from '../../services/notifications/src/poll-inbox';
 import { ActivityConsumer } from '../../services/notifications/src/activity';
+import { AdultNoticeConsumer } from '../../services/notifications/src/adult-notice';
 import { EligibleMembersGrpc } from '../../services/notifications/src/eligible-members-grpc';
 import { pushIdentity, sendBrowserPushes } from '../../services/notifications/src/browser-push';
 import { ArrivalConsumer } from '../../services/notifications/src/arrival-consumer';
@@ -55,6 +56,7 @@ import { ValkeyEvents, OutboxDispatcher } from '../../services/media/src/outbox'
 import { EventStream, identityStream, revocationGroup } from '../../packages/events/stream';
 import { OutboxRepository } from '../../services/identity/src/events/repository';
 import { OutboxPublisher } from '../../services/identity/src/events/publisher';
+import { announceNewAdults } from '../../services/identity/src/guardians/turning-18';
 import { RevocationRepository } from '../../services/realtime/src/events/repository';
 import { RevocationConsumer } from '../../services/realtime/src/events/consumer';
 import { closeDuePolls } from '../../services/events/src/poll-closing';
@@ -488,6 +490,7 @@ const activity = (['expenses', 'media'] as const).map(source => new ActivityCons
 ));
 // Saves photo removals in the Audit page and closes their reports.
 const photoRemovals = new PhotoRemovalConsumer(`${process.env.EVENTS_VALKEY_URL}/3`, adminPool);
+const adultNotices = new AdultNoticeConsumer(process.env.EVENTS_VALKEY_URL!);
 // Local Identity trusts the Groups workload certificate; Groups and Location trust Notifications.
 const arrivalChecks = new ArrivalChecks({
   location: 'localhost:' + providers.arrivalRpcPort,
@@ -530,6 +533,7 @@ const worker = (async () => {
       if (++ticks % 100 === 0) {
         await reservations.expireReservations();
         await uploads.cleanupExpired();
+        await announceNewAdults(providers.identityPool);
       }
 
       await announcementOutbox.scheduleReminders();
@@ -542,6 +546,7 @@ const worker = (async () => {
       await arrivals.tick();
       for (const consumer of activity) await consumer.tick();
       await photoRemovals.tick();
+      await adultNotices.tick();
       workerStatus = 'running';
     } catch {
       workerStatus = 'retrying a dependency';
@@ -871,6 +876,7 @@ async function close() {
   announcements.close(); inbox.close(); pollInbox.close(); eligibleMembers.close();
   for (const consumer of activity) consumer.close();
   photoRemovals.close();
+  adultNotices.close();
   await Promise.all([web.close(), admin.close()]);
   await new Promise<void>(resolve => dashboard.close(() => resolve()));
   relay.close();

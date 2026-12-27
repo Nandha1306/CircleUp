@@ -1,11 +1,16 @@
 import { randomUUID } from 'node:crypto';
 import type { Pool, PoolClient } from 'pg';
-import { revocationEvent, type RevocationEvent } from '../../../../packages/events/contract.js';
+import {
+  becameAdultEvent,
+  revocationEvent,
+  type BecameAdultEvent,
+  type RevocationEvent,
+} from '../../../../packages/events/contract.js';
 
 /** One event leased to this publisher. */
 export interface OutboxClaim {
   id: string;
-  payload: RevocationEvent;
+  payload: RevocationEvent | BecameAdultEvent;
   leaseToken: string;
   attempts: number;
 }
@@ -21,6 +26,19 @@ export async function enqueueRevocation(client: PoolClient, event: RevocationEve
   ]);
 }
 
+/** Queue a "now 18" event on the caller's connection; it belongs to no login, so session_id stays empty. */
+export async function enqueueBecameAdult(
+  client: PoolClient,
+  event: BecameAdultEvent,
+): Promise<void> {
+  becameAdultEvent(event);
+
+  await client.query('INSERT INTO identity.event_outbox(id,payload) VALUES($1,$2)', [
+    event.id,
+    event,
+  ]);
+}
+
 /** Use database-clock leases to coordinate independent publisher processes. */
 export class OutboxRepository {
   /** Share Identity storage; every claim is one atomic SQL statement. */
@@ -31,7 +49,10 @@ export class OutboxRepository {
     await this.pool.query('SELECT id FROM identity.event_outbox LIMIT 0');
   }
 
-  /** Claim one bounded batch atomically; no database lock remains during network publication. */
+  /**
+   * Claim one bounded batch atomically; no database lock remains during network publication.
+   * Sign-outs (rows with a session) go first, so many birthday events cannot delay them.
+   */
   async claim(limit = 10, leaseMs = 60_000): Promise<OutboxClaim[]> {
     if (!Number.isInteger(limit) || limit < 1 || limit > 100 || leaseMs < 1000) {
       throw new Error('Invalid outbox claim configuration');
@@ -45,7 +66,7 @@ export class OutboxRepository {
         SELECT id FROM identity.event_outbox
         WHERE published_at IS NULL AND next_attempt_at <= clock_timestamp()
           AND (lease_until IS NULL OR lease_until <= clock_timestamp())
-        ORDER BY created_at,id LIMIT $1 FOR UPDATE SKIP LOCKED
+        ORDER BY (session_id IS NULL),created_at,id LIMIT $1 FOR UPDATE SKIP LOCKED
       )
       UPDATE identity.event_outbox o SET lease_token=$2,
         lease_until=clock_timestamp()+($3 * interval '1 millisecond'),attempts=attempts+1

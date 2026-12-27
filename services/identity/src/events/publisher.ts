@@ -1,4 +1,8 @@
-import { identityPolicyEvent, revocationEvent } from '../../../../packages/events/contract.js';
+import {
+  becameAdultEvent,
+  identityPolicyEvent,
+  revocationEvent,
+} from '../../../../packages/events/contract.js';
 import type { Pool } from 'pg';
 import type { EventStream } from '../../../../packages/events/stream.js';
 import { OutboxRepository, type OutboxClaim } from './repository.js';
@@ -17,7 +21,11 @@ export class OutboxPublisher {
 
     for (const claim of claims) {
       try {
-        await this.stream.publish(JSON.stringify(revocationEvent(claim.payload)));
+        const event = claim.payload.type === 'member.became_adult'
+          ? becameAdultEvent(claim.payload)
+          : revocationEvent(claim.payload);
+
+        await this.stream.publish(JSON.stringify(event));
         await afterPublish?.(claim);
         await this.repository.published(claim);
       } catch {

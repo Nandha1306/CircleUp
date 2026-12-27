@@ -100,7 +100,7 @@ Probe only schema availability, not event bodies. Migration 003 must exist befor
         SELECT id FROM identity.event_outbox
         WHERE published_at IS NULL AND next_attempt_at <= clock_timestamp()
           AND (lease_until IS NULL OR lease_until <= clock_timestamp())
-        ORDER BY created_at,id LIMIT $1 FOR UPDATE SKIP LOCKED
+        ORDER BY (session_id IS NULL),created_at,id LIMIT $1 FOR UPDATE SKIP LOCKED
       )
       UPDATE identity.event_outbox o SET lease_token=$2,
         lease_until=clock_timestamp()+($3 * interval '1 millisecond'),attempts=attempts+1
@@ -111,7 +111,7 @@ Probe only schema availability, not event bodies. Migration 003 must exist befor
   }
 ```
 
-Validate bounded batch configuration; defaults are ten rows and a 60-second lease. Generate a fencing token for this batch. The CTE selects due unpublished rows whose lease is absent/expired, ordered by creation/ID and locked with SKIP LOCKED. The UPDATE saves token/deadline and increments attempts in the SAME atomic statement; locks end before Valkey I/O. Independent workers get disjoint live claims. If a lease expires during a slow pass, duplicate publication is still possible and safe through receipts; no global ordering is promised for future event types.
+Validate bounded batch configuration; defaults are ten rows and a 60-second lease. Generate a fencing token for this batch. The CTE selects due unpublished rows whose lease is absent/expired, ordered and locked with SKIP LOCKED. `session_id IS NULL` is false for a sign-out and true for a birthday event ([lesson 19](19-turning-18.md)). PostgreSQL sorts false before true, so sign-outs always go first, then older rows before newer ones. The UPDATE saves token/deadline and increments attempts in the SAME atomic statement; locks end before Valkey I/O. Independent workers get disjoint live claims. If a lease expires during a slow pass, duplicate publication is still possible and safe through receipts; no global ordering is promised for future event types.
 
 ### published
 
@@ -168,7 +168,11 @@ Receive a repository and only the publish capability needed here. Pick<EventStre
     const claims = await this.repository.claim();
     for (const claim of claims) {
       try {
-        await this.stream.publish(JSON.stringify(revocationEvent(claim.payload)));
+        const event = claim.payload.type === 'member.became_adult'
+          ? becameAdultEvent(claim.payload)
+          : revocationEvent(claim.payload);
+
+        await this.stream.publish(JSON.stringify(event));
         await afterPublish?.(claim);
         await this.repository.published(claim);
       } catch {
@@ -180,7 +184,7 @@ Receive a repository and only the publish capability needed here. Pick<EventStre
   }
 ```
 
-Claim records, validate/serialize the PERSISTED envelope and await XADD. Then mark publication with the claim token. If publication/bookkeeping fails, release into backoff using the same UUID. afterPublish is a test hook for the exact crash gap; production worker passes none. A real process exit there bypasses finally/catch and leaves the lease, proving restart recovery. Returning claims.length reports attempted claimed work, not a count of confirmed successful publications.
+The table holds two types of event: a revoked login, and a member who turned 18 ([lesson 19](19-turning-18.md)). Each type has its own check. Claim records, validate/serialize the PERSISTED envelope and await XADD. Then mark publication with the claim token. If publication/bookkeeping fails, release into backoff using the same UUID. afterPublish is a test hook for the exact crash gap; production worker passes none. A real process exit there bypasses finally/catch and leaves the lease, proving restart recovery. Returning claims.length reports attempted claimed work, not a count of confirmed successful publications.
 
 ## services/identity/src/events/worker.ts
 
@@ -242,7 +246,7 @@ CREATE INDEX identity_outbox_due ON identity.event_outbox(next_attempt_at)
   WHERE published_at IS NULL;
 ```
 
-uuid stores an identifier; PRIMARY KEY requires uniqueness and a value. jsonb stores the complete validated envelope as queryable JSON. timestamptz stores an instant, independently of how a client displays its timezone. NULL published_at means not yet confirmed. DEFAULT now() supplies the creation/due time when insertion omits those fields. CHECK rejects invalid attempt/error values. UNIQUE(session_id) is an additional guard against two logical revocations for one family. No foreign key cascades away an undelivered event when an account is deleted. The partial index includes only unpublished rows, speeding the due-work scan. Migration 003 is additive: apply it before updated session startup; it does not change JWT formats or account rows. The migration runner records version 3 once and rolls back on failure.
+uuid stores an identifier; PRIMARY KEY requires uniqueness and a value. jsonb stores the complete validated envelope as queryable JSON. timestamptz stores an instant, independently of how a client displays its timezone. NULL published_at means not yet confirmed. DEFAULT now() supplies the creation/due time when insertion omits those fields. CHECK rejects invalid attempt/error values. UNIQUE(session_id) is an additional guard against two logical revocations for one family. No foreign key cascades away an undelivered event when an account is deleted. The partial index includes only unpublished rows, speeding the due-work scan. Migration 010 later allows an empty session_id, but only for `member.became_adult` events, which are not about a login. Migration 003 is additive: apply it before updated session startup; it does not change JWT formats or account rows. The migration runner records version 3 once and rolls back on failure.
 
 SQL reading aids: WITH due AS (...) names a temporary query result, called a common table expression (CTE). FOR UPDATE locks selected rows until the claim statement finishes; SKIP LOCKED lets another publisher choose other work instead of waiting for those rows. RETURNING supplies updated values directly to TypeScript. Placeholders such as $1 get values from the separate array, so values are not concatenated into SQL. A lease is temporary ownership after those locks have ended. The token acts like a claim receipt: an old worker presenting an obsolete token cannot mark a newer claim complete.
 

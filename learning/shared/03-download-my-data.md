@@ -140,7 +140,7 @@ Suppose **Ana** (`userA`, `ana@example.test`) is signed in. **Ben** (`userB`, `b
 
 1. Ana taps **Download my data**. `exportFileName(new Date('2026-12-25T10:00:00Z'))` picks `circleup-my-data-2026-12-25.json`.
 2. `collectMyData` sends all eight `GET` requests in parallel. None of the URLs contain her access token.
-3. **Identity** returns Ana's `profile` (with `dateOfBirth: '2000-05-10'`), her session times (no session id or refresh token), and answered `parentLinks` (omitting Cam's unanswered link because `guardian_id IS NULL`).
+3. **Identity** returns Ana's `profile` (with `dateOfBirth: '2000-05-10'`), her session times (no session id or refresh token), and answered `parentLinks` (omitting Cam's unanswered link because `guardian_id IS NULL`). `adultNoticeAt` is when the notice was created (the "you are now 18" message), or `null` if there was none.
 4. **Groups** returns Ana's circle memberships (including any circle she left or was removed from) and her own join requests without who decided them.
 5. **Location** returns Ana's shares, points on her own live shares, and unexpired pins—filtering out Ben's pins and Ana's expired pins.
 6. **Media** returns metadata for Ana's non-deleted photos only—no image bytes, no `object_key`, and no `upload_token`.

@@ -108,7 +108,7 @@ is missing, and part 3 says what.
 |---|---|---|---|
 | Sign-in | US-001, 006 | Email code, date of birth, minimum age, same account on web and phone | Built |
 | Teens and parents | US-002, 003, 009, 010 | A parent approves the account and each circle, and has a family page | Built |
-| Turning 18, changing a parent | US-007, 012 | Parent access ends on the 18th birthday. A link can be removed | Partly |
+| Turning 18, changing a parent | US-007, 012 | Parent access ends on the 18th birthday. A link can be removed. A "you are now 18" inbox notice is built on a branch and awaits merge | Partly |
 | Students and teachers | US-004, 005, 011, 019 | An admin marks a teacher. The teacher makes a class from student emails and sees who joined | Partly |
 | Account | US-008 | Download my data, delete my account | Built |
 | Circles | US-013 to 018 | Create, invite by link, accept, decline, remove, transfer, leave | Partly (invites) |
@@ -151,7 +151,7 @@ The proposed steps for each one are in the [build plan](after-demo-build-plan.md
 | Circles in an organization (US-056) | An admin can name organizations and give them rules | No screen to put a circle in an organization, and no student list in the admin site | Niviya |
 | Admin dashboard (CU-091) | The history of admin actions | The page with totals is built on branch `feat/admin-dashboard`. It still needs review, merge and a check in a real browser | Niviya |
 | Rule history (CU-087) | History and undo for all rules. Expense, event and call rules are built on branch `feat/policy-history` | Review and merge that branch | Niviya |
-| Student accounts and turning 18 (US-004, 007, 012) | Email invites from a class list. Adult rules apply on the 18th birthday | Check these stories against the plan. We found no "you are now 18" message and no way to swap one parent for another in one step | Nandha |
+| Student accounts and turning 18 (US-004, 007, 012) | Email invites from a class list. Adult rules apply on the 18th birthday | Check these stories against the plan. The "you are now 18" message is built on branch `feat/turning-18-notice` and awaits merge. There is no way to swap one parent for another in one step | Nandha |
 | iPhone app (CU-110) | The code is shared with Android | Never built or tested | Mohan |
 
 ### Checks after the demo

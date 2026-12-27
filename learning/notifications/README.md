@@ -15,3 +15,5 @@ Continue to [08. Identity OTP email through Brevo](08-brevo-email.md).
 Then follow [09. Browser push](09-browser-push.md).
 Then follow [10. Expense, payment and photo notices](10-activity-notices.md).
 Then follow [11. Notification settings you can read and change](11-settings.md).
+
+The "you are now 18" notice is explained in [Identity lesson 19](../services/identity/19-turning-18.md).

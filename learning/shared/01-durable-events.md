@@ -20,7 +20,7 @@ Language syntax expresses operations; Valkey supplies stream commands; our appli
 
 ## packages/events/contract.ts
 
-The existing docs v2 schema is authoritative. Ajv compiles it once at module load with standard format validation. Only this first session-revocation flow is accepted by the worker; future Identity event types require an explicit handler/filter decision.
+The existing docs v2 schema is authoritative. Ajv compiles it once at module load with standard format validation. Realtime's worker acts only on session revocations. Every other Identity event type needs an explicit decision there: `policy.changed` and `member.became_adult` are checked and skipped.
 
 [Open source](../../packages/events/contract.ts).
 
