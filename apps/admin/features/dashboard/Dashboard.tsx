@@ -83,7 +83,8 @@ function Card({ title, path, labels, note }: CardInfo) {
     }
   }
 
-  // Load once when the page opens; later loads come from the button.
+  // Load on every visit: Workspace unmounts this page when the admin leaves it.
+  // While the page stays open, new loads come only from the button.
   useEffect(() => {
     void load();
   }, []);

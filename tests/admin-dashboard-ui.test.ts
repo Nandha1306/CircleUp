@@ -6,7 +6,6 @@ import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 const hooks = vi.hoisted(() => ({
   values: [] as unknown[],
   at: 0,
-  mounted: false,
   effects: [] as (() => void)[],
 }));
 
@@ -18,8 +17,15 @@ vi.mock('react', async original => ({
 
     return [hooks.values[index], (value: T) => (hooks.values[index] = value)];
   },
-  useEffect: (effect: () => void) => {
-    if (!hooks.mounted) hooks.effects.push(effect);
+  // Like React: run after the first render, then only when the dependency list changes.
+  useEffect: (effect: () => void, dependencies?: unknown[]) => {
+    const index = hooks.at++;
+    const before = hooks.values[index] as unknown[] | undefined;
+    hooks.values[index] = dependencies;
+
+    const same = before && dependencies?.length === before.length &&
+      dependencies.every((value, at) => Object.is(value, before[at]));
+    if (!same) hooks.effects.push(effect);
   },
 }));
 
@@ -66,10 +72,7 @@ function render(): Card[] {
     };
   });
 
-  if (!hooks.mounted) {
-    hooks.mounted = true;
-    hooks.effects.forEach(effect => effect());
-  }
+  hooks.effects.splice(0).forEach(effect => effect());
 
   return shown;
 }
@@ -78,7 +81,7 @@ function render(): Card[] {
 const settle = () => new Promise(resolve => setTimeout(resolve, 0));
 
 beforeEach(() => {
-  Object.assign(hooks, { values: [], at: 0, mounted: false, effects: [] });
+  Object.assign(hooks, { values: [], at: 0, effects: [] });
   requests = [];
   answers = Object.fromEntries(
     Object.entries(good).map(([name, body]) => [name, () => Response.json(body)]),
@@ -107,6 +110,11 @@ it('loads all four cards by itself and shows when', async () => {
     '/v1/admin/totals/reports',
     '/v1/admin/totals/calls',
   ]);
+  // More renders must not ask again, or the page would reload without end.
+  render();
+  await settle();
+  expect(requests).toHaveLength(4);
+
   expect(accounts.text).toContain('Active 120 Suspended 0 All regions.');
   expect(circles.text).toContain('Forming 8 Active 31 Disabled Fewer than 5 Your regions only.');
   expect(reports.text).toContain('Open 3');
