@@ -9217,11 +9217,71 @@
         ]
       }
     },
+    "/admin/photos/{photoId}/preview": {
+      "get": {
+        "operationId": "previewReportedPhoto",
+        "summary": "See a reported photo",
+        "description": "Needs a global reports grant and an open report about this photo. Returns the processed image, never the original, and adds an audit entry each time.",
+        "tags": [
+          "Media"
+        ],
+        "x-upstream-port": 8106,
+        "x-use-cases": [
+          "UC-04",
+          "UC-08"
+        ],
+        "security": [
+          {
+            "adminBearer": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "photoId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            },
+            "example": "00000000-0000-4000-8000-000000000004"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "The processed image. Never cached.",
+            "content": {
+              "image/webp": {
+                "schema": {
+                  "type": "string",
+                  "format": "binary"
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/Error400"
+          },
+          "401": {
+            "$ref": "#/components/responses/Error401"
+          },
+          "403": {
+            "$ref": "#/components/responses/Error403"
+          },
+          "404": {
+            "$ref": "#/components/responses/Error404"
+          },
+          "503": {
+            "$ref": "#/components/responses/Error503"
+          }
+        }
+      }
+    },
     "/admin/photos/{photoId}/remove": {
       "post": {
         "operationId": "removeReportedPhoto",
         "summary": "Remove a reported photo",
-        "description": "Needs a global reports grant. Deletes the photo for everyone, like the circle owner can. A retry with the same Idempotency-Key succeeds again and frees storage once.",
+        "description": "Needs a global reports grant and a reason. Deletes the photo for everyone, like the circle owner can. A retry with the same Idempotency-Key succeeds again and frees storage once. The removal then appears in the audit list and closes the open reports about the photo.",
         "tags": [
           "Media"
         ],
@@ -9250,6 +9310,30 @@
             "$ref": "#/components/parameters/IdempotencyKey"
           }
         ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "reason": {
+                    "type": "string",
+                    "minLength": 1,
+                    "maxLength": 1000
+                  }
+                },
+                "required": [
+                  "reason"
+                ],
+                "additionalProperties": false
+              },
+              "example": {
+                "reason": "Shared without permission"
+              }
+            }
+          }
+        },
         "responses": {
           "204": {
             "description": "Removed or already removed"

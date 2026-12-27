@@ -13,6 +13,7 @@ import type { MediaAccess } from '../services/media/src/access.js';
 import type { ReservationStore } from '../services/media/src/reservations.js';
 import type { PolicyStore } from '../services/media/src/policies.js';
 import type { DeletionStore } from '../services/media/src/deletions.js';
+import type { AlbumStore } from '../services/media/src/albums.js';
 
 afterEach(() => {
   vi.unstubAllEnvs();
@@ -49,7 +50,7 @@ describe('Photo deletion HTTP authorization', () => {
   });
 });
 
-describe('Admin removal of a reported photo', () => {
+describe('Admin preview and removal of a reported photo', () => {
   it('needs a global reports grant on a real admin token', async () => {
     const { publicKey, privateKey } = await generateKeyPair('ES256', { extractable: true });
     const directory = await mkdtemp(join(tmpdir(), 'circleup-admin-remove-'));
@@ -88,12 +89,17 @@ describe('Admin removal of a reported photo', () => {
         .sign(privateKey);
 
     const removeByAdmin = vi.fn().mockResolvedValue(undefined);
+    const image = Buffer.from('processed image');
+    const reported = vi.fn().mockResolvedValue(image);
+    const record = vi.fn().mockResolvedValue(true);
     const app = createService('media', app =>
       register(app, {
         store: {} as ReservationStore,
         policies: {} as PolicyStore,
         access: memberAccess({ membership: vi.fn() }),
         deletions: { removeByAdmin } as unknown as DeletionStore,
+        albums: { reported } as unknown as AlbumStore,
+        previews: { record },
       }),
     );
 
@@ -107,11 +113,11 @@ describe('Admin removal of a reported photo', () => {
 
     try {
       const admin = await headers('reports');
-      const post = async (path: string, sent: Record<string, string>, payload?: object) =>
+      const post = async (path: string, sent: Record<string, string>, payload: object = { reason: ' Not allowed ' }) =>
         (await app.inject({ method: 'POST', url: path, headers: sent, payload })).statusCode;
 
       expect(await post(url, admin)).toBe(204);
-      expect(removeByAdmin).toHaveBeenCalledWith(user, photo, key, expect.any(String));
+      expect(removeByAdmin).toHaveBeenCalledWith(user, photo, key, 'Not allowed', expect.any(String));
 
       // A member token is not an admin token, and another permission is not enough.
       expect(await post(url, await headers())).toBe(403);
@@ -120,7 +126,9 @@ describe('Admin removal of a reported photo', () => {
 
       expect(await post('/v1/admin/photos/bad/remove', admin)).toBe(400);
       expect(await post(url + '?force=1', admin)).toBe(400);
-      expect(await post(url, admin, { reason: 'x' })).toBe(400);
+      for (const body of [{}, { reason: '  ' }, { reason: 'x'.repeat(1001) }, { reason: 'x', extra: 1 }]) {
+        expect(await post(url, admin, body)).toBe(400);
+      }
       expect(await post(url, { authorization: admin.authorization })).toBe(400);
       expect(removeByAdmin).toHaveBeenCalledTimes(1);
 
@@ -128,6 +136,39 @@ describe('Admin removal of a reported photo', () => {
         new MediaError(404, 'PHOTO_NOT_FOUND', 'Photo is unavailable'),
       );
       expect(await post(url, admin)).toBe(404);
+
+      const preview = (path: string, sent: Record<string, string>) =>
+        app.inject({ url: `/v1/admin/photos/${path}/preview`, headers: sent });
+
+      const seen = await preview(photo, admin);
+      expect(seen.statusCode).toBe(200);
+      expect(seen.rawPayload).toEqual(image);
+      expect(seen.headers).toMatchObject({ 'cache-control': 'no-store', 'content-type': 'image/webp' });
+      expect(record).toHaveBeenCalledWith(user, photo);
+
+      // A refused caller never reaches the photo or the audit log.
+      expect((await preview(photo, await headers())).statusCode).toBe(403);
+      expect((await preview(photo, await headers('media'))).statusCode).toBe(403);
+      expect((await preview(photo, {})).statusCode).toBe(401);
+      expect((await preview('bad', admin)).statusCode).toBe(400);
+      expect(reported).toHaveBeenCalledTimes(1);
+      expect(record).toHaveBeenCalledTimes(1);
+
+      // Admin says no report is open, or cannot answer: no image either way.
+      record.mockResolvedValueOnce(false);
+      const closed = await preview(photo, admin);
+      expect(closed.statusCode).toBe(404);
+      expect(closed.json().code).toBe('NO_OPEN_REPORT');
+      expect(closed.headers['cache-control']).toBe('no-store');
+
+      record.mockRejectedValueOnce(new Error('Admin is down'));
+      expect((await preview(photo, admin)).statusCode).toBe(503);
+
+      // A photo that cannot be read is not recorded as seen.
+      record.mockClear();
+      reported.mockRejectedValueOnce(new MediaError(404, 'PHOTO_NOT_FOUND', 'Photo is unavailable'));
+      expect((await preview(photo, admin)).statusCode).toBe(404);
+      expect(record).not.toHaveBeenCalled();
     } finally {
       await app.close();
       await rm(directory, { recursive: true, force: true });
@@ -154,6 +195,7 @@ describe('Admin removal of a reported photo', () => {
         method: 'POST',
         url: `/v1/admin/photos/${randomUUID()}/remove`,
         headers: { 'idempotency-key': randomUUID() },
+        payload: { reason: 'Not allowed' },
       });
 
       expect(response.statusCode).toBe(403);

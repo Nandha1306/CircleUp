@@ -141,6 +141,43 @@ export class AlbumStore {
     return view(await this.photo(user, group, id, context));
   }
 
+  /** Read one processed image from private storage. */
+  private async approved(row: PhotoRow, variant: 'thumbnail' | 'download') {
+    const key = variant === 'thumbnail' ? row.thumbnail_key : row.approved_key;
+    // Never serve a raw original, even if a database key is misconfigured.
+    if (
+      key !==
+      `private/groups/${row.group_id}/photos/${row.id}/${variant === 'thumbnail' ? 'thumbnail' : 'approved'}`
+    )
+      throw new MediaError(503, 'CONTENT_UNAVAILABLE', 'Approved image is unavailable');
+    const bytes = await this.objects.read(key);
+    if (!bytes || imageType(bytes) !== 'image/webp')
+      throw new MediaError(503, 'CONTENT_UNAVAILABLE', 'Approved image is unavailable');
+
+    return bytes;
+  }
+
+  /** Read the processed image of a reported photo by its id alone. The route checks the admin. */
+  async reported(id: string) {
+    /** Find the photo only while its processed image may be shown. */
+    const ready = async () => {
+      const { rows } = await this.pool.query<PhotoRow>(
+        "SELECT * FROM media.photo_reservations WHERE id=$1 AND status='ready'",
+        [id],
+      );
+
+      if (!rows[0]) throw new MediaError(404, 'PHOTO_NOT_FOUND', 'Photo is unavailable');
+
+      return rows[0];
+    };
+
+    const bytes = await this.approved(await ready(), 'download');
+    // The photo may have been deleted during the read.
+    await ready();
+
+    return bytes;
+  }
+
   /** Read the approved thumbnail or download, never the raw original. */
   async content(
     user: string,
@@ -152,16 +189,7 @@ export class AlbumStore {
     const row = await this.photo(user, group, id, context);
     if (row.status !== 'ready')
       throw new MediaError(404, 'PHOTO_NOT_READY', 'Approved image is unavailable');
-    const key = variant === 'thumbnail' ? row.thumbnail_key : row.approved_key;
-    // Never serve a raw original, even if a database key is misconfigured.
-    if (
-      key !==
-      `private/groups/${group}/photos/${id}/${variant === 'thumbnail' ? 'thumbnail' : 'approved'}`
-    )
-      throw new MediaError(503, 'CONTENT_UNAVAILABLE', 'Approved image is unavailable');
-    const bytes = await this.objects.read(key);
-    if (!bytes || imageType(bytes) !== 'image/webp')
-      throw new MediaError(503, 'CONTENT_UNAVAILABLE', 'Approved image is unavailable');
+    const bytes = await this.approved(row, variant);
     // Deletion can commit while the object provider is reading. Recheck the tombstone.
     const current = await this.photo(user, group, id, context);
     if (current.status !== 'ready')

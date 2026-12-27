@@ -37,6 +37,21 @@ service LocationArrivalService {
   rpc CheckArrivalEventCurrent(CheckArrivalEventCurrentRequest) returns (ArrivalEventCurrent);
 }
 
+// Media asks this before it shows a reported photo to an admin whose session it has verified.
+service PhotoReportService {
+  rpc RecordPhotoPreview(RecordPhotoPreviewRequest) returns (PhotoPreview);
+}
+
+message RecordPhotoPreviewRequest {
+  string photo_id = 1;
+  string admin_id = 2;
+}
+
+message PhotoPreview {
+  // True only while a report about the photo is open. The audit entry is then already saved.
+  bool allowed = 1;
+}
+
 message CheckArrivalEventCurrentRequest {
   string event_id = 1;
   string group_id = 2;

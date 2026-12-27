@@ -15,7 +15,7 @@ APISIX exposes HTTPS/WSS on 443 and forwards to private feature listeners using 
 | Expenses | Mohan | 8108 | — | Currency, exact allocations and feature availability |
 | Calls | Nandha | 8109 | 9109 | Participant cap, duration and feature availability |
 | Events | Niviya | 8110 | — | Reminder scheduling and feature availability |
-| Admin | Niviya | 8111 | — | Moderation scope and audit retention |
+| Admin | Niviya | 8111 | 9111 | Moderation scope and audit retention |
 
 Ports 8103 and 9103 are retired from the design. Six APIs plus the Media worker deliver Stage A. Expenses, Calls, Events and full Admin moderation complete Stage B. The starter inventory, gateway mapping and CI matrix now exclude the retired Rules runtime. The owner-specific business policy endpoints are contracts to implement in each service.
 
@@ -25,7 +25,7 @@ The admin UI calls GET/PUT /v1/admin/policies/{domain} on APISIX. APISIX routes 
 
 For example, changing maximum image bytes reaches Media directly. Media validates the limit, stores it and enforces it at reservation and upload completion. Lowering quota blocks new reservations until usage fits. An already approved photo remains readable to authorized members. Location stops affected shares when its enabled flag turns off. A failed edit stays visible on the corresponding domain panel and can be retried without repeating successful edits elsewhere.
 
-Groups owns join-age policy and sends age bounds to Identity's CheckJoinEligibility over private mTLS. Identity reads DOB locally and returns a decision tagged with the requested policy version. Groups checks capacity inside its own locked transaction. Media and Location call Groups' CheckMembership before protected actions. Feature owners validate authorization at each request. Suspension and membership events revoke active sockets and shares. gRPC deadlines return an unavailable response if a required decision cannot be obtained.
+Groups owns join-age policy and sends age bounds to Identity's CheckJoinEligibility over private mTLS. Identity reads DOB locally and returns a decision tagged with the requested policy version. Groups checks capacity inside its own locked transaction. Media and Location call Groups' CheckMembership before protected actions. Media asks Admin's RecordPhotoPreview before it shows a reported photo to an admin. Feature owners validate authorization at each request. Suspension and membership events revoke active sockets and shares. gRPC deadlines return an unavailable response if a required decision cannot be obtained.
 
 Each producer uses its own Valkey stream. policy.changed includes the producer identity and revision. Consumers invalidate affected views and reload the owner when authorized. Avoid cross-service database access. Durable PostgreSQL writes include an outbox. Consumers commit deduplication before ACK, reclaim pending messages and dead-letter exhausted retries. Valkey also holds disposable latest points, single-use tickets and replay buffers. Persist durable events separately from evictable cache when deploying.
 

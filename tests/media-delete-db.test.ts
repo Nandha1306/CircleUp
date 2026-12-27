@@ -338,9 +338,9 @@ describe.skipIf(process.env.MEDIA_DB_TEST !== '1')('Photo deletion PostgreSQL in
       admin = randomUUID(),
       receipt = randomUUID();
 
-    await deletes.removeByAdmin(admin, id, receipt, 'admin-remove');
-    await deletes.removeByAdmin(admin, id, receipt, 'admin-remove');
-    await deletes.removeByAdmin(admin, id, randomUUID(), 'admin-remove');
+    await deletes.removeByAdmin(admin, id, receipt, 'Not allowed', 'admin-remove');
+    await deletes.removeByAdmin(admin, id, receipt, 'Not allowed', 'admin-remove');
+    await deletes.removeByAdmin(admin, id, randomUUID(), 'Again', 'admin-remove');
 
     expect((await row(id)).status).toBe('deleted');
     expect(await totals()).toEqual(before);
@@ -356,8 +356,89 @@ describe.skipIf(process.env.MEDIA_DB_TEST !== '1')('Photo deletion PostgreSQL in
     ).toBe(1);
 
     await expect(
-      deletes.removeByAdmin(admin, randomUUID(), randomUUID(), 'unknown'),
+      deletes.removeByAdmin(admin, randomUUID(), randomUUID(), 'Not allowed', 'unknown'),
     ).rejects.toMatchObject({ status: 404 });
+  });
+
+  it('queues one contract-valid record of who removed the photo and why', async () => {
+    const ajv = new Ajv({ strict: false });
+    addFormats(ajv);
+    const valid = ajv.compile(JSON.parse(readFileSync('docs v2/valkey-events.schema.json', 'utf8')));
+    const records = async (photo: string) =>
+      (
+        await pool.query(
+          "SELECT id,event FROM media.outbox WHERE event->>'type'='photo.removed_by_admin' AND event->'data'->>'photoId'=$1",
+          [photo],
+        )
+      ).rows;
+
+    const id = await seed('ready'),
+      admin = randomUUID(),
+      receipt = randomUUID();
+
+    await deletes.removeByAdmin(admin, id, receipt, 'Not allowed', 'admin-record');
+    await deletes.removeByAdmin(admin, id, receipt, 'Not allowed', 'admin-record');
+    await deletes.removeByAdmin(randomUUID(), id, randomUUID(), 'Too late', 'admin-record');
+
+    const [record, ...others] = await records(id);
+    expect(others).toEqual([]);
+    expect(valid(record.event)).toBe(true);
+    expect(record.event).toMatchObject({
+      id: record.id,
+      subject: group,
+      data: { groupId: group, photoId: id, actorId: admin, reason: 'Not allowed' },
+    });
+
+    // The owner's own delete is not an admin removal.
+    const own = await seed('ready');
+    await deletes.delete(owner, group, own, randomUUID(), 'owner', 'own-delete');
+    expect(await records(own)).toEqual([]);
+  });
+
+  it('keeps the photo when the removal record cannot be saved', async () => {
+    const id = await seed('ready');
+    const broken = {
+      query: pool.query.bind(pool),
+      connect: async () => {
+        const client = await pool.connect();
+
+        return {
+          release: () => client.release(),
+          query: (text: string, values?: unknown[]) => {
+            if ((values?.[1] as { type?: string } | undefined)?.type === 'photo.removed_by_admin') {
+              throw new Error('Injected outbox failure');
+            }
+
+            return client.query(text, values);
+          },
+        };
+      },
+    } as unknown as typeof pool;
+
+    await expect(
+      new DeletionStore(broken).removeByAdmin(randomUUID(), id, randomUUID(), 'Not allowed', 'broken'),
+    ).rejects.toThrow('Injected outbox failure');
+    expect((await row(id)).status).toBe('ready');
+  });
+
+  it('shows a reported photo only as its processed image', async () => {
+    const id = await seed('ready');
+    const image = await sharp({
+      create: { width: 8, height: 8, channels: 3, background: 'red' },
+    })
+      .webp()
+      .toBuffer();
+    await objects.put(key(id, 'approved'), image);
+    expect(await albums.reported(id)).toEqual(image);
+
+    // A wrong key in the database must not expose the original upload.
+    await pool.query('UPDATE media.photo_reservations SET approved_key=object_key WHERE id=$1', [id]);
+    await expect(albums.reported(id)).rejects.toMatchObject({ status: 503 });
+
+    await deletes.delete(owner, group, id, randomUUID(), 'owner', 'delete');
+    await expect(albums.reported(id)).rejects.toMatchObject({ status: 404 });
+    await expect(albums.reported(await seed('submitted'))).rejects.toMatchObject({ status: 404 });
+    await expect(albums.reported(randomUUID())).rejects.toMatchObject({ status: 404 });
   });
 
   it('does not release already released rejected or expired quota', async () => {
