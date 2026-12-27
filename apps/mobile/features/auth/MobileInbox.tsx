@@ -13,11 +13,12 @@ type Props = {
   controller: LoginController;
   baseUrl: string;
   close: () => void;
+  openSettings: () => void;
   openPoll?: (target: { groupId: string; pollId: string }) => void;
 };
 
 /** The mobile notifications screen: load, filter and mark as read. */
-export function MobileInbox({ controller, baseUrl, close, openPoll }: Props) {
+export function MobileInbox({ controller, baseUrl, close, openSettings, openPoll }: Props) {
   const api = useMemo(() => createMobileApi(baseUrl), [baseUrl]);
   const [rows, setRows] = useState<InboxItem[]>();
   const [cursor, setCursor] = useState<string>();
@@ -94,6 +95,7 @@ export function MobileInbox({ controller, baseUrl, close, openPoll }: Props) {
       Notifications
     </Text>
     {action('Back to my circles', close)}
+    {action('Notification settings', openSettings)}
     {action(rows ? 'Refresh inbox' : 'Load inbox', () => void load())}
     {rows && <View style={{ gap: 8 }}>
       {(['all', 'read', 'unread'] as const).map(value => <React.Fragment key={value}>

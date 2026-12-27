@@ -22,6 +22,7 @@ import { memberControls } from '../../MemberControls';
 import { controllerGuardianApi } from './parent-links';
 import { backAction, subscribeBack } from './backPolicy';
 import { MobileInbox } from './MobileInbox';
+import { MobilePreferences } from './MobilePreferences';
 import { AnsweringCall, type Answering } from '../calls/answering';
 import { PhoneRinging } from '../calls/PhoneRinging';
 import { createPollTarget, shouldClearSelectedGroup } from './pollNavigation';
@@ -99,6 +100,8 @@ export function LoginShell({
   const [consent, setConsent] = useState(false);
   const [clock, setClock] = useState(Date.now());
   const [inboxOpen, setInboxOpen] = useState(false);
+  // Belongs to the inbox: it counts only while the inbox is open, and opening the inbox resets it.
+  const [settingsOpen, setSettingsOpen] = useState(false);
   const [communityOpen, setCommunityOpen] = useState(false);
   const [selectedId, setSelectedId] = useState<string>();
   const [pollTarget, setPollTarget] = useState<GroupPollTarget>();
@@ -208,6 +211,11 @@ export function LoginShell({
           controller.editEmail();
         },
         circles: () => {
+          if (inboxOpen && settingsOpen) {
+            setSettingsOpen(false);
+            return;
+          }
+
           if (inboxOpen) {
             setInboxOpen(false);
             void controller.loadGroups();
@@ -225,7 +233,7 @@ export function LoginShell({
     );
 
     return () => subscription?.remove();
-  }, [communityOpen, controller, inboxOpen, selected, state.busy, state.screen]);
+  }, [communityOpen, controller, inboxOpen, selected, settingsOpen, state.busy, state.screen]);
 
   const resendSeconds = Math.max(0, Math.ceil((state.resendAt - clock) / 1000));
 
@@ -290,7 +298,13 @@ export function LoginShell({
                     <Text style={styles.link}>Sign out</Text>
                   </Pressable>
                 </View>
-                {inboxOpen ? (
+                {inboxOpen && settingsOpen ? (
+                  <MobilePreferences
+                    controller={controller}
+                    baseUrl={config.baseUrl}
+                    close={() => setSettingsOpen(false)}
+                  />
+                ) : inboxOpen ? (
                   <MobileInbox
                     controller={controller}
                     baseUrl={config.baseUrl}
@@ -299,6 +313,7 @@ export function LoginShell({
                       setPollTarget(undefined);
                       void controller.loadGroups();
                     }}
+                    openSettings={() => setSettingsOpen(true)}
                     openPoll={({ groupId, pollId }) => {
                       const target = createPollTarget(groupId, pollId, pollRequest);
                       if (!target) return;
@@ -363,7 +378,10 @@ export function LoginShell({
                       <Button
                         label="Notifications"
                         disabled={state.busy}
-                        onPress={() => setInboxOpen(true)}
+                        onPress={() => {
+                          setSettingsOpen(false);
+                          setInboxOpen(true);
+                        }}
                       />
                     )}
                     {state.groups.map(group => (

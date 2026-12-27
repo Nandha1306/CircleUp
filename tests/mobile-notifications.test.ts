@@ -31,6 +31,21 @@ it('rejects malformed approved notice fields and unsafe read paths', async () =>
   expect(transport).toHaveBeenCalledTimes(1);
 });
 
+it('reads and replaces settings through the gateway and refuses an incomplete answer', async () => {
+  const settings = { email: false, push: true, mutedGroupIds: [groupId] };
+  const transport = vi.fn().mockImplementationOnce(async () => Response.json(settings))
+    .mockImplementationOnce(async () => Response.json(settings))
+    .mockImplementationOnce(async () => Response.json({ email: false, push: true }));
+  const api = createMobileApi(base, transport);
+  expect(await api.preferences('sample')).toEqual(settings);
+  expect(await api.savePreferences('sample', settings)).toEqual(settings);
+  expect(transport.mock.calls.map(call => [call[0], call[1].method, call[1].body])).toEqual([
+    [base + '/notifications/preferences', 'GET', undefined],
+    [base + '/notifications/preferences', 'PUT', JSON.stringify(settings)],
+  ]);
+  await expect(api.preferences('sample')).rejects.toMatchObject({ code: 'INVALID_RESPONSE' });
+});
+
 it('merges overlapping pages by id and preserves a previously read item', () => {
   const first: InboxItem = { ...notice, read: true };
   const other: InboxItem = { ...notice, id: groupId, read: false };
