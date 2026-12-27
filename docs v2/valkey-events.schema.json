@@ -229,7 +229,8 @@
                 "joined",
                 "removed",
                 "left",
-                "transferred"
+                "transferred",
+                "organization_changed"
               ]
             },
             "revision": {

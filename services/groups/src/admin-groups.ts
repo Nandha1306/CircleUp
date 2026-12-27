@@ -5,6 +5,8 @@ import { permits, PublicAdminVerifier, type AdminActor } from '../../../packages
 import { adminFor } from '../../../packages/member-auth/requests.js';
 import { uuid } from '../../../packages/member-auth/server.js';
 import { getPool } from './db.js';
+import { bump, type JoinPolicy } from './joining.js';
+import { groupOrganizationCatalog, type OrganizationCatalog } from './organization-catalog.js';
 
 export interface AdminGroupItem {
   id: string;
@@ -13,6 +15,8 @@ export interface AdminGroupItem {
   status: 'forming' | 'active' | 'disabled';
   ownerId: string;
   memberCount: number;
+  region: string;
+  organizationId: string | null;
 }
 
 export interface AdminGroupsPage {
@@ -115,6 +119,8 @@ export async function listAdminGroups(
       g.id,
       g.name,
       g.currency,
+      g.region,
+      g.organization_id AS "organizationId",
       CASE
         WHEN g.is_disabled THEN 'disabled'
         WHEN COUNT(m.user_id) >= (
@@ -153,6 +159,8 @@ export async function listAdminGroups(
       status: row.status,
       ownerId: row.ownerId,
       memberCount: row.memberCount,
+      region: row.region,
+      organizationId: row.organizationId,
     })),
     ...(hasMore && last
       ? { nextCursor: encodeCursor({ createdAt: last.createdAt, id: last.id }) }
@@ -255,6 +263,8 @@ export async function moderateAdminGroup(
         g.id,
         g.name,
         g.currency,
+        g.region,
+        g.organization_id AS "organizationId",
         CASE
           WHEN g.is_disabled THEN 'disabled'
           WHEN COUNT(m.user_id) >= (
@@ -349,14 +359,253 @@ function sendAdminError(reply: FastifyReply, error: unknown) {
   throw error;
 }
 
-/** Register `/v1/admin/groups` and `/v1/admin/groups/:groupId/moderation` routes. */
+/** Update a circle's organization and region after checking its current members. */
+export async function assignAdminGroupOrganization(
+  pool: pg.Pool,
+  actor: AdminActor,
+  input: { groupId: string; organizationId: string | null; idempotencyKey: string; reason: string },
+  dependencies: {
+    organizations: OrganizationCatalog;
+    eligible?: (user: { id: string }, policy: JoinPolicy) => Promise<{ eligible: boolean; needsParent: boolean }>;
+  },
+): Promise<{ statusCode: number; body: AdminGroupItem }> {
+  if (!uuid.test(input.groupId)) throw new AdminGroupError(400, 'INVALID_GROUP_ID', 'Invalid groupId');
+  const idempotencyKey = input.idempotencyKey.trim();
+  if (!idempotencyKey || idempotencyKey.length > 180) {
+    throw new AdminGroupError(400, 'IDEMPOTENCY_KEY_REQUIRED', 'Idempotency-Key header is required');
+  }
+  const reason = input.reason.trim();
+  if (!reason || reason.length > 1000) {
+    throw new AdminGroupError(400, 'INVALID_REASON', 'A non-empty reason (max 1000 chars) is required');
+  }
+  if (input.organizationId !== null && !uuid.test(input.organizationId)) {
+    throw new AdminGroupError(400, 'INVALID_ORGANIZATION_ID', 'Invalid organizationId');
+  }
+  const organizationId = input.organizationId?.toLowerCase() ?? null;
+  if (!dependencies.eligible) {
+    throw new AdminGroupError(503, 'ELIGIBILITY_UNAVAILABLE', 'Identity eligibility is unavailable');
+  }
+
+  const { rows: [observed] } = await pool.query<{ region: string }>(
+    'SELECT region FROM groups WHERE id=$1', [input.groupId],
+  );
+  if (!observed) throw new AdminGroupError(404, 'GROUP_NOT_FOUND', 'Group not found');
+  if (!permits(actor, 'groups.moderate', { type: 'region', id: observed.region })) {
+    throw new AdminGroupError(403, 'ADMIN_REQUIRED', 'Missing groups.moderate permission for source region');
+  }
+  const destination = organizationId ? await dependencies.organizations.get(organizationId) : undefined;
+  if (organizationId && !destination) {
+    throw new AdminGroupError(404, 'ORGANIZATION_NOT_FOUND', 'Organization not found');
+  }
+  if (destination && !/^[A-Z]{2}$/.test(destination.region)) {
+    throw new AdminGroupError(503, 'ORGANIZATION_METADATA_INVALID', 'Organization metadata is unavailable');
+  }
+  const client = await pool.connect();
+  try {
+    await client.query('BEGIN');
+    const { rows: [group] } = await client.query<{
+      id: string; region: string; organizationId: string | null;
+    }>('SELECT id,region,organization_id AS "organizationId" FROM groups WHERE id=$1 FOR UPDATE', [input.groupId]);
+    if (!group) throw new AdminGroupError(404, 'GROUP_NOT_FOUND', 'Group not found');
+
+    const destinationRegion = destination?.region ?? group.region;
+    if (!permits(actor, 'groups.moderate', { type: 'region', id: group.region }) ||
+        !permits(actor, 'groups.moderate', { type: 'region', id: destinationRegion })) {
+      throw new AdminGroupError(403, 'ADMIN_REQUIRED', 'Missing groups.moderate permission for source or destination region');
+    }
+
+    const key = 'organization:' + idempotencyKey;
+    const requestHash = createHash('sha256')
+      .update(JSON.stringify(['organization', organizationId, destinationRegion, reason]))
+      .digest('hex');
+    const { rows: [existing] } = await client.query<{ request_hash: string; status_code: number; response_body: AdminGroupItem }>(
+      'SELECT request_hash,status_code,response_body FROM admin_group_idempotency WHERE actor_id=$1 AND group_id=$2 AND idempotency_key=$3',
+      [actor.userId, input.groupId, key],
+    );
+    if (existing) {
+      if (existing.request_hash !== requestHash) {
+        throw new AdminGroupError(409, 'IDEMPOTENCY_CONFLICT', 'Idempotency-Key already used with different organization data');
+      }
+      await client.query('COMMIT');
+      return { statusCode: existing.status_code, body: existing.response_body };
+    }
+    if (group.organizationId === organizationId) {
+      throw new AdminGroupError(409, 'NO_CHANGE', 'The circle already has this organization');
+    }
+
+    await client.query("SELECT pg_advisory_xact_lock_shared(hashtext('groups:scoped-policy'))");
+    const { rows: [policy] } = await client.query<JoinPolicy>(
+      `SELECT (p.settings->>'groupMin')::int AS min_size,
+              (p.settings->>'joinAgeMin')::int AS min_age,
+              (p.settings->>'joinAgeMax')::int AS max_age,
+              (p.settings->>'groupMax')::int AS max_size, p.revision
+       FROM group_effective_policy($1,$2) p`,
+      [destinationRegion, organizationId],
+    );
+    if (!policy) throw new AdminGroupError(503, 'POLICY_UNAVAILABLE', 'Destination policy is unavailable');
+
+    const { rows: members } = await client.query<{ userId: string }>(
+      "SELECT user_id AS \"userId\" FROM memberships WHERE group_id=$1 AND status='active' ORDER BY user_id",
+      [input.groupId],
+    );
+    if (members.length < policy.min_size || members.length > policy.max_size) {
+      throw new AdminGroupError(409, 'POLICY_SIZE_CONFLICT', 'Current member count does not fit the destination policy');
+    }
+    for (const member of members) {
+      const decision = await dependencies.eligible({ id: member.userId }, policy);
+      if (!decision.eligible) {
+        throw new AdminGroupError(409, 'POLICY_AGE_CONFLICT', 'A current member does not fit the destination age policy');
+      }
+    }
+
+    await client.query('UPDATE groups SET organization_id=$2,region=$3 WHERE id=$1',
+      [input.groupId, organizationId, destinationRegion]);
+    const owner = members[0]?.userId ?? actor.userId;
+    await bump(client, input.groupId, owner, 'organization_changed');
+    await client.query(
+      `INSERT INTO group_organization_audit(
+        group_id,actor_id,reason,previous_organization_id,next_organization_id,previous_region,next_region
+      ) VALUES($1,$2,$3,$4,$5,$6,$7)`,
+      [input.groupId, actor.userId, reason, group.organizationId, organizationId, group.region, destinationRegion],
+    );
+    const { rows: [body] } = await client.query<AdminGroupItem>(
+      `SELECT g.id,g.name,g.currency,g.region,g.organization_id AS "organizationId",
+        CASE WHEN g.is_disabled THEN 'disabled'
+          WHEN COUNT(m.user_id) >= (SELECT (settings->>'groupMin')::int FROM group_effective_policy(g.region,g.organization_id::text))
+          THEN 'active' ELSE 'forming' END AS status,
+        COALESCE(MAX(CASE WHEN m.role='owner' THEN m.user_id::text END),
+          '00000000-0000-0000-0000-000000000000') AS "ownerId", COUNT(m.user_id)::int AS "memberCount"
+       FROM groups g LEFT JOIN memberships m ON m.group_id=g.id AND m.status='active'
+       WHERE g.id=$1 GROUP BY g.id`,
+      [input.groupId],
+    );
+    await client.query(
+      `INSERT INTO admin_group_idempotency(actor_id,group_id,idempotency_key,request_hash,status_code,response_body)
+       VALUES($1,$2,$3,$4,200,$5::jsonb)`,
+      [actor.userId, input.groupId, key, requestHash, JSON.stringify(body)],
+    );
+    await client.query('COMMIT');
+    return { statusCode: 200, body };
+  } catch (error) {
+    await client.query('ROLLBACK').catch(() => {});
+    throw error;
+  } finally {
+    client.release();
+  }
+}
+
+async function organizationStudents(
+  pool: pg.Pool,
+  organizationId: string,
+  names: ((ids: string[]) => Promise<{ id: string; displayName: string }[]>) | undefined,
+  allowedRegions?: string[],
+): Promise<{ items: { groupId: string; groupName: string; students: { userId: string; displayName: string }[] }[]; truncated: boolean }> {
+  if (!names) throw new AdminGroupError(503, 'PROFILE_UNAVAILABLE', 'Student names are unavailable');
+  const { rows } = await pool.query<{ groupId: string; groupName: string; userId: string }>(
+    `SELECT g.id AS "groupId",g.name AS "groupName",m.user_id AS "userId"
+     FROM groups g JOIN memberships m ON m.group_id=g.id AND m.status='active'
+     WHERE g.organization_id=$1 AND g.is_school AND m.role!='owner'
+       AND ($2::text[] IS NULL OR UPPER(g.region)=ANY($2::text[]))
+     ORDER BY g.created_at DESC,g.id,m.user_id LIMIT 5001`,
+    [organizationId, allowedRegions ?? null],
+  );
+  const truncated = rows.length > 5000;
+  const page = rows.slice(0, 5000);
+  const profiles = await names([...new Set(page.map(row => row.userId))]);
+  const displayNames = new Map(profiles.map(profile => [profile.id, profile.displayName]));
+  const groups = new Map<string, { groupId: string; groupName: string; students: { userId: string; displayName: string }[] }>();
+  for (const row of page) {
+    const group = groups.get(row.groupId) ?? { groupId: row.groupId, groupName: row.groupName, students: [] };
+    group.students.push({ userId: row.userId, displayName: displayNames.get(row.userId) ?? 'Member' });
+    groups.set(row.groupId, group);
+  }
+  return { items: [...groups.values()], truncated };
+}
+
+/** Register group moderation and organization management routes. */
 export function registerAdminGroupRoutes(
   app: FastifyInstance,
   deps: {
     pool?: pg.Pool;
     verifier?: { verify(token: string): Promise<AdminActor> };
+    organizations?: OrganizationCatalog;
+    eligible?: (user: { id: string }, policy: JoinPolicy) => Promise<{ eligible: boolean; needsParent: boolean }>;
+    names?: (ids: string[]) => Promise<{ id: string; displayName: string }[]>;
   } = {},
 ) {
+  const organizations = groupOrganizationCatalog(app, deps.organizations);
+
+  app.get('/v1/admin/groups/organizations', async (request, reply) => {
+    try {
+      const actor = await authenticateAdmin(request, deps.verifier);
+      const scope = readRegionsForGrant(actor, 'groups.read');
+      if (!scope.global && !scope.regions.length) {
+        throw new AdminGroupError(403, 'ADMIN_REQUIRED', 'Missing groups.read permission');
+      }
+      const items = await organizations.list();
+      return reply.header('Cache-Control', 'no-store').send({
+        items: scope.global ? items : items.filter(item => scope.regions.includes(item.region.toUpperCase())),
+      });
+    } catch (error) {
+      return sendAdminError(reply, error);
+    }
+  });
+
+  app.get<{ Params: { organizationId: string } }>(
+    '/v1/admin/groups/organizations/:organizationId/students',
+    async (request, reply) => {
+      try {
+        const actor = await authenticateAdmin(request, deps.verifier);
+        const scope = readRegionsForGrant(actor, 'groups.read');
+        if (!scope.global && !scope.regions.length) {
+          throw new AdminGroupError(403, 'ADMIN_REQUIRED', 'Missing groups.read permission');
+        }
+        if (!uuid.test(request.params.organizationId)) {
+          throw new AdminGroupError(400, 'INVALID_ORGANIZATION_ID', 'Invalid organizationId');
+        }
+        const organization = await organizations.get(request.params.organizationId);
+        if (!organization) throw new AdminGroupError(404, 'ORGANIZATION_NOT_FOUND', 'Organization not found');
+        if (!permits(actor, 'groups.read', { type: 'region', id: organization.region })) {
+          throw new AdminGroupError(403, 'ADMIN_REQUIRED', 'Missing groups.read permission for organization region');
+        }
+        const result = await organizationStudents(
+          deps.pool ?? getPool(), request.params.organizationId, deps.names,
+          scope.global ? undefined : scope.regions,
+        );
+        return reply.header('Cache-Control', 'no-store').send(result);
+      } catch (error) {
+        return sendAdminError(reply, error);
+      }
+    },
+  );
+
+  app.put<{
+    Params: { groupId: string };
+    Body: { organizationId?: unknown; reason?: unknown };
+  }>('/v1/admin/groups/:groupId/organization', async (request, reply) => {
+    try {
+      const actor = await authenticateAdmin(request, deps.verifier);
+      const key = typeof request.headers['idempotency-key'] === 'string'
+        ? request.headers['idempotency-key'] : '';
+      const organizationId = request.body?.organizationId;
+      if (organizationId !== null && typeof organizationId !== 'string') {
+        throw new AdminGroupError(400, 'INVALID_ORGANIZATION_ID', 'organizationId must be a UUID or null');
+      }
+      const result = await assignAdminGroupOrganization(
+        deps.pool ?? getPool(), actor, {
+          groupId: request.params.groupId,
+          organizationId,
+          idempotencyKey: key,
+          reason: typeof request.body?.reason === 'string' ? request.body.reason : '',
+        },
+        { organizations, eligible: deps.eligible },
+      );
+      return reply.code(result.statusCode).send(result.body);
+    } catch (error) {
+      return sendAdminError(reply, error);
+    }
+  });
+
   app.get<{ Querystring: { cursor?: string; limit?: string } }>(
     '/v1/admin/groups',
     {

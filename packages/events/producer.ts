@@ -23,7 +23,11 @@ export async function queueGroupChange(
   client: PoolClient,
   source: 'groups' | 'location',
   groupId: string,
-  detail?: { userId: string; action: 'joined' | 'removed' | 'left' | 'transferred'; revision: number },
+  detail?: {
+    userId: string;
+    action: 'joined' | 'removed' | 'left' | 'transferred' | 'organization_changed';
+    revision: number;
+  },
 ): Promise<void> {
   if (!producerEnabled()) return;
   const event = {

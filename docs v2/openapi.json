@@ -6726,7 +6726,7 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/Groups"
+                  "$ref": "#/components/schemas/AdminGroups"
                 },
                 "example": {
                   "items": [
@@ -6736,7 +6736,9 @@
                       "currency": "INR",
                       "status": "forming",
                       "ownerId": "00000000-0000-4000-8000-000000000001",
-                      "memberCount": 1
+                      "memberCount": 1,
+                      "region": "IN",
+                      "organizationId": null
                     }
                   ]
                 }
@@ -6794,7 +6796,7 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/Group"
+                  "$ref": "#/components/schemas/AdminGroup"
                 },
                 "example": {
                   "id": "00000000-0000-4000-8000-000000000004",
@@ -6802,7 +6804,9 @@
                   "currency": "INR",
                   "status": "disabled",
                   "ownerId": "00000000-0000-4000-8000-000000000001",
-                  "memberCount": 1
+                  "memberCount": 1,
+                  "region": "IN",
+                  "organizationId": null
                 }
               }
             }
@@ -12736,6 +12740,171 @@
           }
         }
       }
+    },
+    "/admin/groups/organizations": {
+      "get": {
+        "operationId": "listGroupOrganizations",
+        "summary": "List organizations visible to the admin's groups.read grants",
+        "tags": [
+          "Administration"
+        ],
+        "x-upstream-port": 8102,
+        "security": [
+          {
+            "adminBearer": []
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Organizations in authorized regions",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/OrganizationOptions"
+                }
+              }
+            }
+          },
+          "401": {
+            "$ref": "#/components/responses/Error401"
+          },
+          "403": {
+            "$ref": "#/components/responses/Error403"
+          },
+          "503": {
+            "$ref": "#/components/responses/Error503"
+          }
+        }
+      }
+    },
+    "/admin/groups/organizations/{organizationId}/students": {
+      "get": {
+        "operationId": "listOrganizationStudents",
+        "summary": "List active school-circle students in one organization",
+        "tags": [
+          "Administration"
+        ],
+        "x-upstream-port": 8102,
+        "security": [
+          {
+            "adminBearer": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "organizationId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Public student names and IDs, with no contact or age data",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/OrganizationStudents"
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/Error400"
+          },
+          "401": {
+            "$ref": "#/components/responses/Error401"
+          },
+          "403": {
+            "$ref": "#/components/responses/Error403"
+          },
+          "404": {
+            "$ref": "#/components/responses/Error404"
+          },
+          "503": {
+            "$ref": "#/components/responses/Error503"
+          }
+        }
+      }
+    },
+    "/admin/groups/{groupId}/organization": {
+      "put": {
+        "operationId": "assignGroupOrganization",
+        "summary": "Attach, move or detach a circle from an organization",
+        "tags": [
+          "Administration"
+        ],
+        "x-upstream-port": 8102,
+        "security": [
+          {
+            "adminBearer": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "groupId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          {
+            "$ref": "#/components/parameters/IdempotencyKey"
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/GroupOrganizationChange"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Updated circle metadata",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AdminGroup"
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/Error400"
+          },
+          "401": {
+            "$ref": "#/components/responses/Error401"
+          },
+          "403": {
+            "$ref": "#/components/responses/Error403"
+          },
+          "404": {
+            "$ref": "#/components/responses/Error404"
+          },
+          "409": {
+            "description": "Idempotency conflict or current members do not fit destination policy",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "503": {
+            "$ref": "#/components/responses/Error503"
+          }
+        }
+      }
     }
   },
   "components": {
@@ -16197,6 +16366,188 @@
           },
           "nextCursor": {
             "type": "string"
+          }
+        }
+      },
+      "AdminGroup": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "id",
+          "name",
+          "currency",
+          "status",
+          "ownerId",
+          "memberCount",
+          "region",
+          "organizationId"
+        ],
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "name": {
+            "type": "string"
+          },
+          "currency": {
+            "type": "string"
+          },
+          "status": {
+            "type": "string",
+            "enum": [
+              "forming",
+              "active",
+              "disabled"
+            ]
+          },
+          "ownerId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "memberCount": {
+            "type": "integer",
+            "minimum": 0
+          },
+          "region": {
+            "type": "string",
+            "pattern": "^[A-Z]{2}$"
+          },
+          "organizationId": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "uuid"
+          }
+        }
+      },
+      "AdminGroups": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "items"
+        ],
+        "properties": {
+          "items": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/AdminGroup"
+            }
+          },
+          "nextCursor": {
+            "type": "string"
+          }
+        }
+      },
+      "GroupOrganizationChange": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "organizationId",
+          "reason"
+        ],
+        "properties": {
+          "organizationId": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "uuid"
+          },
+          "reason": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 1000
+          }
+        }
+      },
+      "OrganizationOptions": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "items"
+        ],
+        "properties": {
+          "items": {
+            "type": "array",
+            "maxItems": 10000,
+            "items": {
+              "type": "object",
+              "additionalProperties": false,
+              "required": [
+                "id",
+                "name",
+                "region"
+              ],
+              "properties": {
+                "id": {
+                  "type": "string",
+                  "format": "uuid"
+                },
+                "name": {
+                  "type": "string"
+                },
+                "region": {
+                  "type": "string",
+                  "pattern": "^[A-Z]{2}$"
+                }
+              }
+            }
+          }
+        }
+      },
+      "OrganizationStudents": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "items",
+          "truncated"
+        ],
+        "properties": {
+          "truncated": {
+            "type": "boolean"
+          },
+          "items": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "additionalProperties": false,
+              "required": [
+                "groupId",
+                "groupName",
+                "students"
+              ],
+              "properties": {
+                "groupId": {
+                  "type": "string",
+                  "format": "uuid"
+                },
+                "groupName": {
+                  "type": "string"
+                },
+                "students": {
+                  "type": "array",
+                  "items": {
+                    "type": "object",
+                    "additionalProperties": false,
+                    "required": [
+                      "userId",
+                      "displayName"
+                    ],
+                    "properties": {
+                      "userId": {
+                        "type": "string",
+                        "format": "uuid"
+                      },
+                      "displayName": {
+                        "type": "string"
+                      }
+                    }
+                  }
+                }
+              }
+            }
           }
         }
       }

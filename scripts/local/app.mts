@@ -32,6 +32,8 @@ import { localRuntimeConfig } from './runtime-config';
 import { owns } from './cleanup.mjs';
 import { createService } from '../../packages/server';
 import { register as adminRoutes } from '../../services/admin/src/routes';
+import { findOrganization, listOrganizations, organizationsInRegion } from '../../services/admin/src/catalog';
+import type { OrganizationCatalog } from '../../services/groups/src/organization-catalog';
 import { register as mediaRoutes } from '../../services/media/src/routes';
 import { register as notificationRoutes } from '../../services/notifications/src/routes';
 import { register as expenseRoutes } from '../../services/expenses/src/routes';
@@ -227,7 +229,16 @@ Object.assign(process.env, {
   REALTIME_REPLAY_URL: `redis://127.0.0.1:${ports.valkey}/2`,
 });
 
+const adminPool = new pg.Pool({ connectionString: base + 'circleup_admin' });
+const organizations: OrganizationCatalog = {
+  get: id => findOrganization(adminPool, id),
+  list: async region => region
+    ? organizationsInRegion(adminPool, region)
+    : (await listOrganizations(adminPool)).items,
+};
+
 const providers = await startLocalProviders({
+  organizations,
   webOrigin: `http://localhost:${ports.member}`,
   adminWebOrigin: `http://localhost:${ports.admin}`,
   ...(reuseTlsDirectory !== undefined ? { reuseCertificateDirectory: reuseTlsDirectory } : {}),
@@ -290,7 +301,6 @@ async function migrate(pool: pg.Pool, folder: string) {
 await migrate(eventPool, 'services/events/migrations');
 await migrate(mediaPool, 'services/media/migrations');
 await migrate(notificationPool, 'services/notifications/migrations');
-const adminPool = new pg.Pool({ connectionString: base + 'circleup_admin' });
 await migrate(adminPool, 'services/admin/migrations');
 const adminService = createService('admin', app => adminRoutes(app, { pool: adminPool }));
 

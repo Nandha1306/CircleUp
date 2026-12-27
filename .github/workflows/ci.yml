@@ -254,7 +254,7 @@ jobs:
         run: |
           node -e "const {Pool}=require('pg');const p=new Pool({connectionString:process.env.IDENTITY_DATABASE_URL});p.query('CREATE DATABASE circleup_admin_groups').catch(()=>{process.exitCode=1}).finally(()=>p.end())"
           node --import tsx packages/events/domain-cli.ts groups
-          pnpm exec vitest run tests/admin-groups-db.test.ts --maxWorkers=1
+          pnpm exec vitest run tests/admin-groups-db.test.ts tests/group-organization-db.test.ts --maxWorkers=1
       - name: Arrival inbox insert rules
         run: |
           # The test refuses any database without this unique disposable name.

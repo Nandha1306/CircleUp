@@ -135,6 +135,35 @@ message SessionStatus {
   bool active = 1;
 }
 
+// Names and regions of organizations, for Groups only. Never returns people.
+service OrganizationService {
+  // NOT_FOUND when no organization has this id.
+  rpc GetOrganization(GetOrganizationRequest) returns (Organization);
+  rpc ListOrganizations(ListOrganizationsRequest) returns (Organizations);
+}
+
+message GetOrganizationRequest {
+  string organization_id = 1;
+}
+
+message ListOrganizationsRequest {
+  // Two capital letters, such as IN. Empty means all regions.
+  string region = 1;
+  uint32 page_size = 2;
+  string page_token = 3;
+}
+
+message Organization {
+  string id = 1;
+  string name = 2;
+  string region = 3;
+}
+
+message Organizations {
+  repeated Organization organizations = 1;
+  string next_page_token = 2;
+}
+
 service CallControlService {
   rpc StartEventCall(StartEventCallRequest) returns (EventCall);
 }

@@ -17,6 +17,7 @@ import pg from 'pg';
 import { createService } from '../../packages/server/index.js';
 import { register as identityRoutes } from '../../services/identity/src/routes.js';
 import { register as groupRoutes } from '../../services/groups/src/routes.js';
+import type { OrganizationCatalog } from '../../services/groups/src/organization-catalog.js';
 import { register as locationRoutes } from '../../services/location/src/routes.js';
 import { arrivalEventIsCurrent } from '../../services/location/src/arrival-alert.js';
 import { startArrivalRpc } from '../../services/location/src/arrival-rpc.js';
@@ -76,6 +77,7 @@ export async function startLocalProviders(
     webOrigin?: string;
     adminWebOrigin?: string;
     reuseCertificateDirectory?: string;
+    organizations?: OrganizationCatalog;
   } = {},
 ) {
   if (process.env.NODE_ENV === 'production')
@@ -221,7 +223,9 @@ export async function startLocalProviders(
     }),
   );
 
-  const groupApp = createService('groups', groupRoutes);
+  const groupApp = createService('groups', app =>
+    groupRoutes(app, { organizations: options.organizations }),
+  );
   setEnvironment('GROUPS_MEMBERSHIP_TLS_DIR', tls);
   setEnvironment(
     'GROUPS_MEMBERSHIP_CHECK_CLIENT_FINGERPRINTS',

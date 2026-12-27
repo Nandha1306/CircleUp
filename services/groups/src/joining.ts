@@ -12,6 +12,7 @@ export interface LockedGroup {
 
 /** The age and size limits applied to a join. */
 export interface JoinPolicy {
+  min_size: number;
   min_age: number;
   max_age: number;
   max_size: number;
@@ -58,7 +59,7 @@ export async function bump(
   db: PoolClient,
   id: string,
   userId: string,
-  action: 'joined' | 'removed' | 'left' | 'transferred',
+  action: 'joined' | 'removed' | 'left' | 'transferred' | 'organization_changed',
 ): Promise<void> {
   const result = await db.query(
     'UPDATE groups SET membership_revision=membership_revision+1,updated_at=now() WHERE id=$1 RETURNING membership_revision',
@@ -79,7 +80,8 @@ export async function joinPolicy(db: PoolClient, group: LockedGroup): Promise<Jo
   const {
     rows: [policy],
   } = await db.query<JoinPolicy>(
-    `SELECT (p.settings->>'joinAgeMin')::int AS min_age,(p.settings->>'joinAgeMax')::int AS max_age,
+    `SELECT (p.settings->>'groupMin')::int AS min_size,
+            (p.settings->>'joinAgeMin')::int AS min_age,(p.settings->>'joinAgeMax')::int AS max_age,
             (p.settings->>'groupMax')::int AS max_size,p.revision
      FROM group_effective_policy($1,$2) p`,
     [group.region, group.organization_id],

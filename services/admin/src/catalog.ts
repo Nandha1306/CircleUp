@@ -14,6 +14,13 @@ export interface Place {
   active: boolean;
 }
 
+/** A named organization, such as a school, in one region. */
+export interface Organization {
+  id: string;
+  name: string;
+  region: string;
+}
+
 /** Return trimmed text of the allowed length. */
 function text(value: unknown, max: number): string {
   const result = typeof value === 'string' ? value.trim() : '';
@@ -153,6 +160,43 @@ export async function listOrganizations(pool: Pool) {
       )
     ).rows,
   };
+}
+
+/** One organization, or nothing when the id is unknown. */
+export async function findOrganization(pool: Pool, id: string): Promise<Organization | undefined> {
+  const { rows } = await pool.query<Organization>(
+    'SELECT id,name,region FROM organizations WHERE id=$1',
+    [id],
+  );
+
+  return rows[0];
+}
+
+/** One bounded organization metadata page; an empty region selects every region. */
+export async function organizationPage(
+  pool: Pool,
+  region: string,
+  after: string | undefined,
+  limit: number,
+): Promise<Organization[]> {
+  const { rows } = await pool.query<Organization>(
+    `SELECT id,name,region FROM organizations
+     WHERE ($1='' OR region=$1) AND ($2::uuid IS NULL OR id>$2::uuid)
+     ORDER BY id LIMIT $3`,
+    [region, after ?? null, limit],
+  );
+
+  return rows;
+}
+
+/** The organizations of one region, by name. */
+export async function organizationsInRegion(pool: Pool, region: string): Promise<Organization[]> {
+  const { rows } = await pool.query<Organization>(
+    'SELECT id,name,region FROM organizations WHERE region=$1 ORDER BY lower(name),id',
+    [region],
+  );
+
+  return rows;
 }
 
 /** Add an organization, or rename one when an id is given. */
