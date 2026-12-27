@@ -133,6 +133,7 @@ describe.skipIf(!testUrl)('member export across all eight service databases', ()
       expect(exported.sessions).toHaveLength(1);
       expect(exported.parentLinks).toHaveLength(1);
       expect(exported.parentLinks[0].role).toBe('parent');
+      expect(exported.adultNoticeAt).toBeNull();
       expectNoSecrets(exported, [userB, emailB, userC, emailC, sessionIdA, sessionIdB, fingerprint]);
 
       await expect(exportIdentity(db, emptyUser)).rejects.toThrow('Account is unavailable');

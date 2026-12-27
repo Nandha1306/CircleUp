@@ -779,3 +779,10 @@ with `include_forming: true`, so the Notifications client certificate SHA-256
 fingerprint must be allowlisted in Groups via
 `GROUPS_MEMBERSHIP_MEMBER_LIST_CLIENT_FINGERPRINTS`. See
 [lesson 05](../../learning/notifications/05-poll-inbox.md).
+
+## Standalone "you are now 18" worker
+
+`pnpm notifications:turning-18` (Docker: `node adult-notice-worker.mjs`) reads
+`member.became_adult` from `identity.events` and adds one inbox row for the member.
+It needs only `DATABASE_URL` and `EVENTS_VALKEY_URL`, and no new migration. See
+[Identity lesson 19](../../learning/services/identity/19-turning-18.md).

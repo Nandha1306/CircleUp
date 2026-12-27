@@ -1,11 +1,16 @@
 import { randomUUID } from 'node:crypto';
 import type { Pool, PoolClient } from 'pg';
-import { revocationEvent, type RevocationEvent } from '../../../../packages/events/contract.js';
+import {
+  becameAdultEvent,
+  revocationEvent,
+  type BecameAdultEvent,
+  type RevocationEvent,
+} from '../../../../packages/events/contract.js';
 
 /** One event leased to this publisher. */
 export interface OutboxClaim {
   id: string;
-  payload: RevocationEvent;
+  payload: RevocationEvent | BecameAdultEvent;
   leaseToken: string;
   attempts: number;
 }
@@ -17,6 +22,19 @@ export async function enqueueRevocation(client: PoolClient, event: RevocationEve
   await client.query('INSERT INTO identity.event_outbox(id,session_id,payload) VALUES($1,$2,$3)', [
     event.id,
     event.data.sessionId,
+    event,
+  ]);
+}
+
+/** Queue a "now 18" event on the caller's connection; it belongs to no login, so session_id stays empty. */
+export async function enqueueBecameAdult(
+  client: PoolClient,
+  event: BecameAdultEvent,
+): Promise<void> {
+  becameAdultEvent(event);
+
+  await client.query('INSERT INTO identity.event_outbox(id,payload) VALUES($1,$2)', [
+    event.id,
     event,
   ]);
 }

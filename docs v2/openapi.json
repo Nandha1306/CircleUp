@@ -183,7 +183,8 @@
                   "required": [
                     "profile",
                     "sessions",
-                    "parentLinks"
+                    "parentLinks",
+                    "adultNoticeAt"
                   ],
                   "properties": {
                     "profile": {
@@ -295,6 +296,14 @@
                           }
                         }
                       }
+                    },
+                    "adultNoticeAt": {
+                      "type": [
+                        "string",
+                        "null"
+                      ],
+                      "format": "date-time",
+                      "description": "When Identity recorded that this member turned 18"
                     }
                   }
                 },
@@ -316,7 +325,8 @@
                       "revokedAt": null
                     }
                   ],
-                  "parentLinks": []
+                  "parentLinks": [],
+                  "adultNoticeAt": null
                 }
               }
             }

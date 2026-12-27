@@ -33,9 +33,11 @@ export interface IdentityExport {
   profile: ExportedProfile;
   sessions: ExportedSession[];
   parentLinks: ExportedParentLink[];
+  /** When Identity recorded that this member turned 18, or null. */
+  adultNoticeAt: string | null;
 }
 
-/** Read one member's own profile, session history and answered parent links. */
+/** Read one member's own profile, session history, answered parent links and turning-18 record. */
 export async function memberExport(db: Pool, userId: string): Promise<IdentityExport> {
   const accountResult = await db.query<{
     id: string;
@@ -101,6 +103,11 @@ export async function memberExport(db: Pool, userId: string): Promise<IdentityEx
     [userId],
   );
 
+  const adultNoticeResult = await db.query<{ recordedAt: Date }>(
+    'SELECT recorded_at AS "recordedAt" FROM identity.adult_notices WHERE account_id = $1',
+    [userId],
+  );
+
   return {
     profile: {
       id: account.id,
@@ -123,5 +130,6 @@ export async function memberExport(db: Pool, userId: string): Promise<IdentityEx
       createdAt: row.createdAt.toISOString(),
       endedAt: row.endedAt ? row.endedAt.toISOString() : null,
     })),
+    adultNoticeAt: adultNoticeResult.rows[0]?.recordedAt.toISOString() ?? null,
   };
 }
