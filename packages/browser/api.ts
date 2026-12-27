@@ -133,6 +133,8 @@ export async function api<T>(
   if (!response.ok) throw new HttpError(response.status);
   // Only callers expecting no content use the 204 endpoints.
   if (response.status === 204) return undefined as T;
+  // An image arrives as a Blob, which the page shows through a temporary address.
+  if (response.headers.get('content-type')?.startsWith('image/')) return (await response.blob()) as T;
   const payload = await response.json();
   const etag = response.headers.get('etag');
 
