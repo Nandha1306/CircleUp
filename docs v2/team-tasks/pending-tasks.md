@@ -118,7 +118,7 @@ is missing, and part 3 says what.
 | Calls | US-036 to 039 | Group and one-to-one, voice and video, ringing, decline, mute, leave, reconnect | Partly (phone ringing) |
 | Events | US-040 to 044 | Create, reply, reminders, notify everyone, call the group, recommended places | Partly (edit, cancel) |
 | Polls | US-045 to 047 | Create, vote, close, make an event from the winner | Built |
-| Notifications | US-048 | Inbox, browser notices, choices for what to receive on the web and phone | Partly |
+| Notifications | US-048 | Inbox, browser notices, choices for what to receive on the web | Partly |
 | Report and block | US-049 | Report a circle, a person or a photo, block and unblock | Built |
 | Admin site | US-050 to 058 | Sign-in with a second code, rules, users, circles, reports, teachers, places, regions, organizations, call limits, history | Partly |
 
