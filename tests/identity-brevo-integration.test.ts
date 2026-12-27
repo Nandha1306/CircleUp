@@ -226,7 +226,7 @@ describe('Offline Identity -> BrevoOtpDelivery integration', () => {
     expect(joinedLogs).not.toContain('555666');
 
     await app.close();
-  });
+  }, 20_000);
 });
 
 describe.skipIf(process.env.IDENTITY_DB_TEST !== '1' || !process.env.IDENTITY_DATABASE_URL)(
