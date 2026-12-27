@@ -22,6 +22,7 @@ import {
   decideReport,
   listAudit,
   listReports,
+  reportTotals,
   retryKey,
 } from './reports.js';
 
@@ -119,6 +120,12 @@ export function register(app: FastifyInstance, dependencies: AdminDependencies =
     admin(request);
 
     return listReports(pool, request.query);
+  });
+
+  app.get('/v1/admin/totals/reports', async request => {
+    admin(request);
+
+    return reportTotals(pool);
   });
 
   app.post<{ Params: { reportId: string } }>(

@@ -108,6 +108,11 @@ Policy, history, receipt and event are saved in one transaction. There are no
 history or rollback routes because the contract has none. Disabling calls blocks
 new starts; it does not end or block joining a call already running.
 
+### Totals for the dashboard
+
+The `calls` permission also opens `GET /v1/admin/totals/calls`: calls started since
+00:00 UTC and calls active now. See [the dashboard lesson](../admin/03-dashboard.md).
+
 ## Events and the outbox
 
 ```ts

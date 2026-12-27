@@ -149,7 +149,7 @@ The proposed steps for each one are in the [build plan](after-demo-build-plan.md
 | Start the new notices worker (CU-076) | It runs in the app on our computers | When hosting is set up, also start `activity-worker` there | Ishwarya |
 | Notification choices (CU-077) | A member can change them on the web | A screen on phones, and a parent lock for teens | Niviya |
 | Circles in an organization (US-056) | An admin can name organizations and give them rules | No screen to put a circle in an organization, and no student list in the admin site | Niviya |
-| Admin dashboard (CU-091) | The history of admin actions | A page with totals, such as users, circles and open reports | Niviya |
+| Admin dashboard (CU-091) | The history of admin actions | The page with totals is built on branch `feat/admin-dashboard`. It still needs review, merge and a check in a real browser | Niviya |
 | Rule history (CU-087) | History and undo for sign-in, circle, location and photo rules | The same for expense, event and call rules | Niviya |
 | Student accounts and turning 18 (US-004, 007, 012) | Email invites from a class list. Adult rules apply on the 18th birthday | Check these stories against the plan. We found no "you are now 18" message and no way to swap one parent for another in one step | Nandha |
 | iPhone app (CU-110) | The code is shared with Android | Never built or tested | Mohan |

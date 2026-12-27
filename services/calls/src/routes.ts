@@ -16,6 +16,7 @@ import { fail } from './errors.js';
 import { liveKit, liveKitConfig, type LiveKit } from './livekit.js';
 import { groupsMembership, requireMember, type Membership } from './membership.js';
 import { callPolicyRoutes } from './policies.js';
+import { callTotalsRoute } from './totals.js';
 import { sweep } from './sweeper.js';
 import { webhookPath, webhookRoute } from './webhooks.js';
 import { memberExport } from './export.js';
@@ -287,5 +288,6 @@ export function register(app: FastifyInstance, dependencies: CallsDependencies =
   });
 
   callPolicyRoutes(app, pool);
+  callTotalsRoute(app, pool);
   webhookRoute(app, pool, rooms);
 }

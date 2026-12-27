@@ -6984,6 +6984,373 @@
         }
       }
     },
+    "/admin/totals/accounts": {
+      "get": {
+        "operationId": "getAccountTotals",
+        "summary": "Count accounts by status",
+        "tags": [
+          "Administration"
+        ],
+        "x-upstream-port": 8101,
+        "x-use-cases": [
+          "UC-08"
+        ],
+        "description": "Requires users.read. A regional admin gets one sum over the assigned regions, and any number below 5 is sent as fewerThan.",
+        "security": [
+          {
+            "adminBearer": []
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Success",
+            "headers": {
+              "Cache-Control": {
+                "schema": {
+                  "type": "string",
+                  "const": "no-store"
+                }
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "additionalProperties": false,
+                  "required": [
+                    "scope",
+                    "totals"
+                  ],
+                  "properties": {
+                    "scope": {
+                      "type": "string",
+                      "enum": [
+                        "global",
+                        "regions"
+                      ]
+                    },
+                    "totals": {
+                      "type": "object",
+                      "additionalProperties": false,
+                      "required": [
+                        "active",
+                        "suspended"
+                      ],
+                      "properties": {
+                        "active": {
+                          "$ref": "#/components/schemas/Total"
+                        },
+                        "suspended": {
+                          "$ref": "#/components/schemas/Total"
+                        }
+                      }
+                    }
+                  }
+                },
+                "example": {
+                  "scope": "global",
+                  "totals": {
+                    "active": {
+                      "count": 120
+                    },
+                    "suspended": {
+                      "count": 2
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "401": {
+            "$ref": "#/components/responses/Error401"
+          },
+          "403": {
+            "$ref": "#/components/responses/Error403"
+          },
+          "429": {
+            "$ref": "#/components/responses/Error429"
+          },
+          "503": {
+            "$ref": "#/components/responses/Error503"
+          }
+        }
+      }
+    },
+    "/admin/totals/groups": {
+      "get": {
+        "operationId": "getGroupTotals",
+        "summary": "Count circles by status",
+        "tags": [
+          "Administration"
+        ],
+        "x-upstream-port": 8102,
+        "x-use-cases": [
+          "UC-08"
+        ],
+        "description": "Requires groups.read. A regional admin gets one sum over the assigned regions, and any number below 5 is sent as fewerThan.",
+        "security": [
+          {
+            "adminBearer": []
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Success",
+            "headers": {
+              "Cache-Control": {
+                "schema": {
+                  "type": "string",
+                  "const": "no-store"
+                }
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "additionalProperties": false,
+                  "required": [
+                    "scope",
+                    "totals"
+                  ],
+                  "properties": {
+                    "scope": {
+                      "type": "string",
+                      "enum": [
+                        "global",
+                        "regions"
+                      ]
+                    },
+                    "totals": {
+                      "type": "object",
+                      "additionalProperties": false,
+                      "required": [
+                        "forming",
+                        "active",
+                        "disabled"
+                      ],
+                      "properties": {
+                        "forming": {
+                          "$ref": "#/components/schemas/Total"
+                        },
+                        "active": {
+                          "$ref": "#/components/schemas/Total"
+                        },
+                        "disabled": {
+                          "$ref": "#/components/schemas/Total"
+                        }
+                      }
+                    }
+                  }
+                },
+                "example": {
+                  "scope": "regions",
+                  "totals": {
+                    "forming": {
+                      "count": 8
+                    },
+                    "active": {
+                      "count": 31
+                    },
+                    "disabled": {
+                      "fewerThan": 5
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "401": {
+            "$ref": "#/components/responses/Error401"
+          },
+          "403": {
+            "$ref": "#/components/responses/Error403"
+          },
+          "429": {
+            "$ref": "#/components/responses/Error429"
+          },
+          "503": {
+            "$ref": "#/components/responses/Error503"
+          }
+        }
+      }
+    },
+    "/admin/totals/reports": {
+      "get": {
+        "operationId": "getReportTotals",
+        "summary": "Count open reports",
+        "tags": [
+          "Administration"
+        ],
+        "x-upstream-port": 8111,
+        "x-use-cases": [
+          "UC-08"
+        ],
+        "description": "Requires the global reports permission, because a report has no region.",
+        "security": [
+          {
+            "adminBearer": []
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Success",
+            "headers": {
+              "Cache-Control": {
+                "schema": {
+                  "type": "string",
+                  "const": "no-store"
+                }
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "additionalProperties": false,
+                  "required": [
+                    "scope",
+                    "totals"
+                  ],
+                  "properties": {
+                    "scope": {
+                      "type": "string",
+                      "enum": [
+                        "global"
+                      ]
+                    },
+                    "totals": {
+                      "type": "object",
+                      "additionalProperties": false,
+                      "required": [
+                        "open"
+                      ],
+                      "properties": {
+                        "open": {
+                          "$ref": "#/components/schemas/Total"
+                        }
+                      }
+                    }
+                  }
+                },
+                "example": {
+                  "scope": "global",
+                  "totals": {
+                    "open": {
+                      "count": 3
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "401": {
+            "$ref": "#/components/responses/Error401"
+          },
+          "403": {
+            "$ref": "#/components/responses/Error403"
+          },
+          "429": {
+            "$ref": "#/components/responses/Error429"
+          },
+          "503": {
+            "$ref": "#/components/responses/Error503"
+          }
+        }
+      }
+    },
+    "/admin/totals/calls": {
+      "get": {
+        "operationId": "getCallTotals",
+        "summary": "Count calls started today and active now",
+        "tags": [
+          "Administration"
+        ],
+        "x-upstream-port": 8109,
+        "x-use-cases": [
+          "UC-08"
+        ],
+        "description": "Requires the calls permission; an organization grant is refused. startedToday counts calls created since 00:00 UTC, including unanswered ones. activeNow counts answered calls that have not ended. A regional admin gets one sum over the assigned regions, and any number below 5 is sent as fewerThan.",
+        "security": [
+          {
+            "adminBearer": []
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Success",
+            "headers": {
+              "Cache-Control": {
+                "schema": {
+                  "type": "string",
+                  "const": "no-store"
+                }
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "additionalProperties": false,
+                  "required": [
+                    "scope",
+                    "totals"
+                  ],
+                  "properties": {
+                    "scope": {
+                      "type": "string",
+                      "enum": [
+                        "global",
+                        "regions"
+                      ]
+                    },
+                    "totals": {
+                      "type": "object",
+                      "additionalProperties": false,
+                      "required": [
+                        "startedToday",
+                        "activeNow"
+                      ],
+                      "properties": {
+                        "startedToday": {
+                          "$ref": "#/components/schemas/Total"
+                        },
+                        "activeNow": {
+                          "$ref": "#/components/schemas/Total"
+                        }
+                      }
+                    }
+                  }
+                },
+                "example": {
+                  "scope": "global",
+                  "totals": {
+                    "startedToday": {
+                      "count": 14
+                    },
+                    "activeNow": {
+                      "count": 1
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "401": {
+            "$ref": "#/components/responses/Error401"
+          },
+          "403": {
+            "$ref": "#/components/responses/Error403"
+          },
+          "429": {
+            "$ref": "#/components/responses/Error429"
+          },
+          "503": {
+            "$ref": "#/components/responses/Error503"
+          }
+        }
+      }
+    },
     "/admin/places": {
       "get": {
         "operationId": "listPlaces",
@@ -14599,6 +14966,37 @@
           "items"
         ],
         "additionalProperties": false
+      },
+      "Total": {
+        "oneOf": [
+          {
+            "type": "object",
+            "additionalProperties": false,
+            "required": [
+              "count"
+            ],
+            "properties": {
+              "count": {
+                "type": "integer",
+                "minimum": 0
+              }
+            }
+          },
+          {
+            "type": "object",
+            "additionalProperties": false,
+            "required": [
+              "fewerThan"
+            ],
+            "properties": {
+              "fewerThan": {
+                "type": "integer",
+                "const": 5
+              }
+            }
+          }
+        ],
+        "description": "An exact number, or only that it is below a limit."
       },
       "AdminUsers": {
         "type": "object",

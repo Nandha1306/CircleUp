@@ -191,4 +191,22 @@ describe.skipIf(!url)('reports on PostgreSQL', () => {
     expect(older.map((item: { action: string }) => item.action)).toContain('place.added');
     expect(older.some((item: { action: string }) => item.action.startsWith('report.'))).toBe(true);
   });
+
+  it('counts open reports for the dashboard without any id', async () => {
+    const open = (await db.query(`SELECT 1 FROM reports WHERE status='open'`)).rowCount!;
+    const all = (await db.query('SELECT 1 FROM reports')).rowCount!;
+    expect(all).toBeGreaterThan(open);
+
+    expect(await call('only:reports', 'GET', '/admin/totals/reports')).toEqual({
+      status: 200,
+      cache: 'no-store',
+      body: { scope: 'global', totals: { open: { count: open } } },
+    });
+
+    for (const who of [ana, 'only:places', 'only:organizations']) {
+      const refused = await call(who, 'GET', '/admin/totals/reports');
+      expect(refused).toMatchObject({ status: 403, cache: 'no-store' });
+      expect(refused.body).not.toHaveProperty('totals');
+    }
+  });
 });

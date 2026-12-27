@@ -2,6 +2,7 @@ import { createHash } from 'node:crypto';
 import type { Pool } from 'pg';
 import { permits, type AdminActor } from '../../../packages/member-auth/admin.js';
 import { uuid } from '../../../packages/member-auth/server.js';
+import { totalsScope, totalsView, type Totals } from '../../../packages/member-auth/totals.js';
 import { IdentityError } from './registration/errors.js';
 import { SessionQueries } from './sessions/repository.js';
 
@@ -90,6 +91,25 @@ export class AdminUsers {
       items: rows.map(userFromRow),
       ...(hasMore && last ? { nextCursor: Buffer.from(JSON.stringify({ id: last.id })).toString('base64url') } : {}),
     };
+  }
+
+  /** Count accounts by the same two statuses as the list. */
+  async totals(actor: AdminActor): Promise<Totals> {
+    const scope = totalsScope(actor, 'users.read');
+    if (!scope) throw denied();
+
+    const {
+      rows: [counts],
+    } = await this.pool.query<Record<UserStatus, number>>(
+      `SELECT
+         count(*) FILTER (WHERE NOT suspended)::int AS active,
+         count(*) FILTER (WHERE suspended)::int AS suspended
+       FROM identity.accounts
+       WHERE $1::boolean OR region=ANY($2::text[])`,
+      [scope.global, scope.regions],
+    );
+
+    return totalsView(scope, counts);
   }
 
   async moderate(
