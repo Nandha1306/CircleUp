@@ -44,8 +44,10 @@
         "monochromeImage": "./assets/monochrome-icon.png",
         "backgroundColor": "#f5efe5"
       },
+      "package": "com.anonymous.circleup",
       "permissions": [
-        "POST_NOTIFICATIONS"
+        "POST_NOTIFICATIONS",
+        "VIBRATE"
       ]
     }
   }

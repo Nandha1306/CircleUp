@@ -4,7 +4,7 @@ import { renderToStaticMarkup } from 'react-dom/server';
 import { createCallApi } from '../packages/calls-ui/api';
 import { Calls, memberName } from '../packages/calls-ui/Calls';
 import { CallController } from '../packages/calls-ui/controller';
-import { Ringer, type Circle, type RingerOptions } from '../packages/calls-ui/ringer';
+import { Ringer, circlesChanged, type Circle, type RingerOptions } from '../packages/calls-ui/ringer';
 import { CallError, isRinging, type Call, type CallApi, type CallRoom, type RoomEvents } from '../packages/calls-ui/model';
 
 const live: Call = {
@@ -439,6 +439,41 @@ describe('Ringing', () => {
     expect([...feeds[1].ids]).toEqual(['b']);
     watcher.close();
     expect(feeds[1].closed).toBe(true);
+  });
+
+  it('watches a new circle at once when the app reports a change', async () => {
+    const { watcher, feeds, setCircles, calls, changed, ringing } = ringer(['a']);
+    watcher.start();
+    await vi.advanceTimersByTimeAsync(0);
+    expect([...feeds[0].ids]).toEqual(['a']);
+
+    setCircles(['a', 'b'].map(id => ({ id, name: id, status: 'active' })));
+    // The second report arrives while the first check is still running.
+    circlesChanged();
+    circlesChanged();
+    await vi.advanceTimersByTimeAsync(0);
+    expect([...feeds[0].ids]).toEqual(['a', 'b']);
+
+    calls.set('b', ring('c1'));
+    await changed('b');
+    expect(ringing()).toEqual(['c1']);
+
+    // A signed-out member's ringer no longer listens.
+    watcher.close();
+    setCircles([]);
+    circlesChanged();
+    await vi.advanceTimersByTimeAsync(0);
+    expect([...feeds[0].ids]).toEqual(['a', 'b']);
+  });
+
+  it('repeats a check when circles change while the list is being read', async () => {
+    const { watcher, feeds, setCircles } = ringer(['a']);
+    const first = watcher.check();
+    setCircles(['a', 'b'].map(id => ({ id, name: id, status: 'active' })));
+    await watcher.check();
+    await first;
+    expect([...feeds[0].ids]).toEqual(['a', 'b']);
+    watcher.close();
   });
 
   it('never watches more circles than one connection allows', async () => {

@@ -26,6 +26,7 @@ import { migrateIdentity } from '../../services/identity/src/registration/migrat
 import { IdentityPolicies } from '../../services/identity/src/policies.js';
 import { RegistrationService } from '../../services/identity/src/registration/service.js';
 import { PostgresRegistrationRepository } from '../../services/identity/src/registration/repository.js';
+import { localOtpDelivery } from './otp-delivery.js';
 import { FakeOtpMailbox } from '../../services/identity/src/otp-delivery.js';
 import { SessionService } from '../../services/identity/src/sessions/service.js';
 import { SessionRepository } from '../../services/identity/src/sessions/repository.js';
@@ -54,6 +55,7 @@ import { realtimePool, migrateRealtime } from '../../services/realtime/src/event
 import { MemberSession } from '../../packages/member-ui/session.js';
 import { AdminService } from '../../services/identity/src/admin.js';
 import { TeacherService } from '../../services/identity/src/teachers.js';
+import { AccountDeletions } from '../../services/identity/src/deletions.js';
 
 /** Ask the system for a port that is free right now. */
 function freePort(): Promise<number> {
@@ -73,10 +75,14 @@ export async function startLocalProviders(
   options: {
     webOrigin?: string;
     adminWebOrigin?: string;
+    reuseCertificateDirectory?: string;
   } = {},
 ) {
   if (process.env.NODE_ENV === 'production')
     throw new Error('Local providers cannot run in production');
+  if (options.reuseCertificateDirectory !== undefined && process.env.CIRCLEUP_ANDROID_USB !== '1') {
+    throw new Error('Certificate reuse requires the local Android USB mode');
+  }
   const saved = new Map<string, string | undefined>();
 
   /** Set a variable and remember its old value so it can be restored. */
@@ -85,7 +91,9 @@ export async function startLocalProviders(
     process.env[name] = value;
   };
 
-  const certificate = localCertificates();
+  const certificate = options.reuseCertificateDirectory
+    ? localCertificates(options.reuseCertificateDirectory, true)
+    : localCertificates();
   const tls = mkdtempSync(join(tmpdir(), 'circleup-a05-'));
   writeFileSync(join(tls, 'key.pem'), certificate.read('server-key.pem'));
   writeFileSync(join(tls, 'cert.pem'), certificate.read('server.pem'));
@@ -157,6 +165,7 @@ export async function startLocalProviders(
 
   const sessions = new SessionService(new SessionRepository(identityPool), tokens);
   const guardians = new GuardianService(new GuardianRepository(identityPool));
+  const deletions = new AccountDeletions(identityPool);
   const mailbox = new FakeOtpMailbox();
   const adminGrantsFile = join(tls, 'admin-grants.json');
   writeFileSync(adminGrantsFile, '[]');
@@ -172,6 +181,7 @@ export async function startLocalProviders(
       sessions,
       guardians,
       profiles: new PostgresDisplayNames(identityPool),
+      erasures: deletions,
       credentials: grpc.ServerCredentials.createSsl(
         certificate.read('ca.pem'),
         [
@@ -185,7 +195,7 @@ export async function startLocalProviders(
     },
   );
 
-  setEnvironment('GROUPS_IDENTITY_TARGET', '127.0.0.1:' + eligibility.port);
+  setEnvironment('GROUPS_IDENTITY_TARGET', 'localhost:' + eligibility.port);
   setEnvironment('GROUPS_IDENTITY_TLS_DIR', groupTls);
   setEnvironment('GROUPS_POLICY_TIME_ZONE', 'UTC');
   setEnvironment('MEMBER_IDENTITY_TARGET', 'localhost:' + eligibility.port);
@@ -196,11 +206,13 @@ export async function startLocalProviders(
   const identity = createService('identity', app =>
     identityRoutes(app, {
       registration,
-      delivery: mailbox,
+      delivery: localOtpDelivery(mailbox, process.env, (email, id) => registration.canDeliver(email, id)),
       profile: new ProfileService(new PostgresProfileRepository(identityPool)),
       sessions,
       guardians,
       teachers: new TeacherService(identityPool),
+      deletions,
+      pool: identityPool,
       webOrigin,
       adminWebOrigin: options.adminWebOrigin,
       admin: new AdminService(identityPool, sessions, tokens, adminGrantsFile),
@@ -213,7 +225,7 @@ export async function startLocalProviders(
   setEnvironment('GROUPS_MEMBERSHIP_TLS_DIR', tls);
   setEnvironment(
     'GROUPS_MEMBERSHIP_CHECK_CLIENT_FINGERPRINTS',
-    [certificate.groupsFingerprint, certificate.locationFingerprint].join(','),
+    [certificate.groupsFingerprint, certificate.locationFingerprint, certificate.notificationsFingerprint].join(','),
   );
   setEnvironment(
     'GROUPS_MEMBERSHIP_MEMBER_LIST_CLIENT_FINGERPRINTS',
@@ -239,7 +251,7 @@ export async function startLocalProviders(
 
   if (callsEnabled) {
     setEnvironment('CALLS_DATABASE_URL', process.env.CALLS_TEST_URL!);
-    setEnvironment('CALLS_GROUPS_TARGET', '127.0.0.1:' + membership.port);
+    setEnvironment('CALLS_GROUPS_TARGET', 'localhost:' + membership.port);
     setEnvironment('CALLS_GROUPS_TLS_DIR', groupTls);
 
     // Events gets its own certificate, because Calls accepts no other service here.

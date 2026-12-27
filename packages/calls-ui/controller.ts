@@ -25,7 +25,8 @@ export type Notice =
   | 'disconnected'
   | 'end_denied'
   | 'busy'
-  | 'member_gone';
+  | 'member_gone'
+  | 'cannot_call';
 
 /** Everything the call screen draws. */
 export interface CallState {
@@ -64,6 +65,7 @@ function noticeOf(error: unknown): Notice {
   if (code === 'GROUP_UNAVAILABLE') return 'group_unavailable';
   if (code === 'CIRCLE_BUSY') return 'busy';
   if (code === 'UNKNOWN_MEMBER') return 'member_gone';
+  if (code === 'CALL_UNAVAILABLE') return 'cannot_call';
   if (status === 401 || status === 403) return 'denied';
 
   return 'unavailable';

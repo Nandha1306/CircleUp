@@ -59,9 +59,11 @@ describe.skipIf(!process.env.CALLS_TEST_URL)('Calls on PostgreSQL', () => {
   // Fake Groups: user 1 owns every group, users 2-8 are members, user 9 is an outsider.
   const removed = new Set<string>();
   let groupsDown = false;
+  // Pairs as "blocker>blocked".
+  const blocks = new Set<string>();
   const fakeMembership: Membership = {
     /** Decide membership from the flags above, or fail like an outage. */
-    async check(_groupId, userId): Promise<Member> {
+    async check(_groupId, userId, other = ''): Promise<Member> {
       if (groupsDown) throw Object.assign(new Error('down'), { statusCode: 503 });
 
       return {
@@ -69,6 +71,8 @@ describe.skipIf(!process.env.CALLS_TEST_URL)('Calls on PostgreSQL', () => {
         role: userId === user(1) ? 2 : 1,
         groupFeaturesAvailable: true,
         region: 'IN',
+        blocksOther: blocks.has(userId + '>' + other),
+        blockedByOther: blocks.has(other + '>' + userId),
       };
     },
     /** Nothing to release. */
@@ -553,6 +557,21 @@ describe.skipIf(!process.env.CALLS_TEST_URL)('Calls on PostgreSQL', () => {
     expect(await webhook({ event: 'track_published', room, participant: { identity: user(1) } })).toBe(204);
     broken.remove = true;
     expect(await webhook({ event: 'participant_joined', room, participant: { identity: user(3) } })).toBe(503);
+  });
+
+  it('refuses one-to-one calls after a block in either direction, but not group calls', async () => {
+    const base = `groups/${randomUUID()}/calls`;
+    blocks.add(user(2) + '>' + user(3));
+
+    try {
+      for (const [from, to] of [[2, 3], [3, 2]]) {
+        expect((await call(from, 'POST', base, { mode: 'audio', calleeId: user(to) })).body)
+          .toMatchObject({ status: 409, code: 'CALL_UNAVAILABLE' });
+      }
+      expect((await call(3, 'POST', base, { mode: 'audio' })).status).toBe(201);
+    } finally {
+      blocks.clear();
+    }
   });
 
   it('keeps one-to-one calls private, limited to two and separate from group calls', async () => {

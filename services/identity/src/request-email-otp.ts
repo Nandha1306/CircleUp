@@ -26,6 +26,7 @@ export class RequestEmailOtp {
 
     try {
       await this.delivery.send({
+        deliveryId: issued.deliveryId,
         recipient: email.trim(),
         code: issued.code,
         expiresAt: issued.expiresAt,

@@ -12,6 +12,7 @@ import { createNativeClient } from '../realtime-client/native';
 import type { Snapshot } from '../location-ui/model';
 import { memberName, type NamedMember } from '../member-ui/names';
 import { inviteLink } from './invite-link';
+import { Report } from './Report';
 import { inviteShares, inviteTarget } from './invite-share';
 
 /** A circle as the Groups service lists it. */
@@ -78,9 +79,13 @@ type Controls = {
     Field: Controls['Field'];
     Line: Controls['Line'];
   }>;
+  /** Told when the list of active circles changes, so incoming calls are watched there too. */
+  circlesChanged?: () => void;
   /** Open this circle, for example when a call from it is answered on another page. */
   openGroup?: string;
   openPoll?: { groupId: string; pollId: string; requestId: number };
+  /** Where reports are sent; without it the report button is not shown. */
+  reportOrigin?: string;
   /** Opens the member's own email, SMS or WhatsApp app. */
   openUrl?: (url: string) => void;
 };
@@ -107,6 +112,8 @@ export function Groups({
   openGroup,
   openPoll,
   openUrl,
+  reportOrigin,
+  circlesChanged,
 }: Controls) {
   const [account, switchTo] = useState(1);
 
@@ -136,6 +143,8 @@ export function Groups({
         openGroup,
         openPoll,
         openUrl,
+        reportOrigin,
+        circlesChanged,
       }}
     />;
   }
@@ -177,10 +186,13 @@ function Panel({
   openGroup,
   openPoll,
   openUrl,
+  reportOrigin,
+  circlesChanged,
 }: Controls & { account: number }) {
   const snapshots = useRef(new ConditionalSnapshots());
   const [groups, setGroups] = useState<Group[]>([]);
   const [members, setMembers] = useState<Member[]>([]);
+  const [blocked, setBlocked] = useState<string[]>([]);
   const [id, select] = useState('');
   const [name, setName] = useState('');
   const [contact, setContact] = useState('');
@@ -261,6 +273,12 @@ function Panel({
     const current = list.find((g) => g.id === next);
 
     setMembers(current ? (await api('/' + next + '/members')).items : []);
+
+    // The circle must still open when the block list cannot be read.
+    if (session && current) {
+      const { items } = await api('/blocks').catch(() => ({ items: [] }));
+      setBlocked(items.map((item: { userId: string }) => item.userId));
+    }
     select(current ? next : '');
     setRefreshes(count => count + 1);
   }
@@ -360,6 +378,17 @@ function Panel({
       client.close();
     };
   }, [session, feed?.origin, feed?.socketUrl, feed?.platform, locationOrigin, id, active?.status]);
+
+  const activeIds = groups
+    .filter(group => group.status === 'active')
+    .map(group => group.id)
+    .sort()
+    .join();
+
+  // A joined or newly active circle can ring at once; a left one is dropped at the next regular check.
+  useEffect(() => {
+    if (activeIds) circlesChanged?.();
+  }, [activeIds, circlesChanged]);
 
   // Forming groups cannot subscribe until the owner's minimum size is reached.
   useEffect(() => {
@@ -514,7 +543,20 @@ function Panel({
 
             return (
               <React.Fragment key={m.userId}>
-                <Line text={(self ? 'You' : person) + ' · ' + m.role} />
+                <Line text={(self ? 'You' : person) + ' · ' + m.role + (blocked.includes(m.userId) ? ' · blocked' : '')} />
+                {session && !self && action(
+                  (blocked.includes(m.userId) ? 'Unblock ' : 'Block ') + person,
+                  async () => {
+                    const undo = blocked.includes(m.userId);
+                    await api('/blocks/' + m.userId, undo ? 'DELETE' : 'PUT');
+                    await refresh();
+                    say(
+                      undo
+                        ? person + ' is unblocked.'
+                        : person + ' is blocked. You cannot call each other one-to-one, and you get no notifications from them. They are not told.',
+                    );
+                  },
+                )}
                 {owner && m.role === 'member' && (
                   <>
                     {action('Transfer ownership to ' + person, async () => {
@@ -533,6 +575,14 @@ function Panel({
               </React.Fragment>
             );
           })}
+          {session && reportOrigin !== undefined && (
+            <Report
+              key={'report/' + id}
+              {...{ Button, Field, Line, session, members }}
+              origin={reportOrigin}
+              circle={active}
+            />
+          )}
           {owner ? (
             <>
               <Field

@@ -342,6 +342,44 @@ describe('Mobile sign-in state and sessions', () => {
 });
 
 describe('Location credential lifecycle', () => {
+  it('clears local auth immediately, waits for location stop, then revokes the session', async () => {
+    const { api, controller } = setup();
+    await signIn(controller);
+    let complete!: () => void;
+    const order: string[] = [];
+    controller.onBeforeLogout(
+      () => new Promise<void>(resolve => {
+        order.push('cleanup-start');
+        complete = () => {
+          order.push('cleanup-finished');
+          resolve();
+        };
+      }),
+    );
+
+    const pending = controller.logout();
+    expect(controller.state.screen).toBe('email');
+    expect(api.logout).not.toHaveBeenCalled();
+    expect(order).toEqual(['cleanup-start']);
+
+    complete();
+    await pending;
+    expect(order).toEqual(['cleanup-start', 'cleanup-finished']);
+    expect(api.logout).toHaveBeenCalledWith(session.accessToken);
+  });
+
+  it('still revokes the session when feature cleanup fails', async () => {
+    const { api, controller } = setup();
+    await signIn(controller);
+    controller.onBeforeLogout(async () => {
+      throw new Error('offline stop');
+    });
+
+    await controller.logout();
+    expect(controller.state.screen).toBe('email');
+    expect(api.logout).toHaveBeenCalledWith(session.accessToken);
+  });
+
   it('shares refresh across group, photo and location callers', async () => {
     const { api, controller, advance } = setup();
     await signIn(controller);

@@ -1,4 +1,10 @@
-import { validPoint, validShare, type ShareTransport, type StoredShare } from './transport';
+import {
+  validPoint,
+  validShare,
+  type LocationGatewayOptions,
+  type ShareTransport,
+  type StoredShare,
+} from './transport';
 import type { Position } from './controller';
 
 /** What background delivery needs from the phone, passed in so tests can fake it. */
@@ -26,6 +32,7 @@ export class BackgroundDelivery {
     private ports: BackgroundPorts,
     private transport: Pick<ShareTransport, 'create' | 'point' | 'stop'>,
     private now = () => Date.now(),
+    private gatewayOptions: LocationGatewayOptions = {},
   ) {}
 
   /** Allow sending for a newly consented share. */
@@ -48,7 +55,7 @@ export class BackgroundDelivery {
       if (
         !share ||
         !share.background ||
-        !validShare(share, this.now()) ||
+        !validShare(share, this.now(), this.gatewayOptions) ||
         !await this.ports.permission()
       ) {
         await this.stop();
@@ -75,7 +82,7 @@ export class BackgroundDelivery {
         return;
       }
 
-      if (!validShare(next, this.now())) {
+      if (!validShare(next, this.now(), this.gatewayOptions)) {
         await this.stop();
         return;
       }

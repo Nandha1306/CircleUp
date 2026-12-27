@@ -19,6 +19,8 @@ import { callPolicyRoutes } from './policies.js';
 import { sweep } from './sweeper.js';
 import { webhookPath, webhookRoute } from './webhooks.js';
 import { memberExport } from './export.js';
+import { startErasure } from '../../../packages/member-auth/erasure.js';
+import { eraseMember } from './erasure.js';
 
 const uuid = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
@@ -161,6 +163,9 @@ export function register(app: FastifyInstance, dependencies: CallsDependencies =
     await pool.end();
   });
 
+  // Registered after the pool's close hook, so it finishes before the pool closes.
+  startErasure(app, 'calls', member => eraseMember(pool, member.userId));
+
   /** Validate the path ids, then confirm membership with Groups before any call work. */
   async function member(request: FastifyRequest, needsFeatures: boolean) {
     const userId = userOf(request);
@@ -211,9 +216,11 @@ export function register(app: FastifyInstance, dependencies: CallsDependencies =
         return fail(400, 'INVALID_REQUEST');
       }
 
-      const target = await membership.check(groupId, calleeId);
+      const target = await membership.check(groupId, calleeId, actor.userId.toLowerCase());
 
       if (!target.active) return fail(404, 'UNKNOWN_MEMBER');
+      // The same answer in both directions, so nobody learns who blocked whom.
+      if (target.blocksOther || target.blockedByOther) return fail(409, 'CALL_UNAVAILABLE');
     }
 
     const call = await startCall(pool, rooms, actor, {

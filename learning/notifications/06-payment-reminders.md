@@ -1,6 +1,6 @@
 # 06. Payment reminders
 
-[Previous](05-poll-inbox.md) · [Notifications index](README.md) · [Expenses lesson](../expenses/10-payment-reminders.md)
+[Previous](05-poll-inbox.md) · [Notifications index](README.md) · [Next](07-arrival-alerts.md) · [Expenses lesson](../expenses/10-payment-reminders.md)
 
 Previously, Expenses could record payments and show suggested pairs. The new projection turns a creditor's request into one inbox entry for the debtor. No email or push delivery job is created.
 

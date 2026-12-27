@@ -57,8 +57,8 @@ try {
   await page.getByText(/Preferences saved/).waitFor();
   if (!item.read) await shot('preferences');
   assert.equal(await page.getByLabel('Replace all previous settings').isChecked(),false);
-  await click('Register browser');
-  await page.getByText(/No active push subscription/).waitFor();
+  await click('Turn on notifications in this browser');
+  await page.getByText(/Notifications are blocked/).waitFor();
   await page.setViewportSize({width:390,height:844});
   assert.ok(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth));
   if (!item.read) await shot('mobile');

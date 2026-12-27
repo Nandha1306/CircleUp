@@ -10,5 +10,6 @@
 8. [Share invitations by phone and email](08-sharing-invitations.md)
 9. [Paginated eligible-member RPC](09-eligible-member-list-rpc.md)
 10. [School expense context RPC](10-school-expense-context.md)
+11. [Blocking a person](11-blocking-a-person.md)
 
 Read the Groups runtime and LOCAL guides for database setup and sessions.

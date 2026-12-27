@@ -20,7 +20,7 @@ describe('OTP delivery coordination', () => {
     const { request, mailbox, otp } = setup();
     expect(await request.request(' ana@example.org ')).toEqual({ sent: true });
     expect(mailbox.read('ana@example.org')).toEqual([
-      { recipient: 'ana@example.org', code: '012345', expiresAt: 1_300_000 },
+      { deliveryId: expect.any(String), recipient: 'ana@example.org', code: '012345', expiresAt: 1_300_000 },
     ]);
     expect(otp.verify('ana@example.org', mailbox.read('ana@example.org')[0].code)).toEqual({ verified: true });
   });
@@ -53,14 +53,14 @@ describe('OTP delivery coordination', () => {
 
   it('protects captured messages from caller mutation and allows explicit cleanup', async () => {
     const { mailbox } = setup();
-    const message = { recipient: 'ana@example.org', code: '012345', expiresAt: 1_300_000 };
+    const message = { deliveryId: 'test-id', recipient: 'ana@example.org', code: '012345', expiresAt: 1_300_000 };
     await mailbox.send(message);
     message.code = '999999';
     const copy = mailbox.read('ana@example.org');
     copy[0] = { ...copy[0], code: '888888' };
     copy.push(message);
     expect(mailbox.read('ana@example.org')).toEqual([
-      { recipient: 'ana@example.org', code: '012345', expiresAt: 1_300_000 },
+      { deliveryId: 'test-id', recipient: 'ana@example.org', code: '012345', expiresAt: 1_300_000 },
     ]);
     mailbox.clear();
     expect(mailbox.read('ana@example.org')).toEqual([]);
@@ -106,7 +106,7 @@ describe('OTP delivery coordination', () => {
     vi.stubEnv('CIRCLEUP_LOCAL', '1');
     expect(() => new FakeOtpMailbox()).toThrow('local mode');
     expect(() => mailbox.read('ana@example.org')).toThrow('local mode');
-    await expect(mailbox.send({ recipient: 'ana@example.org', code: '012345', expiresAt: 1 })).rejects.toThrow('local mode');
+    await expect(mailbox.send({ deliveryId: 'test-id', recipient: 'ana@example.org', code: '012345', expiresAt: 1 })).rejects.toThrow('local mode');
     vi.stubEnv('NODE_ENV', 'development');
     vi.stubEnv('CIRCLEUP_LOCAL', '0');
     expect(() => new FakeOtpMailbox()).toThrow('local mode');

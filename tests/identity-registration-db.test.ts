@@ -79,6 +79,27 @@ describe.skipIf(process.env.IDENTITY_DB_TEST !== '1')('durable Identity registra
     });
   });
 
+  it('uses the saved challenge UUID and rejects a superseded or consumed delivery', async () => {
+    const user = email();
+    let now = options.now();
+    const codes = ['123456', '234567'];
+    const service = new RegistrationService(new PostgresRegistrationRepository(pool), secret, {
+      now: () => now,
+      generateCode: () => codes.shift()!,
+    });
+    const first = await service.issue(user);
+    if (!first.issued) throw Error('Expected initial issuance');
+    expect(await service.canDeliver(user, first.deliveryId)).toBe(true);
+    now += 60_000;
+    const second = await service.issue(user);
+    if (!second.issued) throw Error('Expected replacement');
+    expect(second.deliveryId).not.toBe(first.deliveryId);
+    expect(await service.canDeliver(user, first.deliveryId)).toBe(false);
+    expect(await service.canDeliver(user, second.deliveryId)).toBe(true);
+    await service.verify(user, second.code, profile, session);
+    expect(await service.canDeliver(user, second.deliveryId)).toBe(false);
+  });
+
   it('serializes simultaneous requests and admits only one successful verification', async () => {
     const user = email();
     const issues = await Promise.all(Array.from({ length: 8 }, () => store().issue(user)));

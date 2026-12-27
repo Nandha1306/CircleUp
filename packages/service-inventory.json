@@ -7,5 +7,6 @@
   "notifications": 8107,
   "expenses": 8108,
   "calls": 8109,
-  "events": 8110
+  "events": 8110,
+  "admin": 8111
 }

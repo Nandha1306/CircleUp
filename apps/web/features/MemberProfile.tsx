@@ -1,4 +1,9 @@
-import React, { useEffect, useState } from 'react';
+import React, { useEffect, useMemo, useState } from 'react';
+import {
+  createDeletionApi,
+  DeleteAccount,
+  fetchOwnedCircles,
+} from '../../../packages/member-ui/deletion';
 import {
   ExportData,
   type ExportOrigins,
@@ -56,6 +61,22 @@ const ExportButton = ({
   </button>
 );
 
+/** The text field for the emailed deletion code. */
+const DeletionField = ({
+  label,
+  value,
+  change,
+}: {
+  label: string;
+  value: string;
+  change(value: string): void;
+}) => (
+  <label>
+    {label}
+    <input value={value} inputMode="numeric" onChange={event => change(event.target.value)} />
+  </label>
+);
+
 /** The member's profile page, where only the display name can be changed. */
 export function MemberProfile({ session }: { session: MemberSession }) {
   const [profile, setProfile] = useState<Profile>();
@@ -102,6 +123,18 @@ export function MemberProfile({ session }: { session: MemberSession }) {
 
   const epoch = session.sessionEpoch;
 
+  const deletionApi = useMemo(
+    () =>
+      createDeletionApi({
+        origin: exportOrigins.identity,
+        platform: 'web',
+        email: session.identity?.email ?? '',
+        access: signal => session.access(signal),
+        current: () => session.sessionEpoch === epoch && Boolean(session.identity),
+      }),
+    [session, epoch],
+  );
+
   return <article>
     <h2>Your profile</h2>
     {profile ? <form onSubmit={save}>
@@ -135,6 +168,20 @@ export function MemberProfile({ session }: { session: MemberSession }) {
         save={saveExportFile}
         Line={ExportLine}
         Button={ExportButton}
+      />
+      <DeleteAccount
+        api={deletionApi}
+        sessionKey={epoch}
+        ownedCircles={() =>
+          fetchOwnedCircles(exportOrigins.groups, session.identity?.userId ?? '', () =>
+            session.access(),
+          )
+        }
+        signedOut={notice => session.endWithNotice(notice)}
+        current={() => session.sessionEpoch === epoch && Boolean(session.identity)}
+        Line={ExportLine}
+        Button={ExportButton}
+        Field={DeletionField}
       />
     </section>
   </article>;

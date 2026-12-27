@@ -21,6 +21,9 @@ import { queueGroupChange, producerEnabled } from '../../../packages/events/prod
 import { MemberError } from '../../../packages/member-auth/server.js';
 import type { PolicyScope } from '../../../packages/member-auth/admin.js';
 import { memberExport } from './export.js';
+import { startErasure } from '../../../packages/member-auth/erasure.js';
+import { eraseMember } from './erasure.js';
+import { AccountStatusClient, CLASS_SHARE_SECONDS } from './classes.js';
 import {
   isQualifyingArrival,
   locationArrivalEvent,
@@ -29,6 +32,10 @@ import {
 
 type Member = {
   active: boolean;
+  /** 2 is the owner; in a school class that is the teacher. */
+  role: number;
+  school?: boolean;
+  parentAgreedLocation?: boolean;
   groupFeaturesAvailable: boolean;
   region: string;
   organizationId: string;
@@ -178,7 +185,7 @@ export function register(app: FastifyInstance) {
         })();
 
   const client = new Client(
-    process.env.LOCATION_GROUPS_TARGET ?? (local ? '127.0.0.1:' + port : 'groups:9102'),
+    process.env.LOCATION_GROUPS_TARGET ?? (local ? 'localhost:' + port : 'groups:9102'),
     credentials,
   );
 
@@ -188,10 +195,16 @@ export function register(app: FastifyInstance) {
 
   timer.unref();
 
+  const accounts = new AccountStatusClient();
+
   app.addHook('onClose', async () => {
     clearInterval(timer);
     client.close();
+    accounts.close();
   });
+
+  // Registered after the pool's close hook, so it finishes before the pool closes.
+  if (pool) startErasure(app, 'location', member => eraseMember(pool, member.userId));
 
   /** Ask Groups whether this person is a current member. */
   function membership(groupId: string, userId: string) {
@@ -491,6 +504,17 @@ export function register(app: FastifyInstance) {
             const config = Object.assign({}, ...settings.map(r => r.settings)) as Policy;
             if (!config.enabled) throw new Failure(403, 'Sharing disabled');
 
+            // In a class, a student under 18 needs a parent's yes before any position is accepted.
+            if (
+              member.school &&
+              method !== 'GET' &&
+              !(await accounts.mayShare(uid, member.parentAgreedLocation === true))
+            ) {
+              await revoke(db, gid, uid);
+              await db.query('COMMIT');
+              throw new Failure(403, 'Parent approval required');
+            }
+
             if (method === 'GET') {
               const owners = (
                 await db.query(
@@ -499,11 +523,26 @@ export function register(app: FastifyInstance) {
                 )
               ).rows;
 
+              const teachers = new Set<string>();
+
               // A removed member must disappear from other members' snapshots too.
               for (const { uid: owner } of owners) {
                 const m = await membership(gid, owner);
-                if (!m.active || !m.groupFeaturesAvailable) await revoke(db, gid, owner);
+
+                // A parent's withdrawal ends a running class share here.
+                const allowed = m.active && m.groupFeaturesAvailable &&
+                  (!m.school || (await accounts.mayShare(owner, m.parentAgreedLocation === true)));
+
+                if (!allowed) await revoke(db, gid, owner);
+                else if (m.role === 2) teachers.add(owner);
               }
+
+              // Classmates never see each other. The owner must still be a teacher today.
+              const seesAll = !member.school ||
+                (member.role === 2 && (await accounts.status(uid)).teacher === true);
+              const visible = (row: { userId: string }) =>
+                owners.some(o => o.uid === row.userId) &&
+                (seesAll || row.userId === uid || teachers.has(row.userId));
 
               const shares = await db.query(
                 `SELECT s.id,s.uid AS "userId",s.ends AS "endsAt",
@@ -524,15 +563,16 @@ export function register(app: FastifyInstance) {
               );
 
               result = {
+                ...(member.school ? { school: true } : {}),
                 shares: shares.rows
-                  .filter(r => owners.some(o => o.uid === r.userId))
+                  .filter(visible)
                   .map(r => ({
                     ...r,
                     latestPoint: r.latestPoint ?? undefined,
                     latestPointExpiresAt: r.latestPointExpiresAt ?? undefined,
                     arrivalAlert: r.arrivalAlert ?? undefined,
                   })),
-                pins: pins.rows.filter(r => owners.some(o => o.uid === r.userId)),
+                pins: pins.rows.filter(visible),
               };
             } else if (method === 'PUT') {
               const { sequence } = req.body as { sequence: number };
@@ -641,7 +681,10 @@ export function register(app: FastifyInstance) {
                 }
 
                 const duration = (req.body as { durationSeconds: number }).durationSeconds;
-                if (duration > config.maxShareSeconds)
+                if (
+                  duration > config.maxShareSeconds ||
+                  (member.school && duration > CLASS_SHARE_SECONDS)
+                )
                   throw new Failure(400, 'Duration exceeds policy');
 
                 await db!.query(
@@ -667,6 +710,10 @@ export function register(app: FastifyInstance) {
                 const arrivalAlert = (req.body as {
                   arrivalAlert?: { pinId: string; consent: true };
                 }).arrivalAlert;
+
+                // An alert would tell the whole class where a student is.
+                if (arrivalAlert && member.school)
+                  throw new Failure(400, 'Arrival alerts are not available in classes');
 
                 if (arrivalAlert) {
                   const pin = (

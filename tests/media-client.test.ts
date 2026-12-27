@@ -243,3 +243,36 @@ describe('Shared album transport', () => {
     await expect(pending).rejects.toThrow();
   });
 });
+
+describe('Photo reports', () => {
+  it('posts to the report address and explains a repeat or a daily limit', async () => {
+    const transport = vi
+      .fn<typeof fetch>()
+      .mockResolvedValueOnce(json({ id }, 201))
+      .mockResolvedValueOnce(json({ code: 'ALREADY_REPORTED' }, 409))
+      .mockResolvedValueOnce(json({ code: 'TOO_MANY_REPORTS' }, 429));
+
+    const client = createMediaClient('/v1', async () => 'private-token', transport);
+    const key = newAttempt().reservationKey;
+
+    await client.report(id, '  Not mine  ', key);
+
+    expect(transport.mock.calls[0][0]).toBe('/v1/reports');
+    expect(transport.mock.calls[0][1]).toMatchObject({
+      method: 'POST',
+      headers: { 'Idempotency-Key': key },
+      body: JSON.stringify({ targetType: 'photo', targetId: id, reason: 'Not mine' }),
+    });
+
+    await expect(client.report(id, 'Again', key)).rejects.toMatchObject({
+      code: 'ALREADY_REPORTED',
+    });
+    await expect(client.report(id, 'Again', key)).rejects.toMatchObject({
+      code: 'TOO_MANY_REPORTS',
+    });
+
+    await expect(client.report(id, '   ', key)).rejects.toMatchObject({ status: 400 });
+    await expect(client.report('bad', 'Reason', key)).rejects.toMatchObject({ status: 400 });
+    expect(transport).toHaveBeenCalledTimes(3);
+  });
+});

@@ -1,4 +1,5 @@
 import React from 'react';
+import * as Location from 'expo-location';
 import { StyleSheet, Text, TextInput, View } from 'react-native';
 import {
   choices,
@@ -10,12 +11,40 @@ import {
   when,
   type EventProps,
 } from '../../../packages/events-ui/screen';
+import { placeLabel, placeText, usePlaces } from '../../../packages/events-ui/usePlaces';
 import { memberControls } from '../MemberControls';
 
 const { Button, Line } = memberControls;
 // This is a request identifier, scoped to the signed-in organizer by Events.
 const makeKey = () => 'events-' + Date.now() + '-' + Math.random().toString(36).slice(2);
 const captions = { ...fields, date: 'Date (YYYY-MM-DD)', time: 'Start time (HH:MM, 24-hour)' };
+
+/** Read the phone's position once, asking for permission if needed. */
+async function locate() {
+  if (!(await Location.requestForegroundPermissionsAsync()).granted) throw new Error('Denied');
+
+  return (await Location.getCurrentPositionAsync({ accuracy: Location.Accuracy.Balanced })).coords;
+}
+
+/** Recommended places under the Place field; choosing one fills the field. */
+function PlacePicker({ session, origin, disabled, choose }: Pick<EventProps, 'session' | 'origin'> & {
+  disabled: boolean;
+  choose(text: string): void;
+}) {
+  const { places, message, busy, load } = usePlaces({ origin, session, locate });
+
+  return <>
+    <Button label="Recommended places" disabled={disabled || busy} press={() => void load(false)} />
+    <Button label="Places near me" disabled={disabled || busy} press={() => void load(true)} />
+    {busy ? <Line text="Loading places…" /> : message !== '' ? <Line text={message} /> : null}
+    {places?.map(place => <Button
+      key={place.id}
+      label={placeLabel(place)}
+      disabled={disabled}
+      press={() => choose(placeText(place))}
+    />)}
+  </>;
+}
 
 /** Mobile events screen of one circle: list, detail with RSVP, and the new-event form. */
 export function GroupEvents(props: EventProps) {
@@ -55,6 +84,12 @@ export function GroupEvents(props: EventProps) {
             }
           />
         </View>)}
+        <PlacePicker
+          session={props.session}
+          origin={props.origin}
+          disabled={busy}
+          choose={text => ui.change('place', text)}
+        />
         <Text style={styles.label}>Reminders</Text>
         {reminderChoices.map(option => <Button
           key={option.minutes}

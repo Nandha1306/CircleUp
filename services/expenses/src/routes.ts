@@ -16,6 +16,8 @@ import {
 import { normalizedId, parseExpense } from './split.js';
 import { expensePolicyRoutes } from './policy-routes.js';
 import { memberExport } from './export.js';
+import { startErasure } from '../../../packages/member-auth/erasure.js';
+import { eraseMember } from './erasure.js';
 import { parsePaymentReminder, requestPaymentReminder } from './payment-reminders.js';
 import { createGuardianClient, type Parent } from './guardians.js';
 import { parentPaymentRoutes } from './parent-payment-routes.js';
@@ -149,6 +151,8 @@ export function register(app: FastifyInstance, dependencies: Dependencies = {}) 
 
   app.addHook('onClose', async () => client?.close());
   app.addHook('onClose', async () => guardianClient?.close());
+
+  if (pool) startErasure(app, 'expenses', eraseMember);
 
   app.register(cors, {
     origin: [

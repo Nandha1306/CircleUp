@@ -12,7 +12,7 @@ function setup() {
 describe('local email OTP lifecycle', () => {
   it('issues a six-digit code with leading zeroes and consumes it once', () => {
     const { otp } = setup();
-    expect(otp.issue('ana@example.org')).toEqual({ issued: true, code: '012345', expiresAt: 1_300_000 });
+    expect(otp.issue('ana@example.org')).toEqual({ issued: true, deliveryId: expect.any(String), code: '012345', expiresAt: 1_300_000 });
     expect(otp.verify('ana@example.org', '012345')).toEqual({ verified: true });
     expect(otp.verify('ana@example.org', '012345')).toEqual({ verified: false, reason: 'CONSUMED' });
   });

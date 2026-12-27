@@ -29,8 +29,28 @@ export class SessionQueries implements SessionWriter {
     await this.addRefresh(refresh);
   }
 
+  /** Reject session creation or refresh once account erasure has started or is past due. */
+  async assertNotErasing(accountId: string, now: Date = new Date()): Promise<void> {
+    const erasing = await this.client.query(
+      `SELECT 1
+       FROM identity.account_deletions
+       WHERE account_id = $1
+         AND (status = 'ERASING' OR (status = 'SCHEDULED' AND erase_at <= $2))
+       LIMIT 1`,
+      [accountId, now],
+    );
+
+    if (erasing.rowCount) {
+      throw new IdentityError(
+        409,
+        'ACCOUNT_BEING_ERASED',
+        'This account is being deleted. You can register again when it is finished.',
+      );
+    }
+  }
+
   /** Hold the account so a parent cannot withdraw between this read and the new login's commit. */
-  async lockGuardianFacts(accountId: string): Promise<GuardianFacts> {
+  async lockGuardianFacts(accountId: string, now: Date = new Date()): Promise<GuardianFacts> {
     // Suspension locks the same row before revoking every session. A login
     // must either commit before that sweep or see the suspended account.
     const active = await this.client.query(
@@ -38,11 +58,13 @@ export class SessionQueries implements SessionWriter {
     );
     if (!active.rowCount) throw new IdentityError(403, 'ACCESS_DENIED', 'Sign-in unavailable');
     // A separate statement sees changes committed while the lock was waiting.
-    return this.guardianFacts(accountId);
+    return this.guardianFacts(accountId, now);
   }
 
   /** Read the birth date and whether any parent link is approved right now. */
-  async guardianFacts(accountId: string): Promise<GuardianFacts> {
+  async guardianFacts(accountId: string, now: Date = new Date()): Promise<GuardianFacts> {
+    await this.assertNotErasing(accountId, now);
+
     const facts = (
       await this.client.query<GuardianFacts>(
         `SELECT a.date_of_birth::text AS "dateOfBirth",EXISTS(
@@ -68,6 +90,23 @@ export class SessionQueries implements SessionWriter {
 
   /** Lock the family first, then reread generation state after any competing refresh commits. */
   async lockRefresh(digest: string): Promise<LockedRefresh | undefined> {
+    // Lock account before session so refresh shares the same lock order as deletion.
+    const owner = (
+      await this.client.query<{ accountId: string }>(
+        `SELECT s.account_id AS "accountId"
+         FROM identity.sessions s
+         JOIN identity.refresh_credentials r ON r.session_id=s.id
+         WHERE r.digest=$1`,
+        [digest],
+      )
+    ).rows[0];
+
+    if (!owner) return undefined;
+
+    await this.client.query('SELECT id FROM identity.accounts WHERE id=$1 FOR SHARE', [
+      owner.accountId,
+    ]);
+
     // JOIN finds the owning account/family. AS maps SQL names to TypeScript field names.
     // FOR UPDATE OF s serializes every refresh generation belonging to this family.
     const session = (

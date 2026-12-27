@@ -45,7 +45,7 @@ try {
   assert.equal(await redis.dbsize(), 0);
   await assert.rejects(checkDatabaseReady());
 
-  for (const migration of ['001_notification_foundation', '002_delivery', '005_arrival_event_id', '005_poll_inbox', '006_payment_reminders']) {
+  for (const migration of ['001_notification_foundation', '002_delivery', '005_arrival_event_id', '005_poll_inbox', '006_payment_reminders', '007_browser_push']) {
     await pg.query(readFileSync('services/notifications/migrations/' + migration + '.sql', 'utf8'));
   }
 
@@ -89,7 +89,7 @@ try {
 
   const web = {
     platform: 'web',
-    webPush: { endpoint: 'https://example.invalid/push', auth: 'fixture', p256dh: 'fixture' },
+    webPush: { endpoint: 'https://fcm.googleapis.com/fcm/send/fixture', auth: 'fixture', p256dh: 'fixture' },
   };
 
   assert.equal((await request(owner, '/devices/' + randomUUID(), web)).statusCode, 204);

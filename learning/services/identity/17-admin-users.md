@@ -41,8 +41,6 @@ The account change, session revocations, outgoing revocation records, audit row 
 1. Start Docker. In a fresh PowerShell at the repository root run the following commands.
 
 ```powershell
-$env:NODE_ENV='test'
-$env:ADMIN_USERS_DEMO='1'
 pnpm local:up
 ```
 

@@ -50,65 +50,80 @@ export function createIdentityPool(connectionString = process.env.IDENTITY_DATAB
 
 The argument defaults to IDENTITY_DATABASE_URL only when not supplied. `new pg.Pool` constructs a connection manager: max limits it to ten connections, acquisition waits are bounded at 5000 ms, idle lifetime and statement timeout are 10000 ms. These are durations, not local-time calendar dates. A pool object does not create a database or prove a connection is healthy. It does not apply migrations. Later methods reserve a PoolClient; each transaction must keep using that same client. Keeping one pool avoids opening an independent pool on every request. Lesson 06 explains migrateIdentity and the SQL transaction.
 
-### 3. server.ts selects guarded providers
+### 3. server.ts starts configured providers
+
+Before, only the demo constructed providers. Both modes now require the
+database, signing configuration and transport. Missing settings stop startup.
 
 ```ts
-const demo = process.env.IDENTITY_DEMO_MODE === '1';
-if (demo && (process.env.CIRCLEUP_LOCAL !== '1' || process.env.NODE_ENV === 'production')) {
-  throw new Error('Identity fixtures require non-production local mode');
-}
-const pool = demo ? createIdentityPool() : undefined;
-let providers: Awaited<ReturnType<typeof localIdentity>> | undefined;
-
-try {
-  providers = pool ? await localIdentity(pool) : undefined;
-} catch (error) {
-  await pool?.end();
-  throw error;
-}
+const pool = createIdentityPool();
+let providers: Awaited<ReturnType<typeof startIdentity>> | undefined;
 ```
 
-`demo` is a boolean derived from configuration text. The guard rejects production/local-mode misuse. The ternary creates a pool only for the explicitly configured demo; otherwise it leaves dependencies absent and routes fail closed. `let` allows assigning providers after setup. `ReturnType<typeof localIdentity>` describes what that function returns; Awaited unwraps its Promise, and `| undefined` permits the unconfigured case. These type expressions do not execute the function. The try block awaits actual provider setup. If it fails, optional chaining closes the pool when one exists, then rethrows; do not continue with half-initialized providers.
+`ReturnType` describes the function result. `Awaited` unwraps its promise.
+The optional listener handle lets the error handler clean up if setup fails.
 
-### 4. bootstrap.ts checks configuration before starting work
+### 4. bootstrap.ts validates configuration
+
 
 ```ts
-if (process.env.CIRCLEUP_LOCAL !== '1' || process.env.NODE_ENV === 'production') {
-    throw new Error('Local Identity providers require non-production local mode');
-  }
-  const secret = process.env.IDENTITY_OTP_SECRET;
+const secret = process.env.IDENTITY_OTP_SECRET;
   const webOrigin = process.env.IDENTITY_WEB_ORIGIN;
+  const adminWebOrigin = process.env.IDENTITY_ADMIN_WEB_ORIGIN;
   const tlsDirectory = process.env.IDENTITY_GRPC_TLS_DIR;
   const fingerprint = process.env.IDENTITY_GROUPS_CERT_FINGERPRINT;
 
   if (!secret || !/^[0-9a-f]{64}$/i.test(secret)) {
     throw new Error('Identity OTP secret configuration is invalid');
   }
+
   if (!webOrigin || new URL(webOrigin).origin !== webOrigin || !webOrigin.startsWith('https://')) {
     throw new Error('Identity requires an exact HTTPS web origin');
   }
+
+  if (
+    adminWebOrigin &&
+    (new URL(adminWebOrigin).origin !== adminWebOrigin || !adminWebOrigin.startsWith('https://'))
+  ) {
+    throw new Error('Identity requires an exact HTTPS admin origin');
+  }
+
   if (!tlsDirectory || !fingerprint) {
     throw new Error('Identity eligibility TLS configuration is incomplete');
   }
 ```
 
-Check non-production local mode first. Read configuration references into const bindings; missing/invalid OTP secret, an origin that is not an exact HTTPS origin, or missing TLS paths/fingerprint cause startup failure. The regex checks 64 hexadecimal characters, representing 32 bytes; Buffer.from later decodes those configured bytes. The Origin check deliberately rejects a trailing path/slash or an HTTP origin. Checking config early means errors happen before accepting account operations. This is setup validation, not HTTP request validation.
+These checks run before opening a listener. The secret must represent
+32 bytes. HTTPS origins must match exactly, without a path or trailing slash.
 
 ### 5. bootstrap.ts constructs application objects
+
 
 ```ts
 const registration = new RegistrationService(
     new PostgresRegistrationRepository(pool),
     Buffer.from(secret, 'hex'),
   );
-  const sessions = new SessionService(new SessionRepository(pool), await configuredTokens());
+
+  const delivery = resolveOtpDelivery(
+    process.env,
+    () => new FakeOtpMailbox(),
+    (email, id) => registration.canDeliver(email, id),
+  );
+  const host = identityGrpcHost(process.env);
+  const tokens = await configuredTokens();
+  const sessions = new SessionService(new SessionRepository(pool), tokens);
+  const guardians = new GuardianService(new GuardianRepository(pool));
+
   await registration.ready();
   await sessions.ready();
-  // Construct guarded delivery before binding RPC so a fixture guard cannot leak a listener.
-  const delivery = new FakeOtpMailbox();
 ```
 
-Read nested new expressions from inside out. The registration repository receives the existing pool; the registration service receives that repository and OTP secret. SessionRepository receives the same pool, and SessionService receives it plus the awaited configured token provider. Sharing a pool does not by itself share a transaction: the explicit transaction writer is what makes initial signup/session writes atomic. ready() performs real schema queries. Build the guarded fake mailbox before binding RPC so a guard failure cannot leave a listener running. These instances are reused; none of this issues a user OTP yet.
+The two arrow functions defer work. Only the explicit non-production demo
+creates the fake. The other callback checks the current challenge before
+delivery. Non-local startup validates Brevo and a private bind address.
+Registration and session readiness check storage before any request.
+See [Brevo delivery](../../notifications/08-brevo-email.md).
 
 ### 6. bootstrap.ts starts the private listener and supplies route dependencies
 
@@ -116,7 +131,7 @@ Read nested new expressions from inside out. The registration repository receive
 // mTLS authenticates the certificate; the fingerprint authorizes the Groups workload specifically.
   const pem = (name: string) => readFileSync(join(tlsDirectory, `${name}.pem`));
   const listener = await startEligibility(new EligibilityService(new PostgresEligibilityAccounts(pool)), {
-    host: '127.0.0.1',
+    host,
     port: 9101,
     credentials: grpc.ServerCredentials.createSsl(pem('ca'), [{
       private_key: pem('key'),
@@ -138,30 +153,18 @@ The small pem callback reads the named certificate file from the configured dire
 
 The dependencies object gives routes the registration service, session service, web origin, mailbox and a session function. Shorthand registration means registration: registration. `(account, transaction) => ...` is a callback: registration will call it after successful OTP/profile checks. Its second argument preserves the current transaction. The callback does not execute while constructing this object. bootstrap returns both route dependencies and the listener handle so shutdown can stop it.
 
-### 7. server.ts registers handlers, listens and cleans up
+### 7. server.ts registers handlers and cleans up
+
 
 ```ts
-const app = createService('identity', (app) => register(app, providers?.dependencies));
-if (pool) {
-  // Log a safe idle-pool error and close connections whenever Fastify shuts down.
-  pool.on('error', () => app.log.error('Identity database connection failed'));
-  app.addHook('onClose', async () => {
-    providers?.listener.server.forceShutdown();
-    await pool.end();
-  });
-}
-// Local demos bind only to this machine; deployed TLS listeners remain on the private container interface.
-try {
-  await app.listen({ port: 8101, host: process.env.CIRCLEUP_LOCAL === '1' ? '127.0.0.1' : '0.0.0.0' });
-} catch (error) {
-  await app.close();
-  throw error;
-}
-// Stop accepting work and run close hooks when the terminal/container asks the process to stop.
-for (const signal of ['SIGINT', 'SIGTERM']) process.once(signal, () => { void app.close(); });
+providers = await startIdentity(pool);
+  const dependencies = providers.dependencies;
+  const app = createService('identity', app => register(app, dependencies));
 ```
 
-createService creates Fastify and invokes the registration callback, attaching routes. `providers?.dependencies` passes undefined safely when providers are absent. A pool error is logged with a generic message. onClose is a Fastify lifecycle hook: it stops RPC and closes the pool when the application closes. listen begins accepting work on port 8101; local mode binds loopback. If listen itself fails, close the already-started providers before rethrowing. SIGINT/SIGTERM handlers request app.close when the terminal/container stops the process. `void` intentionally discards that returned Promise in the signal callback; it does not mean the function returns nothing at runtime. Shutdown prevents leaked connections/listeners.
+The demo uses loopback. Deployed HTTP uses 8101 and private mTLS gRPC
+requires the assigned address on 9101. A failed bind stops startup.
+Closing the HTTP app shuts down RPC and ends the pool.
 
 The shared createService function uses HTTP only in guarded local mode; its non-local listener uses configured mTLS HTTPS. Secure browser-cookie integration must use HTTPS. The tests exercise actual HTTPS independently, not merely a response header from a plaintext injection test.
 
@@ -267,7 +270,7 @@ This excerpt is inside setErrorHandler. Only our IdentityError messages are deli
 
 ## 5. Liveness and readiness differ
 
-The shared server already exposes healthz and readyz. Identity's onRequest hook intercepts readyz and calls registration.ready(), which delegates actual database checks to the repository. Missing configuration or failed storage returns 503. healthz answers whether the HTTP process is alive; it does not promise dependencies are healthy. The default production bootstrap has no real delivery/session providers and therefore remains not-ready even though its process can start with mTLS certificates.
+The shared server already exposes healthz and readyz. Identity's onRequest hook intercepts readyz and calls registration.ready(), which delegates actual database checks to the repository. Missing configuration or failed storage returns 503. healthz answers whether the HTTP process is alive; it does not promise dependencies are healthy. Invalid configuration stops standalone startup. Readiness does not prove live email delivery.
 
 ## 6. Demo wiring and the durable session boundary
 
@@ -277,7 +280,7 @@ The old unsigned response fixture has been replaced in configured demo startup. 
 session: (account, transaction) => sessions.create(account, transaction),
 ```
 
-Registration awaits it on the existing transaction. The session service signs a member access JWT and inserts the login/refresh digest before OTP consumption commits. Failure rolls back all these changes. Tests may still inject explicit fixture callbacks to isolate registration behavior. Do not confuse those unit fixtures with the configured demo. Admin MFA remains unavailable; real email delivery and cross-service revocation propagation are separate integrations.
+Registration awaits it on the existing transaction. The session service signs a member access JWT and inserts the login/refresh digest before OTP consumption commits. Failure rolls back all these changes. Tests may still inject explicit fixture callbacks to isolate registration behavior. Do not confuse those unit fixtures with the configured demo. Admin MFA requires the configured grants file. Non-local email uses the Identity Brevo adapter.
 
 Session-enabled verify/refresh/logout require X-CircleUp-Client. Use mobile for Postman with no Origin/cookies; use web with the exact configured Origin and browser credentials. See lesson 07 for cookie paths, request protection and refresh replay. The OTP example digits below are never universal codes.
 

@@ -8,5 +8,6 @@
 
 6. [Location lifecycle](06-location-lifecycle.md)
 7. [App icon and splash screen](07-app-icon-splash.md)
+8. [Android APK build and phone setup](08-android-device-build.md)
 
 [Mobile setup](../../apps/mobile/README.md)

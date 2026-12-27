@@ -9,6 +9,7 @@ import { MemberSignIn } from '../../packages/member-ui/SignIn';
 import { GroupExpenses } from './features/shell/GroupExpenses';
 import { MemberParentLinks } from './features/shell/MemberParentLinks';
 import { ExportMyData } from './features/shell/ExportMyData';
+import { DeleteMyAccount } from './features/shell/DeleteMyAccount';
 
 /** The expenses panel pointed at the local Expenses service unless an address is configured. */
 function RealtimeExpenses(props: React.ComponentProps<typeof GroupExpenses>) {
@@ -96,6 +97,14 @@ export default function RealtimeMemberApp() {
                 events: process.env.EXPO_PUBLIC_EVENTS_ORIGIN ?? 'http://127.0.0.1:8110',
               }}
             />
+            <DeleteMyAccount
+              sessionKey={session.sessionEpoch}
+              identityOrigin={process.env.EXPO_PUBLIC_IDENTITY_ORIGIN ?? 'http://127.0.0.1:8101'}
+              groupsOrigin={process.env.EXPO_PUBLIC_GROUPS_ORIGIN ?? 'http://127.0.0.1:8102'}
+              session={session}
+              signedOut={notice => session.endWithNotice(notice)}
+              current={() => Boolean(session.identity)}
+            />
             <Groups
               {...controls}
               MapView={Park}
@@ -103,6 +112,7 @@ export default function RealtimeMemberApp() {
               Expenses={RealtimeExpenses}
               Polls={RealtimePolls}
               openUrl={openUrl}
+              reportOrigin="http://127.0.0.1:8111"
               origin={process.env.EXPO_PUBLIC_GROUPS_ORIGIN ?? 'http://127.0.0.1:8102'}
               webOrigin={process.env.EXPO_PUBLIC_WEB_ORIGIN}
               locationOrigin={process.env.EXPO_PUBLIC_LOCATION_ORIGIN ?? 'http://127.0.0.1:8105'}

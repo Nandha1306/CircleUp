@@ -37,7 +37,8 @@ export function localGateway(
     ssls: [{ id: 'edge', snis: ['localhost'], cert: readFileSync(join(tls, 'cert.pem'), 'utf8'),
       key: readFileSync(join(tls, 'key.pem'), 'utf8') }],
   }) + '\n#END\n');
-  docker('run', '--detach', '--name', container, '--publish', `127.0.0.1:${port ?? ''}:9443`,
+  docker('run', '--detach', '--name', container,
+    '--label', 'circleup.local.directory=' + resolve('.'), '--publish', `127.0.0.1:${port ?? ''}:9443`,
     '--add-host', 'host.docker.internal:host-gateway',
     '--mount', `type=bind,source=${resolve('gateway/config.yaml')},target=/usr/local/apisix/conf/config.yaml,readonly`,
     '--mount', `type=bind,source=${join(directory, 'apisix.yaml')},target=/usr/local/apisix/conf/apisix.yaml,readonly`,

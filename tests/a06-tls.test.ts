@@ -89,7 +89,7 @@ describe('A06 private TLS boundaries with actual listeners', () => {
   }, 20_000);
 
   it('connects the actual Realtime membership client to the actual Groups mTLS listener', async () => {
-    const client = new MembershipClient(`127.0.0.1:${rpc.port}`, grpc.credentials.createSsl(
+    const client = new MembershipClient(`localhost:${rpc.port}`, grpc.credentials.createSsl(
       certificates.read('ca.pem'), certificates.read('groups-key.pem'), certificates.read('groups.pem'),
     ));
     try { await expect(client.ready()).resolves.toBeUndefined(); }
@@ -97,7 +97,7 @@ describe('A06 private TLS boundaries with actual listeners', () => {
   });
 
   it('rejects a Groups RPC caller without its client certificate', async () => {
-    const client = new MembershipClient(`127.0.0.1:${rpc.port}`, grpc.credentials.createSsl(certificates.read('ca.pem')));
+    const client = new MembershipClient(`localhost:${rpc.port}`, grpc.credentials.createSsl(certificates.read('ca.pem')));
     try { await expect(client.ready()).rejects.toThrow(); }
     finally { client.close(); }
   });

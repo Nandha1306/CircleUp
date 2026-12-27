@@ -1,6 +1,7 @@
 // Internal delivery contract: only a trusted adapter receives plaintext OTP digits.
 /** The message handed to a delivery adapter. */
 export interface OtpEmail {
+  readonly deliveryId: string;
   readonly recipient: string;
   readonly code: string;
   readonly expiresAt: number;
@@ -35,7 +36,6 @@ export class FakeOtpMailbox implements OtpDelivery {
   async send(message: OtpEmail): Promise<void> {
     this.assertLocal();
     // Copy the message so the caller cannot later change captured evidence.
-    // console.log(message);
     this.messages.push({ ...message });
   }
 

@@ -1,4 +1,4 @@
-import { useRef, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { api, feedback, HttpError } from '../../../../packages/browser/api';
 
 /** A policy as the server returns it, with the version used for safe saving. */
@@ -9,7 +9,7 @@ type View = {
 };
 
 /** The services that own editable policies. */
-type Domain = 'identity' | 'groups' | 'media' | 'location' | 'expenses';
+type Domain = 'identity' | 'groups' | 'media' | 'location' | 'expenses' | 'events' | 'calls';
 
 /** One past change of a policy. */
 type PolicyHistory = {
@@ -35,6 +35,26 @@ export function Editor({ domain }: { domain: Domain }) {
   const [history, setHistory] = useState<PolicyHistory[]>([]);
   const [cursor, setCursor] = useState<string>();
   const path = '/admin/policies/' + domain;
+  const [names, setNames] = useState<{ id: string; name: string }[]>([]);
+
+  // Suggestions only: without this permission the id can still be typed.
+  useEffect(() => {
+    setNames([]);
+    if (scope === 'global') return;
+
+    let shown = true;
+    const list = scope === 'region' ? '/admin/regions' : '/admin/organizations';
+
+    void api<{ items: { id?: string; code?: string; name: string }[] }>(list)
+      .then(({ items }) => {
+        if (shown) setNames(items.map(item => ({ id: item.id ?? item.code!, name: item.name })));
+      })
+      .catch(() => {});
+
+    return () => {
+      shown = false;
+    };
+  }, [scope]);
 
   /** Forget the loaded policy, so it cannot be saved against another scope. */
   function reset() {
@@ -194,6 +214,7 @@ export function Editor({ domain }: { domain: Domain }) {
         <input
           required
           disabled={busy}
+          list={'scope-names-' + domain}
           pattern={
             scope === 'region' ? '[A-Z]{2}' : '[a-fA-F0-9]{8}(-[a-fA-F0-9]{4}){3}-[a-fA-F0-9]{12}'
           }
@@ -203,6 +224,9 @@ export function Editor({ domain }: { domain: Domain }) {
             identify(e.target.value);
           }}
         />
+        <datalist id={'scope-names-' + domain}>
+          {names.map(item => <option key={item.id} value={item.id}>{item.name}</option>)}
+        </datalist>
       </label>}
       <button disabled={busy}>{view ? 'Reload and discard edits' : 'Load policy'}</button>
     </form>
@@ -245,7 +269,7 @@ export function Editor({ domain }: { domain: Domain }) {
         <button disabled={!reason.trim()}>Save policy</button>
       </fieldset>
     </form>}
-    {view && domain !== 'expenses' && <section>
+    {view && domain !== 'expenses' && domain !== 'events' && domain !== 'calls' && <section>
       <button disabled={busy} onClick={() => loadHistory()}>
         Load policy history
       </button>

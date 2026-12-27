@@ -18,11 +18,11 @@ type PollClosed = {
   };
 };
 
-export type CurrentPollMembers = (groupId: string) => Promise<string[]>;
+export type CurrentPollMembers = (groupId: string, causedBy?: string) => Promise<string[]>;
 
 const uuid = /^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
 
-/** Validate and atomically fan out one poll closure to its current members. */
+/** Validate and atomically fan out one poll closure to its current members who have not muted the circle. */
 export async function receivePollClosed(value: unknown, currentMembers: CurrentPollMembers) {
   if (!validate(value)) throw Error('Invalid poll closure event');
   const event = value as PollClosed;
@@ -44,7 +44,7 @@ export async function receivePollClosed(value: unknown, currentMembers: CurrentP
   [event.id, groupId, pollId, closedAt]);
   if (prior.rowCount) return 0;
 
-  const members = [...new Set(await currentMembers(groupId))];
+  const members = [...new Set(await currentMembers(groupId, closedBy ?? undefined))];
   if (members.some(id => !uuid.test(id))) throw Error('Invalid eligible member response');
 
   const result = await db.query(`WITH receipt AS (
@@ -54,7 +54,9 @@ export async function receivePollClosed(value: unknown, currentMembers: CurrentP
     INSERT INTO notifications(user_id,kind,title,group_id,poll_id)
     SELECT a.user_id,'poll.closed',$6,r.group_id,$7
     FROM receipt r CROSS JOIN audience a
-    WHERE ($8::uuid IS NULL OR a.user_id <> $8::uuid)`,
+    LEFT JOIN notification_preferences p ON p.user_id=a.user_id
+    WHERE ($8::uuid IS NULL OR a.user_id <> $8::uuid)
+      AND NOT COALESCE(r.group_id=ANY(p.muted_group_ids),false)`,
   [event.id, groupId, pollId, closedAt, members,
     event.data.result === 'winner' ? 'Poll closed · results are ready' :
       event.data.result === 'tie' ? 'Poll closed · the result is a tie' : 'Poll closed · no votes',

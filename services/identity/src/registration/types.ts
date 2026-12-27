@@ -80,4 +80,5 @@ export interface RegistrationOperations extends OtpIssuer {
     profile: RegistrationProfile | undefined,
     session: SessionFactory,
   ): Promise<SessionResponse>;
+  confirmCode(email: string, code: string): Promise<void>;
 }

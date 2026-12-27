@@ -1,0 +1,169 @@
+{
+  "task": "CU-110",
+  "increment": "Android native debug APK and local USB gateway setup",
+  "status": "Partially implemented",
+  "date": "2026-12-26",
+  "branch": "build/cu-110-android-device",
+  "releaseBase": "fe5ac54",
+  "apk": {
+    "path": ".tmp/android-device/circleup-debug.apk",
+    "bytes": 60866662,
+    "sha256": "7D16A3B7F3B1371B47E6CAFA2796A1B1C11297FC0BAA5562E1461345F2BE8124",
+    "package": "com.anonymous.circleup",
+    "architecture": "arm64-v8a",
+    "minSdk": 24,
+    "targetSdk": 36,
+    "compileSdk": 37,
+    "signatureVerification": "passed; debug APK Signature Scheme v2",
+    "requiresMetro": true,
+    "productionSigned": false
+  },
+  "nativeBuild": {
+    "result": "passed",
+    "task": ":app:assembleDebug",
+    "duration": "2m 11s",
+    "tasksExecuted": 23,
+    "tasksUpToDate": 207,
+    "jdk": "21.0.10",
+    "gradle": "9.4.1",
+    "ndk": "27.1.12297006",
+    "cmake": "3.22.1",
+    "adjustments": [
+      "One Gradle worker; 1536 MB heap; 384 MB metaspace; two active processors; in-process Kotlin compilation",
+      "Use supported AGP buildStagingDirectory for Expo core under .tmp/android-cxx instead of the long pnpm native output path"
+    ],
+    "earlierFailures": [
+      "Initial Gradle JVM terminated due to insufficient native memory during concurrent local browser/gateway activity",
+      "Reduced-memory retry reproduced Ninja build.ninja still dirty after 100 tries; shorter CMake staging directory resolved this in the final build"
+    ],
+    "scriptVerification": "Preflight and syntax passed; the final native Gradle invocation and artifact-copy/signature steps were verified separately. The wrapper was updated with those verified arguments."
+  },
+  "localUsbSetup": {
+    "gatewayBaseUrl": "https://localhost:18444/v1",
+    "computerSideTlsVerification": "passed",
+    "unauthenticatedGroupsStatus": 401,
+    "exportedPublicCaOnly": true,
+    "packagedDebugTrustInspected": true,
+    "userCaScope": [
+      "localhost",
+      "127.0.0.1"
+    ],
+    "mainAndReleaseTrustUnchanged": true,
+    "phoneConnectionVerified": true,
+    "phoneCaInstalled": true,
+    "servicesStoppedAfterProbe": false,
+    "concurrentBrowserAcceptance": "not completed during memory pressure; not counted as a pass for this increment",
+    "phoneHttpsVerification": "passed: native OTP request, invalid-code rejection and correct-code sign-in using synthetic local mailbox"
+  },
+  "verification": {
+    "pnpmCheck": "passed",
+    "testsPassed": 740,
+    "fixtureDependentTestsSkipped": 289,
+    "apiPathsValidated": 110,
+    "eventExamplesValidated": 30,
+    "focusedMobileChecks": "34 auth/onboarding/asset tests and 7 host-navigation/debug-trust tests passed",
+    "powerShellSyntax": "passed",
+    "postPhoneFixChecks": "Final pnpm check passed after native Realtime fix: lint, root/mobile TypeScript, 110 API paths / 30 event examples, 740 tests passed / 289 fixture-dependent skipped, server/web/admin builds. Realtime client focused tests14/14.",
+    "scope": "Historical device-tested branch before final release integration. See integrationReview.verification for current combined-branch checks."
+  },
+  "physicalPhoneAccepted": false,
+  "remaining": [
+    "Rebuild/reaccept latest integrated standalone APK; the historical standalone artifact predates these fixes and upstream PhoneRinging",
+    "Accept upstream foreground PhoneRinging/vibration; audible ringtone/system notifications and background/lock-screen delivery belong to call/notification owners",
+    "Pavi Arrival Alerts physical acceptance; location guide does not claim full arrival criteria",
+    "Rotation/other device shapes, final accessibility and iOS acceptance remain outside the recorded Android checks",
+    "Production signing/distribution and staging/provider acceptance remain separate",
+    "Remove temporary CircleUp development CA and USB forwarding after all local testing ends",
+    "Peer review, green CI, merge to release and Tracker update"
+  ],
+  "physicalPhoneSmoke": {
+    "installation": "passed after user confirmation; no prior package/data",
+    "startup": "passed on ARM64 Android 16",
+    "signIn": "passed; synthetic local email fixture",
+    "invalidOtp": "rejected with inline error",
+    "navigation": "Circle list and selection, Photos/Polls, shared Groups/Expenses, inbox loading and Android Back passed",
+    "signOut": "passed; welcome restored",
+    "headerInset": "fixed and verified after Metro restart; header top moved from y72 to y195",
+    "scope": "one phone over USB HTTPS; not full acceptance",
+    "folders": "Created and renamed synthetic folder; delete cancel and confirm passed; test folder removed",
+    "polls": "Native unique-winner event form prefilled place/timezone/60-minute reminder and created one event after explicit Create. Zero-vote closure showed No votes with no event button. Teacher Blue and API fixture StudentB Green created 1/1 tie; native close showed Tie Blue, Green, no winner/event action. Recipient student inbox opened the exact poll and reopened it after returning.",
+    "expenses": "Created INR12 equal split (three INR4 shares), edited description preserving fixed shares, delete cancel/confirm passed; soft-deleted history retained; no balances or suggested payments remained",
+    "reminders": "StudentA native inbox received Payment reminder and Poll closed tie notices; exact Open poll and reopening passed. Share resolver cancellation left zero circleup-*.webp cache files.",
+    "inbox": "Loaded synthetic welcome notification, marked read, unread count became zero",
+    "lifecycle": "Removing only USB18444 reverse produced Cannot connect while retaining signed-in session; restoring reverse and refreshing recovered groups and cleared error. Cold process restart returned to welcome with no authenticated controls, consistent with current memory-only login credentials. Protected group reload after more than 15 minutes passed; one used and one current refresh generation verified without exposing tokens.",
+    "photoViewer": "Passed with seeded sample after restoring its three matching synthetic objects from poll-create-vote into this worktree; initial HTTP503 caused by empty worktree object storage, not a native client defect"
+  },
+  "continuedPhoneTests": {
+    "date": "2026-12-26",
+    "media": "User selected only synthetic CircleUp-phone-test.png; picker cancellation, upload, worker-ready thumbnail, viewer, Android resolver opening/cancellation, folder move, set/clear cover passed. Native delete dialog observed and test photo disappeared; seeded sample delete-cancel explicitly retained photo. External local save completed by Mohan after personal File Manager authentication. Verified newest CircleUp-generated WebP exists under Downloads/Saved shares, 128302 bytes, decodes as 900x1600 WebP, byte-for-byte SHA-256 match with its ready approved Media object. App-owned share cache count zero after return. No unrelated personal files inspected.",
+    "polls": "Native unique-winner event form prefilled place/timezone/60-minute reminder and created one event after explicit Create. Zero-vote closure showed No votes with no event button. Teacher Blue and API fixture StudentB Green created 1/1 tie; native close showed Tie Blue, Green, no winner/event action. Recipient student inbox opened the exact poll and reopened it after returning.",
+    "teacher": "Synthetic teacher + two joined adult student fixtures provisioned through documented fixture APIs; teacher flag uses existing Identity TeacherService. Native equal INR10.01 split saved, 501/500 paise verified; fixed INR9 shares400/500 saved; mismatched fixed sum rejected.",
+    "status": "Recorded single-phone and two-phone flows passed within the historical local-test scope. Latest release integrated for final automated review; follow-up acceptance remains explicitly listed.",
+    "settlements": "Native StudentA recorded INR2.00 pending; balances stayed9.01/19.01/10.00 until creditor teacher confirmed; then student owed7.01 and teacher was owed17.01. Both earlier expenses showed Locked with no edit controls.",
+    "parentPayments": "Teen phone request above suggested INR4 was rejected. Native requests INR1.50/2.50 sent to linked parent; parent approved2.50 as pending settlement and declined1.50. Creditor native confirmed2.50; trusted API verified confirmed250paise, student debt150paise, peer400paise, creditor550paise. No real payment provider or money movement.",
+    "guardians": "Native signup of synthetic age15 QT persona refused missing consent and invalid DOB, entered waiting state after OTP, saved/cancelled/retried parent request. Parent UI required consent before accept, displayed new active child; approved teen next sign-in reached circles and showed active parent. QT policy/teacher eligibility are isolated test fixtures, not production provider evidence.",
+    "recipientInbox": "StudentA native inbox received Payment reminder and Poll closed tie notices; exact Open poll and reopening passed. Share resolver cancellation left zero circleup-*.webp cache files.",
+    "offlineAndRestart": "Removing only USB18444 reverse produced Cannot connect while retaining signed-in session; restoring reverse and refreshing recovered groups and cleared error. Cold process restart returned to welcome with no authenticated controls, consistent with current memory-only login credentials.",
+    "location": "Debug-only opt-in USB HTTPS mode tested; release/default still deny loopback. Fixed unnecessary permission requests cancelling start, safe native-error presentation, and the 25m distance threshold suppressing stationary fixes. Foreground-only share stopped on Home. Stationary background point captured after Home verified; one-minute deadline cleared the server point and native foreground service was inactive when checked 31 seconds after expiry. Offline Stop ended local collection and server share was cleared after reconnection. Permission withdrawal caused Android app restart; service became inactive, reopening did not resume collection, server share/point cleared. Fresh permission denial showed Location permission is required, with no active native/server share. Android callback timing is not an exact deadline guarantee. Leaving Map stopped native collection. An explicit sign-out race was found and fixed: local session clears immediately, bounded location cleanup finishes before identity token revocation. Retest verified native inactive, authenticated controls absent, server share stopped and point absent with 45 seconds still remaining before expiry."
+  },
+  "internalReleaseSmoke": {
+    "path": ".tmp/android-device/circleup-internal-release.apk",
+    "bytes": 36105945,
+    "sha256": "3F5EF9983A1D4E4CAC75DF40A1D5DDE19789DC445AB168655117C46BB39852FF",
+    "result": "Installed with matching existing test signer; non-debuggable bundled app rendered splash/welcome with Metro stopped. Debug APK then restored without uninstall/data clearing.",
+    "scope": "Internal test signing only, not production distribution. Built before latest location fixes; no release authentication/GPS acceptance claimed."
+  },
+  "localRecovery": "Docker/WSL engine recovered without factory reset or data deletion. Opt-in USB-only certificate reuse validated existing CA/server keys and certificates; original installed public CA retained, actual phone HTTPS sign-in reverified.",
+  "photoSaveAcceptance": {
+    "date": "2026-12-26",
+    "status": "passed",
+    "destination": "Downloads/Saved shares",
+    "bytes": 128302,
+    "format": "webp",
+    "width": 900,
+    "height": 1600,
+    "matchesApprovedBytes": true,
+    "temporaryShareFilesRemaining": 0,
+    "authentication": "Completed personally by Mohan; no password/PIN collected",
+    "scope": "One Android device, local storage and trusted local gateway"
+  },
+  "twoPhoneCalls": {
+    "date": "2026-12-26",
+    "devices": [
+      "I2304 ARM64 Android",
+      "I2207 ARM64 Android"
+    ],
+    "setup": "Both debug APKs installed; user installed public CA on replacement; HTTPS sign-in verified with distinct synthetic circle members; USB reverse gateway/Metro and LiveKit TCP ports",
+    "audio": "User confirmed clear sound in both directions",
+    "mute": "User confirmed muting I2304 silenced its voice on I2207; restored afterward",
+    "leave": "Both phones left audio call and controls returned to idle",
+    "decline": "Incoming call displayed after foreground refresh; Decline removed invitation controls; caller then left",
+    "video": "User confirmed live pictures in both directions",
+    "cameraOff": "User confirmed first camera picture stopped while call stayed connected",
+    "cleanup": "Both phones left; no active microphone/camera/leave controls remain",
+    "openIssue": "Automatic foreground incoming updates fixed and physically retested on the historical base. Latest release now includes PhoneRinging/vibration, which has not been reaccepted on these phones. Audible ringtone, Android system notifications, background/lock-screen delivery and broader reconnect acceptance remain pending.",
+    "automaticIncoming": "Approved native-only WebSocket Origin correction; both phones Live updates connected. I2304 to I2207 incoming seen without recipient refresh within8.8s; reverse within7.3s, including automation overhead. Both declined/ended, no active calls left."
+  },
+  "publicationAuthorization": "Mohan authorized final review, latest-release integration, commit, push and a PR to release on 26 December. Historical device results below retain their original tested base; final release verification is separate.",
+  "integrationReview": {
+    "releaseBase": "6e62c65",
+    "method": "Fast-forward feature branch to origin/release and reapply preserved local delta; resolve launcher conflict retaining runtime isolation, dynamic ports, admin and arrival/deletion wiring",
+    "dependencies": "pnpm install --frozen-lockfile passed",
+    "deviceRetest": "Not rerun after release integration. Earlier two-phone results cover fe5ac54 plus local fixes; new PhoneRinging/vibration and release features need follow-up phone acceptance",
+    "newUpstreamRinging": "PR121 adds foreground PhoneRinging and vibration; audible ringtone and Android system/push notifications remain separate. Do not treat this upstream integration as physical acceptance.",
+    "screenshot": "cu110-synthetic-otp-screen.png: historical physical Android sign-in layout, synthetic example.test email, code field contains placeholder zeros; no real OTP, credential or camera feed",
+    "verification": {
+      "pnpmCheck": "passed",
+      "testsPassed": 792,
+      "fixtureDependentTestsSkipped": 330,
+      "testFilesPassed": 119,
+      "testFilesSkipped": 52,
+      "apiPathsValidated": 120,
+      "eventExamplesValidated": 30,
+      "scope": "Latest integrated release6e62c65 plus these fixes; lint/root+mobile types/contracts/Vitest/server+web+admin builds",
+      "powershellSyntax": "passed",
+      "dependencyAudit": "pnpm audit --prod:0high/critical,2moderate minimatch advisories; exit1. Dependency manifests and lockfile unchanged from release, so advisories preexist this PR",
+      "independentReview": "Worker reviewed intended tooling/TLS/native socket diff; Brain reviewed auth/location integration and preserved release changes. No unresolved blocking finding in this delta."
+    }
+  }
+}

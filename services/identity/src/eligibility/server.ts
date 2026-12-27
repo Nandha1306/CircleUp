@@ -5,6 +5,7 @@ import {
   type EligibilityRequest,
   type EligibilityService,
 } from './service.js';
+import { isErasureService } from '../deletions.js';
 
 /** Use the shared camelCase proto mapping expected by Groups. */
 export function eligibilityDefinition(): grpc.ServiceDefinition {
@@ -31,6 +32,13 @@ export interface EligibilityListenerOptions {
   profiles?: {
     displayNames(userIds: string[]): Promise<{ id: string; displayName: string }[]>;
     isTeacher?(userId: string): Promise<boolean>;
+    accountStatus?(
+      userId: string,
+    ): Promise<{ active: boolean; adult: boolean; teacher: boolean }>;
+  };
+  erasures?: {
+    due(service: string): Promise<{ userId: string; email: string }[]>;
+    confirm(service: string, userId: string): Promise<void>;
   };
 }
 
@@ -188,6 +196,50 @@ export async function startEligibility(
           return { teacher: await profiles.isTeacher(request.userId) };
         },
         'Teacher status unavailable',
+      ),
+
+      // May this account still act and receive notifications?
+      CheckAccountStatus: guarded<{ userId: string }>(
+        request => isId(request.userId),
+        async request => {
+          if (!profiles.accountStatus) throw new Error('Account status unavailable');
+
+          return profiles.accountStatus(request.userId);
+        },
+        'Account status unavailable',
+      ),
+    });
+  }
+
+  if (options.erasures) {
+    const definition = loadSync('docs v2/internal.proto')[
+      'circleup.internal.v1.AccountErasureService'
+    ] as grpc.ServiceDefinition;
+
+    const erasures = options.erasures;
+
+    server.addService(definition, {
+      // Return accounts due for erasure in this service; email is sent only to groups.
+      ListErasures: guarded<{ service: string }>(
+        request => isErasureService(request.service),
+        async request => ({
+          erasures: (await erasures.due(request.service)).map(({ userId, email }) => ({
+            userId,
+            email: request.service === 'groups' ? email : '',
+          })),
+        }),
+        'Account erasures unavailable',
+      ),
+
+      // Record that this service finished erasing one account.
+      ConfirmErasure: guarded<{ service: string; userId: string }>(
+        request => isErasureService(request.service) && isId(request.userId),
+        async request => {
+          await erasures.confirm(request.service, request.userId.toLowerCase());
+
+          return {};
+        },
+        'Account erasure confirmation unavailable',
       ),
     });
   }

@@ -39,8 +39,21 @@ export class RegistrationService implements RegistrationOperations {
       if (!issued.issued) return issued;
       await transaction.saveChallenge(key, issued.challenge);
 
-      return { issued: true, code: issued.code, expiresAt: issued.expiresAt };
+      return {
+        issued: true,
+        deliveryId: issued.challenge.id,
+        code: issued.code,
+        expiresAt: issued.expiresAt,
+      };
     });
+  }
+
+  /** Re-read the current challenge under the issuance lock, then release it before network I/O. */
+  async canDeliver(email: string, deliveryId: string): Promise<boolean> {
+    const key = emailKey(email);
+    return this.repository.transaction(key, async transaction =>
+      this.otp.canDeliver(await transaction.findChallenge(key), deliveryId),
+    );
   }
 
   /** Check a new account's profile before any account is inserted. */
@@ -136,5 +149,31 @@ export class RegistrationService implements RegistrationOperations {
     if (!response) throw new IdentityError(401, 'INVALID_OTP', 'Code is invalid or unavailable');
 
     return response;
+  }
+
+  /** Verify and consume an emailed code without creating an account or session. */
+  async confirmCode(email: string, code: string): Promise<void> {
+    const key = emailKey(email);
+
+    const verified = await this.repository.transaction(key, async (transaction) => {
+      const challenge = await transaction.findChallenge(key);
+      const failuresBefore = challenge?.failedAttempts;
+      const decision = this.otp.verify(key, code, challenge);
+
+      if (!decision.verified) {
+        if (challenge && challenge.failedAttempts !== failuresBefore) {
+          await transaction.saveAttempts(key, challenge.failedAttempts);
+        }
+
+        // Returning commits wrong attempts; throwing here would undo them.
+        return false;
+      }
+
+      await transaction.consumeChallenge(key);
+
+      return true;
+    });
+
+    if (!verified) throw new IdentityError(401, 'INVALID_OTP', 'Code is invalid or unavailable');
   }
 }

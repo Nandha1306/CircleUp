@@ -97,6 +97,23 @@ export function Family({
     }
   }
 
+  /** Say yes or no to the teacher seeing this teen's position in one class. */
+  async function allowLocation(child: FamilyChild, circle: ChildCircle, allow: boolean) {
+    setBusy(true);
+
+    try {
+      await api.allowLocation(child.id, circle.id, allow);
+      refresh();
+      say(allow
+        ? `The teacher of ${circle.name} can see ${child.displayName} while they choose to share.`
+        : `The teacher of ${circle.name} can no longer see ${child.displayName}.`);
+    } catch (error) {
+      say(error instanceof Error ? error.message : 'The choice could not be saved.');
+    } finally {
+      setBusy(false);
+    }
+  }
+
   if (embedded && !children?.length) return null;
 
   return (
@@ -130,6 +147,17 @@ export function Family({
                     (circle.role === 'owner' ? ` · ${child.displayName} owns this circle` : '')
                   }
                 />
+                {circle.teacherMaySeeLocation !== undefined && (
+                  <Button
+                    disabled={busy}
+                    label={
+                      circle.teacherMaySeeLocation
+                        ? `Stop the teacher of ${circle.name} seeing ${child.displayName}`
+                        : `Let the teacher of ${circle.name} see ${child.displayName} when they share`
+                    }
+                    press={() => void allowLocation(child, circle, !circle.teacherMaySeeLocation)}
+                  />
+                )}
                 {circle.role === 'member' && confirming !== key && (
                   <Button
                     disabled={busy}

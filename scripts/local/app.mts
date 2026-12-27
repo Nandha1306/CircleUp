@@ -1,14 +1,19 @@
 import { EventAnnouncementOutbox } from '../../services/events/src/outbox';
 import { AnnouncementConsumer } from '../../services/notifications/src/announcements';
 import { PollInboxConsumer } from '../../services/notifications/src/poll-inbox';
+import { ActivityConsumer } from '../../services/notifications/src/activity';
 import { EligibleMembersGrpc } from '../../services/notifications/src/eligible-members-grpc';
+import { pushIdentity, sendBrowserPushes } from '../../services/notifications/src/browser-push';
+import { ArrivalConsumer } from '../../services/notifications/src/arrival-consumer';
+import { ArrivalChecks } from '../../services/notifications/src/arrival-checks';
 import { PaymentReminderConsumer } from '../../services/notifications/src/payment-reminders';
 import { ReminderMembership } from '../../services/notifications/src/reminder-membership';
 import { execFileSync } from 'node:child_process';
-import { randomBytes, randomUUID } from 'node:crypto';
-import { mkdirSync, readFileSync, readdirSync, writeFileSync } from 'node:fs';
+import { createECDH, randomBytes, randomUUID } from 'node:crypto';
+import { existsSync, mkdirSync, readFileSync, readdirSync, writeFileSync } from 'node:fs';
 import { join, resolve } from 'node:path';
 import { Agent } from 'node:https';
+import { createSocket } from 'node:dgram';
 import { createServer as probeServer } from 'node:net';
 import { createServer as createViteServer } from 'vite';
 import pg from 'pg';
@@ -22,7 +27,11 @@ import { registerDocs } from '../../services/events/src/swagger';
 import { EventCalls } from '../../services/events/src/calls';
 import { localGateway } from './gateway';
 import { localDashboard } from './dashboard';
+import { localRuntimeConfig } from './runtime-config';
+// @ts-expect-error Shared with the plain-Node stop command, so it has no types.
+import { owns } from './cleanup.mjs';
 import { createService } from '../../packages/server';
+import { register as adminRoutes } from '../../services/admin/src/routes';
 import { register as mediaRoutes } from '../../services/media/src/routes';
 import { register as notificationRoutes } from '../../services/notifications/src/routes';
 import { register as expenseRoutes } from '../../services/expenses/src/routes';
@@ -49,18 +58,47 @@ import { closeDuePolls } from '../../services/events/src/poll-closing';
 import { ProducerOutbox } from '../../packages/events/producer';
 
 if (process.env.NODE_ENV === 'production') throw new Error('Local app cannot start in production');
+const reuseTlsDirectory = process.env.CIRCLEUP_ANDROID_TLS_REUSE_DIR;
+if (reuseTlsDirectory !== undefined && process.env.CIRCLEUP_ANDROID_USB !== '1') {
+  throw new Error('Certificate reuse requires CIRCLEUP_ANDROID_USB=1');
+}
+if (reuseTlsDirectory !== undefined && !reuseTlsDirectory.trim()) {
+  throw new Error('Certificate reuse requires a directory');
+}
+
+const runtimeConfig = localRuntimeConfig();
+const { ports, projectName } = runtimeConfig;
+const instance = randomUUID();
 
 // Fail before provisioning if another application already owns the requested links.
-for (const port of [5173, 5174, 5175, 8110, 18444, 18445]) {
+for (const port of [
+  ports.events,
+  ports.member,
+  ports.admin,
+  ports.dashboard,
+  ports.gateway,
+  ports.webhook,
+  ports.postgres,
+  ports.valkey,
+  ports.livekitHttp,
+  ports.livekitTcp,
+]) {
   await new Promise<void>((resolve, reject) => {
     const probe = probeServer();
-    probe.once('error', () => reject(new Error('Local app port is already in use: ' + port)));
+    probe.once('error', () => reject(new Error('Local app TCP port is already in use: ' + port)));
     probe.listen(port, '127.0.0.1', () => probe.close(() => resolve()));
   });
 }
 
+await new Promise<void>((resolve, reject) => {
+  const probe = createSocket('udp4');
+  probe.once('error', () => reject(new Error('Local app UDP port is already in use: ' + ports.livekitUdp)));
+  probe.bind(ports.livekitUdp, '127.0.0.1', () => probe.close(() => resolve()));
+});
+
 Object.assign(process.env, {
   CIRCLEUP_LOCAL: '1',
+  CIRCLEUP_LOCAL_DIRECTORY: resolve('.'),
   CIRCLEUP_LOCAL_MTLS: '1',
   EVENTS_LOCAL_FIXTURE: '1',
   REALTIME_LOCAL_FIXTURE: '1',
@@ -68,6 +106,22 @@ Object.assign(process.env, {
 
 const directory = resolve('.tmp/local-app');
 mkdirSync(directory, { recursive: true });
+
+// Optional private settings for the demo, such as the Brevo key. Git ignores this file.
+if (existsSync('.env.demo.local')) process.loadEnvFile('.env.demo.local');
+
+// Browsers subscribe to one key, so it must survive a restart.
+if (!process.env.WEB_PUSH_PRIVATE_KEY) {
+  const file = join(directory, 'web-push-key');
+  if (!existsSync(file)) {
+    const pair = createECDH('prime256v1');
+    pair.generateKeys();
+    // Leading zeros can be dropped from a key, so put them back.
+    writeFileSync(file, pair.getPrivateKey('hex').padStart(64, '0'), { mode: 0o600 });
+  }
+  process.env.WEB_PUSH_PRIVATE_KEY = Buffer.from(readFileSync(file, 'utf8'), 'hex').toString('base64url');
+}
+process.env.WEB_PUSH_SUBJECT ??= 'mailto:admin@example.test';
 const temporary = join(directory, 'temp');
 mkdirSync(temporary, { recursive: true });
 process.env.TEMP = temporary;
@@ -80,16 +134,60 @@ Object.assign(process.env, {
   CIRCLEUP_LIVEKIT_KEYS: `${liveKitKey}: ${liveKitSecret}`,
   LIVEKIT_API_KEY: liveKitKey,
   LIVEKIT_API_SECRET: liveKitSecret,
-  LIVEKIT_API_URL: 'http://127.0.0.1:7880',
-  CALLS_SIGNALING_URL: 'ws://127.0.0.1:7880',
+  LIVEKIT_API_URL: `http://127.0.0.1:${ports.livekitHttp}`,
+  CALLS_SIGNALING_URL: `ws://127.0.0.1:${ports.livekitHttp}`,
+  CIRCLEUP_LOCAL_POSTGRES_PORT: String(ports.postgres),
+  CIRCLEUP_LOCAL_VALKEY_PORT: String(ports.valkey),
+  CIRCLEUP_LOCAL_LIVEKIT_HTTP_PORT: String(ports.livekitHttp),
+  CIRCLEUP_LOCAL_LIVEKIT_TCP_PORT: String(ports.livekitTcp),
+  CIRCLEUP_LOCAL_LIVEKIT_UDP_PORT: String(ports.livekitUdp),
 });
 
-execFileSync('docker', ['compose', '-f', 'scripts/local/compose.yaml', 'up', '-d', '--wait'], {
+const liveKitWebhookUrl = 'http://host.docker.internal:18445';
+const liveKitTemplate = readFileSync('scripts/local/livekit.yaml', 'utf8');
+
+if ((liveKitTemplate.match(/http:\/\/host\.docker\.internal:18445/g) ?? []).length !== 1) {
+  throw Error('Local LiveKit webhook template is invalid');
+}
+
+const liveKitConfig = join(temporary, `livekit-${randomUUID()}.yaml`);
+writeFileSync(
+  liveKitConfig,
+  liveKitTemplate
+    .replace(liveKitWebhookUrl, `http://host.docker.internal:${ports.webhook}`)
+    .replace('tcp_port: 7881', `tcp_port: ${ports.livekitTcp}`)
+    .replace('udp_port: 7882', `udp_port: ${ports.livekitUdp}`),
+);
+process.env.CIRCLEUP_LOCAL_LIVEKIT_CONFIG = resolve(liveKitConfig);
+
+// Refuse to adopt another checkout's resources, even when its ports are currently free.
+const dockerRead = (...args: string[]) => execFileSync('docker', args, { encoding: 'utf8' }).trim();
+const existingIds = dockerRead('ps', '-aq', '--filter', `label=com.docker.compose.project=${projectName}`);
+for (const id of existingIds.split(/\s+/).filter(Boolean)) {
+  const [container] = JSON.parse(dockerRead('inspect', id));
+  if (!owns(container.Config.Labels, resolve('.'))) {
+    throw Error('Compose project belongs to another runtime: ' + projectName);
+  }
+}
+
+// Persist before provisioning so a failed startup can still be cleaned up safely.
+writeFileSync(join(directory, 'runtime.json'), JSON.stringify({
+  pid: process.pid,
+  instance,
+  directory: resolve('.'),
+  container: null,
+  projectName,
+  ports,
+}));
+
+execFileSync('docker', [
+  'compose', '--project-name', projectName, '-f', 'scripts/local/compose.yaml', 'up', '-d', '--wait',
+], {
   stdio: 'inherit',
   timeout: 120_000,
 });
 
-const base = 'postgres://local_app:local-development-only@127.0.0.1:35434/';
+const base = `postgres://local_app:local-development-only@127.0.0.1:${ports.postgres}/`;
 const bootstrap = new pg.Pool({ connectionString: base + 'circleup_local_identity' });
 
 try {
@@ -103,6 +201,7 @@ try {
     'expenses',
     'calls',
     'events',
+    'admin',
   ]) {
     const database = 'circleup_' + name;
 
@@ -123,14 +222,15 @@ Object.assign(process.env, {
   CALLS_TEST_URL: base + 'circleup_calls',
   REALTIME_DATABASE_URL: base + 'circleup_realtime',
   EXPENSES_DATABASE_URL: base + 'circleup_expenses',
-  EVENTS_VALKEY_URL: 'redis://127.0.0.1:36380',
-  REALTIME_TICKETS_URL: 'redis://127.0.0.1:36380/1',
-  REALTIME_REPLAY_URL: 'redis://127.0.0.1:36380/2',
+  EVENTS_VALKEY_URL: `redis://127.0.0.1:${ports.valkey}`,
+  REALTIME_TICKETS_URL: `redis://127.0.0.1:${ports.valkey}/1`,
+  REALTIME_REPLAY_URL: `redis://127.0.0.1:${ports.valkey}/2`,
 });
 
 const providers = await startLocalProviders({
-  webOrigin: 'http://localhost:5173',
-  adminWebOrigin: 'http://localhost:5174',
+  webOrigin: `http://localhost:${ports.member}`,
+  adminWebOrigin: `http://localhost:${ports.admin}`,
+  ...(reuseTlsDirectory !== undefined ? { reuseCertificateDirectory: reuseTlsDirectory } : {}),
 });
 
 process.env.EXPENSES_GROUPS_TARGET = 'localhost:' + providers.membershipPort;
@@ -190,6 +290,9 @@ async function migrate(pool: pg.Pool, folder: string) {
 await migrate(eventPool, 'services/events/migrations');
 await migrate(mediaPool, 'services/media/migrations');
 await migrate(notificationPool, 'services/notifications/migrations');
+const adminPool = new pg.Pool({ connectionString: base + 'circleup_admin' });
+await migrate(adminPool, 'services/admin/migrations');
+const adminService = createService('admin', app => adminRoutes(app, { pool: adminPool }));
 
 const peer = new GrpcMembership({
   address: 'localhost:' + providers.membershipPort,
@@ -202,7 +305,7 @@ await peer.ready();
 const objects = new FilePrivateObjects(join(directory, 'objects'));
 const uploads = new UploadStore(mediaPool, objects);
 const reservations = new ReservationStore(mediaPool);
-const events = new ValkeyEvents('redis://127.0.0.1:36380/3');
+const events = new ValkeyEvents(`redis://127.0.0.1:${ports.valkey}/3`);
 const dispatcher = new OutboxDispatcher(mediaPool, events);
 
 const images = new ImageConsumer(
@@ -223,6 +326,8 @@ const media = createService('media', app =>
     // Without this store, Media answers every delete request with 503.
     deletions: new DeletionStore(mediaPool),
     folders: new FolderStore(mediaPool),
+    // Download my data and account deletion read this member's photos directly.
+    pool: mediaPool,
     access: memberAccess(peer),
     outbox: dispatcher,
     membershipPeer: peer,
@@ -254,7 +359,7 @@ const eventApp = createService(
   readiness(eventPool, eventPeer),
 );
 
-const eventUrl = (await eventApp.listen({ host: providers.fixtureHost, port: 8110 }))
+const eventUrl = (await eventApp.listen({ host: providers.fixtureHost, port: ports.events }))
   .replace('http:', 'https:')
   .replace('0.0.0.0', '127.0.0.1');
 
@@ -270,12 +375,27 @@ const urls = {
   expenses: await address(expenses),
   media: await address(media),
   notifications: await address(notifications),
+  admin: await address(adminService),
 };
 
-const gateway = localGateway(urls, providers.tls, providers.clientTls, 18444);
+const gateway = localGateway(urls, providers.tls, providers.clientTls, ports.gateway);
+writeFileSync(join(directory, 'runtime.json'), JSON.stringify({
+  pid: process.pid, instance, directory: resolve('.'), container: gateway.container, projectName, ports,
+}));
+if (process.env.CIRCLEUP_ANDROID_USB === '1') {
+  // Export only the public local CA. Private keys and member credentials stay private.
+  writeFileSync(join(directory, 'android-development-ca.crt'), readFileSync(join(providers.tls, 'ca.pem')));
+  writeFileSync(join(directory, 'android-usb.json'), JSON.stringify({
+    gatewayBaseUrl: gateway.origin + '/v1',
+    publicCaFile: join(directory, 'android-development-ca.crt'),
+    gatewayReverse: `adb reverse tcp:${ports.gateway} tcp:${ports.gateway}`,
+    metroReverse: 'adb reverse tcp:8081 tcp:8081',
+    physicalPhoneAccepted: false,
+  }, null, 2));
+}
 
 const relay = webhookRelay(
-  18445,
+  ports.webhook,
   () => gateway.origin,
   readFileSync(join(providers.tls, 'ca.pem')),
 );
@@ -329,13 +449,35 @@ const eligibleMembers = new EligibleMembersGrpc({
   keyPath: join(providers.notificationTls, 'key.pem'),
 });
 await eligibleMembers.ready();
-const eventMembers = { currentMembers: (groupId: string) => eligibleMembers.currentMembers(groupId) };
+const eventMembers = {
+  currentMembers: (groupId: string, causedBy?: string) =>
+    eligibleMembers.currentMembers(groupId, causedBy),
+};
 const inbox = new AnnouncementConsumer(
   process.env.EVENTS_VALKEY_URL!,
-  groupId => eventMembers.currentMembers(groupId),
+  (groupId, causedBy) => eventMembers.currentMembers(groupId, causedBy),
   data => announcementOutbox.canDeliverReminder(data),
 );
-const pollInbox = new PollInboxConsumer(process.env.EVENTS_VALKEY_URL!, groupId => eligibleMembers.currentMembers(groupId));
+const pollInbox = new PollInboxConsumer(process.env.EVENTS_VALKEY_URL!, (groupId, causedBy) => eligibleMembers.currentMembers(groupId, causedBy));
+// Media publishes to database 3 in the local app; Expenses publishes to database 0.
+const activity = (['expenses', 'media'] as const).map(source => new ActivityConsumer(
+  source === 'media' ? `${process.env.EVENTS_VALKEY_URL}/3` : process.env.EVENTS_VALKEY_URL!,
+  source,
+  (groupId, causedBy) => eligibleMembers.currentMembers(groupId, causedBy),
+));
+// Local Identity trusts the Groups workload certificate; Groups and Location trust Notifications.
+const arrivalChecks = new ArrivalChecks({
+  location: 'localhost:' + providers.arrivalRpcPort,
+  groups: 'localhost:' + providers.membershipPort,
+  identity: process.env.MEMBER_IDENTITY_TARGET!,
+  tlsDirectory: providers.notificationTls,
+  identityTlsDirectory: providers.memberTls,
+});
+const arrivals = new ArrivalConsumer(
+  process.env.EVENTS_VALKEY_URL!,
+  (groupId, causedBy) => eligibleMembers.currentMembers(groupId, causedBy),
+  arrivalChecks,
+);
 let workerStatus = 'running';
 
 expensePublisherPool.on('error', () => {
@@ -374,12 +516,24 @@ const worker = (async () => {
       });
       await inbox.tick();
       await pollInbox.tick();
+      await arrivals.tick();
+      for (const consumer of activity) await consumer.tick();
       workerStatus = 'running';
     } catch {
       workerStatus = 'retrying a dependency';
     }
 
     await new Promise(resolve => setTimeout(resolve, 250));
+  }
+})();
+
+// Its own loop: a slow or missing internet connection must not hold up the other workers.
+const browserPush = (async () => {
+  const identity = pushIdentity()!;
+
+  while (!stopped) {
+    await sendBrowserPushes(identity).catch(() => {});
+    await new Promise(resolve => setTimeout(resolve, 1000));
   }
 })();
 
@@ -422,12 +576,14 @@ try {
           'media',
           'calls',
           'expenses',
-          ...(process.env.NODE_ENV === 'test' && process.env.ADMIN_USERS_DEMO === '1'
-            ? ['users.read', 'users.moderate']
-            : []),
-          ...(process.env.ADMIN_GROUPS_DEMO === '1'
-            ? ['groups.read', 'groups.moderate']
-            : []),
+          'events',
+          'users.read',
+          'users.moderate',
+          'groups.read',
+          'groups.moderate',
+          'reports',
+          'places',
+          'organizations',
         ].map(domain => ({
           domain,
           type: 'global',
@@ -619,7 +775,7 @@ const web = await createViteServer({
   optimizeDeps: { include: ['react/jsx-dev-runtime'] },
   server: {
     host: '127.0.0.1',
-    port: 5173,
+    port: ports.member,
     strictPort: true,
     proxy,
     fs: { allow: [resolve('.')] },
@@ -633,7 +789,7 @@ const admin = await createViteServer({
   cacheDir: resolve('node_modules/.vite/local-admin'),
   server: {
     host: '127.0.0.1',
-    port: 5174,
+    port: ports.admin,
     strictPort: true,
     proxy,
     fs: { allow: [resolve('.')] },
@@ -642,10 +798,11 @@ const admin = await createViteServer({
 
 await web.listen();
 await admin.listen();
-const instance = randomUUID();
-
 const dashboard = await localDashboard({
   instance,
+  port: ports.dashboard,
+  memberPort: ports.member,
+  adminPort: ports.admin,
   mailbox: providers.mailbox,
   authenticator,
   accounts,
@@ -659,27 +816,36 @@ writeFileSync(
     instance,
     directory: resolve('.'),
     container: gateway.container,
+    projectName,
+    ports,
+    composeEnvironment: {
+      CIRCLEUP_LOCAL_LIVEKIT_CONFIG: process.env.CIRCLEUP_LOCAL_LIVEKIT_CONFIG,
+    },
   }),
 );
 
 console.log(
-  'LOCAL_APP_READY http://localhost:5175 | member http://localhost:5173 | admin http://localhost:5174',
+  `LOCAL_APP_READY http://localhost:${ports.dashboard} | member http://localhost:${ports.member} | admin http://localhost:${ports.admin}`,
 );
 
 let closing = false;
 
-/** Stop the local app in order: workers and web pages first, databases last. */
+/** Stop workers and browser listeners before closing service database connections. */
 async function close() {
   if (closing) return;
   closing = true;
   stopped = true;
   await worker;
+  await browserPush;
   expenseEvents.close();
   paymentReminders.close();
   reminderMembership.close();
   pollEvents.close();
   await expensePublisherPool.end();
+  arrivals.close();
+  arrivalChecks.close();
   announcements.close(); inbox.close(); pollInbox.close(); eligibleMembers.close();
+  for (const consumer of activity) consumer.close();
   await Promise.all([web.close(), admin.close()]);
   await new Promise<void>(resolve => dashboard.close(() => resolve()));
   relay.close();
@@ -690,6 +856,8 @@ async function close() {
   await events.close();
   await eventPool.end();
   await notificationPool.end();
+  await adminService.close();
+  await adminPool.end();
   await mediaPool.end();
   await providers.close();
 }

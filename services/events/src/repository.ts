@@ -1,5 +1,6 @@
 import { createHash, randomUUID } from 'node:crypto';
 import type { Pool } from 'pg';
+import { eventsEnabled } from './policies.js';
 
 /** The fields a member supplies when creating an event. */
 export type EventInput = {
@@ -91,7 +92,14 @@ export class EventRepository {
   constructor(private readonly pool: Pool) {}
 
   /** Create an event once per idempotency key; a retry returns the first result. */
-  async create(groupId: string, userId: string, key: string, input: EventInput): Promise<Event> {
+  async create(
+    groupId: string,
+    userId: string,
+    key: string,
+    input: EventInput,
+    // Without a region only the global switch is checked.
+    place: { region?: string; organizationId?: string } = {},
+  ): Promise<Event> {
     if (!key || key.length > 512) throw new Error('invalid_input');
 
     const details: EventInput = {
@@ -154,6 +162,11 @@ export class EventRepository {
         await client.query('COMMIT');
 
         return encodeEvent(result.rows[0]);
+      }
+
+      // After the retry check, so an event that was already created is still confirmed.
+      if (!(await eventsEnabled(client, place.region ?? '', place.organizationId))) {
+        throw new Error('policy_disabled');
       }
 
       if (details.sourcePollId) {
@@ -306,13 +319,7 @@ export class EventRepository {
       // different groups. Take this lock before the separate group lock.
       await client.query('SELECT pg_advisory_xact_lock(hashtextextended($1,0))',
         [`events:announce:${userId}:${key}`]);
-      const policy = await client.query<{ enabled: boolean }>(
-        `SELECT (settings->>'enabled')::boolean AS enabled FROM events_policy
-         WHERE scope IN ('global',$1,$2)
-         ORDER BY CASE scope WHEN 'global' THEN 0 WHEN $1 THEN 1 ELSE 2 END DESC LIMIT 1`,
-        [`region:${region}`, organizationId ? `organization:${organizationId.toLowerCase()}` : null],
-      );
-      if (!policy.rowCount || !policy.rows[0].enabled) throw new Error('policy_disabled');
+      if (!(await eventsEnabled(client, region, organizationId))) throw new Error('policy_disabled');
       const prior = await client.query<{ request_hash: string; response: { action: 'notify' } }>(
         'SELECT request_hash,response FROM event_announce_idempotency WHERE caller_id=$1 AND idempotency_key=$2', [userId, key],
       );

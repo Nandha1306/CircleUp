@@ -269,6 +269,7 @@ export function LiveLocation({
 
   return <>
     <Line text="Group location map · Location is off until you confirm sharing." />
+    {data.school && <Line text="This is a school class. Only the teacher sees what students share here. Under 18, a parent must agree first." />}
     <Line
       text="Map tiles come from OpenFreeMap. The provider can see the area you view, but receives no group credentials or member markers."
     />
@@ -297,9 +298,9 @@ export function LiveLocation({
         ? <Button label="Stop sharing" press={() => void end()} disabled={false} />
         : consent ? <>
         <Line
-          text="Share your device location with current members of this group for 120 seconds? Sharing stops when you leave this screen or hide the app. You can stop at any time."
+          text={`Share your device location with ${data.school ? 'the teacher of this class' : 'current members of this group'} for 120 seconds? Sharing stops when you leave this screen or hide the app. You can stop at any time.`}
         />
-        {arrivalAlerts && <fieldset>
+        {arrivalAlerts && !data.school && <fieldset>
           <legend>Optional arrival alert</legend>
           <label>
             Saved pin

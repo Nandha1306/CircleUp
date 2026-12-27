@@ -82,6 +82,32 @@ call". `endIfEmpty` counts its rows, so a decline there could end a live call.
 **one** live-update connection for up to 32 circles and keeps the latest call of
 each. Every 30 seconds it checks for new circles.
 
+It also checks at once when the circles screen sees the list of active circles change.
+Before, a call made just after a circle became active could be missed for up to 30
+seconds. [Groups.tsx](../../../packages/groups-ui/Groups.tsx) now reports the change:
+
+```ts
+useEffect(() => {
+  if (activeIds) circlesChanged?.();
+}, [activeIds, circlesChanged]);
+```
+
+`activeIds` is one text with all active circle ids, such as `"a,b"`. React runs the
+effect only when that text changes. `?.()` calls the function only if the app passed one.
+
+```ts
+if (this.checking) {
+  this.checkAgain = true;
+  return;
+}
+```
+
+A change can arrive while an older list is still being read. The ringer then remembers
+to read the list once more, so the new circle is not lost.
+
+A member still waits for the 30-second check if they are on another page, do not have
+that new circle open while it fills up, or have just left their only active circle.
+
 ```ts
 } catch (error) {
   const refused = error instanceof CallError && [403, 404].includes(error.status);
@@ -125,7 +151,7 @@ while the person is in another call.
 | Today | Change it when |
 | --- | --- |
 | Rings only while the web app is open; no missed-call message | push notifications are built (CU-121, CU-138) |
-| The mobile app does not ring | mobile calls are built |
+| The phone rings only while the app is open ([lesson 12](12-mobile-calls.md#ringing-on-every-screen)) | push notifications are connected |
 | If everyone declines, the call still waits until 60 s or until the caller leaves | Groups sends the member count with a membership check |
 | A person or browser that lost access may wait up to 30 s to reconnect | shorter checks are worth the extra load |
 
@@ -136,6 +162,35 @@ while the person is in another call.
 3. Calls, then the web app. The new web app needs the new call fields.
 
 ## Tests
+
+On Android, PhoneRinging uses AppState to cancel vibration as soon as the app
+leaves the active state. Calls received in the background remain quiet. On
+return, the client checks the call deadline before starting vibration again.
+The native component tests cover these transitions with a mocked vibration API.
+Physical vibration and Android lifecycle behavior require device verification.
+
+```tsx
+const [active, setActive] = useState(AppState.currentState === 'active');
+const subscription = AppState.addEventListener('change', next => {
+  if (next !== 'active') Vibration.cancel();
+  setActive(next === 'active');
+});
+```
+
+`AppState` reports whether Android has this app in the foreground. The listener
+cancels vibration immediately, then updates React's boolean state so the effect
+cannot start it again while the app is hidden. Removing the subscription during
+cleanup prevents an old screen from receiving later events. Before restarting
+on resume, `isRinging(call, userId)` checks that the call is still addressed to
+this member, is still ringing and has not passed its deadline.
+
+On 27 December, an I2304 physical phone reproduced the original defect: Android
+reported CircleUp's repeating vibration still running after Home. After the
+fix, foreground vibration still ran, while Home and Decline stopped it. The
+user confirmed the foreground sensation. These checks used a synthetic API
+caller and real local HTTPS authorization; they do not establish background
+push notifications or Android-to-Android media acceptance. See the
+[latest phone record](../../../docs%20v2/evidence/mohan/cu127-latest-phone-pass.json).
 
 - [calls-db.test.ts](../../../tests/calls-db.test.ts): three devices declining at once, changing one's mind, outsiders, ended calls.
 - [calls-ui.test.ts](../../../tests/calls-ui.test.ts): who rings, time running out, outages, reconnecting, the 32 circle limit.

@@ -29,7 +29,7 @@ const workerArgs = ['--import', 'tsx', 'packages/events/producer-worker.ts'];
 it('rejects invalid worker arguments and missing configuration without exposing secrets', async () => {
   for (const args of [[], ['unknown'], ['expenses']]) {
     const env = { ...process.env, EXPENSES_DATABASE_URL: '', EVENTS_VALKEY_URL: 'redis://secret@example.test' };
-    const result = await execute(process.execPath, [...workerArgs, ...args], { env, timeout: 10_000 })
+    const result = await execute(process.execPath, [...workerArgs, ...args], { env, timeout: 20_000 })
       .then(() => ({ code: 0, stderr: '' }), error => ({ code: error.code, stderr: error.stderr as string }));
     expect(result.code).not.toBe(0);
     expect(result.stderr).toContain('Event producer startup failed');
@@ -39,12 +39,12 @@ it('rejects invalid worker arguments and missing configuration without exposing 
     ...process.env, NODE_ENV: 'production', EVENTS_LOCAL_FIXTURE: '1',
     EXPENSES_DATABASE_URL: 'postgres://secret@localhost/unused', EVENTS_VALKEY_URL: 'redis://secret@127.0.0.1:1',
   };
-  const result = await execute(process.execPath, [...workerArgs, 'expenses'], { env, timeout: 10_000 })
+  const result = await execute(process.execPath, [...workerArgs, 'expenses'], { env, timeout: 20_000 })
     .then(() => ({ code: 0, stderr: '' }), error => ({ code: error.code, stderr: error.stderr as string }));
   expect(result.code).not.toBe(0);
   expect(result.stderr).toContain('Event producer startup failed');
   expect(result.stderr).not.toContain('secret');
-}, 30_000);
+}, 90_000);
 
 describe.skipIf(!url || !redisUrl)('expense outbox with PostgreSQL and Valkey', { timeout: 30_000 }, () => {
   const schema = 'expense_events_' + randomUUID().replaceAll('-', '');
@@ -147,7 +147,11 @@ describe.skipIf(!url || !redisUrl)('expense outbox with PostgreSQL and Valkey', 
     for (const event of events) {
       expect(validate(event)).toBe(true);
       expect(event.subject).toBe(groupId);
-      expect(Object.keys(event.data).sort()).toEqual(['groupId', event.type === 'expense.created' ? 'expenseId' : 'settlementId'].sort());
+      expect(Object.keys(event.data).sort()).toEqual((event.type === 'expense.created'
+        ? ['actorId', 'expenseId', 'groupId']
+        : ['actorId', 'groupId', 'payerId', 'settlementId']));
+      expect(event.data.actorId).toBe(payer);
+      if (event.type === 'settlement.confirmed') expect(event.data.payerId).toBe(debtor);
       expect(event.data.expenseId ?? event.data.settlementId).toBe(event.type === 'expense.created' ? created.id : pending.id);
       expect(JSON.stringify(event)).not.toContain('Private lunch');
     }

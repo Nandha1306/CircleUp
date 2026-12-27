@@ -5,6 +5,7 @@ import { register } from '../services/events/src/routes.js';
 import { PollRepository, type Poll } from '../services/events/src/polls.js';
 
 vi.mock('../packages/member-auth/requests.js', () => ({
+  memberMode: () => false,
   installMembers: vi.fn(),
   memberFor: vi.fn(() => ({ userId: '00000000-0000-4000-8000-000000000001' })),
 }));

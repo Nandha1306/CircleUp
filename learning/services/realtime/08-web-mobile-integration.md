@@ -137,3 +137,32 @@ Provide actorKey from the verified user/session, a token callback using in-memor
 See [operational commands](../../../services/realtime/README.md) and [package usage](../../../packages/realtime-client/README.md). Helper tests cover TTL reset, dedup, paging/trimming, cancellation and two instances. New complete-provider tests additionally prove automatic dispatch, rendered browser login-to-map updates, actual snapshot reload after expired history, native adapter recovery and removal denial. Physical Android, hosted CI and deployed gateway/private TLS checks remain unverified. Final evidence is in [the verification report](../../verification/2026-12-21-a05-completion.md).
 
 Exercise: identify the owner of each callback in your intended screen. Explain why embedding local-1 or reading another service’s database in the client would invalidate the integration. Interview question: what does an AbortSignal guarantee, and why is an epoch check still needed?
+## Android socket Origin handling
+
+The installed React Native Android WebSocket module inserts an Origin derived
+from the socket URL when no Origin header is supplied. The native adapter
+passes an explicit empty Origin to suppress that default. Browser sockets
+retain their normal Origin handling. The mobile ticket request still uses
+the authenticated bearer session, and the socket still requires the ticket.
+The server's browser Origin check remains in place.
+
+```ts
+return new NativeSocket(url, undefined, { headers: { origin: '' } });
+```
+
+`undefined` leaves the optional subprotocol argument unset. The third argument
+is React Native's connection-options object; it is not a browser WebSocket
+argument. The constructor type assertion describes that native overload to
+TypeScript without changing the runtime object. `options.socket ?? ...` keeps
+an explicitly supplied socket adapter, which is useful in tests. Only the
+default native constructor receives this header; the web client is unchanged.
+
+On 26 December, two physical Android phones showed live updates connected and
+received incoming calls without a Home/foreground refresh in both directions.
+The observations completed within 8.8 and 7.3 seconds, including UI automation;
+these are not isolated delivery-latency measurements. Both calls were declined
+and ended afterward. The constructor regression and existing client tests
+passed 14/14; the complete check passed 740 tests with 289 fixture-dependent
+skips. See the [device record](../../mobile/08-android-device-build.md) for scope.
+This establishes in-app foreground delivery, not a ringtone, Android system
+notification, lock-screen ringing or background push acceptance.

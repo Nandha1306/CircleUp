@@ -101,11 +101,11 @@ return this.repository.transaction(key, async (transaction) => {
   const issued = this.otp.issue(key, await transaction.findChallenge(key));
   if (!issued.issued) return issued;
   await transaction.saveChallenge(key, issued.challenge);
-  return { issued: true, code: issued.code, expiresAt: issued.expiresAt };
+  return { issued: true, deliveryId: issued.challenge.id, code: issued.code, expiresAt: issued.expiresAt };
 });
 ```
 
-Read the old record under the lock, ask shared rules to prepare issuance, save it, then commit before delivery begins. A cooldown returns without writing. The prepared challenge stays internal; the delivery caller receives digits, not storage internals.
+Read the old record under the lock, ask shared rules to prepare issuance, save it, then commit before delivery begins. A cooldown returns without writing. The trusted delivery caller receives digits, expiry and the saved UUID. It uses the UUID to recheck the active challenge before sending. The digest stays in Identity.
 
 ## 6. Failed attempts must commit
 

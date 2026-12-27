@@ -1,4 +1,4 @@
-import React, { useEffect, useMemo, useState, useSyncExternalStore } from 'react';
+import React, { useContext, useEffect, useMemo, useState, useSyncExternalStore } from 'react';
 import { AppState, StyleSheet, Text, View } from 'react-native';
 import { createCallApi } from '../../../../packages/calls-ui/api';
 import { CallController } from '../../../../packages/calls-ui/controller';
@@ -7,6 +7,7 @@ import { useRinging } from '../../../../packages/calls-ui/useRinging';
 import { memberName, type NamedMember } from '../../../../packages/member-ui/names';
 import type { MemberSessionAccess } from '../../../../packages/member-ui/session';
 import { memberControls } from '../../MemberControls';
+import { AnsweringCall } from './answering';
 import { CallTile } from './CallTile';
 import { createNativeRoom } from './native-room';
 
@@ -41,6 +42,17 @@ export function GroupCalls({ groupId, members, version, session, origin = '' }: 
       next.dispose();
     };
   }, [api]);
+
+  const { call: answering, joined } = useContext(AnsweringCall);
+  const callId = answering?.groupId === groupId ? answering.callId : undefined;
+
+  // Join a call that was accepted on the ringing banner, once.
+  useEffect(() => {
+    if (!controller || !callId) return;
+
+    joined();
+    void controller.answer(callId);
+  }, [controller, callId]);
 
   // The version rises with every live update, including call start and end.
   useEffect(() => {

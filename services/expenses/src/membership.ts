@@ -43,7 +43,7 @@ export function createMembershipClient() {
         })();
 
   const client = new Client(
-    process.env.EXPENSES_GROUPS_TARGET ?? (local ? '127.0.0.1:9102' : 'groups:9102'),
+    process.env.EXPENSES_GROUPS_TARGET ?? (local ? 'localhost:9102' : 'groups:9102'),
     credentials,
   );
 

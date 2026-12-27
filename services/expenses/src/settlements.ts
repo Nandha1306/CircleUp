@@ -392,7 +392,7 @@ export async function confirmSettlement(
       occurredAt: confirmed.confirmed_at.toISOString(),
       subject: groupId,
       requestId,
-      data: { groupId, settlementId },
+      data: { groupId, settlementId, actorId, payerId: confirmed.from_user_id },
     };
 
     await client.query('INSERT INTO expense_event_outbox(id,payload) VALUES ($1,$2)', [

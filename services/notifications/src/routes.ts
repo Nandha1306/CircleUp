@@ -1,3 +1,4 @@
+import { pushIdentity } from './browser-push.js';
 import {
   installMembers,
   memberFor,
@@ -9,6 +10,8 @@ import { registerDocs } from './swagger.js';
 import type { FastifyInstance } from 'fastify';
 import { closePool, getPool } from './db.js';
 import { memberExport } from './export.js';
+import { startErasure } from '../../../packages/member-auth/erasure.js';
+import { eraseMember } from './erasure.js';
 import {
   listNotifications,
   type NotificationCursor,
@@ -70,6 +73,25 @@ export function register(app: FastifyInstance) {
   app.addHook('onClose', async () => {
     await closePool();
   });
+
+  const push = pushIdentity();
+
+  // Browsers need this public key to subscribe; null means browser push is not set up.
+  app.get('/v1/notifications/push-key', async (request, reply) => {
+    if (!(await authenticate(request))) {
+      return reply.code(401).type('application/problem+json').send({
+        type: 'urn:circleup:error:401',
+        title: 'Authentication required',
+        status: 401,
+        code: 'HTTP_401',
+        requestId: request.id,
+      });
+    }
+
+    return { publicKey: push?.publicKey ?? null };
+  });
+
+  startErasure(app, 'notifications', member => eraseMember(getPool(), member.userId));
 
   // Download everything Notifications stores about this signed-in member.
   app.get('/v1/notifications/export', async (request, reply) => {

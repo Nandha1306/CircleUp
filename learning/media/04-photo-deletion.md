@@ -21,9 +21,61 @@ inside `peerCall` lets the helper bound the peer request. The verified session
 supplies `user`; the Groups response supplies `role`. The second argument permits
 deletion when group features are disabled, so current members can still remove
 their photos. Inactive membership is still rejected on every retry. The store
-allows the uploader or current owner and denies other members. There is no
-general administrator or moderation permission. Moderation removal awaits its
-agreed authorization and integration contract.
+allows the uploader or current owner and denies other members. An admin with the
+global `reports` permission has a separate address, described next.
+
+## Admin removal of a reported photo
+
+`POST /v1/admin/photos/{photoId}/remove` takes an `Idempotency-Key`, no body,
+and answers 204. The flow: a member reports the photo, the admin reads the
+report, removes the photo, then resolves the report.
+
+The address starts with `/v1/admin/`, so the shared login hook accepts only an
+admin token (both sign-in codes). The [route](../../services/media/src/routes.ts)
+then checks the permission before it looks at the photo ID:
+
+```ts
+// A setup without the reports check refuses everyone.
+if (!access.authorizeReports)
+  throw new MediaError(403, 'ADMIN_SCOPE_DENIED', 'Reports permission required');
+
+await peerCall(() => access.authorizeReports!(user, request));
+```
+
+`authorizeReports?` in the [access interface](../../services/media/src/access.ts)
+has a `?`, which means the function may be missing. Missing must mean "no", not
+"allowed". This is called failing closed. The `!` tells TypeScript that we have
+already checked it exists, because it forgets that inside the arrow function.
+The [member access](../../services/media/src/member-access.ts) version asks for
+exactly one thing:
+
+```ts
+requirePolicyAdmin(request, 'reports', { type: 'global' });
+```
+
+A `media` policy admin cannot remove photos, and a `reports` admin cannot change
+media limits.
+
+The [store](../../services/media/src/deletions.ts) finds the circle, because the
+report only holds the photo ID, then reuses the normal delete:
+
+```ts
+if (!rows[0]) throw new MediaError(404, 'PHOTO_NOT_FOUND', 'Photo is unavailable');
+
+// An admin may remove any photo, exactly as the circle owner can.
+await this.delete(admin, rows[0].group_id, photo, key, 'owner', requestId);
+```
+
+So quota, folder cover, hiding, the `photo.deleted` event and retry safety are
+the same code as below. Example: the same request sent twice answers 204 twice
+and frees the bytes once. The deletion receipt records which admin removed it.
+
+Limits: the admin does not see the photo, and the removal has no row in the
+admin Audit page (only the report decision does). Adding either needs its own
+decision.
+
+**Exercise:** why is the permission checked before the photo ID? (Otherwise a
+refused caller could learn whether an ID is valid or exists.)
 
 ## Transaction and cleanup
 
@@ -114,6 +166,11 @@ $env:NODE_ENV = 'test'; $env:CU032_ACCEPTANCE = '1'; pnpm local:up
 The [acceptance check](../../tests/acceptance/photo-deletion.ts) uses a new
 circle. It uploads a photo through the gateway, checks that another member gets
 403, deletes the photo as its uploader and checks that it has left the album.
+
+On 27 December 2026 the admin-route tests in `tests/media-delete.test.ts` passed
+with real signed tokens, and `tests/media-delete-db.test.ts` passed all 6 tests
+against a disposable PostgreSQL 17 database. The buttons on web, phone and admin
+screens have not been tried by hand.
 
 Try tracing a ready photo through deletion, then explain which quota column
 changes and what happens if object storage is temporarily unavailable.

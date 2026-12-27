@@ -11,7 +11,7 @@ type Announcement = {
   data: { groupId: string; eventId: string; occurrenceId: string };
 };
 
-type CurrentMembers = (groupId: string) => Promise<string[]>;
+type CurrentMembers = (groupId: string, causedBy?: string) => Promise<string[]>;
 
 export async function receiveAnnouncement(value: unknown, currentMembers: CurrentMembers) {
   return receiveEventNotification(value, currentMembers, 'event.announce_requested');
@@ -49,7 +49,11 @@ async function receiveEventNotification(
     );
     return 0;
   }
-  const members = await currentMembers(groupId);
+  // An announcement comes from one person; a scheduled reminder comes from nobody.
+  const members = await currentMembers(
+    groupId,
+    type === 'event.announce_requested' ? event.subject : undefined,
+  );
   // The unique receipt arbitrates concurrent workers. PostgreSQL rolls it back
   // with every inbox row if even one insert fails.
   const result = await db.query(`

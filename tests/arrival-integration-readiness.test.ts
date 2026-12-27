@@ -146,12 +146,12 @@ it('fans out across real mTLS RPCs with explicit synthetic fixture statuses', as
     }));
     const groups = await startMembership(0);
     servers.push(groups.server);
-    vi.stubEnv('NOTIFICATIONS_GROUPS_TARGET', `127.0.0.1:${groups.port}`);
+    vi.stubEnv('NOTIFICATIONS_GROUPS_TARGET', `localhost:${groups.port}`);
 
     const location = await startArrivalRpc(reference => locationCurrent(reference), 0);
     servers.push(location.server);
     const notificationsClient = new grpc.Client(
-      `127.0.0.1:${location.port}`,
+      `localhost:${location.port}`,
       grpc.credentials.createSsl(
         certificates.read('ca.pem'),
         certificates.read('notifications-key.pem'),
@@ -314,7 +314,7 @@ it('denies unapproved workloads at both RPC boundaries without invoking handlers
 
     const client = (port: number, name: 'location' | 'other') => {
       const result = new grpc.Client(
-        `127.0.0.1:${port}`,
+        `localhost:${port}`,
         grpc.credentials.createSsl(
           certificates.read('ca.pem'),
           certificates.read(`${name}-key.pem`),

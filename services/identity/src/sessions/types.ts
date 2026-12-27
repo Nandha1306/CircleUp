@@ -29,7 +29,7 @@ export interface SessionWriter {
   /** Persist the family and first generation atomically on the caller's connection. */
   createSession(session: SessionRecord, refresh: RefreshRecord): Promise<void>;
   /** Lock the account for this login and read what decides whether a parent is still needed. */
-  lockGuardianFacts(accountId: string): Promise<GuardianFacts>;
+  lockGuardianFacts(accountId: string, now?: Date): Promise<GuardianFacts>;
 }
 
 /** Internal issuance result: mobile may receive refreshToken; browser transport removes it from JSON. */

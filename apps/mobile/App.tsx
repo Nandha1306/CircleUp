@@ -118,9 +118,15 @@ export default function App() {
       controller={setup.controller}
       config={setup.config}
       community={
-        setup.config.mode === 'gateway' ? (
-          <ConnectedGroups controller={setup.controller} baseUrl={setup.config.baseUrl} />
-        ) : undefined
+        setup.config.mode === 'gateway'
+          ? openGroup => (
+              <ConnectedGroups
+                controller={setup.controller}
+                baseUrl={setup.config.baseUrl}
+                openGroup={openGroup}
+              />
+            )
+          : undefined
       }
       slots={{
         polls: setup.config.mode === 'gateway' ? (group, openPoll) => (

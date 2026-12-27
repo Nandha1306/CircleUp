@@ -1,4 +1,5 @@
 import type { Principal } from './auth.js';
+import { isPushEndpoint } from './browser-push.js';
 import type { FastifyInstance } from 'fastify';
 import {
   markRead,
@@ -47,18 +48,12 @@ function device(body: unknown): body is Device {
   if (
     !exact(sub, ['endpoint', 'p256dh', 'auth']) ||
     typeof sub.endpoint !== 'string' ||
-    /\s/.test(sub.endpoint) ||
-    !URL.canParse(sub.endpoint)
+    /\s/.test(sub.endpoint)
   ) {
     return false;
   }
 
-  const url = new URL(sub.endpoint);
-
-  return url.protocol === 'https:' &&
-    !url.username &&
-    !url.password &&
-    !url.hash &&
+  return isPushEndpoint(sub.endpoint) &&
     typeof sub.p256dh === 'string' &&
     !!sub.p256dh.trim() &&
     typeof sub.auth === 'string' &&

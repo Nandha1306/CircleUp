@@ -1,5 +1,6 @@
 import React, { useCallback, useEffect, useRef, useState } from 'react';
 import { Alert, AppState, Pressable, ScrollView, StyleSheet, Switch, Text, View } from 'react-native';
+import { locationStartErrorMessage } from './controller';
 import type { createNativeSharing } from './native';
 import { ShareConfirmation } from './confirmation';
 import {
@@ -19,7 +20,10 @@ export function LocationScreen({
   group: string;
   name: string;
 }) {
-  const [background, setBackground] = useState(false);
+  const [wantsBackground, setWantsBackground] = useState(false);
+  // Unknown until the server answers; background sharing waits for a clear "not a class".
+  const [school, setSchool] = useState<boolean>();
+  const background = wantsBackground && school === false;
   const [seconds, setSeconds] = useState(60);
   const [state, setState] = useState(sharing.state());
   const [busy, setBusy] = useState(false);
@@ -47,9 +51,12 @@ export function LocationScreen({
     setPinsError('');
 
     try {
-      const available = await sharing.savedPins(group);
+      const { school: isClass, pins: saved } = await sharing.savedPins(group);
+      // An arrival alert would tell the whole class, so a class offers none.
+      const available = isClass ? [] : saved;
       if (!alive.current || request !== pinGeneration.current) return;
 
+      setSchool(isClass);
       setPins(available);
       setSelectedPinId(current =>
         current && available.some(pin => pin.id === current) ? current : '',
@@ -57,6 +64,7 @@ export function LocationScreen({
       if (!available.length) setArrivalAlerts(false);
     } catch {
       if (alive.current && request === pinGeneration.current) {
+        setSchool(undefined);
         setPins([]);
         setSelectedPinId('');
         setArrivalAlerts(false);
@@ -124,8 +132,11 @@ export function LocationScreen({
 
     try {
       await sharing.start(group, seconds, background, arrivalAlert);
+      if (alive.current && sharing.state() === 'stopped') {
+        setNotice('Sharing did not start. Tap Start sharing to confirm again.');
+      }
     } catch (reason) {
-      if (alive.current) setError(reason instanceof Error ? reason.message : 'Cannot start sharing.');
+      if (alive.current) setError(locationStartErrorMessage(reason));
     } finally {
       starting.current = false;
 
@@ -200,14 +211,15 @@ export function LocationScreen({
       return;
     }
 
-    const ticket = confirmation.current.open(AppState.currentState === 'active');
+    const active = AppState.currentState === 'active';
+    const ticket = confirmation.current.open(active);
     if (ticket === undefined) return;
 
     const audience = arrivalAlert && selectedPin
       ? ' ' + arrivalAlertDisclosure(name, selectedPin.label)
       : '';
     const description =
-      `Share your current location with ${name} for ${seconds / 60} minute${seconds === 60 ? '' : 's'}? ` +
+      `Share your current location with ${school ? 'the teacher of ' : ''}${name} for ${seconds / 60} minute${seconds === 60 ? '' : 's'}? ` +
       (background
         ? 'Sharing continues when the app is in the background, with a visible notification. Android may open Settings to request background permission.'
         : 'Sharing stops when you leave the app.') +
@@ -237,7 +249,11 @@ export function LocationScreen({
 
   return <View style={styles.card}>
     <Text style={styles.title}>Share your location</Text>
-    <Text style={styles.body}>Let your group know where you are, for a little while.</Text>
+    <Text style={styles.body}>
+      {school
+        ? 'This is a school class. Only the teacher sees where you are, and only while the app is open. Under 18, a parent must agree first.'
+        : 'Let your group know where you are, for a little while.'}
+    </Text>
     {!sharing.enabled && <Text style={styles.body}>
       Location sharing is not connected yet. Your location is not being collected.
     </Text>}
@@ -271,8 +287,8 @@ export function LocationScreen({
         <Switch
           accessibilityLabel="Continue location sharing in background"
           value={background}
-          disabled={busy}
-          onValueChange={setBackground}
+          disabled={busy || school !== false}
+          onValueChange={setWantsBackground}
         />
       </View>
       <View style={styles.row}>
@@ -300,7 +316,7 @@ export function LocationScreen({
           <Text style={styles.link}>Retry loading saved pins</Text>
         </Pressable>
       </View> : null}
-      {sharing.enabled && !pinsLoading && !pinsError && pins.length === 0 && (
+      {sharing.enabled && !school && !pinsLoading && !pinsError && pins.length === 0 && (
         <Text style={styles.body}>Save a pin in this circle before enabling an arrival alert.</Text>
       )}
       {arrivalAlerts && pins.length > 0 && <View>

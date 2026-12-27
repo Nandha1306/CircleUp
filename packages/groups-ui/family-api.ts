@@ -8,6 +8,8 @@ export interface ChildCircle {
   status: string;
   memberCount: number;
   role: 'owner' | 'member';
+  /** Present only for a school class: did a parent let the teacher see this teen there? */
+  teacherMaySeeLocation?: boolean;
 }
 
 /** A teen linked to the signed-in parent. */
@@ -66,6 +68,10 @@ export function createFamilyApi({
     /** Approve or decline a teen's join request. */
     decide: (id: string, decision: 'accept' | 'decline') =>
       request<void>('/join-approvals/' + id, 'POST', { decision }),
+
+    /** Let the teacher of a class see this teen's shared position, or take that back. */
+    allowLocation: (childId: string, groupId: string, allow: boolean) =>
+      request<void>(`/children/${childId}/groups/${groupId}/location`, allow ? 'PUT' : 'DELETE'),
 
     /** Remove a teen from a circle. */
     remove: (childId: string, groupId: string) =>

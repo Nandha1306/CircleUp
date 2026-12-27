@@ -27,6 +27,7 @@ describe.skipIf(process.env.EVENTS_DB_TEST !== '1')('Events PostgreSQL repositor
     await pool.query(readFileSync(new URL('../migrations/004_announcement_group_rate.sql', import.meta.url), 'utf8'));
     await pool.query(readFileSync(new URL('../migrations/005_reminders.sql', import.meta.url), 'utf8'));
     await pool.query(readFileSync(new URL('../migrations/006_poll_event.sql', import.meta.url), 'utf8'));
+    await pool.query(readFileSync(new URL('../migrations/007_policy_admin.sql', import.meta.url), 'utf8'));
     repository = new EventRepository(pool);
   });
   afterAll(async () => {

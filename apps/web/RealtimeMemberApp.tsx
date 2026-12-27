@@ -3,6 +3,7 @@ import type { MemberSession } from '../../packages/member-ui/session';
 import { MemberAlbums } from './features/MemberAlbums';
 import { MemberProfile } from './features/MemberProfile';
 import { Inbox } from './features/notifications/Inbox';
+import { stopBrowserPush } from './features/notifications/browserPush';
 import { Park } from './Park';
 import { browserLocationBridge } from './location-bridge';
 import { GroupEvents } from './features/GroupEvents';
@@ -12,6 +13,7 @@ import { CallRingingProvider, RingingBar, useCallRinging } from './features/Call
 import { GroupExpenses } from './features/GroupExpenses';
 import React, { useContext, useEffect, useMemo, useState } from 'react';
 import { createGuardianApi, ParentLinking } from '../../packages/member-ui/guardians';
+import { circlesChanged } from '../../packages/calls-ui/ringer';
 import { Groups } from '../../packages/groups-ui/Groups';
 import { Family } from '../../packages/groups-ui/Family';
 import { Classes } from '../../packages/groups-ui/Classes';
@@ -173,6 +175,8 @@ function MemberGroups({ session, token }: { session: MemberSession; token: strin
     openGroup={openGroup}
     openPoll={openPoll}
     openUrl={openUrl}
+    circlesChanged={circlesChanged}
+    reportOrigin=""
     origin={import.meta.env.VITE_GROUPS_ORIGIN ?? ''}
     webOrigin={location.origin}
     locationOrigin={import.meta.env.VITE_LOCATION_ORIGIN ?? ''}
@@ -189,6 +193,9 @@ function MemberWorkspace({ session, token }: { session: MemberSession; token: st
     setReady(true);
     return release;
   }, [session]);
+
+  // The next person on this browser must not get this member's notices.
+  useEffect(() => session.onBeforeLogout(stopBrowserPush), [session]);
 
   if (!ready) return <p role="status">Opening workspace…</p>;
 

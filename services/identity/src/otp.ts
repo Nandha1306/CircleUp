@@ -38,7 +38,7 @@ export class InMemoryEmailOtp {
     if (!issued.issued) return issued;
     this.challenges.set(key, issued.challenge);
 
-    return { issued: true, code: issued.code, expiresAt: issued.expiresAt };
+    return { issued: true, deliveryId: issued.challenge.id, code: issued.code, expiresAt: issued.expiresAt };
   }
 
   /** Shared rules update the Map's challenge directly; no asynchronous work separates checking/consumption. */

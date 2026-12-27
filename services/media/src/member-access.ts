@@ -29,5 +29,17 @@ export function memberAccess(peer: {
         throw new MediaError(403, 'ADMIN_SCOPE_DENIED', 'Media policy scope denied');
       }
     },
+    /** Only an admin with the global reports permission may act on a reported photo. */
+    async authorizeReports(userId, request) {
+      if (!request || adminFor(request)?.userId !== userId) {
+        throw new MediaError(403, 'ADMIN_REQUIRED', 'Scoped administrator required');
+      }
+
+      try {
+        requirePolicyAdmin(request, 'reports', { type: 'global' });
+      } catch {
+        throw new MediaError(403, 'ADMIN_SCOPE_DENIED', 'Reports permission required');
+      }
+    },
   };
 }

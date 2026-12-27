@@ -21,6 +21,7 @@ function setup() {
     ready: vi.fn().mockResolvedValue(undefined),
     issue: vi.fn(),
     verify: vi.fn().mockResolvedValue(result),
+    confirmCode: vi.fn(),
   };
   const app = Fastify();
   register(app, {

@@ -17,6 +17,10 @@ configuration declares location, background/foreground-service and notification
 permissions. Android asks foreground permission first; optional background
 sharing explains the Settings transition and requires notification permission
 on Android 13+. A visible foreground-service notification says sharing is active.
+The native bridge checks existing foreground/background grants before opening
+Android permission screens. If Android prompts for a first-time grant, the app
+may leave the active state and safely cancel that confirmation; after granting
+permission, tap Start sharing again to give fresh consent.
 
 The Location service implements verified member authorization and share admission.
 Keep real sharing disabled until DevOps/Pavi confirm the deployed HTTPS gateway,
@@ -30,10 +34,29 @@ EXPO_PUBLIC_LOCATION_INTEGRATION_READY=1
 ```
 
 The flag is configuration, not authorization. The service must still admit a
-share with the current bearer session before native collection starts. Local
-HTTP, loopback/demo configuration and known local identity tokens are refused.
-Default configuration shows sharing unavailable and never requests permission.
-No synthetic fallback or insecure native TLS bypass is added.
+share with the current bearer session before native collection starts. By
+default, local HTTP, loopback/demo configuration and known local identity tokens
+are refused. Default configuration shows sharing unavailable and never requests
+permission. No synthetic fallback or insecure native TLS bypass is added.
+
+### Opted-in local Android USB acceptance
+
+For a local phone check only, the debug build can use the existing verified
+local HTTPS gateway after its public development CA is installed on the phone.
+Keep gateway mode and integration readiness enabled, set
+`EXPO_PUBLIC_LOCATION_USB_TEST=1` before starting Metro, and use either
+`https://localhost:18444/v1` or `https://127.0.0.1:18444/v1` with USB reverse
+forwarding. `localhost` and `127.0.0.1` are the only local hosts accepted; port
+18444, HTTPS, and the exact `/v1` path are required. HTTP, credentials in the
+URL, query strings and local demo tokens remain rejected. Normal TLS certificate
+and hostname checks stay enabled.
+
+The exception also requires React Native `__DEV__ === true`; setting the public
+flag in a release bundle does not enable local sharing. A saved local share is
+checked against the same build-scoped rule by foreground and headless delivery,
+so a release build cannot send its stored token to the USB gateway. Remove the
+flag when the local acceptance pass ends. This is synthetic local acceptance,
+not staging or deployed integration approval.
 
 ## Arrival Alerts (APP-US-024)
 
@@ -86,7 +109,10 @@ sharing. The confirmation is invalidated when the screen leaves or the app
 becomes inactive. Native collection
 stops on errors or withdrawal; consent is cleared before network cancellation.
 If offline, Stop remains pending for server confirmation, without resuming GPS.
-The next Stop retries cancellation. Android permission withdrawal and app-kill
+The next Stop retries cancellation. Explicit Sign out clears local auth state
+immediately, stops native collection and waits for the bounded share-stop
+request before revoking the login token; a failed stop never blocks sign-out.
+Android permission withdrawal and app-kill
 behaviour still require device evidence; OS scheduling is not a precise timer.
 
 App startup registers a task handler but never starts/restarts collection.
@@ -94,6 +120,14 @@ killServiceOnDestroy is enabled for the service. A headless delivery can finish
 only an already-consented, still-valid share. An app restart does not renew its
 consent, lifetime or credentials. Force-stop/vendor battery behaviour is a
 known native acceptance item, not covered by mocks or a bundle export.
+
+Both foreground and background requests use balanced accuracy, a 10-second
+requested time interval and a zero-meter distance threshold. Expo defines the
+distance threshold as the minimum movement required for an update; zero avoids
+filtering stationary callbacks by distance. Android may still delay callbacks
+for power or vendor policy, so the interval is a request rather than a timer.
+Timed-share cleanup runs when a callback observes expiry; the server deadline
+remains authoritative if Android delays that callback.
 
 ## Verification
 

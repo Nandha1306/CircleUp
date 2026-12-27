@@ -7,6 +7,8 @@ import type { FakeOtpMailbox } from '../../services/identity/src/otp-delivery';
 export async function localDashboard(options: {
   instance: string;
   port?: number;
+  memberPort?: number;
+  adminPort?: number;
   mailbox: FakeOtpMailbox;
   authenticator: TOTP;
   accounts: { email: string; name: string }[];
@@ -14,6 +16,8 @@ export async function localDashboard(options: {
 }) {
   const server = createServer((request, reply) => {
     const port = (server.address() as AddressInfo).port;
+    const memberUrl = `http://localhost:${options.memberPort ?? 5173}`;
+    const adminUrl = `http://localhost:${options.adminPort ?? 5174}`;
 
     if (
       ![`localhost:${port}`, `127.0.0.1:${port}`].includes(request.headers.host ?? '') ||
@@ -32,7 +36,7 @@ export async function localDashboard(options: {
       "default-src 'self'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; frame-ancestors 'none'",
     );
 
-    const url = new URL(request.url ?? '/', 'http://localhost:5175');
+    const url = new URL(request.url ?? '/', `http://localhost:${port}`);
 
     if (url.pathname === '/api/status') {
       reply.setHeader('Content-Type', 'application/json');
@@ -72,7 +76,7 @@ export async function localDashboard(options: {
 <title>CircleUp local workspace</title><style>
 body{background:#f5efe5;color:#181818;font:16px/1.6 system-ui;margin:32px auto;padding:0 20px;max-width:900px}h1{font-size:36px}section{background:#fffaf2;padding:24px;border-radius:20px;margin:20px 0}a,button{display:inline-block;background:#181818;color:#fffaf2;padding:12px 18px;border-radius:10px;border:0;text-decoration:none;margin:4px}input,select{font:inherit;padding:10px;border:1px solid #c5b9a7;border-radius:10px;max-width:100%;box-sizing:border-box}code{font-size:24px;letter-spacing:4px}label{display:block;margin:10px 0}small{color:#756f66}</style>
 <h1>circleup. <small>Local workspace</small></h1><p>Real local services and databases. Email delivery and seeded accounts below are development fixtures.</p>
-<section><h2>Open the apps</h2><a href="http://localhost:5173" target="_blank" rel="noopener">Member app</a><a href="http://localhost:5174" target="_blank" rel="noopener">Admin app</a><p id="workers">Checking workers…</p></section>
+<section><h2>Open the apps</h2><a href="${memberUrl}" target="_blank" rel="noopener">Member app</a><a href="${adminUrl}" target="_blank" rel="noopener">Admin app</a><p id="workers">Checking workers…</p></section>
 <section><h2>Sign in</h2><p>Enter a demo email in the member app and click Request code. Read the code here, then verify it in the app. Existing demo accounts need no new profile.</p><label>Demo account <select id="accounts"></select></label><label>Email <input id="email" type="email" size="42"></label><button id="read">Read local email code</button><p id="otp" role="status">Request a code in the app first.</p></section>
 <section><h2>Admin access</h2><p>Use the first demo account in the admin app. Verify its email code, then enter this development authenticator code:</p><code id="mfa"></code><p>The seeded admin can edit Groups, Location and Media policies.</p></section>
 <section><h2>Try the connected features</h2><p>The demo circle has three members, a sample photo and map pin. Create circles, invite another account, share a location, upload/download processed images and open Notifications.</p><p>Identity-policy and aggregate-audit backends are unfinished and omitted from this local admin menu. Native Android needs an installed development build; these links are browser access.</p></section>

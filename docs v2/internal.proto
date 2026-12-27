@@ -57,10 +57,24 @@ service GuardianshipService {
   rpc ListParents(ListParentsRequest) returns (Parents);
 }
 
-// Public display names and teacher status for Groups. Never returns email, birth date or region.
+// Display names, teacher status and account status for owner services. Never returns email, birth date or region.
 service ProfileService {
   rpc ListDisplayNames(ListDisplayNamesRequest) returns (DisplayNames);
   rpc CheckTeacher(CheckTeacherRequest) returns (TeacherStatus);
+  rpc CheckAccountStatus(CheckAccountStatusRequest) returns (AccountStatus);
+}
+
+message CheckAccountStatusRequest {
+  string user_id = 1;
+}
+
+// False for an unknown, suspended or being-erased account; never says which.
+message AccountStatus {
+  // Always sent. Absent means an older Identity, so callers must not assume true.
+  optional bool active = 1;
+  // 18 or older today. Never the birth date itself.
+  optional bool adult = 2;
+  optional bool teacher = 3;
 }
 
 message CheckTeacherRequest {
@@ -125,9 +139,38 @@ service CallControlService {
   rpc StartEventCall(StartEventCallRequest) returns (EventCall);
 }
 
+// Pull-based account erasure coordination between Identity and owning services.
+service AccountErasureService {
+  rpc ListErasures(ListErasuresRequest) returns (Erasures);
+  rpc ConfirmErasure(ConfirmErasureRequest) returns (ErasureConfirmed);
+}
+
+message ListErasuresRequest {
+  string service = 1;
+}
+
+message Erasure {
+  string user_id = 1;
+  // Filled only for service "groups" to remove email invitations; empty for all others.
+  string email = 2;
+}
+
+message Erasures {
+  repeated Erasure erasures = 1;
+}
+
+message ConfirmErasureRequest {
+  string service = 1;
+  string user_id = 2;
+}
+
+message ErasureConfirmed {}
+
 message CheckMembershipRequest {
   string group_id = 1;
   string user_id = 2;
+  // Optional: also report blocks between user_id and this person.
+  string other_user_id = 3;
 }
 
 message Membership {
@@ -143,6 +186,13 @@ message Membership {
   string region = 5;
   optional string organization_id = 6;
   string currency = 7;
+  // Filled only when other_user_id was sent. Never show either one to a member.
+  bool blocks_other = 8;
+  bool blocked_by_other = 9;
+  // A school class: positions there go only to the teacher who owns it.
+  bool school = 10;
+  // A parent agreed to that for this member.
+  bool parent_agreed_location = 11;
 }
 
 // page_size is 1 to 200. An empty page_token starts the first page.
@@ -152,6 +202,8 @@ message ListEligibleGroupMembersRequest {
   string page_token = 3;
   // Only trusted inbox callers opt in; still requires an enabled group.
   bool include_forming = 4;
+  // Optional: leave out members who blocked the person who caused the notification.
+  string caused_by = 5;
 }
 
 // user_ids contains current active members only; pass next_page_token unchanged.

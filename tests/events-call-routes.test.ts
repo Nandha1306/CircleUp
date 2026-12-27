@@ -7,6 +7,7 @@ import { EventRepository, type Event } from '../services/events/src/repository.j
 const actor = vi.hoisted(() => ({ userId: '00000000-0000-4000-8000-000000000001' }));
 
 vi.mock('../packages/member-auth/requests.js', () => ({
+  memberMode: () => false,
   installMembers: vi.fn(),
   memberFor: vi.fn(() => ({ userId: actor.userId })),
 }));

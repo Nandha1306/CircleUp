@@ -17,6 +17,8 @@ import type { DeletionStore } from './deletions.js';
 import type { OutboxDispatcher } from './outbox.js';
 import type { FolderStore } from './folders.js';
 import { memberExport } from './export.js';
+import { startErasure } from '../../../packages/member-auth/erasure.js';
+import { eraseMember } from './erasure.js';
 
 export interface MediaDependencies {
   store: ReservationStore;
@@ -77,6 +79,9 @@ export function register(app: FastifyInstance, dependencies?: MediaDependencies)
   installSnapshotValidators(app);
   // Upload authorization must exist before the upload route buffers image bytes.
   if (memberMode()) installMembers(app, 'onRequest');
+
+  const pool = dependencies?.pool;
+  if (pool) startErasure(app, 'media', member => eraseMember(pool, member.userId));
 
   app.addHook('onRequest', async (request, reply) => {
     if (request.url.split('?')[0] !== '/readyz') return;
@@ -288,6 +293,46 @@ export function register(app: FastifyInstance, dependencies?: MediaDependencies)
         const membership = await peerCall(() => dependencies.access.membership(user, group));
         membershipContext(membership, true);
         await dependencies.deletions.delete(user, group, photo, key, membership.role, request.id);
+        return reply.code(204).send();
+      } catch (error) {
+        return fail(error, request, reply);
+      }
+    },
+  );
+
+  // Removal of a reported photo. The permission is checked before anything about the photo.
+  app.post<{ Params: { photoId: string } }>(
+    '/v1/admin/photos/:photoId/remove',
+    async (request, reply) => {
+      reply.header('Cache-Control', 'private, no-store');
+
+      try {
+        if (!dependencies?.deletions)
+          throw new MediaError(503, 'DEPENDENCY_UNAVAILABLE', 'Deletion adapters are unavailable');
+
+        const { access, deletions } = dependencies;
+        const user = await peerCall(() =>
+          access.authenticate(request.headers.authorization, request),
+        );
+
+        // A setup without the reports check refuses everyone.
+        if (!access.authorizeReports)
+          throw new MediaError(403, 'ADMIN_SCOPE_DENIED', 'Reports permission required');
+
+        await peerCall(() => access.authorizeReports!(user, request));
+
+        const photo = request.params.photoId.toLowerCase();
+
+        if (
+          !uuidPattern.test(photo) ||
+          Object.keys(request.query as object).length ||
+          (request.body !== undefined && request.body !== null)
+        ) {
+          throw new MediaError(400, 'INVALID_PHOTO_PATH', 'Use a photo UUID without a body or query');
+        }
+
+        await deletions.removeByAdmin(user, photo, idempotencyKey(request), request.id);
+
         return reply.code(204).send();
       } catch (error) {
         return fail(error, request, reply);

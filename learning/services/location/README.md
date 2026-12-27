@@ -6,6 +6,9 @@ Start from the [service source](../../../services/location) and the [HTTP contra
 
 ## Lesson index
 
+Read [14: A teacher sees a class](14-teacher-sees-a-class.md) for who may see a student's
+position, the parent's choice and the limits.
+
 Read [13: Arrival alerts, consent and inbox handoff](13-arrival-alerts.md) for the
 branch-local web consent UI, server evaluation, event contract, migrations and current
 delivery limits.

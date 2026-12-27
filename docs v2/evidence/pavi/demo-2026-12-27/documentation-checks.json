@@ -1,0 +1,15 @@
+{
+  "at": "2026-12-27T03:45:09.445Z",
+  "status": "PASS",
+  "checks": [
+    "203 sanitized original attempts retained",
+    "No unresolved application acceptance FAIL; R1 harness FAIL retained separately",
+    "Scenario required fields/release/attempt references valid",
+    "Evidence Markdown local links resolve",
+    "JSON parses; PNG signatures valid",
+    "No bearer/JWT/invitation fragment detected in text artifacts"
+  ],
+  "localLinks": 32,
+  "screenshots": 13,
+  "scope": "Documentation/artifact checks only; no application tests or pnpm check repeated"
+}
