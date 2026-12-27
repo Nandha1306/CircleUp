@@ -1,5 +1,11 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
-import { createEventApi, type Choice, type EventInput, type EventItem } from './api';
+import {
+  createEventApi,
+  type Choice,
+  type EventInput,
+  type EventItem,
+  type EventUpdate,
+} from './api';
 import type { MemberSessionAccess } from '../member-ui/session';
 import type { CallMode } from '../calls-ui/model';
 
@@ -38,7 +44,22 @@ export async function refreshPages(
   return { items, nextCursor };
 }
 
-/** All events data and actions for one circle: list, detail, create, RSVP, event calls and notifications. */
+/** Messages for refusals that mean the same whichever button was pressed. Trying again cannot help. */
+export function finalRefusal(code?: string) {
+  if (code === 'VERSION_CONFLICT') {
+    return 'Someone else changed this event. Cancel to see the latest details, then edit again.';
+  }
+
+  if (code === 'EVENT_CANCELLED') return 'This event has been cancelled.';
+
+  if (code === 'EVENT_MANAGER_REQUIRED') {
+    return 'Only the organizer or a circle owner can change this event.';
+  }
+
+  return undefined;
+}
+
+/** All events data and actions for one circle: list, detail, create, edit, cancel, RSVP, calls and notifications. */
 export function useEvents({ groupId, session, origin, version, makeKey }: Options) {
   const api = useMemo(() => createEventApi({ groupId, session, origin }), [groupId, session, origin]);
   const [items, setItems] = useState<EventItem[]>([]);
@@ -117,9 +138,15 @@ export function useEvents({ groupId, session, origin, version, makeKey }: Option
         );
       }
 
-      if (code === 'FEATURE_DISABLED') {
+      const refusal = finalRefusal(code);
+
+      if (refusal) {
+        // Checked before the 403 branch below: the member still belongs to the circle.
+        retry.current = undefined;
+        setError(refusal);
+      } else if (code === 'FEATURE_DISABLED') {
         // Turned off by an admin: the member still belongs here and may read existing events.
-        setError('New events and announcements are turned off right now.');
+        setError('New events, edits and announcements are turned off right now.');
       } else if (status === 401 || status === 403 || code === 'GROUP_NOT_FOUND') revoke(status ?? 403);
       else if (attempt?.kind === 'notify' && status === 429) {
         setError('Please wait before notifying this circle again.');
@@ -266,6 +293,51 @@ export function useEvents({ groupId, session, origin, version, makeKey }: Option
     return saved;
   }
 
+  /** Save an edited event, reusing the same key if the same edit is submitted again. */
+  async function update(id: string, input: EventUpdate) {
+    const fingerprint = JSON.stringify({ id, input });
+    const key = pending.current.get(fingerprint) ?? makeKey();
+
+    pending.current.set(fingerprint, key);
+
+    const saved = await run(
+      signal => api.update(id, input, key, signal),
+      event => {
+        pending.current.delete(fingerprint);
+        setDetail(event);
+      },
+    );
+
+    if (saved) {
+      // A new start time can move the event within the list.
+      void load();
+      setNotice('Event updated.');
+    }
+
+    return saved;
+  }
+
+  /** Call the open event off, reusing the same key on a retry. */
+  function cancelEvent() {
+    if (!detail || current.current || denied) return;
+    const { id } = detail;
+    const attempt = 'cancel/' + id;
+    const key = pending.current.get(attempt) ?? makeKey();
+
+    pending.current.set(attempt, key);
+
+    void run(
+      signal => api.cancel(id, key, signal),
+      event => {
+        pending.current.delete(attempt);
+        setDetail(event);
+        setItems(old => old.map(row => row.id === event.id ? event : row));
+        setNotice('Event cancelled.');
+      },
+      cancelEvent,
+    );
+  }
+
   /** Start an audio or video call for the open event. */
   function startCall(mode: CallMode, join: (id: string) => void) {
     if (!detail || current.current || denied) return;
@@ -363,6 +435,8 @@ export function useEvents({ groupId, session, origin, version, makeKey }: Option
     back,
     open,
     create,
+    update,
+    cancelEvent,
     answer,
     startCall,
     notifyEveryone,

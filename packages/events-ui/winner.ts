@@ -29,6 +29,27 @@ export function winnerDraft(poll: Poll, timeZone = deviceTimeZone()): WinnerDraf
   return { title: poll.question, place: winner.label, date: '', time: '', timeZone, reminder: '60' };
 }
 
+/** A formatter that reads an instant as wall-clock parts in one IANA zone. */
+function zoneFormatter(timeZone: string) {
+  return new Intl.DateTimeFormat('en-US', {
+    timeZone, calendar: 'gregory', numberingSystem: 'latn', hourCycle: 'h23',
+    year: 'numeric', month: '2-digit', day: '2-digit',
+    hour: '2-digit', minute: '2-digit', second: '2-digit', era: 'short',
+  });
+}
+
+/** The reverse of zonedStart: the date and time to show in a form for a saved instant. */
+export function zonedFields(startsAt: string, timeZone: string): { date: string; time: string } {
+  const parts = Object.fromEntries(
+    zoneFormatter(timeZone).formatToParts(new Date(startsAt)).map(part => [part.type, part.value]),
+  );
+
+  return {
+    date: `${parts.year.padStart(4, '0')}-${parts.month}-${parts.day}`,
+    time: `${parts.hour}:${parts.minute}`,
+  };
+}
+
 // Interpret the entered civil time in the selected IANA zone. A skipped clock
 // time has no matching instant. For a repeated time, use the earlier instant.
 export function zonedStart(date: string, time: string, timeZone: string): string {
@@ -50,11 +71,7 @@ export function zonedStart(date: string, time: string, timeZone: string): string
   let formatter: Intl.DateTimeFormat;
   try {
     if (!timeZone || timeZone.length > 80) throw invalid();
-    formatter = new Intl.DateTimeFormat('en-US', {
-      timeZone, calendar: 'gregory', numberingSystem: 'latn', hourCycle: 'h23',
-      year: 'numeric', month: '2-digit', day: '2-digit',
-      hour: '2-digit', minute: '2-digit', second: '2-digit', era: 'short',
-    });
+    formatter = zoneFormatter(timeZone);
   } catch {
     throw new Error('Enter a valid IANA timezone, such as Europe/London.');
   }
