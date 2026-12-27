@@ -304,6 +304,66 @@ describe.skipIf(!url)('expense policy HTTP with signed admin sessions', () => {
     ).toBe(200);
   });
 
+  it('serves history and restore only inside the admin scope', async () => {
+    const us = { type: 'region', id: 'US' };
+    const own = '?scopeType=region&scopeId=US';
+    const token = await tokens.issueAdmin(adminPerson, [
+      { domain: 'expenses', type: 'region', id: 'US' },
+    ]);
+    const history = async (query: string, credential?: string) => app.inject({
+      url: path + '/history' + query,
+      headers: {
+        authorization: 'Bearer ' + (credential ?? (await tokens.issueAdmin(adminPerson, grants))),
+      },
+    });
+    const restore = async (
+      scope: object,
+      expectedVersion: string,
+      credential = token,
+      key: string = randomUUID(),
+      headers = {},
+    ) => app.inject({
+      method: 'POST',
+      url: path + '/rollback',
+      headers: { authorization: 'Bearer ' + credential, 'idempotency-key': key, ...headers },
+      payload: { scope, version: 'v2', expectedVersion, reason: 'Undo' },
+    });
+
+    expect((await put(input(false, 'v1', us))).statusCode).toBe(200);
+    expect((await put(input(true, 'v2', us))).statusCode).toBe(200);
+
+    const page = await history(own, token);
+    expect(page.statusCode, page.body).toBe(200);
+    expect(page.headers['cache-control']).toBe('no-store');
+    expect(page.json().items.map((item: { version: number }) => item.version)).toEqual([3, 2]);
+    expect((await history(own + '&before=3', token)).json().items).toHaveLength(1);
+    expect((await history(own + '&before=0', token)).statusCode).toBe(400);
+    expect((await history(own + '&other=x', token)).statusCode).toBe(400);
+
+    for (const query of [
+      '?scopeType=global',
+      '?scopeType=region&scopeId=IN',
+      '?scopeType=organization&scopeId=' + org,
+    ]) {
+      expect((await history(query, token)).statusCode, query).toBe(403);
+    }
+
+    expect((await history(own, await tokens.issue(memberPerson))).statusCode).toBe(403);
+    expect((await restore(global, 'v1')).statusCode).toBe(403);
+    expect((await restore({ type: 'region', id: 'IN' }, 'v1')).statusCode).toBe(403);
+    expect((await restore(us, 'v2')).statusCode).toBe(409);
+    expect((await restore(us, 'v2', token, undefined, { 'if-match': '"v2"' })).statusCode).toBe(412);
+    expect((await restore(us, 'v3', token, 'short')).statusCode).toBe(400);
+
+    const key = randomUUID();
+    const restored = await restore(us, 'v3', token, key);
+    expect(restored.json()).toEqual({ scope: us, version: 'v4', values: { enabled: false } });
+    expect((await restore(us, 'v3', token, key)).json()).toEqual(restored.json());
+    expect((await member()).statusCode).toBe(403);
+    active = false;
+    expect((await restore(us, 'v3', token, key)).statusCode).toBe(401);
+  });
+
   it('atomically saves policy, private audit, receipt and safe event, with retry/version guards', async () => {
     const key = randomUUID();
     const body = input(false);
@@ -412,7 +472,6 @@ describe.skipIf(!url)('expense policy HTTP with signed admin sessions', () => {
         await page.getByRole('button', { name: 'Save policy', exact: true }).click();
         await page.getByText('Version v2', { exact: true }).waitFor();
         expect((await member()).statusCode).toBe(403);
-        expect(await page.getByRole('button', { name: 'Load policy history' }).count()).toBe(0);
         await page.getByRole('button', { name: 'Reload and discard edits', exact: true }).click();
         await page.getByText('Policy loaded.', { exact: true }).waitFor();
         await page.getByLabel('enabled', { exact: true }).check();
@@ -420,10 +479,19 @@ describe.skipIf(!url)('expense policy HTTP with signed admin sessions', () => {
         await page.getByRole('button', { name: 'Save policy', exact: true }).click();
         await page.getByText('Version v3', { exact: true }).waitFor();
         expect((await member()).statusCode).toBe(200);
+
+        // Bring back v2, which had expenses off, as a new version.
+        await page.getByRole('button', { name: 'Load policy history' }).click();
+        await page.getByText('Synthetic browser policy review').waitFor();
+        await page.getByLabel('Reason for change').fill('Synthetic browser restore');
+        await page.getByRole('button', { name: 'Restore version' }).last().click();
+        await page.getByText('Version v4', { exact: true }).waitFor();
+        expect(await page.getByLabel('enabled', { exact: true }).isChecked()).toBe(false);
+        expect((await member()).statusCode).toBe(403);
         await page.screenshot({ path: '.tmp/expense-policy-screen.png', fullPage: true });
         active = false;
         await page.getByRole('button', { name: 'Reload and discard edits', exact: true }).click();
-        await page.getByText('Version v3', { exact: true }).waitFor({ state: 'hidden' });
+        await page.getByText('Version v4', { exact: true }).waitFor({ state: 'hidden' });
         expect(errors).toEqual([]);
       } finally {
         await browser.close();
