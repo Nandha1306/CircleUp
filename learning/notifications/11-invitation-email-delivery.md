@@ -1,6 +1,6 @@
-﻿# 11. Group invitation email delivery
+ï»¿# 11. Group invitation email delivery
 
-[Previous](10-activity-notices.md) · [Index](README.md)
+[Previous](10-activity-notices.md) Â· [Index](README.md)
 
 ## Before and after
 
@@ -46,6 +46,15 @@ Accept and decline by invite id reuse the link route's answerInvite() function. 
 
 The defaults are 20 invitation emails per circle per rolling 24 hours and 5 per recipient across circles. Owners see queued, limit_reached or off in the UI. Local development captures demo-address mail in the local mailbox. Production delivery requires Brevo credentials, a valid sender and an HTTPS MEMBER_WEB_ORIGIN; configuring these values is a deployment step outside this branch's code completion.
 
+Delivery retries use a one-minute lease between worker claims and a growing
+five-second-per-attempt delay after each retry. A job gets at most three send
+attempts. A provider error marked `retryable: false` (such as a permanent 4xx)
+ends either an OTP or invitation job immediately; transient failures remain
+pending until the attempt limit is reached. The receipt table deduplicates
+CircleUp's processing of an event, but Brevo's custom correlation header is not
+verified as provider-enforced deduplication. A lost provider response can
+therefore still leave external email delivery uncertain.
+
 The standalone worker is available through pnpm notifications:invites, and its bundled entry is included in the Notifications image. The local app starts its own invitation stream loop and closes the gRPC client on shutdown.
 
 ## Verification
@@ -73,3 +82,29 @@ The local launcher defaults `GROUPS_INVITE_EMAILS` to `local` even if a Brevo
 key is present. Only synthetic `example.test` mailbox delivery is available
 by default. Real addresses require an explicit `GROUPS_INVITE_EMAILS=1` plus
 the existing Brevo sender configuration; no live runtime was changed here.
+
+
+## Prepare credentials without sending
+
+Follow the [private configuration procedure](../../services/notifications/README.md#invitation-email-worker).
+The new `pnpm notifications:invites:config` command uses the existing adapter's
+validation; it never calls `send()` or starts a worker:
+
+```ts
+const env = parseEnv(readFileSync(process.argv[2] ?? '.env.invitation-email.local', 'utf8'));
+createBrevoMailerFromEnv(env);
+const origin = webAddress(env.MEMBER_WEB_ORIGIN);
+```
+
+`parseEnv` turns the private file's `NAME=value` lines into an object, without
+changing `process.env` (the current process's environment settings). Passing that
+object explicitly prevents an inherited OTP credential from silently substituting
+for a missing invitation key. `createBrevoMailerFromEnv` constructs the adapter
+and checks required values; constructing an object does not send an email.
+`webAddress` extracts the public origin. The preparation command additionally
+requires HTTPS for deployment. It prints only fixed status text and missing
+variable names, never values or raw error messages.
+
+A successful offline result proves local syntax, not Brevo authentication,
+sender verification or delivery. Saving the file does not activate delivery.
+The demo's `.env.demo.local` must stay unchanged because it is also used by OTP.

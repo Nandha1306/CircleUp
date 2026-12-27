@@ -151,8 +151,8 @@ describe('Brevo transactional mailer adapter', () => {
     );
   });
 
-  it('makes permanent provider failures terminal for OTP only, preserving invitation retries', async () => {
-    const mail = { send: async () => { throw new BrevoDeliveryError(false, 400); } };
+  it('makes permanent provider failures terminal for OTP and invitation deliveries', async () => {
+    const permanentMail = { send: async () => { throw new BrevoDeliveryError(false, 400); } };
     const resolve = async () => ({
       recipient: 'p@example.test', subject: 'S', text: 'T', expiresAt: Date.now() + 60_000,
     });
@@ -160,8 +160,11 @@ describe('Brevo transactional mailer adapter', () => {
       event_id: 'event', kind: 'otp.requested', reference_id: 'reference', attempts: 1,
     };
 
-    await expect(deliver(base, resolve, mail)).resolves.toBe('failed');
-    await expect(deliver({ ...base, kind: 'invite.created' }, resolve, mail)).resolves.toBe('pending');
+    await expect(deliver(base, resolve, permanentMail)).resolves.toBe('failed');
+    await expect(deliver({ ...base, kind: 'invite.created' }, resolve, permanentMail)).resolves.toBe('failed');
+
+    const transientMail = { send: async () => { throw new BrevoDeliveryError(true, 503); } };
+    await expect(deliver({ ...base, kind: 'invite.created' }, resolve, transientMail)).resolves.toBe('pending');
   });
 
   it('marks BrevoDeliveryError(false) non-retryable and BrevoDeliveryError(true) retryable', () => {

@@ -786,4 +786,61 @@ fingerprint must be allowlisted in Groups via
 
 ## Invitation email worker
 
-Run pnpm notifications:invites as a separate worker. Configure DATABASE_URL, EVENTS_VALKEY_URL, GROUPS_MEMBERSHIP_ADDRESS, GROUPS_MEMBERSHIP_TLS_DIR and MEMBER_WEB_ORIGIN. Production delivery requires BREVO_API_KEY and BREVO_SENDER_EMAIL; keep these in the deployment secret store. Groups must explicitly set GROUPS_INVITE_EMAILS=1 and allowlist the worker certificate with GROUPS_INVITE_EMAIL_CLIENT_FINGERPRINTS. Without provider credentials, the worker stays idle. Local development captures demo-address email in the local mailbox.
+The existing `pnpm notifications:invites` command loads `.env.notifications.local`
+and `.env.events.local`. It starts delivery; it is **not** a configuration check.
+Do not run it merely to validate credentials.
+
+For credential preparation without changing any running environment, use
+`D:\cu-invites\.env.invitation-email.local` in the invitation worktree. This file is
+Git-ignored and is not loaded automatically by the demo or existing worker.
+Keep it restricted to the operator and SYSTEM, outside synced folders. Do not
+put invitation credentials in `.env.demo.local`: the local launcher also uses
+that file to enable Identity OTP delivery to real addresses.
+
+Enter these values locally in an editor, never in chat or a terminal command:
+
+| Variable | Purpose |
+|---|---|
+| `BREVO_API_KEY` | Brevo API key with transactional email send permission; not an SMTP key |
+| `BREVO_SENDER_EMAIL` | Existing sender verified in that Brevo account |
+| `BREVO_SENDER_NAME` | Optional display name, at most 100 characters, no control newlines |
+| `MEMBER_WEB_ORIGIN` | Approved HTTPS member-app origin, without a private invitation token |
+
+Run `pnpm notifications:invites:config` from this worktree after saving. It reads
+only this dedicated file, validates with the actual adapter, prints no values,
+and performs no HTTP, database, worker or send operation. An optional file path
+may be supplied after the command. READY means syntax only: provider credentials,
+sender verification, account credits and network permissions are not established
+by an offline check. Do not share the file or screenshots containing its values.
+
+The verified sender/account can be reused without changing Identity's process
+configuration. Prefer a separate invitation API key so revocation does not affect
+OTP. Separate keys do not isolate account quotas, limits, sender reputation or
+provider outages. Brevo documents [verified senders](https://developers.brevo.com/docs/getting-started-with-senders-and-domains)
+and [provider limits](https://developers.brevo.com/docs/api-limits). Coordinate rollout capacity with Identity's owner; do not rotate
+its key, modify its sender, or consume its pending jobs.
+
+Before any authorized deployment, configure the worker's `DATABASE_URL`
+(Notifications only), `EVENTS_VALKEY_URL`, `GROUPS_MEMBERSHIP_ADDRESS`,
+`GROUPS_MEMBERSHIP_TLS_DIR` (`ca.pem`, `cert.pem`, `key.pem`) and
+`MEMBER_WEB_ORIGIN`. Groups must enable `GROUPS_INVITE_EMAILS=1`, have its event
+producer/outbox running, and allowlist the worker certificate with
+`GROUPS_INVITE_EMAIL_CLIENT_FINGERPRINTS`. Apply existing service migrations in the
+approved target environment and upgrade legacy unfiltered delivery consumers.
+Do not migrate or restart the demo for this preparation.
+
+If later authorized to start the standalone worker, inject the dedicated
+invitation secret file **only into that worker**, alongside its Notifications
+and event configuration. The stock `pnpm notifications:invites` command does not
+load it. The equivalent Node launch can add `--env-file=.env.invitation-email.local`
+after the other env-file options. Keep credentials in the deployment secret store
+for hosting. No delivery activation or real email is authorized by saving a file.
+
+The invitation consumer reads only `groups.events`, uses its own consumer group
+and claims only invitation receipts. Identity's direct OTP sender is unchanged.
+Recipient addresses are resolved just in time through the allowlisted Groups RPC;
+expired/answered invitations and disabled circles are suppressed. Duplicate events
+and logical invitation IDs share a database receipt. Provider receipt is not
+exactly-once: `X-CircleUp-Delivery-Key` is a correlation header, and lost-response
+Brevo deduplication remains unverified. See [lesson 11](../../learning/notifications/11-invitation-email-delivery.md)
+for retry, binding and expiry details.

@@ -11,3 +11,47 @@ Static checks: root/mobile TypeScript PASS, ESLint PASS, contracts PASS (125 pat
 Blocked: Brevo credentials/verified sender and approved web origin, deployment mTLS allowlist and provider acceptance. Stable delivery keys/receipts prevent repeated database scheduling, but provider deduplication after a lost Brevo response is unverified; no exactly-once email claim. Upgrade legacy unfiltered delivery workers before enablement. No live runtime/stream/database migration was changed.
 
 Status: implemented locally, static checks verified; draft publication/review and mandatory CI are separate gates.
+
+
+## Brevo configuration preparation follow-up
+
+Resumed existing PR #147 from `9fb5fde` against release
+`c8feee25aad43b41646aad8dc5dfe6918c799699`; no duplicate implementation or PR.
+
+- Prepared a dedicated Git-ignored `.env.invitation-email.local` in the invitation
+  worktree, with inheritance removed and access restricted to the current Windows
+  operator and SYSTEM. The operator entered credentials locally. No value was
+  requested in chat, printed, copied into this record or staged. Existing demo,
+  Identity and worker configuration files were unchanged.
+- Added `pnpm notifications:invites:config`: it parses that file explicitly rather
+  than inheriting process environment values, calls the real adapter validation,
+  checks the HTTPS member origin and emits fixed status/missing names only. It
+  does not call send, fetch, a database, or a worker. The operator-authorized run
+  returned exit 0 and **Local invitation configuration syntax: READY**. This is
+  not a provider authentication or verified-sender assertion.
+- Static review confirmed Groups' allowlisted mTLS recipient resolution, verified
+  session-email binding on invitation responses, current open/unexpired/enabled
+  checks, delivery-time expiry checks, receipt uniqueness by event and logical
+  invitation, and an invitation-only consumer group/receipt claim. Identity direct
+  OTP delivery and its key remain unchanged. Shared Brevo account quotas and sender
+  reputation still require coordinated rollout; separate keys do not isolate them.
+- Confirmed retry defect: permanent Brevo errors had been terminal for OTP only.
+  Invitation deliveries now also stop on explicit `retryable: false`; network,
+  timeout, 429 and 5xx failures retain the bounded retry behavior. Updated the
+  existing regression to cover permanent invitation and transient failures.
+- Local `pnpm typecheck`, `pnpm lint` and `git diff --check` PASS. No local functional
+  tests, acceptance tests, APK builds, migrations or runtime restarts were run.
+  Mandatory hosted checks for this update are recorded on PR #147.
+
+Remaining gates: provider authentication/sender and sending-domain verification,
+account capacity and deployment permissions; approved target Notifications database,
+Valkey and Groups mTLS endpoint/certificate allowlist; deployment migration/worker
+coordination; explicit real-email authorization and later provider acceptance.
+The correlation header does not establish provider-enforced deduplication after
+an ambiguous timeout. No exactly-once external email claim is made.
+
+Latest release/task review found the other resumed features already published in
+#139-#148. They were not reimplemented. Firebase/native configuration, trusted link
+domain association, physical-device acceptance, phone verification/SMS decisions
+and service-owner/deployment approval remain dependencies. Parent notification
+locks and Teacher Tracking stay deferred. No production Arrival setting changed.

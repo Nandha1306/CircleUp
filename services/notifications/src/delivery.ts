@@ -115,10 +115,7 @@ export async function deliver(
     return 'sent';
   } catch (error) {
     // Provider errors can include credentials or message text. Never log or persist them.
-    if (
-      job.kind === 'otp.requested' && error && typeof error === 'object' &&
-      'retryable' in error && error.retryable === false
-    ) {
+    if (error && typeof error === 'object' && 'retryable' in error && error.retryable === false) {
       return 'failed';
     }
     return job.attempts >= 3 ? 'failed' : 'pending';
