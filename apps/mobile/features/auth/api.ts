@@ -1,6 +1,10 @@
 // Transport types follow docs v2/openapi.json. Tokens stay in the controller's
 // memory; neither this adapter nor the UI writes them to device storage or logs.
 import type { InboxItem } from '../../../../packages/notifications/inbox';
+import {
+  checkPreferences,
+  type NotificationPreferences,
+} from '../../../../packages/notifications/preferences';
 
 export interface Profile {
   displayName: string;
@@ -41,6 +45,11 @@ export interface MobileInboxApi extends MobileApi {
     cursor?: string,
   ): Promise<{ items: InboxItem[]; nextCursor?: string }>;
   markRead(accessToken: string, id: string): Promise<void>;
+  preferences(accessToken: string): Promise<NotificationPreferences>;
+  savePreferences(
+    accessToken: string,
+    preferences: NotificationPreferences,
+  ): Promise<NotificationPreferences>;
 }
 
 /** An error with a safe message that can be shown to the member. */
@@ -195,6 +204,19 @@ export function createMobileApi(
       );
     } finally {
       clearTimeout(timer);
+    }
+  }
+
+  /** Refuse an incomplete settings answer before a screen can show or save it. */
+  function settings(value: unknown): NotificationPreferences {
+    try {
+      return checkPreferences(value);
+    } catch {
+      throw new ApiError(
+        503,
+        'INVALID_RESPONSE',
+        'The service returned unreadable settings. Please try again.',
+      );
     }
   }
 
@@ -355,6 +377,19 @@ export function createMobileApi(
       if (!uuid.test(id)) throw new ApiError(400, 'INVALID_IDENTIFIER', 'Invalid notification.');
       await request(`/notifications/${id}/read`, 'PUT', undefined, accessToken);
     },
+
+    /** Load the member's notification settings. */
+    async preferences(accessToken) {
+      return settings(await request('/notifications/preferences', 'GET', undefined, accessToken));
+    },
+
+    /** Replace the member's notification settings with a complete set. */
+    async savePreferences(accessToken, preferences) {
+      return settings(
+        await request('/notifications/preferences', 'PUT', preferences, accessToken),
+      );
+    },
+
     async logout(accessToken) {
       await request('/auth/session', 'DELETE', undefined, accessToken);
     },

@@ -715,18 +715,12 @@ describe.skipIf(process.env.RELEASE_MEMBER_TEST !== '1')('release member integra
       await page.getByText('No unread notifications on loaded pages.', { exact: true }).waitFor();
       await page.getByRole('button', { name: 'Unread only', exact: true }).click();
       await page.getByRole('heading', { name: 'Browser circle update', exact: true }).waitFor();
-      await page.getByRole('button', { name: 'Set preferences', exact: true }).click();
+      expect(await page.locator('select[name=email]').inputValue()).toBe('off');
+      expect(await page.locator('select[name=push]').inputValue()).toBe('on');
       await page.locator('select[name=email]').selectOption('on');
       await page.locator('select[name=push]').selectOption('off');
-      const confirmation = page.getByLabel('Replace all previous settings', { exact: true });
-      await confirmation.check();
-      await page.getByRole('button', { name: 'Save preferences', exact: true }).click();
-
-      await page
-        .getByText('Preferences saved. Delivery depends on provider availability.', { exact: true })
-        .waitFor();
-
-      expect(await confirmation.isChecked()).toBe(false);
+      await page.getByRole('button', { name: 'Save settings', exact: true }).click();
+      await page.getByText('Settings saved.', { exact: true }).waitFor();
 
       const preferences = await notificationPool.query(
         'SELECT email_enabled,push_enabled FROM notification_preferences WHERE user_id=$1',

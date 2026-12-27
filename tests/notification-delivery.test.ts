@@ -74,6 +74,23 @@ it('returns stored preferences and sanitizes failures',async () => {
   expect(response.body).not.toContain('secret');
 });
 
+it('reads only the signed-in member\'s preferences, with sender defaults and no caching',async () => {
+  const saved = {email:true,push:false,mutedGroupIds:[id]};
+  query.mockResolvedValueOnce({rows:[saved]}).mockResolvedValueOnce({rows:[]}).mockRejectedValueOnce(Error('secret'));
+  const own = await app.inject(prefs + '?userId=' + id);
+  expect(own.json()).toEqual(saved);
+  expect(own.headers['cache-control']).toBe('no-store');
+  expect(query).toHaveBeenCalledWith(expect.stringContaining('user_id = $1'),[user]);
+  expect((await app.inject(prefs)).json()).toEqual({email:false,push:true,mutedGroupIds:[]});
+  const failed = await app.inject(prefs);
+  expect(failed.statusCode).toBe(503);
+  expect(failed.body).not.toContain('secret');
+  query.mockClear();
+  vi.stubEnv('CIRCLEUP_LOCAL','0');
+  expect((await app.inject(prefs)).statusCode).toBe(401);
+  expect(query).not.toHaveBeenCalled();
+});
+
 it('replaces mobile credentials on web registration and handles owner conflict',async () => {
   query.mockResolvedValueOnce({rowCount:1}).mockResolvedValueOnce({rowCount:0});
   const payload = {platform:'web',webPush:{endpoint:'https://fcm.googleapis.com/fcm/send/a',p256dh:'key',auth:'auth'}};

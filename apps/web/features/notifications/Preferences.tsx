@@ -1,18 +1,30 @@
 import { useState } from 'react';
 import { api, feedback } from '../../../../packages/browser/api';
-
-type Group = { id: string; name: string };
-
+import {
+  settingsText,
+  type PreferenceCircle,
+  type PreferencesApi,
+} from '../../../../packages/notifications/preferences';
+import { usePreferences } from '../../../../packages/notifications/usePreferences';
 import { startBrowserPush, stopBrowserPush } from './browserPush';
 
-/** Form that replaces the member's email, push and muted-circle settings, and registers this browser. */
+// Outside the component, so the hook sees the same object on every draw.
+const preferencesApi: PreferencesApi = {
+  read: () => api('/notifications/preferences'),
+  save: preferences => api('/notifications/preferences', 'PUT', preferences),
+  circles: cursor =>
+    api<{ items: PreferenceCircle[]; nextCursor?: string }>(
+      '/groups' + (cursor ? '?cursor=' + encodeURIComponent(cursor) : ''),
+    ),
+};
+
+/** Form for the member's email, browser notice and muted-circle settings, plus this browser's own switch. */
 export function Preferences() {
-  const [groups, setGroups] = useState<Group[]>();
-  const [confirmed, confirm] = useState(false);
+  const form = usePreferences(preferencesApi, feedback);
   const [busy, setBusy] = useState(false);
   const [message, setMessage] = useState('');
 
-  /** Run one save action, showing its result or error and blocking other buttons meanwhile. */
+  /** Run one browser action, showing its result or error and blocking the other button meanwhile. */
   async function run(action: () => Promise<string>) {
     setBusy(true);
     setMessage('');
@@ -27,76 +39,50 @@ export function Preferences() {
   }
 
   return <article>
-    <h2>Delivery preferences</h2>
-    <p>
-      Saving replaces your email, push and muted circle settings. Current settings cannot be retrieved.
-      Unchecked circles will be unmuted.
-    </p>
-    {!groups ? <button
-      disabled={busy}
-      onClick={() =>
-        run(async () => {
-          const page = await api<{ items: Group[]; nextCursor?: string }>('/groups');
-
-          if (page.nextCursor) {
-            return 'Some circles are missing. Saving is disabled to protect your mute list.';
-          }
-
-          setGroups(page.items);
-
-          return '';
-        })
-      }
-    >
-      Set preferences
-    </button> : <form
-      onChange={() => setMessage('')}
+    <h2>Notification settings</h2>
+    {form.settings && <form
       onSubmit={event => {
         event.preventDefault();
-        const data = new FormData(event.currentTarget);
-
-        confirm(false);
-
-        void run(async () => {
-          await api('/notifications/preferences', 'PUT', {
-            email: data.get('email') === 'on',
-            push: data.get('push') === 'on',
-            mutedGroupIds: data.getAll('muted'),
-          });
-
-          return 'Preferences saved. Delivery depends on provider availability.';
-        });
+        void form.save();
       }}
     >
-      <fieldset disabled={busy}>
-        {['Email', 'Push'].map(channel => <label key={channel}>
-          {channel}
-          <select required name={channel.toLowerCase()} defaultValue="">
-            <option value="" disabled>
-              Choose
-            </option>
-            <option value="on">On</option>
-            <option value="off">Off</option>
-          </select>
-        </label>)}
+      <fieldset disabled={form.busy}>
+        {([['email', 'Email'], ['push', 'Browser notices']] as const).map(([channel, label]) => <div
+          key={channel}
+        >
+          <label>
+            {label}
+            <select
+              name={channel}
+              value={form.settings!.preferences[channel] ? 'on' : 'off'}
+              onChange={event => form.setChannel(channel, event.target.value === 'on')}
+            >
+              <option value="on">On</option>
+              <option value="off">Off</option>
+            </select>
+          </label>
+          <p>{settingsText[channel]}</p>
+        </div>)}
         <h3>Mute circles</h3>
-        {!groups.length && <p>No circles available.</p>}
-        {groups.map(group => <label key={group.id}>
-          <input type="checkbox" name="muted" value={group.id} />
-          {group.name}
-        </label>)}
-        <label>
+        <p>{settingsText.mute}</p>
+        {!form.settings.circles.length && <p>No circles available.</p>}
+        {form.settings.circles.map(circle => <label key={circle.id}>
           <input
-            checked={confirmed}
-            onChange={event => confirm(event.target.checked)}
-            required
             type="checkbox"
+            name="muted"
+            checked={form.settings!.preferences.mutedGroupIds.includes(circle.id)}
+            onChange={event => form.setCircleMuted(circle.id, event.target.checked)}
           />
-          Replace all previous settings
-        </label>
-        <button>Save preferences</button>
+          {circle.name}
+        </label>)}
+        {form.unlisted && <p>{form.unlisted}</p>}
+        <button>Save settings</button>
       </fieldset>
     </form>}
+    <p role="status">
+      {form.busy ? form.settings ? 'Saving…' : 'Loading your settings…' : form.message}
+    </p>
+    {!form.settings && !form.busy && <button onClick={() => void form.load()}>Try again</button>}
     <p role="status">{message}</p>
     <button
       disabled={busy}

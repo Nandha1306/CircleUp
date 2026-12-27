@@ -8386,6 +8386,44 @@
       }
     },
     "/notifications/preferences": {
+      "get": {
+        "operationId": "getNotificationPreferences",
+        "summary": "Read my notification preferences",
+        "tags": [
+          "Notifications"
+        ],
+        "x-upstream-port": 8107,
+        "x-use-cases": [
+          "UC-09"
+        ],
+        "description": "Returns only the signed-in member's preferences. A member who never saved any gets the values used for sending: email off, push on and nothing muted. Responses are no-store.",
+        "responses": {
+          "200": {
+            "description": "Own notification preferences; Cache-Control: no-store",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Prefs"
+                },
+                "example": {
+                  "email": false,
+                  "push": true,
+                  "mutedGroupIds": []
+                }
+              }
+            }
+          },
+          "401": {
+            "$ref": "#/components/responses/Error401"
+          },
+          "429": {
+            "$ref": "#/components/responses/Error429"
+          },
+          "503": {
+            "$ref": "#/components/responses/Error503"
+          }
+        }
+      },
       "put": {
         "operationId": "updateNotificationPreferences",
         "summary": "Update notification preferences",
