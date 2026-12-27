@@ -1,6 +1,6 @@
 # 02. Recommended places, regions and organizations
 
-Previous: [Reports and the audit log](01-reports.md) · [Index](README.md)
+Previous: [Reports and the audit log](01-reports.md) · [Index](README.md) · Next: [The dashboard](03-dashboard.md)
 
 Admins keep three shared lists. Members see one of them: places to choose while creating an event.
 

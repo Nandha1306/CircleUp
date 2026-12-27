@@ -4,7 +4,19 @@ import type pg from 'pg';
 import { permits, PublicAdminVerifier, type AdminActor } from '../../../packages/member-auth/admin.js';
 import { adminFor } from '../../../packages/member-auth/requests.js';
 import { uuid } from '../../../packages/member-auth/server.js';
+import { totalsView, type Totals } from '../../../packages/member-auth/totals.js';
 import { getPool } from './db.js';
+
+// The list, moderation and the totals must agree on what each status means.
+// Needs a query over groups g joined to active memberships m, grouped by g.id.
+const GROUP_STATUS = `CASE
+    WHEN g.is_disabled THEN 'disabled'
+    WHEN COUNT(m.user_id) >= (
+      SELECT (settings->>'groupMin')::int
+      FROM group_effective_policy(g.region, g.organization_id::text)
+    ) THEN 'active'
+    ELSE 'forming'
+  END`;
 
 export interface AdminGroupItem {
   id: string;
@@ -115,14 +127,7 @@ export async function listAdminGroups(
       g.id,
       g.name,
       g.currency,
-      CASE
-        WHEN g.is_disabled THEN 'disabled'
-        WHEN COUNT(m.user_id) >= (
-          SELECT (settings->>'groupMin')::int
-          FROM group_effective_policy(g.region, g.organization_id::text)
-        ) THEN 'active'
-        ELSE 'forming'
-      END AS status,
+      ${GROUP_STATUS} AS status,
       COALESCE(
         MAX(CASE WHEN m.role = 'owner' THEN m.user_id::text END),
         '00000000-0000-0000-0000-000000000000'
@@ -158,6 +163,33 @@ export async function listAdminGroups(
       ? { nextCursor: encodeCursor({ createdAt: last.createdAt, id: last.id }) }
       : {}),
   };
+}
+
+/** Count groups by status within the admin's `groups.read` grants. */
+export async function adminGroupTotals(pool: pg.Pool, actor: AdminActor): Promise<Totals> {
+  const scope = readRegionsForGrant(actor, 'groups.read');
+  if (!scope.global && scope.regions.length === 0) {
+    throw new AdminGroupError(403, 'ADMIN_REQUIRED', 'Missing groups.read permission');
+  }
+
+  const { rows } = await pool.query<{ status: AdminGroupItem['status']; count: number }>(
+    `SELECT status, COUNT(*)::int AS count
+     FROM (
+       SELECT ${GROUP_STATUS} AS status
+       FROM groups g
+       LEFT JOIN memberships m ON m.group_id = g.id AND m.status = 'active'
+       WHERE $1::boolean OR UPPER(g.region) = ANY($2::text[])
+       GROUP BY g.id
+     ) statuses
+     GROUP BY status`,
+    [scope.global, scope.regions],
+  );
+
+  // SQL returns no row for a status that no group has, so start each one at 0.
+  const counts = { forming: 0, active: 0, disabled: 0 };
+  for (const row of rows) counts[row.status] = row.count;
+
+  return totalsView(scope, counts);
 }
 
 /** Disable or restore a group transactionally with audit logging and idempotency. */
@@ -255,14 +287,7 @@ export async function moderateAdminGroup(
         g.id,
         g.name,
         g.currency,
-        CASE
-          WHEN g.is_disabled THEN 'disabled'
-          WHEN COUNT(m.user_id) >= (
-            SELECT (settings->>'groupMin')::int
-            FROM group_effective_policy(g.region, g.organization_id::text)
-          ) THEN 'active'
-          ELSE 'forming'
-        END AS status,
+        ${GROUP_STATUS} AS status,
         COALESCE(
           MAX(CASE WHEN m.role = 'owner' THEN m.user_id::text END),
           '00000000-0000-0000-0000-000000000000'
@@ -349,7 +374,7 @@ function sendAdminError(reply: FastifyReply, error: unknown) {
   throw error;
 }
 
-/** Register `/v1/admin/groups` and `/v1/admin/groups/:groupId/moderation` routes. */
+/** Register the admin group list, totals and moderation routes. */
 export function registerAdminGroupRoutes(
   app: FastifyInstance,
   deps: {
@@ -377,6 +402,24 @@ export function registerAdminGroupRoutes(
           limit,
         });
         return reply.code(200).send(page);
+      } catch (error) {
+        return sendAdminError(reply, error);
+      }
+    },
+  );
+
+  app.get(
+    '/v1/admin/totals/groups',
+    {
+      onRequest: async (_request, reply) => {
+        reply.header('Cache-Control', 'no-store');
+      },
+    },
+    async (request, reply) => {
+      try {
+        const actor = await authenticateAdmin(request, deps.verifier);
+
+        return await adminGroupTotals(deps.pool ?? getPool(), actor);
       } catch (error) {
         return sendAdminError(reply, error);
       }

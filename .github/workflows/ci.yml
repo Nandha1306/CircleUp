@@ -125,7 +125,7 @@ jobs:
       - run: npm install -g pnpm@10.28.2
       - run: pnpm install --frozen-lockfile
       - name: Verify registration, sessions, HTTPS cookies and private eligibility
-        run: pnpm exec vitest run tests/identity-registration-db.test.ts tests/identity-sessions-db.test.ts tests/identity-policies-db.test.ts tests/identity-guardians-db.test.ts tests/identity-teachers-db.test.ts
+        run: pnpm exec vitest run tests/identity-registration-db.test.ts tests/identity-sessions-db.test.ts tests/identity-policies-db.test.ts tests/identity-guardians-db.test.ts tests/identity-teachers-db.test.ts tests/admin-totals-identity-db.test.ts
       - name: Admin user management
         run: pnpm exec vitest run tests/admin-users-db.test.ts --maxWorkers=1
   event-delivery:
@@ -174,7 +174,7 @@ jobs:
       - name: Prove call lifecycle, caps and sweeper rules on PostgreSQL
         env:
           CALLS_TEST_URL: postgres://event_test:local-events-only@127.0.0.1:5432/circleup_calls
-        run: pnpm exec vitest run tests/calls-db.test.ts tests/calls-control-db.test.ts tests/calls-policy-history-db.test.ts --maxWorkers=1
+        run: pnpm exec vitest run tests/calls-db.test.ts tests/calls-control-db.test.ts tests/calls-policy-history-db.test.ts tests/admin-totals-calls-db.test.ts --maxWorkers=1
       - name: Prove expense outbox delivery and restart recovery
         env:
           EXPENSES_TEST_URL: postgres://event_test:local-events-only@127.0.0.1:5432/circleup_expenses
@@ -219,6 +219,8 @@ jobs:
           ADMIN_TEST_URL: postgres://event_test:local-events-only@127.0.0.1:5432/circleup_admin
           ADMIN_TEST_VALKEY_URL: redis://127.0.0.1:6379/7
         run: pnpm exec vitest run tests/admin-reports-db.test.ts tests/admin-photos-db.test.ts --maxWorkers=1
+      - name: Circle totals for the admin dashboard
+        run: pnpm exec vitest run tests/admin-totals-groups-db.test.ts --maxWorkers=1
       - name: Browser push
         env:
           CU059_TEST_URL: postgres://event_test:local-events-only@127.0.0.1:5432/circleup_inbox

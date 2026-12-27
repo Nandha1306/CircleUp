@@ -19,6 +19,7 @@ Deployment order: apply migration 003, give every reader of `media.events` the n
 ## Start
 
 Apply the files in `migrations` in order before starting. The local app does this by itself.
+`GET /v1/admin/totals/reports` returns the number of open reports for the admin dashboard.
 An admin needs the global `reports`, `places` or `organizations` permission in Identity's grants file.
 
 [Learning guide](../../learning/services/admin/README.md)

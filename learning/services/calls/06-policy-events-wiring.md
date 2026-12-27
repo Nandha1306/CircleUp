@@ -154,6 +154,11 @@ global history and for every other region. A version from another scope is a 404
 Limit: the starting values (`v1`) are not a change, so they have no entry. To go
 back to them, read the "before" values of the oldest entry and save them.
 
+### Totals for the dashboard
+
+The `calls` permission also opens `GET /v1/admin/totals/calls`: calls started since
+00:00 UTC and calls active now. See [the dashboard lesson](../admin/03-dashboard.md).
+
 ## Events and the outbox
 
 ```ts
