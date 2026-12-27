@@ -21,6 +21,7 @@ type Props = {
 
 // Retain form drafts across tabs, but unmount member Groups, Albums, Family and Classes
 // when leaving, so polling and protected requests stop and each visit loads fresh data.
+// The admin Dashboard also unmounts, even with retainGroups: old totals must not stay on screen.
 export function Workspace({ pages, actions, retainGroups, initial, labels }: Props) {
   const names = Object.keys(pages);
   const [active, select] = useState(initial && names.includes(initial) ? initial : names[0]);
@@ -48,7 +49,10 @@ export function Workspace({ pages, actions, retainGroups, initial, labels }: Pro
       {actions}
     </nav>
     {names.map(name => {
-      if (!retainGroups && ['Groups', 'Location', 'Albums', 'Family', 'Classes'].includes(name) && active !== name) {
+      const unmounts = name === 'Dashboard' ||
+        !retainGroups && ['Groups', 'Location', 'Albums', 'Family', 'Classes'].includes(name);
+
+      if (unmounts && active !== name) {
         return null;
       }
 

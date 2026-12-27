@@ -114,11 +114,24 @@ useEffect(() => {
 }, []);
 ```
 
-React runs an *effect* after the card appears. The empty list `[]` means "only the first time". `void` says that we do not wait for the result here; `load` handles its own errors.
+React runs an *effect* after the card appears. The empty list `[]` means "only once each time the card is put on the page". `void` says that we do not wait for the result here; `load` handles its own errors.
+
+Most admin pages stay in memory while hidden, so a half-written form is not lost. Then a hidden Dashboard would never load again: suspend somebody under Users, come back, and the old number would still be there. So [Workspace.tsx](../../../packages/browser/Workspace.tsx) removes this one page when you leave it:
+
+```tsx
+const unmounts = name === 'Dashboard' ||
+  !retainGroups && ['Groups', 'Location', 'Albums', 'Family', 'Classes'].includes(name);
+
+if (unmounts && active !== name) {
+  return null;
+}
+```
+
+Returning `null` shows nothing, and React forgets the cards and their numbers. Opening Dashboard again creates new cards, so the effect runs again and asks for fresh numbers.
 
 If Calls is stopped, only its card says "This service is not available right now." and offers **Try again**. If the permission is missing, only that card says so. Waiting for all four with one `Promise.all` would lose three good answers because of one bad one.
 
-`Cache-Control: no-store` on every answer, also on refusals, tells browsers and proxies not to keep a copy. "Loaded at 10:15:03" is the clock of the admin's own computer. The numbers do not refresh by themselves.
+`Cache-Control: no-store` on every answer, also on refusals, tells browsers and proxies not to keep a copy. "Loaded at 10:15:03" is the clock of the admin's own computer. The numbers load again on every visit, but not while you stay on the page; use **Refresh** for that.
 
 ## Limits
 
@@ -133,7 +146,7 @@ If Calls is stopped, only its card says "This service is not available right now
 
 | Test | Needs |
 | --- | --- |
-| `tests/admin-dashboard-ui.test.ts` | nothing |
+| `tests/admin-dashboard-ui.test.ts`, `tests/workspace.test.ts` | nothing |
 | `tests/admin-totals-identity-db.test.ts` | `IDENTITY_DB_TEST=1`, `IDENTITY_DATABASE_URL` |
 | `tests/admin-totals-groups-db.test.ts` | `GROUPS_TEST_URL` |
 | `tests/admin-totals-calls-db.test.ts` | `CALLS_TEST_URL` |
