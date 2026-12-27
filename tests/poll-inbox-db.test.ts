@@ -57,6 +57,49 @@ describe.skipIf(!process.env.CU059_TEST_URL)('Poll closure inbox PostgreSQL', ()
     expect(counts.reduce<number>((sum, count) => sum + (count ?? 0), 0)).toBe(3);
     expect((await getPool().query('SELECT 1 FROM notifications WHERE poll_id=$1', [event.data.pollId])).rowCount).toBe(3);
   });
+  it('skips members who muted this circle and never backfills them on redelivery', async () => {
+    const event = envelope(null);
+    const muted = randomUUID();
+    const mutedElsewhere = randomUUID();
+    const noPreferences = randomUUID();
+    const audience = async () => [muted, mutedElsewhere, noPreferences];
+
+    await getPool().query(
+      `INSERT INTO notification_preferences(user_id,muted_group_ids)
+       VALUES ($1,ARRAY[$2::uuid]),($3,ARRAY[$4::uuid])`,
+      [muted, event.data.groupId, mutedElsewhere, randomUUID()],
+    );
+
+    expect(await receivePollClosed(event, audience)).toBe(2);
+
+    // Unmuting later must not turn a redelivery into a late notice.
+    await getPool().query('DELETE FROM notification_preferences WHERE user_id=$1', [muted]);
+    expect(await receivePollClosed(event, audience)).toBe(0);
+    expect(await receivePollClosed({ ...event, id: randomUUID() }, audience)).toBe(0);
+
+    const rows = await getPool().query(
+      'SELECT user_id FROM notifications WHERE poll_id=$1',
+      [event.data.pollId],
+    );
+    expect(rows.rows.map(row => row.user_id).sort()).toEqual([mutedElsewhere, noPreferences].sort());
+  });
+  it('records the closure even when every recipient muted the circle', async () => {
+    const event = envelope(null);
+    const muted = randomUUID();
+
+    await getPool().query(
+      'INSERT INTO notification_preferences(user_id,muted_group_ids) VALUES ($1,ARRAY[$2::uuid])',
+      [muted, event.data.groupId],
+    );
+
+    expect(await receivePollClosed(event, async () => [muted])).toBe(0);
+
+    const receipts = await getPool().query(
+      'SELECT 1 FROM poll_closure_receipts WHERE envelope_id=$1',
+      [event.id],
+    );
+    expect(receipts.rowCount).toBe(1);
+  });
   it('retries membership outages without persisting a receipt', async () => {
     const event = envelope();
     await expect(receivePollClosed(event, async () => { throw Error('Dependency unavailable'); })).rejects.toThrow();

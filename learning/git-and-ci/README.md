@@ -48,6 +48,33 @@ The required event-delivery job starts PostgreSQL 16 and Valkey 8.1, creates a s
 
 The integration suite starts actual child processes, terminates them at database/ACK boundaries and restarts delivery with the same event UUID. An existing unique receipt proves the transactional effect already committed. Read [the shared guide](../shared/01-durable-events.md) and [producer walkthrough](../services/identity/12-outbox-code-and-logic.md) to follow the implementation. Workflow YAML and gate configuration are checked locally; hosted execution still requires a push/PR run.
 
+## Database tests that `pnpm check` skips
+
+Many database tests start with `describe.skipIf(...)`. If their environment
+variable is missing, Vitest reports them as skipped and the job stays green. A
+green `pnpm check` therefore says nothing about them; a workflow step must set the
+variable and name the file.
+
+| Job in [ci.yml](../../.github/workflows/ci.yml) | Step | Test files |
+| --- | --- | --- |
+| `checks` | Media PostgreSQL acceptance | `media-folder-client-db` |
+| `identity-db` | Admin user management | `admin-users-db` |
+| `event-delivery` | Poll voting, closing and live feed | `polls`, `polls-feed-integration` |
+| `event-delivery` | Announcement and closed-poll inbox | `announcement-inbox`, `poll-inbox-db` |
+| `event-delivery` | Account deletion across services | `account-deletion-db` |
+| `event-delivery` | Member export across services | `member-export-db` |
+| `event-delivery` | Admin circle management | `admin-groups-db` |
+| `event-delivery` | Arrival inbox insert rules | `arrival-inbox-readiness` |
+| `event-delivery` | Arrival validity check over mTLS | `location-arrival-validity-readiness` |
+
+The `event-delivery` steps above each create their own database, so rows from one
+cannot change another. `admin-users-db` reuses `circleup_identity` and
+`media-folder-client-db` reuses `circleup_media`; each runs after the other tests
+in its job that use that database.
+
+When you add a test with `skipIf`, add its step in the same change. Then open the
+step's log and check that it says **passed**, not **skipped**.
+
 ## NA-A04 ticket/socket acceptance
 
 The required event-delivery job now also supplies REALTIME_TEST=1, REALTIME_LOCAL_FIXTURE=1 and a separate disposable ticket-store database index. It executes both realtime suites after event delivery acceptance. The tests use real Valkey, PostgreSQL, HTTP/WebSocket connections and a local gRPC membership fixture; this proves ticket reuse and outsider subscription denial, not deployed Groups TLS. Ordinary checks intentionally skip this suite without the flag. The Realtime Docker image includes the shared private proto because its RPC adapter loads it at runtime. Temporary files/checkouts are excluded from the image inputs. See [the socket lesson](../services/realtime/04-socket-and-membership-code-and-logic.md) for the actual code and lifecycle.

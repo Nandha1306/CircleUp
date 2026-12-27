@@ -12,8 +12,9 @@ open the exact circle and poll from either the web or mobile inbox.
 
 | Before | After |
 | --- | --- |
-| `poll.closed` updated live views only | A dedicated consumer also writes one inbox row per current active member |
-| Manual closer exclusion was unimplemented | `closedBy` is excluded when present; automatic closure (`closedBy: null`) notifies all members |
+| `poll.closed` updated live views only | A dedicated consumer also writes one inbox row per current active member who has not muted the circle |
+| Manual closer exclusion was unimplemented | `closedBy` is excluded when present; automatic closure (`closedBy: null`) has no closer to exclude |
+| Members who muted the circle still got a closed-poll row | The insert skips them, as announcements and activity notices do |
 | Forming circles returned no RPC recipients | The approved `include_forming: true` flag returns active members of non-disabled forming circles |
 | Notifications had only `groupId` | Poll notifications include `pollId` and an **Open poll** button |
 | Forming-circle members could not read closed poll results | Active members may read closed poll results only, while create and vote stay blocked |
@@ -55,7 +56,9 @@ const result = await db.query(`WITH receipt AS (
   INSERT INTO notifications(user_id,kind,title,group_id,poll_id)
   SELECT a.user_id,'poll.closed',$6,r.group_id,$7
   FROM receipt r CROSS JOIN audience a
-  WHERE ($8::uuid IS NULL OR a.user_id <> $8::uuid)`,
+  LEFT JOIN notification_preferences p ON p.user_id=a.user_id
+  WHERE ($8::uuid IS NULL OR a.user_id <> $8::uuid)
+    AND NOT COALESCE(r.group_id=ANY(p.muted_group_ids),false)`,
   [event.id, groupId, pollId, closedAt, members, title, pollId, closedBy]);
 ```
 
@@ -63,6 +66,35 @@ Using a Common Table Expression (`WITH receipt AS (...)`) makes the receipt and
 all recipient inserts atomic. If two workers race, only one `INSERT ... ON
 CONFLICT DO NOTHING RETURNING` produces a row, so the loser inserts zero
 notifications. No email or push jobs are created.
+
+### Skip members who muted the circle
+
+Groups decides who is a current member. Muting is a Notifications setting, so it
+is checked here, in the same SQL statement:
+
+- `LEFT JOIN` keeps every member, even one who never saved preferences. For that
+  member `p.muted_group_ids` is `NULL`.
+- `r.group_id=ANY(p.muted_group_ids)` asks whether this circle is in the
+  member's muted list. Comparing with `NULL` gives `NULL`, not `false`.
+- `COALESCE(..., false)` turns that `NULL` into `false`, meaning "not muted".
+  `NOT` then keeps the member.
+
+Example: Ana muted this circle, Ben muted a different one and Cam has no saved
+preferences. An automatic closure inserts rows for Ben and Cam only.
+
+The receipt is saved even if everyone muted the circle. If Ana unmutes later, a
+redelivery finds the receipt and adds nothing, so she never gets a late notice.
+Rows written before this rule existed are not removed.
+
+[poll-inbox-db.test.ts](../../tests/poll-inbox-db.test.ts) checks these cases on
+PostgreSQL. Set `CU059_TEST_URL` to a disposable database, then run:
+
+```bash
+pnpm exec vitest run tests/poll-inbox-db.test.ts
+```
+
+Without that variable the tests are skipped, not passed. The CI step
+**Announcement and closed-poll inbox** sets it.
 
 ## Authenticated member lookup and standalone worker
 
