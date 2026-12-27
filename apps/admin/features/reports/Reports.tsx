@@ -111,7 +111,7 @@ export function Reports() {
     }
   }
 
-  /** Remove the reported photo; its open reports then close by themselves. */
+  /** Remove the reported photo. Its open reports then close, unless the photo was already deleted. */
   async function removePhoto() {
     if (!removal) return;
     setBusy(true);
@@ -126,7 +126,11 @@ export function Reports() {
       );
       setRemoval(undefined);
       setShown(undefined);
-      setMessage('Photo removed. Its open reports close by themselves in a moment. Press Refresh to check.');
+      // The answer is the same when a member deleted the photo first, and then no report closes.
+      setMessage(
+        'The photo is gone. Press Refresh in a moment. If this report is still open, ' +
+          'the photo was already deleted, so resolve the report yourself.',
+      );
     } catch (error) {
       if (error instanceof HttpError && error.status === 404) {
         setRemoval(undefined);
