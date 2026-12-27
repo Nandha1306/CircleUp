@@ -86,6 +86,112 @@ Existing Groups ownership, email, age and parent checks remain authoritative.
    plugin. No APK was rebuilt here. A trusted HTTPS web domain and Android
    assetlinks signing association are still needed for ordinary HTTPS App Links.
 
+## Preparing Firebase and HTTPS links
+
+The Android client config and server credentials are two different files.
+The client file tells the Android build which Firebase app belongs to the
+installed Android package. It is bundled into native client resources and is not
+a server private key, but this repository still keeps the downloaded file uncommitted. The server file lets the Notifications worker call
+FCM HTTP v1. Both must point to the same approved Firebase project.
+
+### Firebase preparation
+
+The checked-in [Expo config](../../apps/mobile/app.json) currently names
+`com.anonymous.circleup`. That is the local test package recorded in
+[Mobile setup](../mobile/08-android-device-build.md); it is not an approved
+Play Store app ID. The generated Gradle files inspected for the repository and
+the existing local APK both use that same namespace and application ID. The
+APK is only evidence of the current test identity, not of this feature or push
+delivery. The app owner must choose the permanent Android package before a
+store release.
+
+Ask the Firebase project owner to select an **existing approved project**.
+Do not create a project for this setup. In Firebase Console, select that project, open the gear icon, then **Project
+settings > General > Your apps**. Reuse an existing matching Android app if one
+is registered; otherwise choose **Add app > Android** and enter the exact
+approved package name. Firebase cannot rename a registered Android package.
+For local testing, the inspected ID is `com.anonymous.circleup`; do not invent
+a different ID or treat it as the approved future store identity. Download
+`google-services.json` from the matching Android app's settings. The file contains public client setup
+values such as `project_info.project_id`, `project_number`,
+`client[].client_info.android_client_info.package_name`, and
+`mobilesdk_app_id`; it is not the server credential.
+
+Under **Project settings > Cloud Messaging**, confirm Firebase Cloud Messaging
+API (HTTP v1) is enabled; the API management link opens the selected project's
+Google Cloud API page. Do not enable the retired legacy sender path.
+In Google Cloud **IAM & Admin > Service Accounts**, an authorized owner should provision a dedicated service account with the
+`roles/firebasecloudmessaging.admin` role. Do not grant broad Editor or Owner
+roles. If organization policy allows a JSON key, the server file contains
+`project_id`, `client_email`, and `private_key`. To obtain the approved file,
+the owner opens that service account's **Keys > Add key > Create new key > JSON**.
+Save the downloaded file privately; never paste its contents into chat.
+Keep that JSON only on the
+Notifications server. If policy forbids downloadable keys, stop at that gate:
+the current sender expects a JSON key, and managed identity needs a separately
+approved implementation.
+
+The client file is read by `apps/mobile/app.config.ts` from
+`CIRCLEUP_FIREBASE_ANDROID_CONFIG` as `android.googleServicesFile`. The
+server reads `FIREBASE_SERVICE_ACCOUNT_FILE`. Current code sends directly to
+FCM HTTP v1 using the server account; it does not use Expo Push Service. This
+path needs no EAS project ID or credential upload, Firebase Auth, Firestore,
+legacy server key, APNs credential or VAPID key. The sender reads its project ID from the server JSON, not a separate
+`FIREBASE_PROJECT_ID` variable; match it to the client file's `project_info.project_id`.
+The client's project number is `project_info.project_number` (the FCM sender ID),
+and its Firebase app ID is `client[].client_info.mobilesdk_app_id`. Neither is
+the Android package name. The ignore rules cover
+`.tmp/`, `.env*`, `google-services.json` and Firebase admin SDK JSON files.
+
+For a later approved local build, the build owner can set the client config
+path in that build process only, for example:
+`$env:CIRCLEUP_FIREBASE_ANDROID_CONFIG = "D:\cu-phone-push\.tmp\firebase\google-services.json"`.
+The server credential belongs at
+`.tmp/firebase/fcm-service-account.json`, with Windows access limited to the
+operator account and SYSTEM. Do not put either file in source control, mobile
+assets, an `EXPO_PUBLIC_*` variable, chat, or an unapproved upload. This direct sender does not need the server key
+uploaded to Expo/EAS. Keep
+`PHONE_PUSH_ENABLED` unset or `0` during preparation. The
+`pnpm notifications:phone-push` command does not load env files itself; the
+later authorized worker process must receive `DATABASE_URL`,
+`FIREBASE_SERVICE_ACCOUNT_FILE`, and `PHONE_PUSH_ENABLED=1` explicitly.
+No service is started by these preparation steps.
+
+Android-restricted Firebase API keys may also need the approved package name
+and SHA-1 signing certificate. For a test install, use the certificate that
+signs the approved test app. For a Play release, use the **Play App Signing
+certificate**, not the upload certificate. A native build and device test are
+separate owner-approved steps.
+
+Read the [Firebase Android setup guide](https://firebase.google.com/docs/android/setup),
+[FCM HTTP v1 guide](https://firebase.google.com/docs/cloud-messaging/send/v1-api)
+and [Expo custom native push guide](https://docs.expo.dev/push-notifications/sending-notifications-custom/)
+before the project owner provisions anything.
+
+### HTTPS Android App Links
+
+The implemented parser currently accepts `circleup://join#TOKEN`. The app
+does not yet declare an HTTPS Android intent filter, and no production hostname
+has been approved. Do not guess a domain or change the parser until the owner
+chooses the exact HTTPS origin.
+
+For the approved host, serve
+`https://HOST/.well-known/assetlinks.json` with HTTP 200, JSON content type,
+and no redirect. Its Android statement must use the approved package name and
+the SHA-256 signing certificate fingerprints for the app that should open the
+link. A test host may use its approved test signing certificate; do not add a
+debug certificate to a production host without approval. Then add an
+`autoVerify` VIEW/DEFAULT/BROWSABLE intent filter for the exact HTTPS host and
+`/join` path, and update the parser to accept only that exact approved origin
+and path. Keep the invitation token in the URL fragment and preserve the
+existing signed-in preview and explicit accept flow. The association file by
+itself does not make Android route a link to the app.
+
+The domain can host the association file on any suitable HTTPS web server;
+Firebase Hosting is not required. See Android's
+[Digital Asset Links setup](https://developer.android.com/training/app-links/configure-assetlinks)
+and Expo's [Android App Links guide](https://docs.expo.dev/linking/android-app-links/).
+
 Mandatory type/lint/contracts checks are recorded in the PR. Added parser and
 generic-payload tests are left for mandatory CI; extra local tests and physical
 acceptance were skipped at the user's request. No delivery, phone sound, GPS,
@@ -101,5 +207,6 @@ deletion fixture that reused one Android token for two users. Logout now retains
 its immediate local clearing behavior and supplies the departing token only to
 cleanup. The account-deletion fixture now uses distinct synthetic device tokens,
 matching the new token-ownership constraint. The original deletion assertion is
-unchanged. These failures are corrected for the next required CI run; no local
-acceptance suite or APK build was repeated.
+unchanged. Both corrections passed hosted CI on `b7077bd` (run `52080441898`). No local
+acceptance suite or APK build was repeated. This follow-up changes documentation
+only; `git diff --check` passed, and no code tests needed repeating.
