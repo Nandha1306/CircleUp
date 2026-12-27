@@ -118,7 +118,7 @@ is missing, and part 3 says what.
 | Calls | US-036 to 039 | Group and one-to-one, voice and video, ringing, decline, mute, leave, reconnect | Partly (phone ringing) |
 | Events | US-040 to 044 | Create, reply, reminders, notify everyone, call the group, recommended places | Partly (edit, cancel) |
 | Polls | US-045 to 047 | Create, vote, close, make an event from the winner | Built |
-| Notifications | US-048 | Inbox, browser notices, choices for what to receive on the web and phone | Partly |
+| Notifications | US-048 | Inbox, browser notices, choices for what to receive on the web | Partly |
 | Report and block | US-049 | Report a circle, a person or a photo, block and unblock | Built |
 | Admin site | US-050 to 058 | Sign-in with a second code, rules, users, circles, reports, teachers, places, regions, organizations, call limits, history | Partly |
 
@@ -146,8 +146,8 @@ The proposed steps for each one are in the [build plan](after-demo-build-plan.md
 | Invitation emails (CU-140) | You can copy the invite link and send it yourself | CircleUp does not send the email | Pavi |
 | Phone number invites (CU-140) | The server can store an invite for a phone number | Nobody can verify a phone number, so the invited person cannot be matched. Real SMS costs money | Pavi |
 | Open an invite in the phone app (CU-124) | Paste the link into the app | Tapping the link does not open the app | Niviya |
-| Notices for expenses and photos (CU-076) | Built in [#132](https://github.com/Nandha1306/CircleUp/pull/132) | Merge it. When hosting is set up, also start its new worker | Niviya |
-| Notification choices (CU-077) | A member can change them on the web | A screen on phones, and a parent lock for teens | Niviya |
+| Start the new notices worker (CU-076) | It runs in the app on our computers | When hosting is set up, also start `activity-worker` there | Ishwarya |
+| Notification choices (CU-077) | A member can see and change them on the web and on the phone | A check on a real phone, and a parent lock for teens. First decide which settings a parent may lock | Niviya |
 | Circles in an organization (US-056) | An admin can name organizations and give them rules | No screen to put a circle in an organization, and no student list in the admin site | Niviya |
 | Admin dashboard (CU-091) | The history of admin actions | A page with totals, such as users, circles and open reports | Niviya |
 | Rule history (CU-087) | History and undo for sign-in, circle, location and photo rules | The same for expense, event and call rules | Niviya |
