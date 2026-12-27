@@ -14,6 +14,7 @@ import { startErasure } from '../../../packages/member-auth/erasure.js';
 import { eraseMember } from './erasure.js';
 import {
   listNotifications,
+  readPrefs,
   type NotificationCursor,
 } from './repositories/notification.repository.js';
 
@@ -119,6 +120,37 @@ export function register(app: FastifyInstance) {
       return reply.code(200).send(await memberExport(getPool(), userId));
     } catch {
       request.log.error('Failed to export notifications');
+
+      return problem(503, 'Notifications temporarily unavailable');
+    }
+  });
+
+  // The settings form shows these values first, because saving replaces all of them.
+  app.get('/v1/notifications/preferences', async (request, reply) => {
+    reply.header('Cache-Control', 'no-store');
+
+    const problem = (status: number, title: string) =>
+      reply
+        .code(status)
+        .type('application/problem+json')
+        .send({
+          type: `urn:circleup:error:${status}`,
+          title,
+          status,
+          code: `HTTP_${status}`,
+          requestId: request.id,
+        });
+
+    const userId = await authenticate(request);
+
+    if (!userId) {
+      return problem(401, 'Authentication required');
+    }
+
+    try {
+      return await readPrefs(userId);
+    } catch {
+      request.log.error('Failed to read notification preferences');
 
       return problem(503, 'Notifications temporarily unavailable');
     }
