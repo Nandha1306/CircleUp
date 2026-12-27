@@ -42,7 +42,7 @@ Scope order: organization, then region, then global. "Admin page" is the [policy
 | Arrival | Fix at most 60 s old, accuracy 50 m or better, distance plus accuracy within 100 m | Location | [arrival-alert](../services/location/src/arrival-alert.ts) |
 | Ringing / absent from call | 60 seconds / 30 seconds | Calls | [calls](../services/calls/src/calls.ts) |
 | Event announcements | 5 per circle per minute | Events | [repository](../services/events/src/repository.ts) |
-| Edit or cancel an event | Organizer or circle owner; cancelling is final | Events | [repository](../services/events/src/repository.ts) |
+| Edit or cancel an event | Organizer or circle owner; cancelling is final; at most one edit notice per event per minute | Events | [repository](../services/events/src/repository.ts) |
 | Close a poll early | Creator or circle owner; results are final | Events | [poll-closing](../services/events/src/poll-closing.ts) |
 | Expense edit or delete | Creator or circle owner; locked after a later settlement | Expenses | [repository](../services/expenses/src/repository.ts) |
 | Settlement | Counts only after the receiver confirms | Expenses | [settlements](../services/expenses/src/settlements.ts) |

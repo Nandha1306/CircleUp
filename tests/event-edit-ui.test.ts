@@ -215,6 +215,22 @@ describe('editing and cancelling on the shared events screen', () => {
     expect(screen().editing).toBe(false);
   });
 
+  it("explains when this device does not know the event's time zone", async () => {
+    const { server, screen, settle, open } = setup({
+      ...saved, details: { ...saved.details, timeZone: 'Mars/Base' },
+    });
+    const ui = await open();
+
+    expect(() => ui.editEvent()).not.toThrow();
+    expect(screen()).toMatchObject({ editing: false, editingSaved: false });
+    expect(screen().validation).toContain('cannot show the time zone Mars/Base');
+    expect(server.sent).toEqual([]);
+
+    // The message belongs to this event and goes away with it.
+    screen().back();
+    expect((await settle()).validation).toBe('');
+  });
+
   it('does nothing for a member who may not manage the event', async () => {
     const { screen, open } = setup({ ...saved, canManage: false });
     const ui = await open();

@@ -5957,7 +5957,7 @@
       "put": {
         "operationId": "updateEvent",
         "summary": "Edit an event",
-        "description": "Only the organizer or a circle owner may edit; others get EVENT_MANAGER_REQUIRED (403). Send every field and the version you loaded. An older version returns VERSION_CONFLICT (409) and a cancelled event returns EVENT_CANCELLED (409). FEATURE_DISABLED (403) while new events are turned off. Answers are kept. Changing the time or reminders replaces reminders that were not sent yet. Retry the same request with the same idempotency key.",
+        "description": "Only the organizer or a circle owner may edit; others get EVENT_MANAGER_REQUIRED (403). Send every field and the version you loaded. An older version returns VERSION_CONFLICT (409) and a cancelled event returns EVENT_CANCELLED (409). FEATURE_DISABLED (403) while new events are turned off. Answers are kept. Changing the time or reminders replaces reminders that were not sent yet; a new time also repeats a sent reminder if its new moment is still ahead. Other members get at most one update notice per event per minute. Retry the same request with the same idempotency key.",
         "tags": [
           "Events"
         ],
