@@ -1,7 +1,8 @@
 import { useEffect, useState } from 'react';
 import type { MemberSessionAccess } from '../member-ui/session';
-import { buildInput, defaultReminderMinutes, type EventItem } from './api';
+import { buildInput, defaultReminderMinutes, type EventItem, type EventUpdate } from './api';
 import { useEvents } from './useEvents';
+import { deviceTimeZone, zonedFields } from './winner';
 
 /** What the web and mobile events screens receive from the group page. */
 export type EventProps = {
@@ -22,6 +23,36 @@ export const reminderChoices = [
   { minutes: 0, label: 'At start' },
 ] as const;
 const empty = { title: '', place: '', date: '', time: '' };
+
+/** The usual reminder choices, plus any other offset the edited event already has. */
+export function reminderOptions(saved: number[] = []) {
+  const known: number[] = reminderChoices.map(option => option.minutes);
+  const extra = [...new Set(saved)].filter(minutes => !known.includes(minutes));
+
+  return [
+    ...reminderChoices,
+    ...extra.map(minutes => ({ minutes, label: `${minutes} minutes before` })),
+  ].sort((a, b) => b.minutes - a.minutes);
+}
+
+/** Fill the form from a saved event, showing the time in the event's own zone. */
+export function eventDraft({ details }: EventItem) {
+  return {
+    title: details.title,
+    place: details.place,
+    ...zonedFields(details.startsAt, details.timeZone),
+  };
+}
+
+/** Turn the edited form into a request. An untouched date and time keep the exact saved start. */
+export function editInput(event: EventItem, draft: typeof empty, reminderMinutes: number[]): EventUpdate {
+  const { startsAt, timeZone } = event.details;
+  const before = zonedFields(startsAt, timeZone);
+  const input = buildInput({ ...draft, reminderMinutes, timeZone });
+  const sameTime = draft.date === before.date && draft.time === before.time;
+
+  return { ...input, startsAt: sameTime ? startsAt : input.startsAt, version: event.version };
+}
 
 /** Toggle an offset; removing the final choice deliberately leaves no reminders. */
 export function toggleReminderSelection(selected: number[], minutes: number): number[] {
@@ -49,25 +80,49 @@ export function counts(event: EventItem) {
 }
 
 // The draft stays on this keyed screen. Switching circle or session discards it.
-/** Screen state shared by web and mobile: the events data plus the new-event form. */
+/** Screen state shared by web and mobile: the events data plus the form for new and edited events. */
 export function useEventScreen(props: EventProps, makeKey: () => string) {
   const events = useEvents({ ...props, makeKey });
   const [editing, setEditing] = useState(false);
+  // The event as it was when Edit was pressed. A background refresh must not change its version.
+  const [target, setTarget] = useState<EventItem>();
   const [draft, setDraft] = useState(empty);
   const [reminderMinutes, setReminderMinutes] = useState<number[]>([...defaultReminderMinutes]);
   const [validation, setValidation] = useState('');
   const [confirmingNotify, setConfirmingNotify] = useState(false);
+  const [confirmingCancel, setConfirmingCancel] = useState(false);
 
   // A confirmation belongs to one event, so opening another event cancels it.
-  useEffect(() => setConfirmingNotify(false), [events.detail?.id]);
+  useEffect(() => {
+    setConfirmingNotify(false);
+    setConfirmingCancel(false);
+  }, [events.detail?.id]);
 
-  /** Open or close the new-event form with an empty draft. */
+  /** Open the new-event form, or close whichever form is open. */
   function edit(open: boolean) {
-    if (events.error) events.back();
+    // After a refused edit, show the event as it is now instead of the old copy.
+    if (events.error && target) events.open(target.id);
+    else if (events.error) events.back();
+
+    setTarget(undefined);
     setDraft(empty);
     setReminderMinutes([...defaultReminderMinutes]);
     setValidation('');
     setEditing(open);
+  }
+
+  /** Open the same form filled with the open event. */
+  function editEvent() {
+    const event = events.detail;
+    if (!event || !event.canManage || event.cancelledAt || events.busy) return;
+
+    setTarget(event);
+    setDraft(eventDraft(event));
+    setReminderMinutes([...(event.details.reminderMinutes ?? [])]);
+    setValidation('');
+    setConfirmingNotify(false);
+    setConfirmingCancel(false);
+    setEditing(true);
   }
 
   /** Update one form field and clear the old validation message. */
@@ -81,14 +136,17 @@ export function useEventScreen(props: EventProps, makeKey: () => string) {
     setReminderMinutes(previous => toggleReminderSelection(previous, minutes));
   }
 
-  /** Validate the draft and create the event; the form closes only if the save worked. */
+  /** Validate the draft and save it; the form closes only if the save worked. */
   async function submit() {
     if (events.busy) return;
 
     try {
-      const input = buildInput({ ...draft, reminderMinutes });
+      const saved = target
+        ? await events.update(target.id, editInput(target, draft, reminderMinutes))
+        : await events.create(buildInput({ ...draft, reminderMinutes }));
 
-      if (await events.create(input)) {
+      if (saved) {
+        setTarget(undefined);
         setDraft(empty);
         setReminderMinutes([...defaultReminderMinutes]);
         setEditing(false);
@@ -101,6 +159,23 @@ export function useEventScreen(props: EventProps, makeKey: () => string) {
   /** Ask for confirmation before notifying the circle. */
   function requestNotify() {
     if (!events.busy && !events.denied && events.detail) setConfirmingNotify(true);
+  }
+
+  /** Ask for confirmation before calling the event off. */
+  function requestCancel() {
+    if (!events.busy && events.detail?.canManage) setConfirmingCancel(true);
+  }
+
+  /** Close the confirmation and leave the event as it is. */
+  function keepEvent() {
+    if (!events.busy) setConfirmingCancel(false);
+  }
+
+  /** Cancel the event after the confirmation. */
+  function confirmCancel() {
+    if (!confirmingCancel || events.busy) return;
+    setConfirmingCancel(false);
+    events.cancelEvent();
   }
 
   /** Close the confirmation without sending anything. */
@@ -119,6 +194,10 @@ export function useEventScreen(props: EventProps, makeKey: () => string) {
     ...events,
     editing,
     edit,
+    editEvent,
+    editingSaved: Boolean(target),
+    formTimeZone: target?.details.timeZone ?? deviceTimeZone(),
+    reminderOptions: reminderOptions(target?.details.reminderMinutes),
     draft,
     reminderMinutes,
     toggleReminder,
@@ -129,5 +208,9 @@ export function useEventScreen(props: EventProps, makeKey: () => string) {
     requestNotify,
     cancelNotify,
     confirmNotify,
+    confirmingCancel,
+    requestCancel,
+    keepEvent,
+    confirmCancel,
   };
 }

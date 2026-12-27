@@ -1,5 +1,6 @@
 import type { MemberSessionAccess } from '../member-ui/session';
 import type { CallMode } from '../calls-ui/model';
+import { zonedStart } from './winner';
 
 export type EventCall = { callId: string; expiresAt: string };
 export type EventAnnouncement = { action: 'notify' };
@@ -18,6 +19,12 @@ export interface EventItem {
     reminderMinutes?: number[];
     sourcePollId?: string;
   };
+  /** Rises with every change; an edit must name the version it started from. */
+  version: number;
+  /** Set once the event was cancelled. */
+  cancelledAt?: string;
+  /** The server's answer to "may this member edit or cancel it?". */
+  canManage: boolean;
   rsvpCounts: Record<Choice, number>;
 }
 
@@ -32,14 +39,31 @@ export interface EventInput {
   sourcePollId?: string;
 }
 
-/** Check the event form and turn its local date and time into one exact UTC instant. */
-export function buildInput({ title, place, date, time, reminderMinutes = [...defaultReminderMinutes] }: {
+/** The full set of details an edit saves, with the version it was made from. */
+export type EventUpdate = Omit<EventInput, 'sourcePollId'> & {
+  reminderMinutes: number[];
+  version: number;
+};
+
+/**
+ * Check the event form and turn its date and time into one exact UTC instant.
+ * A new event uses the device's time zone; an edit passes the event's own `timeZone`.
+ */
+export function buildInput({
+  title,
+  place,
+  date,
+  time,
+  reminderMinutes = [...defaultReminderMinutes],
+  timeZone,
+}: {
   title: string;
   place: string;
   date: string;
   time: string;
   reminderMinutes?: number[];
-}): EventInput {
+  timeZone?: string;
+}): EventInput & { reminderMinutes: number[] } {
   // PostgreSQL text cannot store the \0 character, so it is refused here.
   if (!title.trim() || title.length > 120 || title.includes('\0')) {
     throw new Error('Enter an event title (up to 120 characters).');
@@ -47,6 +71,16 @@ export function buildInput({ title, place, date, time, reminderMinutes = [...def
 
   if (!place.trim() || place.length > 200 || place.includes('\0')) {
     throw new Error('Enter a place (up to 200 characters).');
+  }
+
+  if (timeZone) {
+    return {
+      title: title.trim(),
+      place: place.trim(),
+      startsAt: zonedStart(date, time, timeZone),
+      timeZone,
+      reminderMinutes: [...reminderMinutes],
+    };
   }
 
   if (!/^\d{4}-\d{2}-\d{2}$/.test(date) || !/^\d{2}:\d{2}$/.test(time)) {
@@ -209,6 +243,14 @@ export function createEventApi({ origin, groupId, session, fetch: send }: {
     /** Create an event; the same key makes a retry safe. */
     create: (input: EventInput, key: string, signal?: AbortSignal) =>
       request<EventItem>('', 'POST', input, key, signal),
+
+    /** Replace an event's details; the same key makes a retry safe. */
+    update: (id: string, input: EventUpdate, key: string, signal?: AbortSignal) =>
+      request<EventItem>(`/${encodeURIComponent(id)}`, 'PUT', input, key, signal),
+
+    /** Call an event off; the same key makes a retry safe. */
+    cancel: (id: string, key: string, signal?: AbortSignal) =>
+      request<EventItem>(`/${encodeURIComponent(id)}/cancel`, 'POST', undefined, key, signal),
 
     /** Save or replace this member's answer. */
     answer: (id: string, choice: Choice, signal?: AbortSignal) =>

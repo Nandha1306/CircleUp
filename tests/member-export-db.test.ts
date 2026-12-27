@@ -499,10 +499,18 @@ describe.skipIf(!testUrl)('member export across all eight service databases', ()
         [pollA, userA, optA],
       );
 
+      // Ana, as circle owner, cancels Ben's event; Ben cancels one that Ana created.
+      await db.query('UPDATE events SET cancelled_at=now(),cancelled_by=$2 WHERE id=$1', [eventB, userA]);
+      await db.query('UPDATE events SET cancelled_at=now(),cancelled_by=$2 WHERE id=$1', [eventA, userB]);
+
       const exported = await exportEvents(db, userA);
 
       expect(exported.eventsCreated).toHaveLength(1);
       expect(exported.eventsCreated[0].title).toBe('Ana picnic');
+      expect(exported.eventsCreated[0].cancelledAt).toBeTruthy();
+      expect(exported.eventsCancelled).toEqual([
+        { id: eventB, circleId: groupA, title: 'Ben brunch', cancelledAt: expect.any(String) },
+      ]);
       expect(exported.replies).toHaveLength(1);
       expect(exported.replies[0]).toMatchObject({ eventId: eventB, eventTitle: 'Ben brunch', choice: 'yes' });
       expect(exported.pollsCreated).toHaveLength(1);
@@ -512,6 +520,7 @@ describe.skipIf(!testUrl)('member export across all eight service databases', ()
 
       expect(await exportEvents(db, emptyUser)).toEqual({
         eventsCreated: [],
+        eventsCancelled: [],
         replies: [],
         pollsCreated: [],
         votes: [],

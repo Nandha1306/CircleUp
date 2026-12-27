@@ -1,8 +1,27 @@
 import { randomUUID } from 'node:crypto';
 import { readFileSync } from 'node:fs';
-import { afterAll, beforeAll, describe, expect, it } from 'vitest';
-import { receiveAnnouncement, receiveReminder } from '../services/notifications/src/announcements.js';
+import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
+import {
+  AnnouncementConsumer,
+  receiveAnnouncement,
+  receiveEventChange,
+  receiveReminder,
+} from '../services/notifications/src/announcements.js';
 import { closePool, getPool } from '../services/notifications/src/db.js';
+
+// The consumer test supplies stream entries itself, so it needs no Valkey server.
+const stream = vi.hoisted(() => ({ entries: [] as { id: string; body: string }[], acked: [] as string[] }));
+
+vi.mock('../packages/events/stream.js', () => ({
+  EventStream: class {
+    async ready() {}
+    async group() {}
+    async recover() { return { cursor: '0-0', entries: [] }; }
+    async read() { return stream.entries.filter(entry => !stream.acked.includes(entry.id)); }
+    async ack(id: string) { stream.acked.push(id); }
+    close() {}
+  },
+}));
 
 describe.skipIf(!process.env.CU059_TEST_URL)('announcement inbox PostgreSQL', () => {
   const schema = 'cu059_' + randomUUID().replaceAll('-', '');
@@ -45,9 +64,11 @@ describe.skipIf(!process.env.CU059_TEST_URL)('announcement inbox PostgreSQL', ()
   it.each([
     ['announcement', receiveAnnouncement, 'event.announce_requested'],
     ['reminder', receiveReminder, 'event.reminder_due'],
+    ['edit', receiveEventChange, 'event.updated'],
+    ['cancellation', receiveEventChange, 'event.cancelled'],
   ] as const)('%s rolls back failed delivery and gates concurrent retries and duplicate occurrences', async (_label, receive, type) => {
     const groupId = randomUUID();
-    const excluded = type === 'event.announce_requested' ? [randomUUID()] : [];
+    const excluded = type === 'event.reminder_due' ? [] : [randomUUID()];
     const event = {
       id: randomUUID(), source: 'events', type, version: 1,
       subject: excluded[0] ?? groupId, requestId: randomUUID(), occurredAt: new Date().toISOString(),
@@ -103,5 +124,48 @@ describe.skipIf(!process.env.CU059_TEST_URL)('announcement inbox PostgreSQL', ()
     expect(concurrentResults.sort()).toEqual([0, 1]);
     expect((await db.query('SELECT count(*)::int AS count FROM notifications WHERE group_id=$1 AND kind=$2',
       [groupId, 'event.reminder_due'])).rows[0].count).toBe(2);
+  });
+
+  it.each([
+    ['event.updated', 'Group event updated'],
+    ['event.cancelled', 'Group event cancelled'],
+  ])('delivers %s from the stream as one inbox row, asking Groups on behalf of the actor', async (type, title) => {
+    const groupId = randomUUID();
+    const actor = randomUUID();
+    const user = randomUUID();
+    const event = {
+      id: randomUUID(), source: 'events', type, version: 1,
+      subject: actor, requestId: randomUUID(), occurredAt: new Date().toISOString(),
+      data: { groupId, eventId: randomUUID(), occurrenceId: randomUUID() },
+    };
+    stream.entries = [{ id: type, body: JSON.stringify(event) }];
+
+    // Groups leaves out blocked people itself, once it knows who caused the notice.
+    let groupsDown = true;
+    const currentMembers = vi.fn(async () => {
+      if (groupsDown) throw Error('Groups unavailable');
+      return [actor, user];
+    });
+    const consumer = new AnnouncementConsumer('redis://unused', currentMembers, async () => false);
+
+    await expect(consumer.tick()).rejects.toThrow('pending retry');
+    expect(stream.acked).not.toContain(type);
+
+    groupsDown = false;
+    await consumer.tick();
+    expect(stream.acked).toContain(type);
+    expect(currentMembers).toHaveBeenCalledWith(groupId, actor);
+
+    const saved = await getPool().query('SELECT user_id,title,kind FROM notifications WHERE group_id=$1', [groupId]);
+    expect(saved.rows).toEqual([{ user_id: user, title, kind: type }]);
+  });
+
+  it('refuses a change notice that carries the event title', async () => {
+    const groupId = randomUUID();
+    await expect(receiveEventChange({
+      id: randomUUID(), source: 'events', type: 'event.updated', version: 1,
+      subject: randomUUID(), requestId: randomUUID(), occurredAt: new Date().toISOString(),
+      data: { groupId, eventId: randomUUID(), occurrenceId: randomUUID(), title: 'Secret party' },
+    }, async () => [randomUUID()])).rejects.toThrow('Invalid event notification');
   });
 });

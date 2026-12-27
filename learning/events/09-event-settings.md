@@ -1,6 +1,6 @@
 # 09. Turning events on and off
 
-[Events index](README.md)
+[Events index](README.md) / Next [Edit or cancel an event](10-edit-cancel.md)
 
 An admin can stop new events and announcements for everybody, for one region, or for one organization.
 
@@ -9,7 +9,7 @@ An admin can stop new events and announcements for everybody, for one region, or
 | Before | Now |
 | --- | --- |
 | The switch existed only as a database row | The admin app has an **Events** page |
-| Off stopped announcements only | Off also stops new events |
+| Off stopped announcements only | Off also stops new events and [edits](10-edit-cancel.md); cancelling still works |
 | Any refusal looked like "you lost access" and closed the page | The page stays and says that events are turned off |
 
 Reading events, answering them and reminders for existing events keep working. A switch-off should not surprise people who already made plans.

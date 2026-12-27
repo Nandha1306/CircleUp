@@ -19,6 +19,7 @@ const event = {
   id: eventId,
   organizerId: actor.userId,
   details: { title: 'Picnic', place: 'Park', startsAt: '2027-01-16T06:30:00Z', timeZone: 'Asia/Kolkata' },
+  version: 1,
   rsvpCounts: { yes: 0, no: 0, maybe: 0 },
 } satisfies Event;
 
@@ -78,6 +79,16 @@ describe('Events event-call route', () => {
     getEvent.mockRejectedValue(new Error('not_found'));
 
     expect((await inject()).statusCode).toBe(404);
+    expect(calls.start).not.toHaveBeenCalled();
+  });
+
+  it('refuses to start a call for a cancelled event', async () => {
+    getEvent.mockResolvedValue({ ...event, version: 2, cancelledAt: '2027-01-15T00:00:00.000Z' });
+
+    const response = await inject();
+
+    expect(response.statusCode).toBe(409);
+    expect(response.json().code).toBe('EVENT_CANCELLED');
     expect(calls.start).not.toHaveBeenCalled();
   });
 

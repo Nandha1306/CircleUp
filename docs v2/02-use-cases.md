@@ -26,7 +26,7 @@ Caller starts the group room and rings members. Calls applies local cap, availab
 
 ## UC-07 Events
 
-Create time/place, RSVP yes/no/maybe and claim durable reminders. Delivery retries deduplicate per occurrence and recipient. An event call invokes StartEventCall with an idempotency key. Event creation can succeed while a later call request fails visibly.
+Create time/place, RSVP yes/no/maybe and claim durable reminders. Delivery retries deduplicate per occurrence and recipient. An event call invokes StartEventCall with an idempotency key. Event creation can succeed while a later call request fails visibly. The organizer or circle owner can edit an event or cancel it. A stale edit is refused, answers are kept, unsent reminders follow the new time, and other members get one inbox notice.
 
 ## UC-08 Administration
 

@@ -11,6 +11,16 @@ type Announcement = {
   data: { groupId: string; eventId: string; occurrenceId: string };
 };
 
+// Fixed inbox titles: the event's own title never leaves the Events service.
+const titles = {
+  'event.announce_requested': 'Group event announcement',
+  'event.reminder_due': 'Group event reminder',
+  'event.updated': 'Group event updated',
+  'event.cancelled': 'Group event cancelled',
+} as const;
+
+type EventNoticeType = keyof typeof titles;
+
 type CurrentMembers = (groupId: string, causedBy?: string) => Promise<string[]>;
 
 export async function receiveAnnouncement(value: unknown, currentMembers: CurrentMembers) {
@@ -21,10 +31,21 @@ export async function receiveReminder(value: unknown, currentMembers: CurrentMem
   return receiveEventNotification(value, currentMembers, 'event.reminder_due');
 }
 
+/** Tell the other current members that somebody edited or cancelled an event. */
+export async function receiveEventChange(value: unknown, currentMembers: CurrentMembers) {
+  const cancelled = (value as Announcement | null)?.type === 'event.cancelled';
+
+  return receiveEventNotification(
+    value,
+    currentMembers,
+    cancelled ? 'event.cancelled' : 'event.updated',
+  );
+}
+
 async function receiveEventNotification(
   value: unknown,
   currentMembers: CurrentMembers,
-  type: 'event.announce_requested' | 'event.reminder_due',
+  type: EventNoticeType,
 ) {
   const event = value as Announcement;
   if (!validate(value) || event.source !== 'events' || event.type !== type) {
@@ -49,11 +70,9 @@ async function receiveEventNotification(
     );
     return 0;
   }
-  // An announcement comes from one person; a scheduled reminder comes from nobody.
-  const members = await currentMembers(
-    groupId,
-    type === 'event.announce_requested' ? event.subject : undefined,
-  );
+  // Announcements and changes come from one person; a scheduled reminder comes from nobody.
+  const sender = type === 'event.reminder_due' ? undefined : event.subject;
+  const members = await currentMembers(groupId, sender);
   // The unique receipt arbitrates concurrent workers. PostgreSQL rolls it back
   // with every inbox row if even one insert fails.
   const result = await db.query(`
@@ -66,8 +85,7 @@ async function receiveEventNotification(
     FROM receipt r CROSS JOIN audience a
     LEFT JOIN notification_preferences p ON p.user_id=a.user_id
     WHERE ($6::uuid IS NULL OR a.user_id <> $6::uuid) AND NOT COALESCE(r.group_id=ANY(p.muted_group_ids),false)`,
-    [...ids, members, type === 'event.reminder_due' ? null : event.subject, type,
-      type === 'event.reminder_due' ? 'Group event reminder' : 'Group event announcement']);
+    [...ids, members, sender ?? null, type, titles[type]]);
   return result.rowCount;
 }
 
@@ -96,6 +114,8 @@ export class AnnouncementConsumer {
         if (!validate(value) || value.source !== 'events') throw Error('Invalid event');
         if (value.type === 'event.announce_requested') {
           await receiveAnnouncement(value, this.currentMembers);
+        } else if (value.type === 'event.updated' || value.type === 'event.cancelled') {
+          await receiveEventChange(value, this.currentMembers);
         } else if (value.type === 'event.reminder_due') {
           await receiveReminder(value, async groupId => {
             const members = await this.currentMembers(groupId);
