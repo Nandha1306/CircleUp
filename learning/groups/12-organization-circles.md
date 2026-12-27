@@ -81,7 +81,14 @@ The organization region comes from Admin metadata at assignment time. Moving a c
 
 ## Verification
 
-CI includes positive assignment/idempotency coverage and negative source/destination permission, capacity and Identity age cases. Those integration cases were added but were not run locally. The mandatory TypeScript, lint and contract checks are reported after this implementation pass.
+CI includes positive assignment/idempotency coverage and negative source/destination permission, capacity and Identity age cases. The initial hosted run passed all nine Admin/organization assertions, but the organization suite failed in cleanup. The existing foreign key requires removing this suite's synthetic memberships before its circles:
+
+```ts
+await pool.query('DELETE FROM memberships WHERE group_id=ANY($1::uuid[])', [groupIds]);
+await pool.query('DELETE FROM groups WHERE id=ANY($1::uuid[])', [groupIds]);
+```
+
+`groupIds` contains only circles created by this suite. Deleting the child rows first preserves the production foreign key and leaves other fixtures untouched. The routing regression also checks every `/admin/groups` operation against Groups port `8102`, including organization operations; Identity remains `8101` and other Admin operations remain `8111`. The corrected routing test passed locally (3 tests). Database verification runs in disposable hosted CI, without using an existing local database.
 
 ## Practice
 

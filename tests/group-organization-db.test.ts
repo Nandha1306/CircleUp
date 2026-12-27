@@ -25,7 +25,10 @@ describe.skipIf(process.env.GROUPS_DB_TEST !== '1')('group organization assignme
   });
 
   afterAll(async () => {
-    if (groupIds.length) await pool.query('DELETE FROM groups WHERE id=ANY($1::uuid[])', [groupIds]);
+    if (groupIds.length) {
+      await pool.query('DELETE FROM memberships WHERE group_id=ANY($1::uuid[])', [groupIds]);
+      await pool.query('DELETE FROM groups WHERE id=ANY($1::uuid[])', [groupIds]);
+    }
     for (const id of organizationIds) {
       await pool.query('DELETE FROM group_scoped_history WHERE scope=$1', ['organization:' + id]);
       await pool.query('DELETE FROM group_scoped_policy WHERE scope=$1', ['organization:' + id]);

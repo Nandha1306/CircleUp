@@ -61,3 +61,16 @@ All three features keep production activation separate from code publication.
 Original worktrees, unrelated dirty/staged files and three stashes are preserved.
 Only read-only container inspection was used; the existing database/Valkey
 containers were not stopped, reset or replaced.
+
+
+## PR #148 CI correction review
+
+Initial head `e4a23f5` failed [CI run 52078545411](https://github.com/Nandha1306/CircleUp/actions/runs/52078545411).
+
+- `checks`: `admin-users.test.ts:20` expected 8111, received 8102. Its two-operation Groups allowlist omitted the three organization operations. The assertion now recognizes the existing `/admin/groups` namespace. OpenAPI, routing and service contracts are unchanged.
+- `event-delivery`: the Admin circle step reported **9 passed assertions** (6 existing Admin cases and 3 organization cases). There was no failed business assertion. `afterAll` at `group-organization-db.test.ts:28` failed with PostgreSQL `23503`, `memberships_group_id_fkey`, because it deleted circles before their memberships. This cleanup failure caused the failed suite/job. Cleanup now deletes only memberships for this suite's generated circle IDs before deleting those circles; no constraint was weakened.
+- `gate`: dependent failure from those jobs, not an independent defect.
+
+Focused local validation: `pnpm exec vitest run tests/admin-users.test.ts --maxWorkers=1` **PASS, 3/3**. `git diff --check` PASS. The updated head must also pass hosted database and required checks; the PR records that final result. No local database, container, volume, stream or runtime was changed.
+
+Current published heads were independently rechecked: #146 `b7077bd` run `52076440965` and #147 `9fb5fde` run `52075644669` both completed successfully. All three PRs remain drafts pending reviewer approval.
