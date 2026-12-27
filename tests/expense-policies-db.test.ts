@@ -4,8 +4,8 @@ import pg from 'pg';
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
 import { migrateExpenses } from '../services/expenses/src/migrate.js';
 import {
-  parseScope, parseUpdate, readPolicy, resolvePolicy, updatePolicy,
-  type PolicyUpdate, type Scope,
+  parseRestore, parseScope, parseUpdate, readPolicy, readPolicyHistory, resolvePolicy, restorePolicy,
+  updatePolicy, type PolicyRestore, type PolicyUpdate, type Scope,
 } from '../services/expenses/src/policies.js';
 
 const url = process.env.EXPENSES_TEST_URL ?? process.env.GROUPS_TEST_URL;
@@ -34,6 +34,13 @@ describe('expense policy validation', () => {
       { ...base, values: { enabled: true, extra: 1 } },
       { ...base, values: { enabled: 'true' } }, { ...base, extra: true },
     ]) expect(() => parseUpdate(value)).toThrow();
+
+    const restore = { scope: global, version: 'v41', expectedVersion: 'v42', reason: 'Synthetic test' };
+    expect(parseRestore({ ...restore, reason: ' Synthetic test ' })).toEqual(restore);
+    for (const value of [
+      null, { ...restore, version: '41' }, { ...restore, version: 'v0' }, { ...restore, reason: ' ' },
+      { ...restore, expectedVersion: 'v0' }, { ...restore, values: { enabled: true } },
+    ]) expect(() => parseRestore(value)).toThrow();
   });
 });
 
@@ -74,6 +81,10 @@ describe.skipIf(!url)('expense policy PostgreSQL', () => {
 
   function write(input: PolicyUpdate, key = randomUUID(), conditional = false) {
     return updatePolicy(pool, { actorId: actor, key, input, requestId: 'test-request', conditional });
+  }
+
+  function restore(input: PolicyRestore, key = randomUUID(), conditional = false) {
+    return restorePolicy(pool, { actorId: actor, key, input, requestId: 'test-request', conditional });
   }
 
   async function effective(regionId?: string, organizationId?: string) {
@@ -134,6 +145,83 @@ describe.skipIf(!url)('expense policy PostgreSQL', () => {
     await expect(write(base, randomUUID(), true)).rejects.toMatchObject({ status: 412 });
     const { rows } = await pool.query('SELECT count(*) FROM expense_policy_audit');
     expect(Number(rows[0].count)).toBe(1);
+  });
+
+  it('lists each scope separately, newest first, in pages of 100', async () => {
+    const first = await write({ ...base, scope: region });
+    await write(base);
+    const second = await write({
+      ...base, scope: region, expectedVersion: 'v44', values: { enabled: false },
+    });
+    const page = await readPolicyHistory(pool, region);
+    expect(page).toEqual({ items: [
+      {
+        id: expect.any(String), version: 45, actorId: actor, reason: base.reason,
+        before: { ...first, version: 'v44' }, after: second, createdAt: expect.any(Date),
+      },
+      {
+        id: expect.any(String), version: 43, actorId: actor, reason: base.reason,
+        before: { scope: region, version: 'v42', values: { enabled: false } }, after: first,
+        createdAt: expect.any(Date),
+      },
+    ] });
+    expect(await readPolicyHistory(pool, org)).toEqual({ items: [] });
+
+    await pool.query(
+      `INSERT INTO expense_policy_audit
+        (id,policy_id,revision,actor_id,request_id,reason,before_values,after_values)
+        SELECT gen_random_uuid(),gen_random_uuid(),1000+n,$1,'test-request','Synthetic',$2,$2
+        FROM generate_series(1,101) n`,
+      [actor, { scope: org, version: 'v1', values: { enabled: true } }],
+    );
+    const newest = await readPolicyHistory(pool, org);
+    expect(newest.items).toHaveLength(100);
+    expect(newest.nextCursor).toBe('1002');
+    const oldest = await readPolicyHistory(pool, org, Number(newest.nextCursor));
+    expect(oldest.items.map(item => item.version)).toEqual([1001]);
+    expect(oldest.nextCursor).toBeUndefined();
+  });
+
+  it('restores an old value as a new version, with its own audit row and event', async () => {
+    const on = await write({ ...base, scope: region });
+    const off = await write({
+      ...base, scope: region, expectedVersion: on.version, values: { enabled: false },
+    });
+    const old = (await readPolicyHistory(pool, region)).items;
+    const input = { scope: region, version: on.version, expectedVersion: off.version, reason: 'Undo' };
+    const key = randomUUID();
+    const restored = await restore(input, key);
+    expect(restored).toEqual({ scope: region, version: 'v45', values: { enabled: true } });
+    expect(await readPolicy(pool, region)).toEqual(restored);
+
+    // A retry repeats the answer, even after a later edit; the key serves nothing else.
+    await write({ ...base, scope: region, expectedVersion: 'v45', values: { enabled: false } });
+    expect(await restore(input, key)).toEqual(restored);
+    await expect(restore({ ...input, version: off.version }, key)).rejects.toMatchObject({ status: 409 });
+    await expect(write({ ...base, scope: region, expectedVersion: off.version, reason: 'Undo' }, key))
+      .rejects.toMatchObject({ status: 409, code: 'IDEMPOTENCY_CONFLICT' });
+
+    const items = (await readPolicyHistory(pool, region)).items;
+    expect(items).toHaveLength(4);
+    expect(items[1]).toMatchObject({ version: 45, reason: 'Undo', before: off, after: restored });
+    expect(items.slice(2)).toEqual(old);
+    expect((await pool.query('SELECT 1 FROM expense_event_outbox')).rowCount).toBe(4);
+  });
+
+  it('refuses stale, unknown and no longer valid versions without changing anything', async () => {
+    const on = await write({ ...base, scope: region });
+    const input = { scope: region, version: on.version, expectedVersion: 'v42', reason: 'Undo' };
+    await expect(restore(input)).rejects.toMatchObject({ status: 409, code: 'VERSION_CONFLICT' });
+    await expect(restore(input, randomUUID(), true)).rejects.toMatchObject({ status: 412 });
+    // A region's version cannot be restored into the global scope.
+    await expect(restore({ ...input, scope: global }))
+      .rejects.toMatchObject({ status: 404, code: 'POLICY_VERSION_NOT_FOUND' });
+
+    // Stand-in for a value that was allowed once and is not any more.
+    await pool.query(`UPDATE expense_policy_audit SET after_values=jsonb_set(after_values,'{values}','{"enabled":"yes"}')`);
+    await expect(restore({ ...input, expectedVersion: on.version })).rejects.toMatchObject({ status: 400 });
+    expect(await readPolicy(pool, region)).toEqual(on);
+    expect((await pool.query('SELECT 1 FROM expense_policy_audit')).rowCount).toBe(1);
   });
 
   it('writes private audit, receipt and event in the same transaction', async () => {

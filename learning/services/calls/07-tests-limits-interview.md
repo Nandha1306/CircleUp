@@ -8,6 +8,8 @@ Previous: [Policy and wiring](06-policy-events-wiring.md) · [Index](README.md) 
 | --- | --- | --- |
 | `tests/calls.test.ts` | nothing | token claims, config rules, policy values, event mapping |
 | `tests/calls-db.test.ts` | PostgreSQL | lifecycle, access, races, retries, sweeper, policy |
+| `tests/calls-policy-history-db.test.ts` | PostgreSQL | policy history pages, restore, stale versions, retries, admin scope |
+| `tests/policy-history-screen.test.ts` | Chrome and `POLICY_HISTORY_SCREEN_TEST=1` | the admin page's history and restore buttons, with fake replies |
 | `tests/calls-livekit.test.ts` | LiveKit | rooms, token accept/refuse, removal |
 | `tests/calls-ui.test.ts` | nothing | screen logic with a fake room and fake API |
 | `tests/mobile-calls.test.ts` | nothing | phone media room cleanup and the request timeout, with a fake LiveKit |

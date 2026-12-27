@@ -139,6 +139,6 @@ Notifications database. It does not prove inbox persistence or external
 provider delivery. Migration 002 stores global, region and organization values,
 and lookup follows the Groups policy order of global, then region, then
 organization. The Groups membership RPC supplies the two scope attributes, so
-Events resolves policy without reading the Groups database. Admin policy
-editing, audit history and policy outbox remain separate work. This task adds
-the persistent gate and storage only.
+Events resolves policy without reading the Groups database. This task
+added the persistent gate and storage only. Admin editing, history and restore came
+later; see [lesson 09](09-event-settings.md). A policy outbox remains separate work.

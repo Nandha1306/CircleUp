@@ -44,7 +44,9 @@ their existing policy locks and trusted Groups membership context.
 
 Each owner implements GET/PUT `/v1/admin/policies/{domain}` and scoped
 `/history` GET plus `/rollback` POST. Domain means `identity`, `groups`,
-`location` or `media`. Authentication and scope authorization happen before
+`location`, `media`, `expenses`, `events` or `calls`. The last three gained history
+and restore on 27 December 2026. Their entries start with the first admin change;
+no baseline was added for older values. Authentication and scope authorization happen before
 returning policy data, history, a cached response or a write receipt.
 
 The write order is: validate input and authority; begin the transaction and

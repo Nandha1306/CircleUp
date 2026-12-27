@@ -3,7 +3,7 @@ import { api, clearSession, setSession } from '../packages/browser/api.js';
 
 afterEach(() => { clearSession(); vi.unstubAllGlobals(); });
 
-it.each(['identity', 'groups', 'location', 'media', 'calls'])('revalidates scoped %s reads and sends the version on writes', async domain => {
+it.each(['identity', 'groups', 'location', 'media', 'calls', 'expenses', 'events'])('revalidates scoped %s reads and sends the version on writes', async domain => {
   setSession({ accessToken: 'fixture', tokenType: 'Bearer', expiresIn: 60 });
   const fetcher = vi.fn()
     .mockResolvedValueOnce(new Response(null, { status: 304 }))

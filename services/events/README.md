@@ -67,6 +67,10 @@ The gateway compose file covers transport. Use local:up for provisioned peers
 and real login. A 503 warrants checking migration state and private RPC health.
 See the [learning guide](../../learning/events/README.md).
 
+Admins read, change, list and restore the events switch at `/v1/admin/policies/events`,
+`/history` and `/rollback`. A restore saves the old value as a new version. See
+[lesson 09](../../learning/events/09-event-settings.md).
+
 ## CU-059 event calls
 
 `POST /v1/groups/{groupId}/events/{eventId}/call` (`startEventCall`) accepts
