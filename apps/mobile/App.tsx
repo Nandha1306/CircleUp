@@ -15,6 +15,7 @@ import { LoginShell } from './features/auth/LoginShell';
 import LocalGroupsDemo from './LocalGroupsDemo';
 import RealtimeMemberApp from './RealtimeMemberApp';
 import { selectMobileHost } from './features/hostSelection';
+import { useInvitationLink, InvitationLinkNotice } from './features/links/InvitationLink';
 
 /** Show a circle's album, with folder controls only for its owner. */
 function GroupAlbum({
@@ -53,6 +54,7 @@ function GroupAlbum({
 
 /** Choose the demo or signed-in app and connect its services. */
 export default function App() {
+  const inviteLink = useInvitationLink();
   const host = selectMobileHost(
     __DEV__,
     process.env.EXPO_PUBLIC_REALTIME_MEMBER,
@@ -100,6 +102,12 @@ export default function App() {
     [setup],
   );
 
+  useEffect(() => setup?.controller.onSessionCleared(() => {
+    // A failed initial restore must not discard a just-opened cold-start link.
+    const screen = setup.controller.snapshot().screen;
+    if (screen === 'groups' || screen === 'waiting') inviteLink.clear();
+  }), [setup, inviteLink.clear]);
+
   if (host === 'realtime-member') return <RealtimeMemberApp />;
   if (host === 'groups-demo') return <LocalGroupsDemo />;
   if (!setup)
@@ -113,8 +121,11 @@ export default function App() {
         </Text>
       </SafeAreaView>
     );
-  return (
+  return <>
+    <InvitationLinkNotice invalid={inviteLink.invalid} dismiss={inviteLink.clear} />
     <LoginShell
+      invitation={inviteLink.pending}
+      invitationHandled={inviteLink.clear}
       controller={setup.controller}
       config={setup.config}
       community={
@@ -170,5 +181,5 @@ export default function App() {
         ),
       }}
     />
-  );
+  </>;
 }

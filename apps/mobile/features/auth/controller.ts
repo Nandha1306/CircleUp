@@ -509,7 +509,7 @@ export class LoginController {
 
   /** Sign out on this phone first, then tell the server. */
   async logout() {
-    const token = this.session?.accessToken;
+    const startingRevision = this.revision;
     const cleanup = [...this.beforeLogoutListeners].map(listener => {
       try {
         return Promise.resolve(listener());
@@ -517,12 +517,12 @@ export class LoginController {
         return Promise.resolve();
       }
     });
+    // Cleanup needs the authenticated account before revocation and UI teardown.
+    await Promise.allSettled(cleanup);
+    if (startingRevision !== this.revision) return;
+    const token = this.session?.accessToken;
     this.clearSession();
     const revision = this.revision;
-
-    // Cleanup uses bounded requests. Sign-out continues even if a feature
-    // cannot confirm its native or server-side stop.
-    await Promise.allSettled(cleanup);
 
     try {
       if (token) await this.api.logout(token);

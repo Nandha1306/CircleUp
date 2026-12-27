@@ -2,6 +2,7 @@ import type { Principal } from './auth.js';
 import { isPushEndpoint } from './browser-push.js';
 import type { FastifyInstance } from 'fastify';
 import {
+  removeDevice,
   markRead,
   savePrefs,
   saveDevice,
@@ -63,6 +64,14 @@ function device(body: unknown): body is Device {
 
 /** Add the three PUT routes: mark read, register device and save settings. */
 export function registerWrites(app: FastifyInstance, authenticate: Principal) {
+  app.delete<{ Params: { id: string } }>('/v1/notifications/devices/:id', async (request, reply) => {
+    const user = await authenticate(request);
+    if (!user) return reply.code(401).send({ status: 401, code: 'HTTP_401' });
+    if (!uuid.test(request.params.id)) return reply.code(400).send({ status: 400, code: 'HTTP_400' });
+    await removeDevice(user, request.params.id);
+    return reply.code(204).send();
+  });
+
   // All writes use the same trusted principal as the reader. Never accept an owner from JSON.
   for (const path of [
     '/v1/notifications/:id/read',

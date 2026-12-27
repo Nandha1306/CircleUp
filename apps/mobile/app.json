@@ -36,7 +36,8 @@
           "cameraPermission": "Use your camera in CircleUp video calls.",
           "microphonePermission": "Use your microphone in CircleUp calls."
         }
-      ]
+      ],
+      "expo-notifications"
     ],
     "android": {
       "adaptiveIcon": {
@@ -49,6 +50,7 @@
         "POST_NOTIFICATIONS",
         "VIBRATE"
       ]
-    }
+    },
+    "scheme": "circleup"
   }
 }

@@ -1,0 +1,105 @@
+import React, { useEffect, useRef, useState } from 'react';
+import { Button, Platform, Text, View } from 'react-native';
+import * as Notifications from 'expo-notifications';
+import * as SecureStore from 'expo-secure-store';
+import type { LoginController } from '../auth/controller';
+
+const deviceKey = 'circleup-phone-notification-device';
+
+/** Explicit opt-in; registration credentials are removed before session revocation. */
+export function PhoneNotifications({ controller, baseUrl, openInbox }: {
+  controller: LoginController;
+  baseUrl: string;
+  openInbox(): void;
+}) {
+  const [message, say] = useState('Phone notification registration is optional.');
+  const [busy, setBusy] = useState(false);
+  const mounted = useRef(true);
+  const registered = useRef<string | undefined>(undefined);
+  const epoch = controller.sessionEpoch;
+
+  async function request(method: 'PUT' | 'DELETE', id: string, body?: object) {
+    const token = await controller.accessToken();
+    if (controller.sessionEpoch !== epoch) throw new Error('Session changed');
+    const abort = new AbortController();
+    const timer = setTimeout(() => abort.abort(), 10000);
+    try {
+    const response = await fetch(baseUrl.replace(/\/$/, '') + '/notifications/devices/' + id, {
+      signal: abort.signal,
+      method, headers: { Authorization: 'Bearer ' + token,
+        'Idempotency-Key': id,
+        ...(body ? { 'Content-Type': 'application/json' } : {}) },
+      ...(body ? { body: JSON.stringify(body) } : {}),
+    });
+    if (!response.ok) throw new Error('Device registration unavailable');
+    } finally { clearTimeout(timer); }
+  }
+
+  async function unregister() {
+    const id = registered.current ?? await SecureStore.getItemAsync(deviceKey);
+    if (!id) return;
+    await request('DELETE', id);
+    registered.current = undefined;
+    await SecureStore.deleteItemAsync(deviceKey);
+  }
+
+  useEffect(() => {
+    mounted.current = true;
+    const cleanup = controller.onBeforeLogout(unregister);
+    const responses = Notifications.addNotificationResponseReceivedListener(response => {
+      if (response.notification.request.content.data?.kind === 'inbox' && controller.sessionEpoch === epoch) {
+        openInbox();
+      }
+    });
+    // Cold-start taps contain no authorization or group routing data. The
+    // current account loads its own inbox using its authenticated API.
+    void Notifications.getLastNotificationResponseAsync().then(response => {
+      if (mounted.current && controller.sessionEpoch === epoch && response?.notification.request.content.data?.kind === 'inbox') {
+        openInbox();
+        void Notifications.clearLastNotificationResponseAsync();
+      }
+    }).catch(() => {});
+    return () => { mounted.current = false; cleanup(); responses.remove(); };
+  }, [controller, epoch, baseUrl, openInbox]);
+
+  async function enable() {
+    if (Platform.OS !== 'android') { say('Phone push setup is currently available for Android only.'); return; }
+    setBusy(true);
+    try {
+      if (Platform.OS === 'android') await Notifications.setNotificationChannelAsync('circleup-inbox', {
+        name: 'CircleUp inbox', importance: Notifications.AndroidImportance.DEFAULT,
+        lockscreenVisibility: Notifications.AndroidNotificationVisibility.PRIVATE,
+      });
+      const permission = await Notifications.requestPermissionsAsync();
+      if (!permission.granted) { say('Notification permission was denied.'); return; }
+      const device = await Notifications.getDevicePushTokenAsync();
+      // iOS requires its own APNs provider adapter; never register an APNs
+      // token with the FCM sender as if it were a Firebase registration token.
+      let id = await SecureStore.getItemAsync(deviceKey);
+      if (!id) {
+        // This is an ownership-scoped row identifier, never a credential.
+        // API authentication and token uniqueness supply the security boundary.
+        id = 'xxxxxxxx-xxxx-4xxx-yxxx-xxxxxxxxxxxx'.replace(/[xy]/g, character => {
+          const value = Math.floor(Math.random() * 16);
+          return (character === 'x' ? value : (value & 3) | 8).toString(16);
+        });
+      }
+      await request('PUT', id, { platform: 'android', token: String(device.data) });
+      registered.current = id;
+      await SecureStore.setItemAsync(deviceKey, id);
+      if (mounted.current) say('This phone is registered. Delivery requires configured Firebase service.');
+    } catch { if (mounted.current) say('Phone notifications are unavailable. Check app and Firebase setup.'); }
+    finally { if (mounted.current) setBusy(false); }
+  }
+
+  return <View>
+    <Text accessibilityLiveRegion="polite">{message}</Text>
+    <Button title="Turn on phone notifications" disabled={busy} onPress={() => void enable()} />
+    <Button title="Turn off phone notifications" disabled={busy} onPress={() => {
+      setBusy(true);
+      void unregister().then(() => say('Phone notifications are off.'))
+        .catch(() => say('Could not confirm removal. Retry before signing out.'))
+        .finally(() => setBusy(false));
+    }} />
+  </View>;
+}
