@@ -9281,7 +9281,7 @@
       "post": {
         "operationId": "removeReportedPhoto",
         "summary": "Remove a reported photo",
-        "description": "Needs a global reports grant and a reason. Deletes the photo for everyone, like the circle owner can. A retry with the same Idempotency-Key succeeds again and frees storage once. The removal then appears in the audit list and closes the open reports about the photo.",
+        "description": "Needs a global reports grant and a reason. Deletes the photo for everyone, like the circle owner can. A retry with the same Idempotency-Key succeeds again and frees storage once. The removal then appears in the audit list and closes the open reports about the photo. If the photo was already deleted, nothing is recorded and its reports stay open.",
         "tags": [
           "Media"
         ],

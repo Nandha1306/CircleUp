@@ -85,7 +85,7 @@ describe.skipIf(process.env.ADMIN_WEB_TEST !== '1')('Admin photo reports', { tim
     expect(await confirm.isDisabled()).toBe(true);
     await page.getByLabel('Reason for removal').fill('Shared without permission');
     await confirm.click();
-    await page.getByText('Its open reports close by themselves').waitFor();
+    await page.getByText('If this report is still open, the photo was already deleted').waitFor();
     expect(sent.at(-1)).toMatchObject({
       path: `/v1/admin/photos/${photo}/remove`,
       body: { reason: 'Shared without permission' },
