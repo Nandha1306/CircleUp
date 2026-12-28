@@ -37,3 +37,13 @@ it('unmounts the admin Dashboard when it is hidden and keeps other admin pages',
 
   expect(render('Dashboard')).toContain('user draft');
 });
+
+it('mounts one copy of a screen that two menu pages share', () => {
+  const pages = { Home: 'welcome', Groups: 'circles screen', Location: 'circles screen' };
+  const html = renderToStaticMarkup(
+    createElement(Workspace, { pages, initial: 'Location', sameAs: { Location: 'Groups' } }),
+  );
+
+  expect(html.match(/circles screen/g)).toHaveLength(1);
+  expect(html).toContain('<h1>Location</h1>');
+});

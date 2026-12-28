@@ -1,5 +1,6 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState, type ComponentType } from 'react';
 import { memberName, type NamedMember } from '../member-ui/names';
+import { useWorkspaceHold } from '../member-ui/hold';
 import type { MemberSessionAccess } from '../member-ui/session';
 import { SharingController, type LocationBridge } from './sharing';
 import { LocationClient } from './client';
@@ -52,6 +53,9 @@ export function LiveLocation({
   const [busy, setBusy] = useState(false);
   const alive = useRef(false);
   const epoch = useRef(0);
+
+  // A failed stop is held too, so its retry button is not thrown away.
+  useWorkspaceHold(state !== 'stopped', 'You are sharing your location.');
 
   // A new client and controller for each group and login.
   const runtime = useMemo(() => {
@@ -122,7 +126,7 @@ export function LiveLocation({
     let disposed = false;
     let timer: ReturnType<typeof setTimeout>;
 
-    /** Read the snapshot, clearing the map and stopping sharing if that fails. */
+    /** Read the snapshot. Lost access clears the map; an outage keeps the last one. */
     async function read() {
       const version = ++epoch.current;
 
@@ -131,8 +135,15 @@ export function LiveLocation({
         if (disposed || version !== epoch.current) return;
         setData(next);
         setStatus('');
-      } catch {
+      } catch (error) {
         if (disposed || version !== epoch.current) return;
+
+        // Positions expire by their own clock, so an old map never shows as live for long.
+        if (![401, 403, 404].includes((error as { status?: number }).status ?? 0)) {
+          setStatus('Reconnecting. Showing the last positions received.');
+          return;
+        }
+
         setData(empty);
         setStatus('Location unavailable or access changed. Map cleared.');
         confirm(false);
@@ -298,7 +309,7 @@ export function LiveLocation({
         ? <Button label="Stop sharing" press={() => void end()} disabled={false} />
         : consent ? <>
         <Line
-          text={`Share your device location with ${data.school ? 'the teacher of this class' : 'current members of this group'} for 120 seconds? Sharing stops when you leave this screen or hide the app. You can stop at any time.`}
+          text={`Share your device location with ${data.school ? 'the teacher of this class' : 'current members of this group'} for 120 seconds? Sharing stops when you close this circle or hide the app. You can stop at any time.`}
         />
         {arrivalAlerts && !data.school && <fieldset>
           <legend>Optional arrival alert</legend>

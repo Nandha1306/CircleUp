@@ -158,9 +158,13 @@ export class CallController {
     });
   }
 
+  /** Whether anyone else was in the room since this member joined. */
+  private met = false;
+
   /** Choose the message for a call that is gone: nobody came, or it simply ended. */
   private endedNotice(): Notice {
-    return this.state.call?.status === 'ringing' ? 'unanswered' : 'ended';
+    // Someone who answered can still hold the "ringing" copy, although the call did happen.
+    return this.state.call?.status === 'ringing' && !this.met ? 'unanswered' : 'ended';
   }
 
   /** Join a call that was answered outside this screen, if it is still the live one. */
@@ -308,6 +312,7 @@ export class CallController {
   private sync(): void {
     if (!this.room) return;
 
+    this.met ||= this.room.participants().length > 1;
     this.set({ participants: this.room.participants(), audioBlocked: !this.room.canPlayAudio() });
   }
 
@@ -376,6 +381,7 @@ export class CallController {
     this.attempt++;
     this.room = undefined;
     this.joinedId = undefined;
+    this.met = false;
     this.set({ ...notJoined, phase: 'idle', busy: false, ...change });
     const disconnected = room?.disconnect().catch(() => {});
 

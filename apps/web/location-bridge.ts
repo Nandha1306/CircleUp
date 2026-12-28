@@ -228,7 +228,8 @@ export function browserLocationBridge(onFailure: (message: string) => void): Loc
 
           if (!gotFirstFix) {
             failFirst(new Error(error.code === 1 ? permissionMessage : readMessage));
-          } else {
+          } else if (error.code === 1) {
+            // A weak signal or slow fix passes; only withdrawn permission ends the share.
             try {
               onFailure(readMessage);
             } catch {
@@ -246,9 +247,10 @@ export function browserLocationBridge(onFailure: (message: string) => void): Loc
 
         void requestCurrentFix(onPoint, activeGeneration).catch(error => {
           if (activeGeneration !== generation) return;
+          if (!(error instanceof Error && error.message === permissionMessage)) return;
 
           try {
-            onFailure(error instanceof Error ? error.message : readMessage);
+            onFailure(permissionMessage);
           } catch {
             /* UI cleanup must not escape. */
           }

@@ -4,6 +4,7 @@ import { messages } from './messages';
 import type { CallApi, Participant, RoomFactory } from './model';
 import { useRinging } from './useRinging';
 import { memberName, type NamedMember } from '../member-ui/names';
+import { useWorkspaceHold } from '../member-ui/hold';
 import './calls.css';
 
 /** A circle member as the call screen needs them. */
@@ -133,6 +134,7 @@ function CallPanel({
   const ringing = useRinging(call, selfId) && !state.declined;
   const joined = phase === 'in-call' || phase === 'reconnecting';
   const selectId = useId();
+  useWorkspaceHold(joined || phase === 'connecting', 'You are in a call.');
   const [picked, setPicked] = useState('');
   const others = members.filter(person => person.userId !== selfId);
   // Treat a person who left the member list as no longer chosen.

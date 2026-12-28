@@ -245,4 +245,11 @@ one and join in the other. The automated version is `tests/calls-web.test.ts`
 
 Add a "Mute on join" checkbox. Which file decides it, and which only shows it?
 
+## "Unanswered" or "ended"?
+
+The person who answers may still hold the old `ringing` copy of the call. So the
+controller also remembers `met`: whether anyone else was ever in the room. Only a
+ringing call where nobody met anyone is reported as unanswered; otherwise the message
+is "The call ended."
+
 Previous: [Tests and interview](07-tests-limits-interview.md) · [Index](README.md) · Next: [Ringing and decline](09-ringing-and-decline.md)

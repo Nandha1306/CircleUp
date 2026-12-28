@@ -212,6 +212,8 @@ function MemberWorkspace({ session, token }: { session: MemberSession; token: st
           Albums: 'Memories',
           Inbox: 'Notifications',
         }}
+        // One circles screen for both, so a call or share is never running twice.
+        sameAs={{ Location: 'Groups' }}
         pages={{
           Home: <Home />,
           Groups: <>

@@ -726,11 +726,17 @@ try {
 
   if (!enabled.ok) throw new Error('Local Media activation failed');
 
-  await providers.api(owner, urls.location, `/v1/groups/${circle.id}/location/pins`, 'POST', {
-    latitude: 0.001,
-    longitude: 0.001,
-    label: 'Demo meeting point',
-  });
+  const { body: map } = await providers.api(owner, urls.location, `/v1/groups/${circle.id}/location`);
+  const pins = map.pins as { position: { label?: string } }[];
+
+  // A public spot in Chennai, added once rather than on every start.
+  if (!pins.some(pin => pin.position.label === 'Demo meeting point')) {
+    await providers.api(owner, urls.location, `/v1/groups/${circle.id}/location/pins`, 'POST', {
+      latitude: 13.05,
+      longitude: 80.2824,
+      label: 'Demo meeting point',
+    });
+  }
 
   const existing = await (
     await providers.trustedFetch(urls.media + `/v1/groups/${circle.id}/photos`, {
