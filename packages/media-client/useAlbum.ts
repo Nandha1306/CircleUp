@@ -22,6 +22,7 @@ export function useAlbum(client: MediaClient, group: string, active = true, fold
   const lifetime = useRef(new AbortController()),
     revision = useRef(0),
     sending = useRef(false),
+    processingSince = useRef(0),
     attempt = useRef(newAttempt());
 
   const deleteActive = useRef(false),
@@ -93,13 +94,30 @@ export function useAlbum(client: MediaClient, group: string, active = true, fold
   }, [refresh, active]);
 
   useEffect(() => {
-    if (!active || !items.some(p => p.status === 'submitted')) return;
+    if (!active || !items.some(p => p.status === 'submitted')) {
+      processingSince.current = 0;
+      return;
+    }
 
-    const timer = setInterval(() => {
-      void refresh();
-    }, 5000);
+    processingSince.current ||= Date.now();
 
-    return () => clearInterval(timer);
+    // Most photos are ready within seconds, so ask often at first and then back off.
+    let timer: ReturnType<typeof setTimeout>;
+    let stopped = false;
+    const delay = () => (Date.now() - processingSince.current < 10_000 ? 1000 : 5000);
+
+    /** Ask again only after the last answer arrived, so a slow network cannot discard them all. */
+    const poll = async () => {
+      await refresh();
+      if (!stopped) timer = setTimeout(poll, delay());
+    };
+
+    timer = setTimeout(poll, delay());
+
+    return () => {
+      stopped = true;
+      clearTimeout(timer);
+    };
   }, [active, items, refresh]);
 
   useEffect(() => {

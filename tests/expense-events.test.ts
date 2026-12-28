@@ -134,23 +134,26 @@ describe.skipIf(!url || !redisUrl)('expense outbox with PostgreSQL and Valkey', 
       groupId, actorId: debtor, key: randomUUID(), currency: 'USD',
       input: { toUserId: payer, amountMinor: '500' },
     });
-    expect((await pool.query('SELECT count(*) FROM expense_event_outbox')).rows[0].count).toBe('1');
+    // The expense and the recorded payment each queue a message; screens need both.
+    expect((await pool.query('SELECT count(*) FROM expense_event_outbox')).rows[0].count).toBe('2');
     const confirmation = {
       groupId, actorId: payer, settlementId: pending.id, key: randomUUID(), currency: 'USD', requestId: randomUUID(),
     };
     await confirmSettlement(pool, confirmation);
     await confirmSettlement(pool, confirmation);
-    expect(await outbox.tick(publish)).toBe(2);
+    expect(await outbox.tick(publish)).toBe(3);
     expect(await outbox.tick(publish)).toBe(0);
     const events = (await entries()).map(entry => JSON.parse(entry.body));
-    expect(events.map(event => event.type).sort()).toEqual(['expense.created', 'settlement.confirmed']);
+    expect(events.map(event => event.type).sort()).toEqual(['expense.created', 'settlement.confirmed', 'settlement.created']);
     for (const event of events) {
       expect(validate(event)).toBe(true);
       expect(event.subject).toBe(groupId);
       expect(Object.keys(event.data).sort()).toEqual((event.type === 'expense.created'
         ? ['actorId', 'expenseId', 'groupId']
-        : ['actorId', 'groupId', 'payerId', 'settlementId']));
-      expect(event.data.actorId).toBe(payer);
+        : event.type === 'settlement.confirmed' ? ['actorId', 'groupId', 'payerId', 'settlementId']
+          : ['actorId', 'groupId', 'settlementId']));
+      // The debtor records a payment; the person who was paid confirms it.
+      expect(event.data.actorId).toBe(event.type === 'settlement.created' ? debtor : payer);
       if (event.type === 'settlement.confirmed') expect(event.data.payerId).toBe(debtor);
       expect(event.data.expenseId ?? event.data.settlementId).toBe(event.type === 'expense.created' ? created.id : pending.id);
       expect(JSON.stringify(event)).not.toContain('Private lunch');

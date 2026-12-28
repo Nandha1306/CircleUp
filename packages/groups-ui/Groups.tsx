@@ -76,6 +76,7 @@ type Controls = {
     members: Member[];
     session: MemberSessionAccess;
     origin: string;
+    version?: number;
     Button: Controls['Button'];
     Field: Controls['Field'];
     Line: Controls['Line'];
@@ -550,6 +551,7 @@ function Panel({
               groupId={id}
               members={members}
               session={session}
+              version={updates}
               {...{ origin, Button, Field, Line }}
             />
           )}

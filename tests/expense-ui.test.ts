@@ -352,3 +352,29 @@ describe('payment reminder screen state', () => {
     expect(controller.getState().notice).toContain('rejected');
   });
 });
+
+it('keeps the message, older pages and data when the circle changes underneath', async () => {
+  const { api } = setup();
+  const controller = new ExpenseController(api, () => 'sync-key-000000001');
+  const row = (name: string) => ({ ...expense, id: name });
+
+  api.list.mockImplementation(async (cursor): Promise<ExpensePage> =>
+    cursor ? { items: [row('old')] } : { items: [row('new')], nextCursor: 'page-2' });
+  await controller.start();
+  await controller.more();
+
+  await controller.sync();
+  expect(controller.getState().items.map(item => item.id)).toEqual(['new', 'old']);
+
+  // The saver's own change comes back as a live update and must not erase the confirmation.
+  await controller.create(input);
+  await controller.sync();
+  expect(controller.getState().notice).toBe('Expense saved.');
+  await controller.more();
+
+  // A failed background reload must not empty the screen.
+  api.balances.mockRejectedValueOnce(new Error('offline'));
+  await controller.sync();
+  expect(controller.getState().balances).toBeDefined();
+  expect(controller.getState().items).toHaveLength(2);
+});

@@ -240,6 +240,12 @@ describe.skipIf(!url)('expenses PostgreSQL and HTTP', () => {
     const ownerEdit = await edit('edit-key-000000003', { ...editBody, description: 'Owner fixed' });
     expect(ownerEdit.statusCode).toBe(200);
     expect(ownerEdit.json().description).toBe('Owner fixed');
+
+    // One message per saved edit; the replay and the refused requests add none.
+    const { rows } = await pool.query(
+      "SELECT payload FROM expense_event_outbox WHERE payload->>'type'='expense.updated'");
+    expect(rows).toHaveLength(2);
+    expect(rows[0].payload.data).toEqual({ groupId: group, expenseId: created.id, actorId: actor });
   });
 
   it('soft-deletes while keeping history and excluding deleted expenses from balances', async () => {
@@ -257,6 +263,8 @@ describe.skipIf(!url)('expenses PostgreSQL and HTTP', () => {
 
     // Idempotent replay succeeds.
     expect((await del('del-key-0000000001')).statusCode).toBe(200);
+    expect((await pool.query(
+      "SELECT 1 FROM expense_event_outbox WHERE payload->>'type'='expense.deleted'")).rowCount).toBe(1);
 
     // New delete or edit key on a deleted expense returns 409 EXPENSE_DELETED.
     const repeat = await del('del-key-0000000002');

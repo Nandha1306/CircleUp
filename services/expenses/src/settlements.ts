@@ -7,7 +7,7 @@ import {
   type LedgerSettlement,
 } from './balances.js';
 import { ExpenseError } from './errors.js';
-import { assertEnabled, lockLedger } from './repository.js';
+import { assertEnabled, lockLedger, queueExpenseEvent } from './repository.js';
 import { normalizedId } from './split.js';
 import type { PolicyContext } from './policies.js';
 
@@ -254,6 +254,7 @@ export async function createSettlement(
     input: SettlementInput;
     currency: string;
     policyContext?: PolicyContext;
+    requestId?: string;
   },
 ): Promise<Settlement> {
   const { groupId, actorId, key, input, currency } = args;
@@ -297,6 +298,7 @@ export async function createSettlement(
       ],
     );
 
+    await queueExpenseEvent(client, 'settlement.created', groupId, { settlementId: row.id, actorId }, args.requestId);
     await client.query('COMMIT');
 
     return settlementView(row);

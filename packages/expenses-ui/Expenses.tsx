@@ -21,6 +21,8 @@ export type GroupExpensesProps = ExpenseControls & {
   groupId: string;
   members: ExpenseMember[];
   session: MemberSessionAccess;
+  /** Rises when the circle's live connection reports a change. */
+  version?: number;
 };
 
 /** Label a person in expenses and payments; the signed-in member reads as "You". */
@@ -340,6 +342,14 @@ function ExpensePanel(props: GroupExpensesProps) {
     void controller.start();
     return () => controller.dispose();
   }, [controller]);
+
+  const lastVersion = useRef(props.version);
+
+  // The circle changed: reload quietly, without clearing messages, loaded pages or open forms.
+  useEffect(() => {
+    if (lastVersion.current !== props.version) void controller.sync();
+    lastVersion.current = props.version;
+  }, [controller, props.version]);
 
   /** The label shown for a member id. */
   const name = (id: string) => expenseMemberName(members, selfId, id);

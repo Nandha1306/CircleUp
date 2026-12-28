@@ -165,6 +165,67 @@ export class ExpenseController {
     }
   }
 
+  /**
+   * Reload because somebody else changed something. Unlike refresh(), it keeps the message on
+   * screen, keeps older pages already loaded, and keeps the data (and typed forms) if it fails.
+   */
+  async sync() {
+    const signal = this.lifetime.signal;
+    if (signal.aborted) return;
+    // With nothing on screen there is nothing to protect.
+    if (!this.state.balances) return this.refresh();
+    const version = ++this.readVersion;
+
+    try {
+      const [balances, items, settlements] = await Promise.all([
+        this.api.balances(signal),
+        this.reread(this.state.items, cursor => this.api.list(cursor, signal)),
+        this.reread(this.state.settlements, cursor => this.api.settlements(cursor, signal)),
+      ]);
+
+      if (signal.aborted || version !== this.readVersion) return;
+      if (!/^[A-Z]{3}$/.test(balances.currency)) throw new Error('Invalid currency');
+
+      this.update({
+        balances,
+        items: items.items,
+        nextCursor: items.nextCursor,
+        settlements: settlements.items,
+        settlementCursor: settlements.nextCursor,
+        loading: false,
+        loadingMore: false,
+        loadingSettlements: false,
+      });
+    } catch (error) {
+      if (signal.aborted || version !== this.readVersion || this.accessDenied(error)) return;
+      this.update({ loading: false, loadingMore: false, loadingSettlements: false });
+    }
+  }
+
+  /** Read pages from the top until every row already on screen is included again. */
+  private async reread<T extends { id: string }>(
+    shown: T[],
+    read: (cursor?: string) => Promise<{ items: T[]; nextCursor?: string }>,
+  ) {
+    let page = await read(undefined);
+    const items = [...page.items];
+    const missing = new Set(shown.map(item => item.id));
+
+    for (const item of items) missing.delete(item.id);
+
+    // shortcut: at most ten more pages (250 rows); page by time range if a circle outgrows that.
+    for (let extra = 0; missing.size && page.nextCursor && extra < 10; extra++) {
+      page = await read(page.nextCursor);
+
+      for (const item of page.items) {
+        items.push(item);
+        missing.delete(item.id);
+      }
+    }
+
+    return { items, nextCursor: page.nextCursor };
+  }
+
   /** Load the next page of expenses. */
   async more() {
     const { nextCursor, loading, loadingMore } = this.state;

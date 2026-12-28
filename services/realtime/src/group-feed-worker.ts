@@ -10,8 +10,10 @@ async function main(): Promise<void> {
   const pool = realtimePool();
   pool.on('error', () => console.error('Group feed database unavailable'));
   const replay = new ValkeyReplay(process.env.REALTIME_REPLAY_URL ?? process.env.REALTIME_TICKETS_URL ?? '');
-  const streams = (['groups', 'location', 'identity', 'media', 'calls', 'events'] as const).map(source => {
-    const stream = new EventStream(process.env.EVENTS_VALKEY_URL!, `${source}.events`, groupFeedName);
+  const streams = (['groups', 'location', 'identity', 'media', 'calls', 'events', 'expenses'] as const).map(source => {
+    // Media may publish to its own queue; without that setting it shares the events queue.
+    const url = (source === 'media' && process.env.MEDIA_VALKEY_URL) || process.env.EVENTS_VALKEY_URL!;
+    const stream = new EventStream(url, `${source}.events`, groupFeedName);
     return { stream, feed: new GroupFeed(source, stream, replay, pool) };
   });
   await runWorker(async () => {

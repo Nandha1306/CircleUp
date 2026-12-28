@@ -1,7 +1,7 @@
 import type { Pool } from 'pg';
 import { EventStream } from '../../../packages/events/stream.js';
 import { workerName } from '../../../packages/events/worker.js';
-import { groupInvalidation } from '../../../packages/events/group.js';
+import { groupInvalidation, snapshotTypes } from '../../../packages/events/group.js';
 import { domainPolicyEvent, validateEventEnvelope, type DomainPolicyEvent } from '../../../packages/events/contract.js';
 import type { ValkeyReplay } from './replay.js';
 
@@ -13,7 +13,7 @@ export class GroupFeed {
   private cursor = '0-0';
 
   constructor(
-    private readonly source: 'identity' | 'groups' | 'location' | 'media' | 'calls' | 'events',
+    private readonly source: 'identity' | 'groups' | 'location' | 'media' | 'calls' | 'events' | 'expenses',
     private readonly stream: EventStream,
     private readonly replay: Pick<ValkeyReplay, 'append'> & Partial<Pick<ValkeyReplay, 'recordPolicy'>>,
     private readonly pool: Pool,
@@ -33,7 +33,8 @@ export class GroupFeed {
         if (Buffer.byteLength(entry.body) > 16_384) throw new Error('Oversized group event');
         const event = JSON.parse(entry.body);
         if (event.source !== this.source) throw new Error('Wrong producer');
-        if (this.source === 'events' && !['poll.created', 'poll.vote.changed', 'poll.closed'].includes(event.type)) {
+        const refreshes = snapshotTypes[this.source]?.includes(event.type);
+        if (this.source === 'events' && !refreshes && !['poll.created', 'poll.vote.changed', 'poll.closed'].includes(event.type)) {
           // Existing Events business messages belong to other consumers.
           validateEventEnvelope(event);
           unrelated = true;
@@ -45,8 +46,12 @@ export class GroupFeed {
           // Notifications emails invitations; nobody in the circle changed.
           validateEventEnvelope(event);
           unrelated = true;
+        } else if (this.source === 'expenses' && event.type === 'policy.changed') {
+          // Expenses reports its policy changes for other consumers; screens do not listen for them.
+          validateEventEnvelope(event);
+          unrelated = true;
         } else if (event.type === 'policy.changed') policy = domainPolicyEvent(event);
-        else if (this.source === 'identity' || this.source === 'media') {
+        else if (this.source === 'identity' || ((this.source === 'media' || this.source === 'expenses') && !refreshes)) {
           validateEventEnvelope(event);
           // These streams also carry business events owned by other consumer groups.
           // They are never converted into group invalidations by this projection.

@@ -2,7 +2,7 @@ import { createHash, randomUUID } from 'node:crypto';
 import type pg from 'pg';
 import { readBalances } from './settlements.js';
 import { ExpenseError } from './errors.js';
-import { assertEnabled, lockLedger } from './repository.js';
+import { assertEnabled, lockLedger, queueExpenseEvent } from './repository.js';
 import type { PolicyContext } from './policies.js';
 import { normalizedId } from './split.js';
 export type ParentPaymentRequest = {
@@ -199,6 +199,8 @@ export async function decideParentRequest(pool: pg.Pool, args: {
             const paymentKey = `parent-request:${row.id}`;
             const fingerprint = createHash('sha256').update(JSON.stringify({ toUserId: row.to_user_id, amountMinor: row.amount_minor })).digest('hex');
             await client.query(`INSERT INTO expense_settlements(id,group_id,currency,from_user_id,to_user_id,amount_minor,idempotency_key,fingerprint) VALUES($1,$2,$3,$4,$5,$6,$7,$8)`, [settlementId, row.group_id, row.currency, row.child_id, row.to_user_id, row.amount_minor, paymentKey, fingerprint]);
+            // The person being paid must confirm, so their screen has to show it.
+            await queueExpenseEvent(client, 'settlement.created', row.group_id, { settlementId, actorId: args.parentId });
         }
         const status = args.decision === 'approve' ? 'approved' : 'declined';
         const { rows: [updated] } = await client.query<Row>(`UPDATE expense_parent_payment_requests SET status=$2,settlement_id=$3,decided_at=clock_timestamp() WHERE id=$1 RETURNING ${columns}`, [row.id, status, settlementId]);

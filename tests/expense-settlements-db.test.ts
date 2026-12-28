@@ -86,6 +86,12 @@ describe.skipIf(!url)('settlements PostgreSQL and HTTP', () => {
     return Number((await pool.query(`SELECT count(*) FROM ${table}`)).rows[0].count);
   }
 
+  /** Confirmation messages only; recording a payment also queues one of its own. */
+  async function confirmations() {
+    return Number((await pool.query(
+      "SELECT count(*) FROM expense_event_outbox WHERE payload->>'type'='settlement.confirmed'")).rows[0].count);
+  }
+
   async function seedExpense() {
     const result = await app.inject({
       method: 'POST', url: `/v1/groups/${group}/expenses`,
@@ -259,9 +265,11 @@ describe.skipIf(!url)('settlements PostgreSQL and HTTP', () => {
     expect((await confirm(second.id, key)).statusCode).toBe(409);
     expect(await count('expense_settlements')).toBe(2);
     expect(await count('expense_confirmation_receipts')).toBe(2);
-    expect(await count('expense_event_outbox')).toBe(1);
+    expect(await confirmations()).toBe(1);
     expect((await confirm(second.id, 'confirm-key-0000003')).statusCode).toBe(200);
-    expect(await count('expense_event_outbox')).toBe(2);
+    expect(await confirmations()).toBe(2);
+    // Eight retries of one payment queued a single "created" message.
+    expect(await count('expense_event_outbox')).toBe(4);
   });
 
   it('rolls back receipt and status when the outbox insert fails', async () => {
@@ -270,7 +278,7 @@ describe.skipIf(!url)('settlements PostgreSQL and HTTP', () => {
     try {
       expect((await confirm(settlement.id)).statusCode).toBe(503);
       expect(await count('expense_confirmation_receipts')).toBe(0);
-      expect(await count('expense_event_outbox')).toBe(0);
+      expect(await confirmations()).toBe(0);
       const { rows: [row] } = await pool.query('SELECT status,confirmed_at FROM expense_settlements WHERE id=$1', [settlement.id]);
       expect(row).toEqual({ status: 'pending', confirmed_at: null });
     } finally {
