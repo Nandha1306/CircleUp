@@ -1,4 +1,5 @@
-import { createContext, useState, type ReactNode } from 'react';
+import { createContext, useRef, useState, type ReactNode } from 'react';
+import { WorkspaceHold } from '../member-ui/hold';
 import './style.css';
 
 /** Lets a page inside the workspace switch to another menu page. */
@@ -17,16 +18,40 @@ type Props = {
   retainGroups?: boolean;
   initial?: string;
   labels?: Record<string, string>;
+  /** Menu pages that show the same screen as another, e.g. `{ Location: 'Groups' }`. */
+  sameAs?: Record<string, string>;
 };
 
 // Retain form drafts across tabs, but unmount member Groups, Albums, Family and Classes
 // when leaving, so polling and protected requests stop and each visit loads fresh data.
 // The admin Dashboard also unmounts, even with retainGroups: old totals must not stay on screen.
-export function Workspace({ pages, actions, retainGroups, initial, labels }: Props) {
+export function Workspace({ pages, actions, retainGroups, initial, labels, sameAs }: Props) {
   const names = Object.keys(pages);
   const [active, select] = useState(initial && names.includes(initial) ? initial : names[0]);
   const [pollTarget, setPollTarget] = useState<PollNavigationTarget>();
   const [requestId, setRequestId] = useState(0);
+  // What each page is busy with, so it can be kept running and shown to the member.
+  const [held, setHeld] = useState<{ page: string; reason: string }[]>([]);
+  const holders = useRef(new Map<string, (reason: string) => () => void>());
+  /** The mounted screen behind a menu page; pages that share one keep a single copy of it. */
+  const screen = (page: string) => sameAs?.[page] ?? page;
+
+  /** One stable function per page; a new one on each render would restart the hold forever. */
+  const holderFor = (page: string) => {
+    let holder = holders.current.get(page);
+
+    if (!holder) {
+      holder = reason => {
+        const entry = { page, reason };
+        setHeld(current => [...current, entry]);
+
+        return () => setHeld(current => current.filter(item => item !== entry));
+      };
+      holders.current.set(page, holder);
+    }
+
+    return holder;
+  };
 
   return <WorkspacePollTarget.Provider value={pollTarget}><WorkspaceNavigation.Provider value={(page, target) => {
       if (!names.includes(page)) return;
@@ -48,19 +73,32 @@ export function Workspace({ pages, actions, retainGroups, initial, labels }: Pro
       </button>)}
       {actions}
     </nav>
-    {names.map(name => {
+    {held.filter(item => item.page !== screen(active)).map((item, index) => <p
+      key={item.page + index}
+      className="workspace-live"
+      role="status"
+    >
+      {item.reason}{' '}
+      <button type="button" onClick={() => select(item.page)}>Go to it</button>
+    </p>)}
+    {names.filter(name => screen(name) === name).map(name => {
+      const visible = screen(active) === name;
+      const shown = visible ? active : name;
       const unmounts = name === 'Dashboard' ||
         !retainGroups && ['Groups', 'Location', 'Albums', 'Family', 'Classes'].includes(name);
 
-      if (unmounts && active !== name) {
+      // A page with a live call or share stays, hidden, so leaving it does not end either one.
+      if (unmounts && !visible && !held.some(item => item.page === name)) {
         return null;
       }
 
-      return <section key={name} hidden={active !== name} aria-label={name}>
-        <h1>{labels?.[name] ?? name}</h1>
-        <WorkspacePageVisible.Provider value={active === name}>
-          {pages[name]}
-        </WorkspacePageVisible.Provider>
+      return <section key={name} hidden={!visible} aria-label={shown}>
+        <h1>{labels?.[shown] ?? shown}</h1>
+        <WorkspaceHold.Provider value={holderFor(name)}>
+          <WorkspacePageVisible.Provider value={visible}>
+            {pages[shown]}
+          </WorkspacePageVisible.Provider>
+        </WorkspaceHold.Provider>
       </section>;
     })}
   </WorkspaceNavigation.Provider></WorkspacePollTarget.Provider>;
