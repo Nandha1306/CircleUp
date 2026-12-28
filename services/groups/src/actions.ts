@@ -76,8 +76,11 @@ function uuid(value: unknown) {
 }
 
 /** Register member list, invite, removal, ownership transfer and invite-response routes. */
-export function registerActions(app: FastifyInstance) {
-  const { eligible, children, names, teacher } = identityClients(app);
+export function registerActions(
+  app: FastifyInstance,
+  clients: ReturnType<typeof identityClients> = identityClients(app),
+) {
+  const { eligible, children, names, teacher } = clients;
 
   groupPolicyRoutes(app);
 

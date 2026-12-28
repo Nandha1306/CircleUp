@@ -54,3 +54,6 @@ creation request, inspect the group list before retrying.
 See [the roster guide](../../learning/groups/01-roster-groups.md).
 
 For direct invitation email delivery, set GROUPS_INVITE_EMAIL_CLIENT_FINGERPRINTS to the Notifications client certificate fingerprint. The method allowlist is separate from GROUPS_MEMBERSHIP_MEMBER_LIST_CLIENT_FINGERPRINTS.
+## Organization assignment
+
+Groups reads organization names and regions through Admin's private gRPC service. In deployment set GROUPS_ADMIN_ORGANIZATION_TARGET and GROUPS_ADMIN_ORGANIZATION_TLS_DIR. Admin must explicitly enable ADMIN_ORGANIZATION_RPC_ENABLED=1, mount the RPC certificate under ADMIN_ORGANIZATION_RPC_TLS_DIR (default /run/tls), and set ADMIN_ORGANIZATION_GROUPS_CLIENT_FINGERPRINTS. The Admin RPC defaults to port 9112. Missing configuration fails closed. Local app mode injects the real Admin pool through the launcher.

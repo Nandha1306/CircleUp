@@ -10,6 +10,8 @@ import { startErasure } from '../../../packages/member-auth/erasure.js';
 import { eraseMember } from './erasure.js';
 import { actor, registerActions } from './actions.js';
 import { registerAdminGroupRoutes } from './admin-groups.js';
+import { identityClients } from './eligibility.js';
+import type { OrganizationCatalog } from './organization-catalog.js';
 import { installMembers, memberMode } from '../../../packages/member-auth/requests.js';
 import { producerEnabled } from '../../../packages/events/producer.js';
 
@@ -25,7 +27,10 @@ interface GroupParams {
 }
 
 /** Register the Groups HTTP API. */
-export function register(app: FastifyInstance) {
+export function register(
+  app: FastifyInstance,
+  dependencies: { organizations?: OrganizationCatalog } = {},
+) {
   installSnapshotValidators(app);
   const realMembers = memberMode();
   if (realMembers) installMembers(app);
@@ -72,8 +77,13 @@ export function register(app: FastifyInstance) {
     }
   });
 
-  registerAdminGroupRoutes(app);
-  registerActions(app);
+  const identity = identityClients(app);
+  registerAdminGroupRoutes(app, {
+    eligible: identity.eligible,
+    names: identity.names,
+    organizations: dependencies.organizations,
+  });
+  registerActions(app, identity);
   startErasure(app, 'groups', member => eraseMember(getPool(), member.userId, member.email));
 
   // 1. Create Group

@@ -65,3 +65,5 @@ For calls both directions count, and [Calls](../../services/calls/src/routes.ts)
 **Exercise:** Ben unblocks Ana. Which rows change, and does Ben now see the announcements missed in between?
 
 **Interview question:** why must the call refusal be the same in both directions?
+
+Next: [12. Circles in organizations](12-organization-circles.md).
