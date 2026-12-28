@@ -1091,6 +1091,136 @@
           "format": "uuid"
         },
         "type": {
+          "const": "event.updated"
+        },
+        "version": {
+          "const": 1
+        },
+        "source": {
+          "const": "events"
+        },
+        "occurredAt": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "subject": {
+          "type": "string",
+          "format": "uuid"
+        },
+        "requestId": {
+          "type": "string",
+          "minLength": 1
+        },
+        "data": {
+          "type": "object",
+          "properties": {
+            "groupId": {
+              "type": "string",
+              "format": "uuid"
+            },
+            "eventId": {
+              "type": "string",
+              "format": "uuid"
+            },
+            "occurrenceId": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          "required": [
+            "groupId",
+            "eventId",
+            "occurrenceId"
+          ],
+          "additionalProperties": false
+        }
+      },
+      "required": [
+        "id",
+        "type",
+        "version",
+        "source",
+        "occurredAt",
+        "subject",
+        "requestId",
+        "data"
+      ],
+      "additionalProperties": false,
+      "description": "events.events -> Notifications"
+    },
+    {
+      "type": "object",
+      "properties": {
+        "id": {
+          "type": "string",
+          "format": "uuid"
+        },
+        "type": {
+          "const": "event.cancelled"
+        },
+        "version": {
+          "const": 1
+        },
+        "source": {
+          "const": "events"
+        },
+        "occurredAt": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "subject": {
+          "type": "string",
+          "format": "uuid"
+        },
+        "requestId": {
+          "type": "string",
+          "minLength": 1
+        },
+        "data": {
+          "type": "object",
+          "properties": {
+            "groupId": {
+              "type": "string",
+              "format": "uuid"
+            },
+            "eventId": {
+              "type": "string",
+              "format": "uuid"
+            },
+            "occurrenceId": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          "required": [
+            "groupId",
+            "eventId",
+            "occurrenceId"
+          ],
+          "additionalProperties": false
+        }
+      },
+      "required": [
+        "id",
+        "type",
+        "version",
+        "source",
+        "occurredAt",
+        "subject",
+        "requestId",
+        "data"
+      ],
+      "additionalProperties": false,
+      "description": "events.events -> Notifications"
+    },
+    {
+      "type": "object",
+      "properties": {
+        "id": {
+          "type": "string",
+          "format": "uuid"
+        },
+        "type": {
           "const": "report.resolved"
         },
         "version": {
@@ -2545,6 +2675,34 @@
     {
       "id": "00000000-0000-4000-8000-000000000115",
       "type": "event.announce_requested",
+      "version": 1,
+      "source": "events",
+      "occurredAt": "2027-01-15T12:00:00Z",
+      "subject": "00000000-0000-4000-8000-000000000001",
+      "requestId": "demo-123",
+      "data": {
+        "groupId": "00000000-0000-4000-8000-000000000001",
+        "eventId": "00000000-0000-4000-8000-000000000002",
+        "occurrenceId": "00000000-0000-4000-8000-000000000003"
+      }
+    },
+    {
+      "id": "00000000-0000-4000-8000-000000000950",
+      "type": "event.updated",
+      "version": 1,
+      "source": "events",
+      "occurredAt": "2027-01-15T12:00:00Z",
+      "subject": "00000000-0000-4000-8000-000000000001",
+      "requestId": "demo-123",
+      "data": {
+        "groupId": "00000000-0000-4000-8000-000000000001",
+        "eventId": "00000000-0000-4000-8000-000000000002",
+        "occurrenceId": "00000000-0000-4000-8000-000000000003"
+      }
+    },
+    {
+      "id": "00000000-0000-4000-8000-000000000951",
+      "type": "event.cancelled",
       "version": 1,
       "source": "events",
       "occurredAt": "2027-01-15T12:00:00Z",

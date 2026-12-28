@@ -5731,7 +5731,9 @@
                     "yes": 1,
                     "no": 0,
                     "maybe": 0
-                  }
+                  },
+                  "version": 1,
+                  "canManage": true
                 }
               }
             }
@@ -5823,7 +5825,9 @@
                         "yes": 1,
                         "no": 0,
                         "maybe": 0
-                      }
+                      },
+                      "version": 1,
+                      "canManage": true
                     }
                   ]
                 }
@@ -5901,7 +5905,9 @@
                     "yes": 1,
                     "no": 0,
                     "maybe": 0
-                  }
+                  },
+                  "version": 1,
+                  "canManage": true
                 }
               }
             }
@@ -5947,6 +5953,206 @@
             "example": "00000000-0000-4000-8000-000000000004"
           }
         ]
+      },
+      "put": {
+        "operationId": "updateEvent",
+        "summary": "Edit an event",
+        "description": "Only the organizer or a circle owner may edit; others get EVENT_MANAGER_REQUIRED (403). Send every field and the version you loaded. An older version returns VERSION_CONFLICT (409) and a cancelled event returns EVENT_CANCELLED (409). FEATURE_DISABLED (403) while new events are turned off. Answers are kept. Changing the time or reminders replaces reminders that were not sent yet; a new time also repeats a sent reminder if its new moment is still ahead. Other members get at most one update notice per event per minute. Retry the same request with the same idempotency key.",
+        "tags": [
+          "Events"
+        ],
+        "x-upstream-port": 8110,
+        "x-use-cases": [
+          "UC-07"
+        ],
+        "responses": {
+          "200": {
+            "description": "Success",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Event"
+                },
+                "example": {
+                  "id": "00000000-0000-4000-8000-000000000004",
+                  "organizerId": "00000000-0000-4000-8000-000000000004",
+                  "details": {
+                    "title": "Saturday picnic",
+                    "startsAt": "2027-01-16T13:00:00Z",
+                    "timeZone": "Asia/Kolkata",
+                    "place": "City park",
+                    "reminderMinutes": [
+                      60
+                    ]
+                  },
+                  "rsvpCounts": {
+                    "yes": 1,
+                    "no": 0,
+                    "maybe": 0
+                  },
+                  "version": 2,
+                  "canManage": true
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/Error400"
+          },
+          "401": {
+            "$ref": "#/components/responses/Error401"
+          },
+          "403": {
+            "$ref": "#/components/responses/Error403"
+          },
+          "404": {
+            "$ref": "#/components/responses/Error404"
+          },
+          "409": {
+            "$ref": "#/components/responses/Error409"
+          },
+          "429": {
+            "$ref": "#/components/responses/Error429"
+          },
+          "503": {
+            "$ref": "#/components/responses/Error503"
+          }
+        },
+        "parameters": [
+          {
+            "name": "groupId",
+            "in": "path",
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            },
+            "required": true,
+            "example": "00000000-0000-4000-8000-000000000003"
+          },
+          {
+            "name": "eventId",
+            "in": "path",
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            },
+            "required": true,
+            "example": "00000000-0000-4000-8000-000000000004"
+          },
+          {
+            "$ref": "#/components/parameters/IdempotencyKey"
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/EventUpdate"
+              },
+              "example": {
+                "title": "Saturday picnic",
+                "startsAt": "2027-01-16T13:00:00Z",
+                "timeZone": "Asia/Kolkata",
+                "place": "City park",
+                "reminderMinutes": [
+                  60
+                ],
+                "version": 1
+              }
+            }
+          }
+        }
+      }
+    },
+    "/groups/{groupId}/events/{eventId}/cancel": {
+      "post": {
+        "operationId": "cancelEvent",
+        "summary": "Cancel an event",
+        "description": "Only the organizer or a circle owner may cancel; others get EVENT_MANAGER_REQUIRED (403). Send no body. The event stays visible with cancelledAt set, and reminders that were not sent yet are removed. Cancelling a cancelled event returns it unchanged. Allowed while new events are turned off.",
+        "tags": [
+          "Events"
+        ],
+        "x-upstream-port": 8110,
+        "x-use-cases": [
+          "UC-07"
+        ],
+        "responses": {
+          "200": {
+            "description": "Success",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Event"
+                },
+                "example": {
+                  "id": "00000000-0000-4000-8000-000000000004",
+                  "organizerId": "00000000-0000-4000-8000-000000000004",
+                  "details": {
+                    "title": "Saturday picnic",
+                    "startsAt": "2027-01-16T12:00:00Z",
+                    "timeZone": "Asia/Kolkata",
+                    "place": "City park"
+                  },
+                  "rsvpCounts": {
+                    "yes": 1,
+                    "no": 0,
+                    "maybe": 0
+                  },
+                  "version": 2,
+                  "canManage": true,
+                  "cancelledAt": "2027-01-15T12:00:00.000Z"
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/Error400"
+          },
+          "401": {
+            "$ref": "#/components/responses/Error401"
+          },
+          "403": {
+            "$ref": "#/components/responses/Error403"
+          },
+          "404": {
+            "$ref": "#/components/responses/Error404"
+          },
+          "409": {
+            "$ref": "#/components/responses/Error409"
+          },
+          "429": {
+            "$ref": "#/components/responses/Error429"
+          },
+          "503": {
+            "$ref": "#/components/responses/Error503"
+          }
+        },
+        "parameters": [
+          {
+            "name": "groupId",
+            "in": "path",
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            },
+            "required": true,
+            "example": "00000000-0000-4000-8000-000000000003"
+          },
+          {
+            "name": "eventId",
+            "in": "path",
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            },
+            "required": true,
+            "example": "00000000-0000-4000-8000-000000000004"
+          },
+          {
+            "$ref": "#/components/parameters/IdempotencyKey"
+          }
+        ]
       }
     },
     "/groups/{groupId}/events/{eventId}/rsvp": {
@@ -5981,7 +6187,9 @@
                     "yes": 1,
                     "no": 0,
                     "maybe": 0
-                  }
+                  },
+                  "version": 1,
+                  "canManage": true
                 }
               }
             }
@@ -5997,6 +6205,9 @@
           },
           "404": {
             "$ref": "#/components/responses/Error404"
+          },
+          "409": {
+            "$ref": "#/components/responses/Error409"
           },
           "429": {
             "$ref": "#/components/responses/Error429"
@@ -6039,7 +6250,8 @@
               }
             }
           }
-        }
+        },
+        "description": "Answering a cancelled event returns EVENT_CANCELLED (409)."
       }
     },
     "/groups/{groupId}/events/{eventId}/announce": {
@@ -6127,7 +6339,8 @@
               }
             }
           }
-        }
+        },
+        "description": "A cancelled event returns EVENT_CANCELLED (409)."
       }
     },
     "/events/export": {
@@ -6138,7 +6351,7 @@
           "Events"
         ],
         "x-upstream-port": 8110,
-        "description": "Returns events created, event RSVPs, polls created and poll votes for this member only. Responses are no-store.",
+        "description": "Returns events created and cancelled, event RSVPs, polls created and poll votes for this member only. Responses are no-store.",
         "responses": {
           "200": {
             "description": "Own Events data export; Cache-Control: no-store",
@@ -6149,6 +6362,7 @@
                   "additionalProperties": false,
                   "required": [
                     "eventsCreated",
+                    "eventsCancelled",
                     "replies",
                     "pollsCreated",
                     "votes"
@@ -6166,7 +6380,8 @@
                           "startsAt",
                           "timeZone",
                           "place",
-                          "createdAt"
+                          "createdAt",
+                          "cancelledAt"
                         ],
                         "properties": {
                           "id": {
@@ -6191,6 +6406,43 @@
                             "type": "string"
                           },
                           "createdAt": {
+                            "type": "string",
+                            "format": "date-time"
+                          },
+                          "cancelledAt": {
+                            "type": [
+                              "string",
+                              "null"
+                            ],
+                            "format": "date-time"
+                          }
+                        }
+                      }
+                    },
+                    "eventsCancelled": {
+                      "type": "array",
+                      "items": {
+                        "type": "object",
+                        "additionalProperties": false,
+                        "required": [
+                          "id",
+                          "circleId",
+                          "title",
+                          "cancelledAt"
+                        ],
+                        "properties": {
+                          "id": {
+                            "type": "string",
+                            "format": "uuid"
+                          },
+                          "circleId": {
+                            "type": "string",
+                            "format": "uuid"
+                          },
+                          "title": {
+                            "type": "string"
+                          },
+                          "cancelledAt": {
                             "type": "string",
                             "format": "date-time"
                           }
@@ -6301,9 +6553,11 @@
                       "startsAt": "2027-01-16T06:30:00.000Z",
                       "timeZone": "Asia/Kolkata",
                       "place": "City park",
-                      "createdAt": "2026-12-20T12:00:00.000Z"
+                      "createdAt": "2026-12-20T12:00:00.000Z",
+                      "cancelledAt": null
                     }
                   ],
+                  "eventsCancelled": [],
                   "replies": [],
                   "pollsCreated": [],
                   "votes": []
@@ -11777,6 +12031,7 @@
       "post": {
         "operationId": "startEventCall",
         "summary": "Start a call for an event",
+        "description": "A cancelled event returns EVENT_CANCELLED (409).",
         "tags": [
           "Events"
         ],
@@ -14778,6 +15033,52 @@
         ],
         "additionalProperties": false
       },
+      "EventUpdate": {
+        "type": "object",
+        "properties": {
+          "title": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 120
+          },
+          "startsAt": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "timeZone": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 80
+          },
+          "place": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 200
+          },
+          "reminderMinutes": {
+            "type": "array",
+            "items": {
+              "type": "integer",
+              "minimum": 0,
+              "maximum": 10080
+            }
+          },
+          "version": {
+            "type": "integer",
+            "minimum": 1,
+            "description": "The version of the event this edit was made from."
+          }
+        },
+        "required": [
+          "title",
+          "startsAt",
+          "timeZone",
+          "place",
+          "reminderMinutes",
+          "version"
+        ],
+        "additionalProperties": false
+      },
       "Event": {
         "type": "object",
         "properties": {
@@ -14814,13 +15115,29 @@
               "maybe"
             ],
             "additionalProperties": false
+          },
+          "version": {
+            "type": "integer",
+            "minimum": 1,
+            "description": "Rises by one on every edit and on cancellation. Send it back when editing."
+          },
+          "cancelledAt": {
+            "type": "string",
+            "format": "date-time",
+            "description": "Present only when the event was cancelled."
+          },
+          "canManage": {
+            "type": "boolean",
+            "description": "Whether the signed-in member is the organizer or a circle owner, and so may edit or cancel."
           }
         },
         "required": [
           "id",
           "organizerId",
           "details",
-          "rsvpCounts"
+          "rsvpCounts",
+          "version",
+          "canManage"
         ],
         "additionalProperties": false
       },

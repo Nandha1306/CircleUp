@@ -5,7 +5,14 @@ import { registerPolls } from './poll-routes.js';
 import { registerPolicies } from './policies.js';
 import type { EventCalls } from './calls.js';
 import { installMembers, memberFor } from '../../../packages/member-auth/requests.js';
-import { EventRepository, type EventInput } from './repository.js';
+import {
+  canManageEvent,
+  EventRepository,
+  type Event,
+  type EventActor,
+  type EventInput,
+  type EventUpdate,
+} from './repository.js';
 import { memberExport } from './export.js';
 import { MemberError } from '../../../packages/member-auth/server.js';
 import { startErasure } from '../../../packages/member-auth/erasure.js';
@@ -20,6 +27,7 @@ const addFormats = formats as unknown as (instance: Ajv) => void;
 addFormats(ajv);
 const schemas = JSON.parse(readFileSync('docs v2/openapi.json', 'utf8')).components.schemas;
 const validEvent = ajv.compile<EventInput>(schemas.EventInput);
+const validUpdate = ajv.compile<EventUpdate>(schemas.EventUpdate);
 const validAnswer = ajv.compile<{ choice: 'yes' | 'no' | 'maybe' }>(schemas.Rsvp);
 const validCall = ajv.compile<{ mode: 'audio' | 'video' }>(schemas.CallInput);
 const validAnnounce = ajv.compile<{ action: 'call' | 'notify' }>(schemas.Announce);
@@ -32,7 +40,7 @@ type Params = { groupId: string; eventId: string };
 
 export function readiness(pool: Pool, peer: Peer) {
   return async () => {
-    await Promise.all([peer.ready(), pool.query('SELECT events.source_poll_id FROM events, event_rsvps, event_idempotency, events_policy, event_announce_idempotency, event_announce_outbox, event_reminder_schedule, group_polls, group_poll_options, group_poll_votes, group_poll_receipts, event_event_outbox, poll_closure_deployment, events_policy_receipts LIMIT 0')]);
+    await Promise.all([peer.ready(), pool.query('SELECT events.source_poll_id, events.version, events.cancelled_at FROM events, event_rsvps, event_idempotency, event_change_idempotency, events_policy, event_announce_idempotency, event_announce_outbox, event_reminder_schedule, group_polls, group_poll_options, group_poll_votes, group_poll_receipts, event_event_outbox, poll_closure_deployment, events_policy_receipts LIMIT 0')]);
   };
 }
 
@@ -47,6 +55,18 @@ function validZone(zone: string) {
     new Intl.DateTimeFormat('en', { timeZone: zone });
     return true;
   } catch { return false; }
+}
+
+/** Rules the JSON schema cannot express, shared by creating and editing. */
+function validDetails(input: EventInput | EventUpdate) {
+  return Boolean(input.title.trim()) && Boolean(input.place.trim()) &&
+    !input.title.includes('\0') && !input.place.includes('\0') &&
+    validZone(input.timeZone) && validStart(input.startsAt);
+}
+
+/** Add whether this member may edit or cancel the event, so a client need not know the rule. */
+function view(event: Event, actor: EventActor) {
+  return { ...event, canManage: canManageEvent(event.organizerId, actor) };
 }
 
 /** Register the authenticated Events API and optional private Calls integration. */
@@ -84,6 +104,8 @@ export function register(
       ['denied', [403, 'ACCESS_DENIED']],
       ['unknown_group', [404, 'GROUP_NOT_FOUND']],
       ['not_found', [404, 'EVENT_NOT_FOUND']],
+      ['not_event_manager', [403, 'EVENT_MANAGER_REQUIRED']],
+      ['event_cancelled', [409, 'EVENT_CANCELLED']],
       ['conflict', [409, 'IDEMPOTENCY_CONFLICT']],
       ['poll_not_found', [404, 'POLL_NOT_FOUND']],
       ['poll_option_not_found', [404, 'POLL_OPTION_NOT_FOUND']],
@@ -155,31 +177,65 @@ export function register(
   });
 
   app.post(collection, async (request, reply) => {
-    const { groupId, userId, region, organizationId } = await authorize(request);
+    const { groupId, userId, role, region, organizationId } = await authorize(request);
     const key = request.headers['idempotency-key'];
     const input = request.body;
     if (typeof key !== 'string' || key.length < 16 || key.length > 512 ||
-        !validEvent(input) || !input.title.trim() || !input.place.trim() ||
-        input.title.includes('\0') || input.place.includes('\0') ||
-        (input.sourcePollId !== undefined && !uuid.test(input.sourcePollId)) ||
-        !validZone(input.timeZone) || !validStart(input.startsAt)) {
+        !validEvent(input) || !validDetails(input) ||
+        (input.sourcePollId !== undefined && !uuid.test(input.sourcePollId))) {
       throw Error('invalid_input');
     }
     const result = await repository.create(groupId, userId, key, input, { region, organizationId });
-    return reply.code(201).send(result);
+    return reply.code(201).send(view(result, { userId, role }));
   });
 
   app.get(collection, async request => {
-    const { groupId } = await authorize(request);
+    const { groupId, userId, role } = await authorize(request);
     const { limit = '25', cursor } = request.query as Record<string, string>;
     if (typeof limit !== 'string' || !/^(?:[1-9][0-9]?|100)$/.test(limit) ||
         (cursor !== undefined && (typeof cursor !== 'string' || !cursor))) throw Error('invalid_input');
-    return repository.list(groupId, Number(limit), cursor);
+    const page = await repository.list(groupId, Number(limit), cursor);
+
+    return { ...page, items: page.items.map(event => view(event, { userId, role })) };
   });
 
   app.get(item, async request => {
-    const { groupId, eventId } = await authorize(request);
-    return repository.get(groupId, eventId);
+    const { groupId, eventId, userId, role } = await authorize(request);
+    return view(await repository.get(groupId, eventId), { userId, role });
+  });
+
+  /** Replace the event's details; the body names the version the member was looking at. */
+  app.put(item, async request => {
+    const { groupId, eventId, userId, role, region, organizationId } = await authorize(request);
+    const key = request.headers['idempotency-key'];
+    const input = request.body;
+
+    if (typeof key !== 'string' || key.length < 16 || key.length > 512 ||
+        !validUpdate(input) || !validDetails(input)) {
+      throw Error('invalid_input');
+    }
+
+    const actor: EventActor = { userId, role };
+    const event = await repository.update(groupId, eventId, actor, key, input, {
+      region,
+      organizationId,
+    });
+
+    return view(event, actor);
+  });
+
+  /** Cancel the event. This stays possible while an admin has turned events off. */
+  app.post(item + '/cancel', async request => {
+    const { groupId, eventId, userId, role } = await authorize(request);
+    const key = request.headers['idempotency-key'];
+
+    if (typeof key !== 'string' || key.length < 16 || key.length > 512) {
+      throw Error('invalid_input');
+    }
+
+    const actor: EventActor = { userId, role };
+
+    return view(await repository.cancel(groupId, eventId, actor, key), actor);
   });
 
   /** Start a call for an event that belongs to this group, as the signed-in member. */
@@ -194,7 +250,8 @@ export function register(
     }
 
     // Calls does not store events, so Events verifies this pair before crossing the service boundary.
-    await repository.get(groupId, eventId);
+    const event = await repository.get(groupId, eventId);
+    if (event.cancelledAt) throw Error('event_cancelled');
 
     if (!calls) throw Error('calls_unavailable');
 
@@ -210,9 +267,11 @@ export function register(
   });
 
   app.put(item + '/rsvp', async request => {
-    const { groupId, eventId, userId } = await authorize(request);
+    const { groupId, eventId, userId, role } = await authorize(request);
     if (!validAnswer(request.body)) throw Error('invalid_input');
-    return repository.rsvp(groupId, eventId, userId, request.body.choice);
+    const event = await repository.rsvp(groupId, eventId, userId, request.body.choice);
+
+    return view(event, { userId, role });
   });
 
   app.post(item + '/announce', async (request, reply) => {

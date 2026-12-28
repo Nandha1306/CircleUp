@@ -205,6 +205,11 @@ jobs:
         env:
           EVENTS_TEST_URL: postgres://event_test:local-events-only@127.0.0.1:5432/circleup_admin
         run: pnpm exec vitest run tests/events-policy-db.test.ts --maxWorkers=1
+      - name: Event edits, cancellations and their notices
+        env:
+          EVENTS_TEST_URL: postgres://event_test:local-events-only@127.0.0.1:5432/circleup_admin
+          CU059_TEST_URL: postgres://event_test:local-events-only@127.0.0.1:5432/circleup_inbox
+        run: pnpm exec vitest run tests/event-changes-db.test.ts tests/announcement-inbox.test.ts --maxWorkers=1
       - name: Reports and audit log
         env:
           ADMIN_TEST_URL: postgres://event_test:local-events-only@127.0.0.1:5432/circleup_admin

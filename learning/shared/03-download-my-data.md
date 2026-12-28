@@ -147,7 +147,7 @@ Suppose **Ana** (`userA`, `ana@example.test`) is signed in. **Ben** (`userB`, `b
 7. **Notifications** returns Ana's notifications, her preferences (or `null`), and device platforms (`android`/`ios`/`web`) with `updatedAt`—no push tokens, endpoints, or keys.
 8. **Expenses** returns expenses Ana created, paid, or has a share in (with `paidByMe`, `createdByMe`, `myShare` as a string or `null`) and her repayments (`direction: 'paid' | 'received'`, `amount` as a string)—no `userB`.
 9. **Calls** returns calls Ana started, joined, declined, or received one-to-one (`oneToOne: true`, `startedByMe: false`) without checking current group membership—no `userB` and no room token.
-10. **Events** returns events Ana created, her RSVPs (with `eventTitle`), polls she created, and her poll votes (with `question` and chosen option label).
+10. **Events** returns events Ana created (with `cancelledAt`), events she cancelled, her RSVPs (with `eventTitle`), polls she created, and her poll votes (with `question` and chosen option label).
 11. All eight succeed, so `collectMyData` combines them under `{ exportedAt, format: 1, account, circles, location, photos, notifications, expenses, calls, events }` and saves the file.
 
 ## What is left out and why

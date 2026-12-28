@@ -9,6 +9,15 @@ export interface ExportedEvent {
   timeZone: string;
   place: string;
   createdAt: string;
+  cancelledAt: string | null;
+}
+
+/** One event the member cancelled; a circle owner may cancel somebody else's event. */
+export interface ExportedCancellation {
+  id: string;
+  circleId: string;
+  title: string;
+  cancelledAt: string;
 }
 
 /** One event RSVP submitted by the member. */
@@ -38,12 +47,13 @@ export interface ExportedVote {
 /** Everything Events stores about one signed-in member for download. */
 export interface EventsExport {
   eventsCreated: ExportedEvent[];
+  eventsCancelled: ExportedCancellation[];
   replies: ExportedReply[];
   pollsCreated: ExportedPoll[];
   votes: ExportedVote[];
 }
 
-/** Read one member's created events, RSVPs, created polls and poll votes. */
+/** Read one member's created and cancelled events, RSVPs, created polls and poll votes. */
 export async function memberExport(db: Pool, userId: string): Promise<EventsExport> {
   const eventsResult = await db.query<{
     id: string;
@@ -53,6 +63,7 @@ export async function memberExport(db: Pool, userId: string): Promise<EventsExpo
     timeZone: string;
     place: string;
     createdAt: Date;
+    cancelledAt: Date | null;
   }>(
     `SELECT
       id,
@@ -61,10 +72,28 @@ export async function memberExport(db: Pool, userId: string): Promise<EventsExpo
       starts_at AS "startsAt",
       time_zone AS "timeZone",
       place,
-      created_at AS "createdAt"
+      created_at AS "createdAt",
+      cancelled_at AS "cancelledAt"
     FROM events
     WHERE organizer_id = $1
     ORDER BY created_at DESC, id DESC`,
+    [userId],
+  );
+
+  const cancelledResult = await db.query<{
+    id: string;
+    circleId: string;
+    title: string;
+    cancelledAt: Date;
+  }>(
+    `SELECT
+      id,
+      group_id AS "circleId",
+      title,
+      cancelled_at AS "cancelledAt"
+    FROM events
+    WHERE cancelled_by = $1
+    ORDER BY cancelled_at DESC, id DESC`,
     [userId],
   );
 
@@ -131,6 +160,13 @@ export async function memberExport(db: Pool, userId: string): Promise<EventsExpo
       timeZone: row.timeZone,
       place: row.place,
       createdAt: row.createdAt.toISOString(),
+      cancelledAt: row.cancelledAt?.toISOString() ?? null,
+    })),
+    eventsCancelled: cancelledResult.rows.map(row => ({
+      id: row.id,
+      circleId: row.circleId,
+      title: row.title,
+      cancelledAt: row.cancelledAt.toISOString(),
     })),
     replies: repliesResult.rows.map(row => ({
       eventId: row.eventId,

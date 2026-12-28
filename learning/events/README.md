@@ -35,5 +35,6 @@ APISIX. Local Calls also starts LiveKit, so keep ports 7880 through 7882 free.
 7. [Poll screens](07-poll-screens.md) covers CU-123 and uses the poll closure from lesson 06.
 8. [Create an event from a winner](08-event-from-winner.md) covers CU-060 and the editable draft.
 9. [Turning events on and off](09-event-settings.md) covers the admin settings page.
+10. [Edit or cancel an event](10-edit-cancel.md) covers versions, moved reminders and the notices.
 
 [Event reminders](02-reminders.md) explains how scheduled times reach the inbox.
