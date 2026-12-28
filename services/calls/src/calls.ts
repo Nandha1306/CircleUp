@@ -13,6 +13,8 @@ export interface CallRow {
   started_by: string;
   callee_id: string | null;
   max_participants: number;
+  region: string;
+  organization_id: string | null;
   created_at: Date;
   expires_at: Date;
 }
@@ -23,7 +25,7 @@ export const RING_SECONDS = 60;
 /** How long a person may be missing from the room before the sweeper marks them left. */
 export const ABSENT_SECONDS = 30;
 
-export type EndReason = 'ended_by_user' | 'empty' | 'expired' | 'unanswered' | 'declined';
+export type EndReason = 'ended_by_user' | 'empty' | 'expired' | 'unanswered' | 'declined' | 'disabled';
 
 /** True for any member in a group call, or either of the two people in a one-to-one call. */
 function canAccess(call: CallRow, userId: string): boolean {
@@ -360,6 +362,16 @@ export async function joinCall(
     if (call.status === 'ended' || call.expires_at.getTime() <= Date.now()) {
       return fail(409, 'CALL_ENDED');
     }
+
+    // An admin may have turned calls off after this one started.
+    const {
+      rows: [policy],
+    } = await db.query('SELECT settings FROM call_effective_policy($1,$2)', [
+      call.region,
+      call.organization_id,
+    ]);
+
+    if (!policy.settings.enabled) return fail(403, 'CALLS_DISABLED');
 
     const {
       rows: [present],

@@ -701,5 +701,14 @@ describe.skipIf(!process.env.CALLS_TEST_URL)('Calls on PostgreSQL', () => {
     for (const payload of payloads) expect(() => validateEventEnvelope(payload)).not.toThrow();
     const history = await db.query(`SELECT 1 FROM call_scoped_history WHERE scope='region:IN'`);
     expect(history.rowCount).toBe(2);
+
+    // Switching calls off also stops the call that is already running.
+    const current = (await read('scopeType=region&scopeId=IN')).body;
+    const off = update({ type: 'region', id: 'IN' }, current.version, { enabled: false });
+    expect((await call(1, 'PUT', path, off)).status).toBe(200);
+    expect((await call(1, 'POST', limited.path + '/join')).body.code).toBe('CALLS_DISABLED');
+
+    await sweep(db, fakeLiveKit, fakeMembership);
+    expect(await state(limited.id)).toMatchObject({ status: 'ended', end_reason: 'disabled' });
   });
 });

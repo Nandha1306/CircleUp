@@ -231,4 +231,12 @@ each worker uses at most one at a time. `??=` in
 [routes.ts](../../../services/calls/src/routes.ts) starts a new pass only if the
 previous one has finished.
 
+## Switching calls off
+
+An admin can disable calls by policy. That now applies to running calls too: joining
+returns `403 CALLS_DISABLED`, and the sweeper ends the call with reason `disabled`.
+The query asks `call_effective_policy(region, organization_id)` for each live call, the
+same function that decides whether a new call may start. `COALESCE(..., true)` means a
+missing setting leaves the call running.
+
 Previous: [Tokens](04-tokens-and-security.md) · [Index](README.md) · Next: [Policy and wiring](06-policy-events-wiring.md)
