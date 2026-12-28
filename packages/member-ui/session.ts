@@ -13,6 +13,8 @@ export interface SessionOptions {
   /** Keep a caller's authenticated transport for the lifetime of its session. */
   fetch?: typeof fetch;
   changed(): void;
+  /** Told when `reconnecting` changes. Separate from changed(), which means the login changed. */
+  connection?(): void;
 }
 
 /** The signed-in member's own profile. */
@@ -47,6 +49,13 @@ export function readMemberIdentity(token: string): MemberIdentity {
   return { userId: value.sub, sessionId: value.sid, email: value.email, expiresAt: value.exp * 1000 };
 }
 
+/** A failure that says nothing about whether the login is still good: network, timeout or server trouble. */
+function transient(error: unknown): boolean {
+  const { status = 0, name } = error as { status?: number; name?: string };
+
+  return status === 408 || status === 429 || status >= 500 || name === 'TypeError' || name === 'AbortError';
+}
+
 /** Keep access/refresh state in memory and serialize refresh so concurrent API calls cannot replay it. */
 export class MemberSession {
   identity?: MemberIdentity;
@@ -54,6 +63,11 @@ export class MemberSession {
 
   /** Why the app signed the member out, shown on the sign-in form. */
   endedNotice?: string;
+
+  /** True while a saved login is being restored again after a network or server failure. */
+  reconnecting = false;
+
+  private cancelRetry = () => {};
 
   /** Changes when a login is accepted or disposed, so late answers can be recognised. */
   get sessionEpoch(): number {
@@ -165,8 +179,22 @@ export class MemberSession {
     code: string,
     profile?: { displayName: string; dateOfBirth: string; region: string; consentVersion: string },
   ): Promise<void> {
+    const signedOut = !this.identity && !this.waitingIdentity;
+
+    // A saved login still being restored must never land on top of the person signing in now.
+    if (signedOut) {
+      this.cancelRetry();
+      this.setReconnecting(false);
+      this.generation++;
+    }
+
     const epoch = this.generation;
-    const result = await this.call('otp/verify', { email, code, ...(profile ? { profile } : {}) });
+    const send = () => this.call('otp/verify', { email, code, ...(profile ? { profile } : {}) });
+
+    // Wait for a restore already in flight, so its cookie cannot overwrite this login's cookie.
+    const locks = signedOut && this.options.platform === 'web' ? globalThis.navigator?.locks : undefined;
+    const result = locks ? await locks.request('circleup-session-refresh', send) : await send();
+
     if (epoch !== this.generation) return;
 
     // A verified replacement must not inherit an older in-flight token rotation.
@@ -176,7 +204,7 @@ export class MemberSession {
   }
 
   /** Reopen the login saved in the browser's secure cookie, so a page refresh does not sign the member out. */
-  async restore(): Promise<void> {
+  async restore(attempt = 0): Promise<void> {
     if (this.options.platform !== 'web' || this.identity || this.waitingIdentity) return;
 
     const epoch = this.generation;
@@ -184,9 +212,40 @@ export class MemberSession {
     try {
       const result = await this.rotate();
       if (epoch === this.generation) this.accept(result);
-    } catch {
-      // Nobody is signed in here, or the network failed. The sign-in form is the right answer to both.
+    } catch (error) {
+      if (epoch !== this.generation) return;
+
+      // A refusal means nobody is signed in here. A network failure does not, so ask again.
+      if (transient(error)) this.scheduleRestore(attempt);
+      else this.setReconnecting(false);
     }
+  }
+
+  /** Retry after 1, 2, 5 and then every 15 seconds, or as soon as the browser is back online. */
+  private scheduleRestore(attempt: number): void {
+    this.cancelRetry();
+
+    const again = () => {
+      this.cancelRetry();
+      void this.restore(attempt + 1);
+    };
+    const timer = setTimeout(again, [1000, 2000, 5000][attempt] ?? 15_000);
+
+    globalThis.addEventListener?.('online', again);
+
+    this.cancelRetry = () => {
+      clearTimeout(timer);
+      globalThis.removeEventListener?.('online', again);
+    };
+
+    this.setReconnecting(true);
+  }
+
+  private setReconnecting(value: boolean): void {
+    if (this.reconnecting === value) return;
+
+    this.reconnecting = value;
+    this.options.connection?.();
   }
 
   /** Exchange the refresh credential for a new pair. */
@@ -220,6 +279,8 @@ export class MemberSession {
 
     const identity = readMemberIdentity(result.accessToken);
 
+    this.cancelRetry();
+    this.reconnecting = false;
     this.endedNotice = undefined;
     this.identity = result.accountState === 'WAITING_FOR_PARENT' ? undefined : identity;
     this.waitingIdentity = result.accountState === 'WAITING_FOR_PARENT' ? identity : undefined;
@@ -293,7 +354,8 @@ export class MemberSession {
           return this.accept(result);
         })
         .catch(error => {
-          if (epoch === this.generation) this.dispose();
+          // Keep the login through an outage; only a real answer from Identity ends it.
+          if (epoch === this.generation && !transient(error)) this.dispose();
           throw error;
         })
         .finally(() => {
@@ -370,6 +432,8 @@ export class MemberSession {
 
   /** Account disposal invalidates pending callbacks; native persistence belongs to the owning auth feature. */
   dispose(notify = true): void {
+    this.cancelRetry();
+    this.reconnecting = false;
     this.generation++;
     this.beforeLogout.clear();
     this.token = this.refreshToken = undefined;

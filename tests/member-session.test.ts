@@ -418,3 +418,86 @@ describe('member session lifecycle', () => {
     expect(member.identity?.sessionId).toBe('session-two');
   });
 });
+
+describe('member session through an outage', () => {
+  const origin = 'https://identity.example';
+
+  it.each([
+    ['offline', () => Promise.reject(new TypeError('offline'))],
+    ['rate limited', () => Promise.resolve(new Response(null, { status: 429 }))],
+    ['a server error', () => Promise.resolve(new Response(null, { status: 500 }))],
+  ])('keeps the login when the refresh is %s', async (_name, failure) => {
+    const fetch = vi.fn().mockResolvedValueOnce(Response.json(response(10))).mockImplementationOnce(failure)
+      .mockResolvedValueOnce(Response.json(response(300)));
+    vi.stubGlobal('fetch', fetch);
+    const member = new MemberSession({ origin, platform: 'mobile', changed() {} });
+    await member.verify('member@example.test', '123456');
+
+    await expect(member.access()).rejects.toBeTruthy();
+    expect(member.identity?.userId).toBe('user-one');
+    await expect(member.access()).resolves.toContain('fixture.');
+  });
+
+  it.each([401, 403])('signs out when the refresh is refused with %s', async status => {
+    const fetch = vi.fn().mockResolvedValueOnce(Response.json(response(10)))
+      .mockResolvedValueOnce(new Response(null, { status }));
+    vi.stubGlobal('fetch', fetch);
+    const member = new MemberSession({ origin, platform: 'mobile', changed() {} });
+    await member.verify('member@example.test', '123456');
+
+    await expect(member.access()).rejects.toMatchObject({ status });
+    expect(member.identity).toBeUndefined();
+  });
+
+  it('restores a saved login by itself once the network returns', async () => {
+    vi.useFakeTimers();
+    const fetch = vi.fn().mockRejectedValueOnce(new TypeError('offline'))
+      .mockResolvedValueOnce(new Response(null, { status: 503 }))
+      .mockImplementation(async () => Response.json(response(300)));
+    vi.stubGlobal('fetch', fetch);
+    const connection = vi.fn();
+    const member = new MemberSession({ origin, platform: 'web', changed() {}, connection });
+
+    await member.restore();
+    expect(member.reconnecting).toBe(true);
+    await vi.advanceTimersByTimeAsync(1000);
+    expect(member.identity).toBeUndefined();
+    await vi.advanceTimersByTimeAsync(2000);
+
+    expect(member.identity?.userId).toBe('user-one');
+    expect(member.reconnecting).toBe(false);
+    expect(connection).toHaveBeenCalledTimes(1);
+  });
+
+  it('stops retrying once the screen is closed', async () => {
+    vi.useFakeTimers();
+    const fetch = vi.fn().mockRejectedValue(new TypeError('offline'));
+    vi.stubGlobal('fetch', fetch);
+    const member = new MemberSession({ origin, platform: 'web', changed() {} });
+
+    await member.restore();
+    member.dispose(false);
+    await vi.advanceTimersByTimeAsync(60_000);
+
+    expect(fetch).toHaveBeenCalledTimes(1);
+  });
+});
+
+it('ignores a saved login that is still being restored once somebody else signs in', async () => {
+  let finish!: (value: Response) => void;
+  const fetch = vi.fn()
+    .mockImplementationOnce(() => new Promise<Response>(resolve => { finish = resolve; }))
+    .mockImplementation(async () => Response.json(response(300, 'new-session')));
+  vi.stubGlobal('fetch', fetch);
+  const changed = vi.fn();
+  const member = new MemberSession({ origin: 'https://identity.example', platform: 'web', changed });
+
+  const restoring = member.restore();
+  await vi.waitFor(() => expect(fetch).toHaveBeenCalledTimes(1));
+  const signingIn = member.verify('member@example.test', '123456');
+  finish(Response.json(response(300, 'old-session')));
+  await Promise.all([restoring, signingIn]);
+
+  expect(member.identity?.sessionId).toBe('new-session');
+  expect(changed).toHaveBeenCalledTimes(1);
+});
