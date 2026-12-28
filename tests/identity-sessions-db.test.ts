@@ -1,4 +1,4 @@
-import { randomBytes, randomUUID } from 'node:crypto';
+import { createHash, randomBytes, randomUUID } from 'node:crypto';
 import { rmSync } from 'node:fs';
 import { request as httpsRequest } from 'node:https';
 import * as grpc from '@grpc/grpc-js';
@@ -31,6 +31,8 @@ describe.skipIf(process.env.IDENTITY_DB_TEST !== '1')(
     let keys: Awaited<ReturnType<typeof testTokens>>;
     const emails: string[] = [];
     const now = Date.parse('2026-12-20T00:00:00Z');
+    // Tests move this clock to step past the refresh retry window.
+    let clock = now;
 
     const profile = {
       displayName: 'Ana',
@@ -63,7 +65,7 @@ describe.skipIf(process.env.IDENTITY_DB_TEST !== '1')(
       await migrateIdentity(pool);
       await migrateIdentity(pool);
       keys = await testTokens(() => now);
-      sessions = new SessionService(new SessionRepository(pool), keys.tokens, () => now);
+      sessions = new SessionService(new SessionRepository(pool), keys.tokens, () => clock);
 
       registration = new RegistrationService(
         new PostgresRegistrationRepository(pool),
@@ -126,26 +128,57 @@ describe.skipIf(process.env.IDENTITY_DB_TEST !== '1')(
       const { result } = await login();
       const next = await sessions.refresh(result.refreshToken!);
       expect(next.refreshToken).not.toBe(result.refreshToken);
+      clock += 31_000;
       await expect(sessions.refresh(result.refreshToken!)).rejects.toMatchObject({ status: 401 });
       await expect(sessions.refresh(next.refreshToken)).rejects.toMatchObject({ status: 401 });
       await expect(sessions.authenticate(next.accessToken)).rejects.toMatchObject({ status: 401 });
     });
 
-    it('serializes concurrent refresh and revokes the family when the losing request reuses it', async () => {
+    it('issues a new token when the reply to a refresh was lost, and cancels the lost one', async () => {
       const { result } = await login();
+      clock += 1000;
+      const lost = await sessions.refresh(result.refreshToken!);
+      clock += 5000;
+      const retried = await sessions.refresh(result.refreshToken!);
 
-      const outcomes = await Promise.allSettled([
+      expect(retried.refreshToken).not.toBe(lost.refreshToken);
+      clock += 1000;
+      const next = await sessions.refresh(retried.refreshToken);
+
+      // Somebody presenting the cancelled token means it was copied: end the whole login.
+      await expect(sessions.refresh(lost.refreshToken)).rejects.toMatchObject({ status: 401 });
+      await expect(sessions.refresh(next.refreshToken)).rejects.toMatchObject({ status: 401 });
+    });
+
+    it('revokes an old token whose replacement was already used, even within the window', async () => {
+      const { result } = await login();
+      clock += 1000;
+      const next = await sessions.refresh(result.refreshToken!);
+      clock += 1000;
+      const latest = await sessions.refresh(next.refreshToken);
+
+      await expect(sessions.refresh(result.refreshToken!)).rejects.toMatchObject({ status: 401 });
+      await expect(sessions.refresh(latest.refreshToken)).rejects.toMatchObject({ status: 401 });
+    });
+
+    it('serializes two refreshes of one token and leaves only one replacement usable', async () => {
+      const { result } = await login();
+      clock += 1000;
+
+      const [first, second] = await Promise.all([
         sessions.refresh(result.refreshToken!),
         sessions.refresh(result.refreshToken!),
       ]);
 
-      expect(outcomes.filter(value => value.status === 'fulfilled')).toHaveLength(1);
-      const success = outcomes.find(value => value.status === 'fulfilled');
-      if (success?.status !== 'fulfilled') throw new Error('Expected one rotated credential');
-
-      await expect(sessions.refresh(success.value.refreshToken)).rejects.toMatchObject({
-        status: 401,
-      });
+      expect(first.refreshToken).not.toBe(second.refreshToken);
+      const { rows } = await pool.query(
+        `SELECT count(*)::int AS unused FROM identity.refresh_credentials r
+         JOIN identity.sessions s ON s.id=r.session_id
+         JOIN identity.accounts a ON a.id=s.account_id
+         WHERE r.used_at IS NULL AND s.id IN (SELECT session_id FROM identity.refresh_credentials WHERE digest=$1)`,
+        [createHash('sha256').update(result.refreshToken!).digest('hex')],
+      );
+      expect(rows[0].unused).toBe(1);
     });
 
     it('logout revokes only the selected device family', async () => {
