@@ -38,6 +38,7 @@ export function MemberSignIn({
       new MemberSession({
         origin,
         platform,
+        connection: () => render(value => value + 1),
         changed: () => {
           if (session.waitingIdentity) wasWaiting.current = true;
           else if (!session.identity && wasWaiting.current) {
@@ -148,6 +149,7 @@ export function MemberSignIn({
   if (restoring) return <Line text="Opening your account…" />;
 
   return <>
+    {session.reconnecting && <Line text="Reconnecting to restore your sign-in…" />}
     <Line text="Member sign-in · use your delivered email code" />
     {sessionMessage && <Line text={sessionMessage} />}
     {session.endedNotice && <Line text={session.endedNotice} />}
