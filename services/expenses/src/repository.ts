@@ -281,6 +281,7 @@ export async function editExpense(
     shares: Share[];
     currency: string;
     policyContext?: PolicyContext;
+    requestId?: string;
   },
 ): Promise<Expense> {
   const { groupId, expenseId, actorId, role, key, input, shares, currency } = args;
@@ -352,6 +353,7 @@ export async function editExpense(
       [groupId, actorId, key, expenseId, fingerprint, result],
     );
 
+    await queueExpenseEvent(client, 'expense.updated', groupId, { expenseId, actorId }, args.requestId);
     await client.query('COMMIT');
 
     return result;
@@ -361,6 +363,31 @@ export async function editExpense(
   } finally {
     client.release();
   }
+}
+
+/** Queue an ids-only event in the same transaction, so open screens reload after commit. */
+export async function queueExpenseEvent(
+  client: pg.PoolClient,
+  type: 'expense.updated' | 'expense.deleted' | 'settlement.created',
+  groupId: string,
+  data: Record<string, string>,
+  requestId: string = randomUUID(),
+) {
+  const id = randomUUID();
+
+  await client.query('INSERT INTO expense_event_outbox(id,payload) VALUES ($1,$2)', [
+    id,
+    {
+      id,
+      type,
+      version: 1,
+      source: 'expenses',
+      occurredAt: new Date().toISOString(),
+      subject: groupId,
+      requestId,
+      data: { groupId, ...data },
+    },
+  ]);
 }
 
 /** Soft-delete an unlocked expense while retaining it in history. */
@@ -374,6 +401,7 @@ export async function deleteExpense(
     key: string;
     currency: string;
     policyContext?: PolicyContext;
+    requestId?: string;
   },
 ): Promise<Expense> {
   const { groupId, expenseId, actorId, role, key, currency } = args;
@@ -435,6 +463,7 @@ export async function deleteExpense(
       [groupId, actorId, key, expenseId, fingerprint, result],
     );
 
+    await queueExpenseEvent(client, 'expense.deleted', groupId, { expenseId, actorId }, args.requestId);
     await client.query('COMMIT');
 
     return result;

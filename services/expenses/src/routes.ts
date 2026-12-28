@@ -335,6 +335,7 @@ export function register(app: FastifyInstance, dependencies: Dependencies = {}) 
         if (!pool) throw new ExpenseError(503, 'EXPENSES_UNAVAILABLE');
 
         const result = await createSettlement(pool, {
+          requestId: request.id,
           groupId,
           actorId,
           key,
@@ -575,6 +576,7 @@ export function register(app: FastifyInstance, dependencies: Dependencies = {}) 
         if (!pool) throw new ExpenseError(503, 'EXPENSES_UNAVAILABLE');
 
         const expense = await editExpense(pool, {
+          requestId: request.id,
           groupId,
           expenseId,
           actorId,
@@ -609,6 +611,7 @@ export function register(app: FastifyInstance, dependencies: Dependencies = {}) 
         if (!pool) throw new ExpenseError(503, 'EXPENSES_UNAVAILABLE');
 
         const expense = await deleteExpense(pool, {
+          requestId: request.id,
           groupId,
           expenseId,
           actorId,
