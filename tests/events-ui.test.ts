@@ -1,7 +1,13 @@
 import { describe, expect, it, vi } from 'vitest';
 import { combinePages, refreshPages } from '../packages/events-ui/useEvents';
 import { buildInput, defaultReminderMinutes, createEventApi, type EventItem } from '../packages/events-ui/api';
-import { toggleReminderSelection } from '../packages/events-ui/screen';
+import { finalRefusal } from '../packages/events-ui/useEvents';
+import {
+  editInput,
+  eventDraft,
+  reminderOptions,
+  toggleReminderSelection,
+} from '../packages/events-ui/screen';
 
 const event: EventItem = {
   id: 'e1',
@@ -12,6 +18,8 @@ const event: EventItem = {
     timeZone: 'Asia/Kolkata',
     place: 'Park',
   },
+  version: 3,
+  canManage: true,
   rsvpCounts: { yes: 1, no: 0, maybe: 0 },
 };
 
@@ -138,6 +146,61 @@ describe('events UI API', () => {
     expect(() =>
       buildInput({ title: 'Walk', place: 'Park', date: '2027-01-16', time: '12:00', ...invalid }),
     ).toThrow();
+  });
+
+  it("fills the edit form in the event's own time zone and sends the loaded version", () => {
+    const draft = eventDraft(event);
+    expect(draft).toEqual({ title: 'Walk', place: 'Park', date: '2027-01-16', time: '12:00' });
+
+    // 14:30 in Kolkata is 09:00 UTC, wherever this test runs.
+    expect(editInput(event, { ...draft, time: '14:30' }, [15])).toEqual({
+      title: 'Walk',
+      place: 'Park',
+      startsAt: '2027-01-16T09:00:00.000Z',
+      timeZone: 'Asia/Kolkata',
+      reminderMinutes: [15],
+      version: 3,
+    });
+    expect(() => editInput(event, { ...draft, date: '2027-02-30' }, [])).toThrow(/valid date/);
+    expect(() => editInput(event, { ...draft, title: ' ' }, [])).toThrow(/title/);
+  });
+
+  it('keeps the exact saved start when only other fields were edited', () => {
+    // The form shows minutes only; this event was saved through the API with seconds.
+    const precise = { ...event, details: { ...event.details, startsAt: '2027-01-16T06:30:15.5Z' } };
+    const saved = editInput(precise, { ...eventDraft(precise), title: 'Long walk' }, []);
+    expect(saved).toMatchObject({ title: 'Long walk', startsAt: '2027-01-16T06:30:15.5Z' });
+  });
+
+  it('offers a saved reminder that is not one of the usual choices', () => {
+    expect(reminderOptions([45, 15]).map(option => option.label)).toEqual([
+      '1 hour before', '45 minutes before', '15 minutes before', '1 minute before', 'At start',
+    ]);
+    expect(reminderOptions()).toHaveLength(4);
+  });
+
+  it('sends edits and cancellations with their retry keys', async () => {
+    const send = vi.fn<typeof fetch>(async () => Response.json({ ...event, version: 4 }));
+    const api = createEventApi({ origin: '', groupId: 'g1', session, fetch: send });
+    const input = editInput(event, eventDraft(event), [60]);
+
+    await api.update('e1', input, 'edit-key');
+    await api.cancel('e1', 'cancel-key');
+
+    const [edit, cancel] = send.mock.calls;
+    expect(edit[0]).toBe('/v1/groups/g1/events/e1');
+    expect(edit[1]).toMatchObject({
+      method: 'PUT', body: JSON.stringify(input), headers: { 'Idempotency-Key': 'edit-key' },
+    });
+    expect(cancel[0]).toBe('/v1/groups/g1/events/e1/cancel');
+    expect(cancel[1]).toMatchObject({ method: 'POST', body: undefined, headers: { 'Idempotency-Key': 'cancel-key' } });
+  });
+
+  it('explains refusals without treating them as lost access', () => {
+    expect(finalRefusal('VERSION_CONFLICT')).toMatch(/Someone else changed this event/);
+    expect(finalRefusal('EVENT_CANCELLED')).toMatch(/cancelled/);
+    expect(finalRefusal('EVENT_MANAGER_REQUIRED')).toMatch(/organizer or a circle owner/);
+    expect(finalRefusal('ACCESS_DENIED')).toBeUndefined();
   });
 
   it.each([401, 403])('surfaces denied status %s for immediate access loss', async status => {

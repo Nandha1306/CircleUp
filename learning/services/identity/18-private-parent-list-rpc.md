@@ -1,6 +1,6 @@
 # 18 · Private current-parent lookup for Expenses
 
-Previous: [17 · Admin users](17-admin-users.md) · Next: [service index](README.md)
+Previous: [17 · Admin users](17-admin-users.md) · Next: [19 · Turning 18](19-turning-18.md)
 
 The parent payment screen needs the identities of the signed-in teen's active linked parents. It does not need emails, birth dates, link history, or a general profile endpoint. Identity already owns the guardian-link database, so Expenses asks Identity through its private mTLS `GuardianshipService` rather than opening Identity tables.
 

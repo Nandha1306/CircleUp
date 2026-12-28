@@ -1,7 +1,7 @@
 import { randomUUID } from 'node:crypto';
 import type { Pool } from 'pg';
 
-/** Publish durable announcements and reminders with the original serialized envelope. */
+/** Publish durable announcements, change notices and reminders with the original serialized envelope. */
 export class EventAnnouncementOutbox {
   constructor(private readonly pool: Pool) {}
 
@@ -56,7 +56,10 @@ export class EventAnnouncementOutbox {
     return result.rows[0].queued;
   }
 
-  /** Recheck work already in the outbox or Valkey when the local worker restarted. */
+  /**
+   * Recheck work already in the outbox or Valkey: the worker may have restarted, or the event
+   * may have been moved or cancelled. After a move, due_at no longer matches the event's start.
+   */
   async canDeliverReminder(
     data: { eventId: string; groupId: string; occurrenceId: string },
     now?: Date,
@@ -66,11 +69,15 @@ export class EventAnnouncementOutbox {
       `SELECT 1 FROM event_reminder_schedule s JOIN events e ON e.id=s.event_id
        WHERE s.event_id=$1 AND s.group_id=$2 AND s.occurrence_id=$3
          AND s.transferred_at IS NOT NULL
+         AND e.cancelled_at IS NULL
+         AND s.reminder_minutes = ANY(e.reminder_minutes)
+         AND s.due_at = e.starts_at - s.reminder_minutes * interval '1 minute'
          AND CASE WHEN s.reminder_minutes=0 THEN s.due_at >= $4::timestamptz
                   ELSE e.starts_at > COALESCE($5::timestamptz,statement_timestamp())
                     AND NOT EXISTS (
                       SELECT 1 FROM event_reminder_schedule newer
                       WHERE newer.event_id=s.event_id AND newer.due_at>s.due_at
+                        AND newer.due_at = e.starts_at - newer.reminder_minutes * interval '1 minute'
                         AND newer.due_at <= COALESCE($5::timestamptz,statement_timestamp())
                     )
              END`,

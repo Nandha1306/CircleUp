@@ -4,7 +4,6 @@ import {
   counts,
   fields,
   labels,
-  reminderChoices,
   useEventScreen,
   when,
   type EventProps,
@@ -75,7 +74,7 @@ function PlacePicker({ session, disabled, choose }: Pick<EventProps, 'session'> 
   </div>;
 }
 
-/** Web events screen of one circle: list, detail with RSVP and calls, and the new-event form. */
+/** Web events screen of one circle: list, detail with RSVP and calls, and the form for new and edited events. */
 export function GroupEvents(props: EventProps) {
   // The browser always uses the same-origin APISIX proxy, even in a direct Groups test.
   const ui = useEventScreen({ ...props, origin: '' }, makeKey);
@@ -99,7 +98,7 @@ export function GroupEvents(props: EventProps) {
           {props.groupName}
         </div>
         <h2 tabIndex={-1} ref={heading}>
-          {denied ? 'Events unavailable' : editing ? 'New event' : detail?.details.title ?? 'Events'}
+          {denied ? 'Events unavailable' : editing ? ui.editingSaved ? 'Edit event' : 'New event' : detail?.details.title ?? 'Events'}
         </h2>
       </div>
       {!denied && <div className="ev-actions">
@@ -168,7 +167,7 @@ export function GroupEvents(props: EventProps) {
         />
         <fieldset className="ev-reminders" disabled={busy}>
           <legend>Reminders</legend>
-          {reminderChoices.map(option => <label key={option.minutes}>
+          {ui.reminderOptions.map(option => <label key={option.minutes}>
             <input
               type="checkbox"
               checked={ui.reminderMinutes.includes(option.minutes)}
@@ -178,12 +177,13 @@ export function GroupEvents(props: EventProps) {
           </label>)}
         </fieldset>
         <div className="ev-submit">
-          <span>Local time · {Intl.DateTimeFormat().resolvedOptions().timeZone}</span>
+          <span>{ui.editingSaved ? 'Event time zone' : 'Local time'} · {ui.formTimeZone}</span>
           <button type="submit" disabled={busy}>
-            Create event
+            {ui.editingSaved ? 'Save changes' : 'Create event'}
           </button>
         </div>
       </form> : detail ? <div className="ev-detail">
+        {detail.cancelledAt && <p className="ev-cancelled">Cancelled</p>}
         <div className="ev-meta">
           <time dateTime={detail.details.startsAt}>
             <Icon kind="calendar" />
@@ -194,7 +194,7 @@ export function GroupEvents(props: EventProps) {
             {detail.details.place}
           </div>
         </div>
-        <fieldset disabled={busy}>
+        {detail.cancelledAt ? <p>Answers before it was cancelled: {counts(detail)}</p> : <fieldset disabled={busy}>
           <legend>Can you make it?</legend>
           <span className="ev-spoken" aria-live="polite">
             {counts(detail)}
@@ -209,8 +209,8 @@ export function GroupEvents(props: EventProps) {
               {labels[choice]} <span>{detail.rsvpCounts[choice]}</span>
             </button>)}
           </div>
-        </fieldset>
-        {calls && <fieldset className="ev-call" disabled={busy || calls.inCall || Boolean(calls.answering)}>
+        </fieldset>}
+        {calls && !detail.cancelledAt && <fieldset className="ev-call" disabled={busy || calls.inCall || Boolean(calls.answering)}>
           <legend>Start call</legend>
           <div className="ev-options">
             {(['audio', 'video'] as const).map(mode => <button
@@ -235,7 +235,7 @@ export function GroupEvents(props: EventProps) {
               : 'Rings the members of this circle.'}
           </small>
         </fieldset>}
-        <div className="ev-announce">
+        {!detail.cancelledAt && <div className="ev-announce">
           {!ui.confirmingNotify ? <button type="button" disabled={busy} onClick={ui.requestNotify}>
             Notify everyone
           </button> : <div role="group" aria-labelledby="ev-notify-heading">
@@ -248,7 +248,26 @@ export function GroupEvents(props: EventProps) {
               Cancel notification
             </button>
           </div>}
-        </div>
+        </div>}
+        {detail.canManage && !detail.cancelledAt && <div className="ev-announce">
+          {!ui.confirmingCancel ? <>
+            <button type="button" className="ev-quiet" disabled={busy} onClick={ui.editEvent}>
+              Edit event
+            </button>
+            <button type="button" className="ev-quiet" disabled={busy} onClick={ui.requestCancel}>
+              Cancel event
+            </button>
+          </> : <div role="group" aria-labelledby="ev-cancel-heading">
+            <h3 id="ev-cancel-heading">Cancel this event?</h3>
+            <p>It stays in the list marked as cancelled, and other members are told. This cannot be undone.</p>
+            <button type="button" disabled={busy} onClick={ui.confirmCancel}>
+              Yes, cancel event
+            </button>
+            <button type="button" className="ev-quiet" disabled={busy} onClick={ui.keepEvent}>
+              Keep event
+            </button>
+          </div>}
+        </div>}
       </div> : <>
         {!ui.items.length && !busy && !ui.error && <div className="ev-empty">
           <strong>No events yet</strong>
@@ -270,6 +289,7 @@ export function GroupEvents(props: EventProps) {
             </span>
             <span className="ev-summary">
               <strong>{event.details.title}</strong>
+              {event.cancelledAt && <span className="ev-cancelled">Cancelled</span>}
               <time dateTime={event.details.startsAt}>{when(event)}</time>
               <span>{event.details.place}</span>
             </span>

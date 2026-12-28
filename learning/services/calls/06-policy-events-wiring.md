@@ -4,7 +4,7 @@ Previous: [Sweeper](05-sweeper-and-ending.md) · [Index](README.md) · Next: [Te
 
 ## Policy
 
-`GET` and `PUT /v1/admin/policies/calls`, the same pattern as
+`GET` and `PUT /v1/admin/policies/calls`, plus `/history` and `/rollback`, the same pattern as
 [Groups](../../shared/02-scoped-policy-and-client-flow.md). The most specific
 scope wins: organization, then region, then global.
 
@@ -31,11 +31,13 @@ server's answer: a checkbox for true/false, a number box otherwise. `key` tells
 React that this editor is separate from the others, so unsaved edits do not mix.
 
 ```tsx
-{view && domain !== 'expenses' && domain !== 'events' && domain !== 'calls' && <section>
+{view && <section>
 ```
 
-`&&` means "show the section only if everything before it is true". Calls has no
-history route, so its history buttons are hidden.
+`&&` means "show the section only if the part before it is true". `view` is empty
+until a policy is loaded, so the history buttons appear after **Load policy**.
+Before 27 December 2026 this line also hid them for Expenses, Events and Calls,
+which had no history route yet.
 
 The number boxes check only "1 or more". A value above the maximum is refused by
 the server when you save; press **Reload and discard edits** and try again.
@@ -43,6 +45,11 @@ the server when you save; press **Reload and discard edits** and try again.
 To try it: choose scope `global`, **Load policy**, set people to 2, give a reason
 and **Save policy**. A call started after that refuses a third person. A call
 already running keeps the limit it started with. One-to-one calls always allow 2.
+
+### Saving a change
+
+`save` handles both a normal save and a restore (`rollback` is true). `requested`
+holds the new values, or `{ restore: 'v4' }`:
 
 ```ts
     return transaction(pool, async db => {
@@ -65,6 +72,24 @@ already running keeps the limit it started with. One-to-one calls always allow 2
 
       if ('v' + before.revision !== body.expectedVersion) {
         return fail(conditional ? 412 : 409, 'STALE_VERSION');
+      }
+
+      let values: CallPolicy;
+
+      if ('restore' in requested) {
+        const old = (
+          await db.query(
+            'SELECT after_values FROM call_scoped_history WHERE scope=$1 AND revision=$2',
+            [keyOf(scope), requested.restore.slice(1)],
+          )
+        ).rows[0];
+
+        if (!old) return fail(404, 'POLICY_VERSION_NOT_FOUND');
+
+        // The limits may have become stricter since this version was saved.
+        values = policyValues(old.after_values.values);
+      } else {
+        values = requested;
       }
 
       const revision = (await db.query(`SELECT nextval('call_policy_revision_seq') AS revision`)).rows[0].revision;
@@ -98,15 +123,40 @@ already running keeps the limit it started with. One-to-one calls always allow 2
 
       return response;
     });
-  });
-}
+  }
 ```
 
 `expectedVersion` is **optimistic concurrency**: "apply my change only if nobody
 changed it since I read it". A stale version gets 409 (or 412 with `If-Match`).
-Policy, history, receipt and event are saved in one transaction. There are no
-history or rollback routes because the contract has none. Disabling calls blocks
+Policy, history, receipt and event are saved in one transaction. Disabling calls blocks
 new starts; it does not end or block joining a call already running.
+
+### History and restore
+
+Migration 002 has recorded every admin change since the start, so no new table
+was needed; only the two routes were missing.
+
+Example. India had 8 people, an admin set 4 (`v5`), then another set 6 (`v6`).
+
+1. `GET .../calls/history?scopeType=region&scopeId=IN` returns v6, then v5, each
+   with who, when, why, and the values before and after. A page has at most 100
+   entries. `nextCursor` is present when there are more; send it as `before`.
+2. `POST .../calls/rollback` with `version: "v5"` and `expectedVersion: "v6"`
+   saves 4 people again as **v7**. v5 and v6 stay in the list.
+
+`requested.restore.slice(1)` turns `"v5"` into `"5"`. `policyValues` is the check
+that a normal save uses. If the highest allowed number were lowered to 3 one day,
+restoring v5 would answer 400 instead of bringing back a forbidden value.
+
+The scope check runs before anything is read. An admin for India gets 403 for the
+global history and for every other region. A version from another scope is a 404.
+
+Limit: the starting values (`v1`) are not a change, so they have no entry. To go
+back to them, read the "before" values of the oldest entry and save them.
+### Totals for the dashboard
+
+The `calls` permission also opens `GET /v1/admin/totals/calls`: calls started since
+00:00 UTC and calls active now. See [the dashboard lesson](../admin/03-dashboard.md).
 
 ## Events and the outbox
 

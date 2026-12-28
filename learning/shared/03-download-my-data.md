@@ -140,14 +140,14 @@ Suppose **Ana** (`userA`, `ana@example.test`) is signed in. **Ben** (`userB`, `b
 
 1. Ana taps **Download my data**. `exportFileName(new Date('2026-12-25T10:00:00Z'))` picks `circleup-my-data-2026-12-25.json`.
 2. `collectMyData` sends all eight `GET` requests in parallel. None of the URLs contain her access token.
-3. **Identity** returns Ana's `profile` (with `dateOfBirth: '2000-05-10'`), her session times (no session id or refresh token), and answered `parentLinks` (omitting Cam's unanswered link because `guardian_id IS NULL`).
+3. **Identity** returns Ana's `profile` (with `dateOfBirth: '2000-05-10'`), her session times (no session id or refresh token), and answered `parentLinks` (omitting Cam's unanswered link because `guardian_id IS NULL`). `adultNoticeAt` is when the notice was created (the "you are now 18" message), or `null` if there was none.
 4. **Groups** returns Ana's circle memberships (including any circle she left or was removed from) and her own join requests without who decided them.
 5. **Location** returns Ana's shares, points on her own live shares, and unexpired pins—filtering out Ben's pins and Ana's expired pins.
 6. **Media** returns metadata for Ana's non-deleted photos only—no image bytes, no `object_key`, and no `upload_token`.
 7. **Notifications** returns Ana's notifications, her preferences (or `null`), and device platforms (`android`/`ios`/`web`) with `updatedAt`—no push tokens, endpoints, or keys.
 8. **Expenses** returns expenses Ana created, paid, or has a share in (with `paidByMe`, `createdByMe`, `myShare` as a string or `null`) and her repayments (`direction: 'paid' | 'received'`, `amount` as a string)—no `userB`.
 9. **Calls** returns calls Ana started, joined, declined, or received one-to-one (`oneToOne: true`, `startedByMe: false`) without checking current group membership—no `userB` and no room token.
-10. **Events** returns events Ana created, her RSVPs (with `eventTitle`), polls she created, and her poll votes (with `question` and chosen option label).
+10. **Events** returns events Ana created (with `cancelledAt`), events she cancelled, her RSVPs (with `eventTitle`), polls she created, and her poll votes (with `question` and chosen option label).
 11. All eight succeed, so `collectMyData` combines them under `{ exportedAt, format: 1, account, circles, location, photos, notifications, expenses, calls, events }` and saves the file.
 
 ## What is left out and why

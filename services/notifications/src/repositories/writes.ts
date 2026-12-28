@@ -29,6 +29,11 @@ export function savePrefs(user: string, body: Prefs) {
   );
 }
 
+/** Delete only the signed-in member's own device. Safe to repeat after logout retries. */
+export function removeDevice(user: string, id: string) {
+  return getPool().query('DELETE FROM notification_devices WHERE user_id=$1 AND device_id=$2', [user, id]);
+}
+
 /** Insert or update a device; another user's device id cannot be taken over. */
 export function saveDevice(user: string, id: string, body: Device) {
   // Clear obsolete credentials on platform changes and prevent device takeover.

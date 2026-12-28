@@ -7,6 +7,7 @@ import {
   requirePolicyAdmin,
 } from '../../../packages/member-auth/requests.js';
 import { MemberError } from '../../../packages/member-auth/server.js';
+import { startOrganizationRpc } from './organization-rpc.js';
 import {
   listOrganizations,
   listPlaces,
@@ -22,6 +23,7 @@ import {
   decideReport,
   listAudit,
   listReports,
+  reportTotals,
   retryKey,
 } from './reports.js';
 
@@ -64,6 +66,12 @@ export function register(app: FastifyInstance, dependencies: AdminDependencies =
   pool.on('error', () => app.log.warn('Admin database unavailable'));
   if (!dependencies.pool) app.addHook('onClose', () => pool.end());
   if (!dependencies.member) installMembers(app, 'onRequest');
+
+  let organizationRpc: Awaited<ReturnType<typeof startOrganizationRpc>>;
+  app.addHook('onReady', async () => {
+    organizationRpc = await startOrganizationRpc(pool);
+  });
+  app.addHook('onClose', async () => organizationRpc?.server.forceShutdown());
 
   app.addHook('onSend', async (_request, reply, payload) => {
     reply.header('Cache-Control', 'no-store');
@@ -119,6 +127,12 @@ export function register(app: FastifyInstance, dependencies: AdminDependencies =
     admin(request);
 
     return listReports(pool, request.query);
+  });
+
+  app.get('/v1/admin/totals/reports', async request => {
+    admin(request);
+
+    return reportTotals(pool);
   });
 
   app.post<{ Params: { reportId: string } }>(

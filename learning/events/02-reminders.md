@@ -67,6 +67,25 @@ also covers messages waiting in Valkey or the outbox during a restart.
 An expired message gets a receipt with no inbox recipients. A failed lookup
 is retried.
 
+## When the event moves or is cancelled
+
+Lesson [10](10-edit-cancel.md) lets the organizer change the time. A reminder may
+already be waiting in the outbox or Valkey for the old time, where Events cannot
+take it back. So `canDeliverReminder` also compares the saved deadline with the event
+as it is now.
+
+```sql
+AND e.cancelled_at IS NULL
+AND s.reminder_minutes = ANY(e.reminder_minutes)
+AND s.due_at = e.starts_at - s.reminder_minutes * interval '1 minute'
+```
+
+`ANY` asks whether the array still contains this offset. The last line repeats the
+calculation used when the row was saved. If a picnic moves from 06:30 to 06:35 UTC
+after its one-hour reminder was sent, the old row says 05:30 but the sum now gives
+05:35. They differ, so a message still waiting is dropped. After a longer move the old
+row is gone and a new row has a new `occurrence_id`, so the old message finds no row.
+
 ## One delivery per offset
 
 The publisher retries failures after five seconds. A crashed publisher's

@@ -1,6 +1,7 @@
 import { randomBytes, createHash } from 'node:crypto';
 import { getPool } from '../db.js';
 import { rosterEmails } from '../../../../packages/groups-ui/roster.js';
+import { queueInviteEmail, type InviteEmailStatus } from '../invite-emails.js';
 import { queueGroupChange } from '../../../../packages/events/producer.js';
 
 /** Reject a bad roster with a 400 and a readable message. */
@@ -62,7 +63,13 @@ export async function createRosterGroup(
       owner.id,
     ]);
 
-    const invitations: { email: string; id: string; expiresAt: string; link: string }[] = [];
+    const invitations: {
+      email: string;
+      id: string;
+      expiresAt: string;
+      link: string;
+      emailStatus: InviteEmailStatus;
+    }[] = [];
 
     for (const email of emails) {
       // The link carries the token; the database keeps only its hash.
@@ -80,7 +87,18 @@ export async function createRosterGroup(
         id: invite.id,
         expiresAt: new Date(invite.expires_at).toISOString(),
         link: '/join#' + token,
+        emailStatus: 'off',
       });
+    }
+
+    // Email in a fixed address order, so two rosters with the same people cannot block each other.
+    for (const invitation of [...invitations].sort((a, b) => (a.email < b.email ? -1 : 1))) {
+      invitation.emailStatus = await queueInviteEmail(
+        client,
+        group.id,
+        invitation.id,
+        invitation.email,
+      );
     }
 
     await queueGroupChange(client, 'groups', group.id, {

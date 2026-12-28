@@ -19,7 +19,7 @@ describe('winner event HTTP authorization and errors', () => {
   beforeEach(async () => {
     membership = vi.fn().mockResolvedValue({ active: true, groupFeaturesAvailable: true, role: 'member' });
     create = vi.spyOn(EventRepository.prototype, 'create').mockResolvedValue({
-      id: 'event', organizerId: 'user', details: body, rsvpCounts: { yes: 0, no: 0, maybe: 0 },
+      id: 'event', organizerId: 'user', details: body, version: 1, rsvpCounts: { yes: 0, no: 0, maybe: 0 },
     });
     app = Fastify();
     register(app, {} as Pool, { ready: async () => {}, membership });

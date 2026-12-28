@@ -19,6 +19,26 @@ export type PolicyUpdate = {
   reason: string;
 };
 
+/** A request to bring back the value an earlier version had. */
+export type PolicyRestore = {
+  scope: Scope;
+  version: string;
+  expectedVersion: string;
+  reason: string;
+};
+
+/** One recorded change of a policy. */
+export type HistoryEntry = {
+  id: string;
+  version: number;
+  actorId: string;
+  reason: string;
+  before: View;
+  after: View;
+  createdAt: Date;
+};
+
+const historyPage = 100;
 const uuidPattern = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
 /** Reject bad policy input with a 400. */
@@ -48,10 +68,18 @@ export function parseScope(value: unknown): Scope {
   return invalid();
 }
 
-/** Validate a whole update body before it reaches the database. */
-export function parseUpdate(value: unknown): PolicyUpdate {
+/** Validate the on/off value, from a client or from an old audit record. */
+function parseValues(value: unknown): View['values'] {
+  if (!record(value) || Object.keys(value).length !== 1 || typeof value.enabled !== 'boolean') {
+    return invalid();
+  }
+
+  return { enabled: value.enabled };
+}
+
+/** Validate the fields that a save and a restore have in common. */
+function parseEdit(value: Record<string, unknown>) {
   if (
-    !record(value) ||
     Object.keys(value).length !== 4 ||
     typeof value.expectedVersion !== 'string' ||
     !/^v[1-9][0-9]{0,9}$/.test(value.expectedVersion) ||
@@ -59,10 +87,7 @@ export function parseUpdate(value: unknown): PolicyUpdate {
     Number(value.expectedVersion.slice(1)) > 2147483647 ||
     typeof value.reason !== 'string' ||
     value.reason.length > 400 ||
-    !value.reason.trim() ||
-    !record(value.values) ||
-    Object.keys(value.values).length !== 1 ||
-    typeof value.values.enabled !== 'boolean'
+    !value.reason.trim()
   ) {
     return invalid();
   }
@@ -70,9 +95,28 @@ export function parseUpdate(value: unknown): PolicyUpdate {
   return {
     scope: parseScope(value.scope),
     expectedVersion: value.expectedVersion,
-    values: { enabled: value.values.enabled },
     reason: value.reason.trim(),
   };
+}
+
+/** Validate a whole update body before it reaches the database. */
+export function parseUpdate(value: unknown): PolicyUpdate {
+  if (!record(value)) return invalid();
+
+  return { ...parseEdit(value), values: parseValues(value.values) };
+}
+
+/** Validate a whole restore body before it reaches the database. */
+export function parseRestore(value: unknown): PolicyRestore {
+  if (
+    !record(value) ||
+    typeof value.version !== 'string' ||
+    !/^v[1-9][0-9]{0,8}$/.test(value.version)
+  ) {
+    return invalid();
+  }
+
+  return { ...parseEdit(value), version: value.version };
 }
 
 /** A stored policy row. */
@@ -156,19 +200,65 @@ export async function readPolicy(pool: Pool, scope: Scope): Promise<View> {
   }
 }
 
+/** List one scope's recorded changes, newest first, optionally only those older than a version. */
+export async function readPolicyHistory(pool: Pool, scope: Scope, before?: number) {
+  const { rows } = await pool.query<HistoryEntry>(
+    `SELECT id,revision AS version,actor_id AS "actorId",reason,
+        before_values AS before,after_values AS after,created_at AS "createdAt"
+      FROM expense_policy_audit
+      WHERE after_values->'scope'=$1::jsonb AND ($2::integer IS NULL OR revision<$2)
+      ORDER BY revision DESC LIMIT $3`,
+    [JSON.stringify(scope), before ?? null, historyPage + 1],
+  );
+
+  const items = rows.slice(0, historyPage);
+
+  // The extra row is never returned; it only proves that an older page exists.
+  return {
+    items,
+    ...(rows.length > historyPage ? { nextCursor: String(items[historyPage - 1].version) } : {}),
+  };
+}
+
+/** The value one of this scope's earlier versions had, checked against today's rules. */
+async function valuesAt(client: PoolClient, scope: Scope, version: string) {
+  const { rows } = await client.query<{ after_values: View }>(
+    `SELECT after_values FROM expense_policy_audit
+      WHERE after_values->'scope'=$1::jsonb AND revision=$2`,
+    [JSON.stringify(scope), Number(version.slice(1))],
+  );
+
+  if (!rows[0]) throw new ExpenseError(404, 'POLICY_VERSION_NOT_FOUND');
+
+  return parseValues(rows[0].after_values.values);
+}
+
+/** Who is changing a policy, with their retry key. */
+type PolicyEdit = { actorId: string; key: string; requestId: string; conditional?: boolean };
+
 /** Change a policy once per idempotency key, with an audit row and an outbox event. */
 export async function updatePolicy(
   pool: Pool,
-  args: {
-    actorId: string;
-    key: string;
-    input: PolicyUpdate;
-    requestId: string;
-    conditional?: boolean;
-  },
+  args: PolicyEdit & { input: PolicyUpdate },
+): Promise<View> {
+  return savePolicy(pool, args, parseUpdate(args.input));
+}
+
+/** Save an earlier version's value as a new version, so history is never rewritten. */
+export async function restorePolicy(
+  pool: Pool,
+  args: PolicyEdit & { input: PolicyRestore },
+): Promise<View> {
+  return savePolicy(pool, args, parseRestore(args.input));
+}
+
+/** The one transaction behind both a save and a restore. */
+async function savePolicy(
+  pool: Pool,
+  args: PolicyEdit,
+  input: PolicyUpdate | PolicyRestore,
 ): Promise<View> {
   const { actorId, key, requestId, conditional = false } = args;
-  const input = parseUpdate(args.input);
 
   if (typeof key !== 'string' || key.length < 16 || key.length > 512) return invalid();
   const scopeId = input.scope.type === 'global' ? null : input.scope.id;
@@ -179,7 +269,8 @@ export async function updatePolicy(
         input.scope.type,
         scopeId,
         input.expectedVersion,
-        input.values.enabled,
+        // A restore names its version here, so one key cannot serve a save and a restore.
+        'version' in input ? { restore: input.version } : input.values.enabled,
         input.reason,
       ]),
     )
@@ -211,6 +302,9 @@ export async function updatePolicy(
       throw new ExpenseError(conditional ? 412 : 409, 'VERSION_CONFLICT');
     }
 
+    const values =
+      'version' in input ? await valuesAt(client, input.scope, input.version) : input.values;
+
     const {
       rows: [next],
     } = await client.query<{ revision: number }>(
@@ -223,7 +317,7 @@ export async function updatePolicy(
       policyId = global.id;
 
       await client.query('UPDATE expense_policy SET enabled=$1,revision=$2 WHERE singleton', [
-        input.values.enabled,
+        values.enabled,
         next.revision,
       ]);
     } else {
@@ -234,13 +328,13 @@ export async function updatePolicy(
           VALUES ($1,$2,$3,$4)
           ON CONFLICT (scope_type,scope_id) DO UPDATE SET
             enabled=EXCLUDED.enabled,revision=EXCLUDED.revision RETURNING id`,
-        [input.scope.type, scopeId, input.values.enabled, next.revision],
+        [input.scope.type, scopeId, values.enabled, next.revision],
       );
 
       policyId = row.id;
     }
 
-    const result: View = { scope: input.scope, version: 'v' + next.revision, values: input.values };
+    const result: View = { scope: input.scope, version: 'v' + next.revision, values };
 
     await client.query(
       `INSERT INTO expense_policy_audit

@@ -362,7 +362,7 @@ describe.skipIf(!testUrl)('account deletion in the other services', () => {
         await db.query('INSERT INTO notification_preferences(user_id) VALUES ($1)', [person]);
         await db.query(
           `INSERT INTO notification_devices(device_id,user_id,platform,token) VALUES ($1,$2,'android',$3)`,
-          [randomUUID(), person, 'device-token-'.padEnd(64, 'x')],
+          [randomUUID(), person, ('synthetic-device-' + person).padEnd(64, 'x')],
         );
         await db.query(
           `INSERT INTO notification_delivery(event_id,kind,reference_id,member_id,group_id) VALUES ($1,'invite.created',$2,$3,$4)`,
@@ -427,8 +427,8 @@ describe.skipIf(!testUrl)('account deletion in the other services', () => {
     await withServiceDb('events', async db => {
       const [event, poll, option] = [randomUUID(), randomUUID(), randomUUID()];
       await db.query(
-        `INSERT INTO events(id,group_id,organizer_id,title,starts_at,time_zone,place)
-         VALUES ($1,$2,$3,'Picnic',now()+interval '1 day','Asia/Kolkata','Park')`,
+        `INSERT INTO events(id,group_id,organizer_id,title,starts_at,time_zone,place,cancelled_at,cancelled_by)
+         VALUES ($1,$2,$3,'Picnic',now()+interval '1 day','Asia/Kolkata','Park',now(),$3)`,
         [event, circle, ana],
       );
       await db.query(
@@ -444,12 +444,24 @@ describe.skipIf(!testUrl)('account deletion in the other services', () => {
           `INSERT INTO group_poll_receipts(user_id,idempotency_key,request_hash,response) VALUES ($1,'poll-key-000000001','hash','{}')`,
           [person],
         );
+        await db.query(
+          `INSERT INTO event_change_idempotency(caller_id,idempotency_key,request_hash,event_id)
+           VALUES ($1,'change-key-00000001','hash',$2)`,
+          [person, event],
+        );
       }
 
       await erases(db, () => eraseEvents(db, ana), {
-        emptied: ['public.event_rsvps', 'public.group_poll_votes', 'public.group_poll_receipts'],
+        emptied: [
+          'public.event_rsvps',
+          'public.group_poll_votes',
+          'public.group_poll_receipts',
+          'public.event_change_idempotency',
+        ],
       });
-      expect((await db.query('SELECT id FROM events')).rowCount).toBe(1);
+      // The event is still cancelled, but no longer says that Ana cancelled it.
+      expect((await db.query('SELECT cancelled_at IS NOT NULL AS cancelled,cancelled_by FROM events')).rows)
+        .toEqual([{ cancelled: true, cancelled_by: null }]);
       expect((await db.query('SELECT id FROM group_polls')).rowCount).toBe(1);
     });
   }, 30_000);

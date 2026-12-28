@@ -67,7 +67,8 @@ export function register(app: FastifyInstance, dependencies?: IdentityDependenci
     if (
       request.url.startsWith('/v1/auth/') ||
       request.url.split('?')[0] === '/v1/admin/teachers' ||
-      request.url.startsWith('/v1/admin/users')
+      request.url.startsWith('/v1/admin/users') ||
+      request.url.split('?')[0] === '/v1/admin/totals/accounts'
     ) {
       reply.header('Cache-Control', 'no-store');
     }
@@ -116,6 +117,15 @@ export function register(app: FastifyInstance, dependencies?: IdentityDependenci
     }
 
     return dependencies.admin.listUsers(adminToken(request), request.query);
+  });
+
+  // Numbers for the admin dashboard.
+  app.get('/v1/admin/totals/accounts', async request => {
+    if (!dependencies?.admin) {
+      throw new IdentityError(503, 'DEPENDENCY_UNAVAILABLE', 'Admin access unavailable');
+    }
+
+    return dependencies.admin.accountTotals(adminToken(request));
   });
 
   app.post<{ Params: { userId: string } }>('/v1/admin/users/:userId/moderation', async request => {

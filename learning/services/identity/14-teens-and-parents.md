@@ -54,7 +54,7 @@ const mine = isAdult(account.dateOfBirth, now)
   : open.filter(link => link.childId === accountId);
 ```
 
-`condition ? a : b` picks `a` when the condition is true, otherwise `b`. So a person who is 17 today sees "Parent: Asha". On their 18th birthday (UTC date) the list is empty, and the parent stops seeing the child. The old row and the consent history stay in the database.
+`condition ? a : b` picks `a` when the condition is true, otherwise `b`. So a person who is 17 today sees "Parent: Asha". On their 18th birthday (UTC date) the list is empty, and the parent stops seeing the child. The old row and the consent history stay in the database. A separate job then sends the member one inbox message: see [lesson 19](19-turning-18.md).
 
 **Known limit:** a circle request that was still waiting for a parent on the birthday can no longer be approved. Send a new invite: an adult joins directly. The old request expires 7 days after it was made.
 

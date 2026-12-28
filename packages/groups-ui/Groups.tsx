@@ -1,6 +1,7 @@
 import type { EventProps } from '../events-ui/screen';
 import { Roster } from './RosterForm';
 import { JoinApprovals } from './JoinApprovals';
+import { MyInvites, type MyInvite } from './MyInvites';
 import { Location } from '../location-ui/Location';
 import type { MapProps } from '../location-ui/model';
 import type { LocationBridgeFactory } from '../location-ui/LiveLocation';
@@ -13,7 +14,7 @@ import type { Snapshot } from '../location-ui/model';
 import { memberName, type NamedMember } from '../member-ui/names';
 import { inviteLink } from './invite-link';
 import { Report } from './Report';
-import { inviteShares, inviteTarget } from './invite-share';
+import { inviteEmailNote, inviteShares, inviteTarget } from './invite-share';
 
 /** A circle as the Groups service lists it. */
 type Group = {
@@ -430,6 +431,21 @@ function Panel({
   const respond = (decision: string) => async () => {
     const answer = await api('/invites/response', 'POST', { decision }, token);
     setToken('');
+    await showAnswer(decision, answer);
+  };
+
+  /** Answer an invitation from "Invitations for you"; its email was already matched by Groups. */
+  const respondToMine = async (invite: MyInvite, decision: string) => {
+    const answer = await api('/invites/' + invite.id + '/response', 'POST', { decision }).catch(error => {
+      if (error.status === 403) throw new Error('Your age does not fit the joining rules of this circle.');
+      throw error;
+    });
+
+    await showAnswer(decision, answer);
+  };
+
+  /** Reload the circles and say what the saved answer means. */
+  async function showAnswer(decision: string, answer?: { status: string }) {
     await refresh();
 
     if (answer?.status === 'waiting_for_parent') {
@@ -437,12 +453,22 @@ function Panel({
     } else {
       say(decision === 'accept' ? 'Joined group' : 'Invitation declined');
     }
-  };
+  }
 
   return (
     <>
       <Line text={busy ? 'Working…' : message || 'My groups'} />
       {session && connection && <Line text={connection} />}
+      {refreshes > 0 && (
+        <MyInvites
+          Button={Button}
+          Line={Line}
+          version={refreshes}
+          busy={busy}
+          load={() => api('/invites/mine')}
+          answer={(invite, decision) => void run(() => respondToMine(invite, decision))}
+        />
+      )}
       {refreshes > 0 && (
         <JoinApprovals
           Button={Button}
@@ -614,7 +640,10 @@ function Panel({
                   );
 
                   setToken(inviteLink(invite.link, webOrigin));
-                  say('Copy the invitation below before switching users. No message sent.');
+                  say(
+                    'Copy the invitation below before switching users. ' +
+                      (target.includes('@') ? inviteEmailNote(target, invite.emailStatus) : 'No message sent.'),
+                  );
                   return;
                 }
 
@@ -641,7 +670,11 @@ function Panel({
                 });
 
                 say(
-                  'Invitation ready. Choose an app below to send it. CircleUp sends nothing itself.',
+                  target.channel === 'email'
+                    ? 'Invitation ready. ' +
+                        inviteEmailNote(target.email, invite.emailStatus) +
+                        ' You can also share it with an app below.'
+                    : 'Invitation ready. Choose an app below to send it. CircleUp sends nothing itself.',
                 );
               })}
               {openUrl &&

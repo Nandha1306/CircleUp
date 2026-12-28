@@ -11,3 +11,5 @@
 8. [Android APK build and phone setup](08-android-device-build.md)
 
 [Mobile setup](../../apps/mobile/README.md)
+
+9. [Phone push and invitation links](../notifications/12-phone-push-and-links.md)

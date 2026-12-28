@@ -14,7 +14,7 @@ describe('Identity user administration', () => {
         operationId: string; 'x-upstream-port': number;
       }>)) {
         if (operation['x-upstream-port'] === 8101) routed.push(operation.operationId);
-        else if (['listAdminGroups', 'moderateGroup'].includes(operation.operationId)) {
+        else if (/^\/admin\/groups(\/|$)/.test(path)) {
           expect(operation['x-upstream-port']).toBe(8102);
         } else {
           expect(operation['x-upstream-port']).toBe(8111);

@@ -4,8 +4,8 @@ import { Ajv2020 as Ajv } from 'ajv/dist/2020.js';
 import formats from 'ajv-formats';
 import { runDeliveryRuntime, type Entry } from './consumer.js';
 
-const group = 'notifications-delivery-v1';
-const streams = ['identity.events', 'groups.events'] as const;
+const defaultGroup = 'notifications-delivery-v1';
+const allStreams = ['identity.events', 'groups.events'] as const;
 
 /** A raw stream entry: its id and a flat list of field names and values. */
 type Row = [string, string[]];
@@ -24,8 +24,14 @@ export const validate = ajv.compile(
 export async function* entries(
   url: string,
   name: string,
-  signal: AbortSignal
+  signal: AbortSignal,
+  kind?: 'invite.created' | 'otp.requested',
 ): AsyncGenerator<Entry> {
+  // Separate consumer groups preserve other workers' cursors and pending work.
+  const group = kind === 'invite.created' ? 'notifications-invite-emails-v1'
+    : kind === 'otp.requested' ? 'notifications-otp-v1' : defaultGroup;
+  const streams = kind === 'invite.created' ? ['groups.events'] as const
+    : kind === 'otp.requested' ? ['identity.events'] as const : allStreams;
   const address = new URL(url);
 
   const fixture =
@@ -153,7 +159,7 @@ export function runStreamDelivery(
     {
       ...adapters,
       validate,
-      entries: signal => entries(url, name, signal),
+      entries: signal => entries(url, name, signal, adapters.kind),
     },
     stop
   );

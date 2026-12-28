@@ -15,7 +15,13 @@ export class DeletionStore {
   }
 
   /** Remove a reported photo for an admin. The route checks the permission first. */
-  async removeByAdmin(admin: string, photo: string, key: string, requestId: string) {
+  async removeByAdmin(
+    admin: string,
+    photo: string,
+    key: string,
+    reason: string,
+    requestId: string
+  ) {
     const { rows } = await this.pool.query(
       'SELECT group_id FROM media.photo_reservations WHERE id=$1',
       [photo]
@@ -24,17 +30,21 @@ export class DeletionStore {
     if (!rows[0]) throw new MediaError(404, 'PHOTO_NOT_FOUND', 'Photo is unavailable');
 
     // An admin may remove any photo, exactly as the circle owner can.
-    await this.delete(admin, rows[0].group_id, photo, key, 'owner', requestId);
+    await this.delete(admin, rows[0].group_id, photo, key, 'owner', requestId, reason);
   }
 
-  /** Mark a photo deleted and queue its event, safe to retry with the same key. */
+  /**
+   * Mark a photo deleted and queue its event, safe to retry with the same key.
+   * An admin's reason also queues the event that Admin turns into an audit entry.
+   */
   async delete(
     user: string,
     group: string,
     photo: string,
     key: string,
     role: 'member' | 'owner',
-    requestId: string
+    requestId: string,
+    adminReason?: string
   ) {
     await transaction(this.pool, async client => {
       await client.query('SELECT pg_advisory_xact_lock(hashtextextended($1, 0))', [
@@ -123,6 +133,21 @@ export class DeletionStore {
           event.id,
           event
         ]);
+
+        // Same transaction: a removed photo always has its record, even while Admin is down.
+        if (adminReason) {
+          const removal = {
+            ...event,
+            id: randomUUID(),
+            type: 'photo.removed_by_admin',
+            data: { ...event.data, actorId: user, reason: adminReason }
+          };
+
+          await client.query('INSERT INTO media.outbox(id,event) VALUES($1,$2)', [
+            removal.id,
+            removal
+          ]);
+        }
       }
 
       await client.query(

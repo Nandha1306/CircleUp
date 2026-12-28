@@ -116,11 +116,19 @@ per accepted announce and lets downstream consumers distinguish requests.
 
 ```ts
 const payload = {
-  id: outboxId, type: 'event.announce_requested', version: 1, source: 'events', occurredAt,
-  subject: userId, requestId: randomUUID(),
-  data: { groupId, eventId, occurrenceId },
+  id,
+  type,
+  version: 1,
+  source: 'events',
+  occurredAt: new Date().toISOString(),
+  subject: userId,
+  requestId: randomUUID(),
+  data: { groupId, eventId, occurrenceId: randomUUID() },
 };
 ```
+
+This lives in `queueNotice`. Here `type` is `'event.announce_requested'`; an edit or
+cancellation uses the same function with [its own type](10-edit-cancel.md).
 
 The publisher API is `EventAnnouncementOutbox.tick(publish)`. It serializes the
 stored payload and passes the exact body string to the callback. It leases up
@@ -131,6 +139,6 @@ Notifications database. It does not prove inbox persistence or external
 provider delivery. Migration 002 stores global, region and organization values,
 and lookup follows the Groups policy order of global, then region, then
 organization. The Groups membership RPC supplies the two scope attributes, so
-Events resolves policy without reading the Groups database. Admin policy
-editing, audit history and policy outbox remain separate work. This task adds
-the persistent gate and storage only.
+Events resolves policy without reading the Groups database. This task
+added the persistent gate and storage only. Admin editing, history and restore came
+later; see [lesson 09](09-event-settings.md). A policy outbox remains separate work.

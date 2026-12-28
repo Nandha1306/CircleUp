@@ -328,7 +328,7 @@ export class LoginController {
   }
 
   private sessionClearListeners = new Set<() => void>();
-  private beforeLogoutListeners = new Set<() => Promise<void>>();
+  private beforeLogoutListeners = new Set<(token?: string) => Promise<void>>();
   private locationRefresh?: Promise<Session>;
 
   /** Let a feature clean up when the member signs out. */
@@ -340,8 +340,8 @@ export class LoginController {
     };
   }
 
-  /** Let active native features finish bounded cleanup before token revocation. */
-  onBeforeLogout(listener: () => Promise<void>) {
+  /** Cleanup may use this session token after local UI is cleared, before revocation. */
+  onBeforeLogout(listener: (token?: string) => Promise<void>) {
     this.beforeLogoutListeners.add(listener);
 
     return () => {
@@ -512,7 +512,7 @@ export class LoginController {
     const token = this.session?.accessToken;
     const cleanup = [...this.beforeLogoutListeners].map(listener => {
       try {
-        return Promise.resolve(listener());
+        return Promise.resolve(listener(token));
       } catch {
         return Promise.resolve();
       }

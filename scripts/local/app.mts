@@ -2,14 +2,20 @@ import { EventAnnouncementOutbox } from '../../services/events/src/outbox';
 import { AnnouncementConsumer } from '../../services/notifications/src/announcements';
 import { PollInboxConsumer } from '../../services/notifications/src/poll-inbox';
 import { ActivityConsumer } from '../../services/notifications/src/activity';
+import { AdultNoticeConsumer } from '../../services/notifications/src/adult-notice';
 import { EligibleMembersGrpc } from '../../services/notifications/src/eligible-members-grpc';
 import { pushIdentity, sendBrowserPushes } from '../../services/notifications/src/browser-push';
+import { phonePush, sendPhonePushes } from '../../services/notifications/src/phone-push';
 import { ArrivalConsumer } from '../../services/notifications/src/arrival-consumer';
 import { ArrivalChecks } from '../../services/notifications/src/arrival-checks';
 import { PaymentReminderConsumer } from '../../services/notifications/src/payment-reminders';
+import { InviteEmails, inviteLetters, webAddress } from '../../services/notifications/src/invite-emails';
+import { runStreamDelivery } from '../../services/notifications/src/stream';
+import { localMailbox } from '../../services/notifications/src/delivery';
+import { localInviteMailer } from './otp-delivery';
 import { ReminderMembership } from '../../services/notifications/src/reminder-membership';
 import { execFileSync } from 'node:child_process';
-import { createECDH, randomBytes, randomUUID } from 'node:crypto';
+import { createECDH, randomBytes, randomUUID, X509Certificate } from 'node:crypto';
 import { existsSync, mkdirSync, readFileSync, readdirSync, writeFileSync } from 'node:fs';
 import { join, resolve } from 'node:path';
 import { Agent } from 'node:https';
@@ -32,6 +38,10 @@ import { localRuntimeConfig } from './runtime-config';
 import { owns } from './cleanup.mjs';
 import { createService } from '../../packages/server';
 import { register as adminRoutes } from '../../services/admin/src/routes';
+import { startPhotoRpc } from '../../services/admin/src/photo-rpc';
+import { PhotoRemovalConsumer, recordPreview } from '../../services/admin/src/photos';
+import { findOrganization, listOrganizations, organizationsInRegion } from '../../services/admin/src/catalog';
+import type { OrganizationCatalog } from '../../services/groups/src/organization-catalog';
 import { register as mediaRoutes } from '../../services/media/src/routes';
 import { register as notificationRoutes } from '../../services/notifications/src/routes';
 import { register as expenseRoutes } from '../../services/expenses/src/routes';
@@ -39,6 +49,7 @@ import { createExpensePool } from '../../services/expenses/src/db';
 import { migrateExpenses } from '../../services/expenses/src/migrate';
 import { memberAccess } from '../../services/media/src/member-access';
 import { GrpcMembership } from '../../services/media/src/membership-grpc';
+import { GrpcPhotoPreviews } from '../../services/media/src/photo-preview-grpc';
 import { ReservationStore } from '../../services/media/src/reservations';
 import { PolicyStore } from '../../services/media/src/policies';
 import { UploadStore } from '../../services/media/src/uploads';
@@ -52,6 +63,7 @@ import { ValkeyEvents, OutboxDispatcher } from '../../services/media/src/outbox'
 import { EventStream, identityStream, revocationGroup } from '../../packages/events/stream';
 import { OutboxRepository } from '../../services/identity/src/events/repository';
 import { OutboxPublisher } from '../../services/identity/src/events/publisher';
+import { announceNewAdults } from '../../services/identity/src/guardians/turning-18';
 import { RevocationRepository } from '../../services/realtime/src/events/repository';
 import { RevocationConsumer } from '../../services/realtime/src/events/consumer';
 import { closeDuePolls } from '../../services/events/src/poll-closing';
@@ -109,6 +121,12 @@ mkdirSync(directory, { recursive: true });
 
 // Optional private settings for the demo, such as the Brevo key. Git ignores this file.
 if (existsSync('.env.demo.local')) process.loadEnvFile('.env.demo.local');
+
+// Read here, so bad Firebase credentials fail before Docker starts.
+const phoneSender = phonePush();
+
+// Without a Brevo key only demo addresses get an invitation email, on the local dashboard.
+process.env.GROUPS_INVITE_EMAILS ??= 'local';
 
 // Browsers subscribe to one key, so it must survive a restart.
 if (!process.env.WEB_PUSH_PRIVATE_KEY) {
@@ -227,7 +245,16 @@ Object.assign(process.env, {
   REALTIME_REPLAY_URL: `redis://127.0.0.1:${ports.valkey}/2`,
 });
 
+const adminPool = new pg.Pool({ connectionString: base + 'circleup_admin' });
+const organizations: OrganizationCatalog = {
+  get: id => findOrganization(adminPool, id),
+  list: async region => region
+    ? organizationsInRegion(adminPool, region)
+    : (await listOrganizations(adminPool)).items,
+};
+
 const providers = await startLocalProviders({
+  organizations,
   webOrigin: `http://localhost:${ports.member}`,
   adminWebOrigin: `http://localhost:${ports.admin}`,
   ...(reuseTlsDirectory !== undefined ? { reuseCertificateDirectory: reuseTlsDirectory } : {}),
@@ -290,15 +317,31 @@ async function migrate(pool: pg.Pool, folder: string) {
 await migrate(eventPool, 'services/events/migrations');
 await migrate(mediaPool, 'services/media/migrations');
 await migrate(notificationPool, 'services/notifications/migrations');
-const adminPool = new pg.Pool({ connectionString: base + 'circleup_admin' });
 await migrate(adminPool, 'services/admin/migrations');
 const adminService = createService('admin', app => adminRoutes(app, { pool: adminPool }));
 
-const peer = new GrpcMembership({
-  address: 'localhost:' + providers.membershipPort,
+// Local Media identifies itself with this certificate to Groups and to Admin.
+const mediaCertificate = {
   caPath: join(providers.memberTls, 'ca.pem'),
   certPath: join(providers.memberTls, 'cert.pem'),
   keyPath: join(providers.memberTls, 'key.pem'),
+};
+const peer = new GrpcMembership({
+  address: 'localhost:' + providers.membershipPort,
+  ...mediaCertificate,
+});
+
+process.env.ADMIN_PHOTO_PREVIEW_TLS_DIR = providers.tls;
+process.env.ADMIN_PHOTO_PREVIEW_CLIENT_FINGERPRINTS = new X509Certificate(
+  readFileSync(mediaCertificate.certPath),
+).fingerprint256;
+const photoRpc = await startPhotoRpc(
+  (adminId, photoId) => recordPreview(adminPool, adminId, photoId),
+  0,
+);
+const previews = new GrpcPhotoPreviews({
+  address: 'localhost:' + photoRpc.port,
+  ...mediaCertificate,
 });
 
 await peer.ready();
@@ -329,6 +372,7 @@ const media = createService('media', app =>
     // Download my data and account deletion read this member's photos directly.
     pool: mediaPool,
     access: memberAccess(peer),
+    previews,
     outbox: dispatcher,
     membershipPeer: peer,
   }),
@@ -465,6 +509,9 @@ const activity = (['expenses', 'media'] as const).map(source => new ActivityCons
   source,
   (groupId, causedBy) => eligibleMembers.currentMembers(groupId, causedBy),
 ));
+// Saves photo removals in the Audit page and closes their reports.
+const photoRemovals = new PhotoRemovalConsumer(`${process.env.EVENTS_VALKEY_URL}/3`, adminPool);
+const adultNotices = new AdultNoticeConsumer(process.env.EVENTS_VALKEY_URL!);
 // Local Identity trusts the Groups workload certificate; Groups and Location trust Notifications.
 const arrivalChecks = new ArrivalChecks({
   location: 'localhost:' + providers.arrivalRpcPort,
@@ -507,6 +554,7 @@ const worker = (async () => {
       if (++ticks % 100 === 0) {
         await reservations.expireReservations();
         await uploads.cleanupExpired();
+        await announceNewAdults(providers.identityPool);
       }
 
       await announcementOutbox.scheduleReminders();
@@ -518,6 +566,8 @@ const worker = (async () => {
       await pollInbox.tick();
       await arrivals.tick();
       for (const consumer of activity) await consumer.tick();
+      await photoRemovals.tick();
+      await adultNotices.tick();
       workerStatus = 'running';
     } catch {
       workerStatus = 'retrying a dependency';
@@ -533,6 +583,14 @@ const browserPush = (async () => {
 
   while (!stopped) {
     await sendBrowserPushes(identity).catch(() => {});
+    await new Promise(resolve => setTimeout(resolve, 1000));
+  }
+})();
+
+// Off unless PHONE_PUSH_ENABLED=1 and a Firebase service account file are set.
+const phonePushes = (async () => {
+  while (phoneSender && !stopped) {
+    await sendPhonePushes(phoneSender).catch(() => {});
     await new Promise(resolve => setTimeout(resolve, 1000));
   }
 })();
@@ -798,12 +856,44 @@ const admin = await createViteServer({
 
 await web.listen();
 await admin.listen();
+
+// The mailbox opens only in an explicit development or test mode.
+process.env.NODE_ENV ??= 'development';
+const inviteMailbox = localMailbox();
+const inviteAddresses = new InviteEmails(
+  'localhost:' + providers.membershipPort,
+  providers.notificationTls,
+);
+const inviteStop = new AbortController();
+
+// Its own loop: a slow mail provider must not hold up the other workers.
+const inviteEmails = (async () => {
+  while (!inviteStop.signal.aborted) {
+    await runStreamDelivery(
+      process.env.EVENTS_VALKEY_URL!,
+      'local-app-' + instance,
+      {
+        kind: 'invite.created',
+        recipient: async () => undefined,
+        resolve: inviteLetters(
+          id => inviteAddresses.find(id),
+          webAddress(`http://localhost:${ports.member}`),
+        ),
+        mail: localInviteMailer(inviteMailbox, process.env),
+      },
+      inviteStop.signal,
+    ).catch(() => {});
+    await new Promise(resolve => setTimeout(resolve, 1000));
+  }
+})();
+
 const dashboard = await localDashboard({
   instance,
   port: ports.dashboard,
   memberPort: ports.member,
   adminPort: ports.admin,
   mailbox: providers.mailbox,
+  invitations: inviteMailbox,
   authenticator,
   accounts,
   workerStatus: () => workerStatus,
@@ -837,6 +927,10 @@ async function close() {
   stopped = true;
   await worker;
   await browserPush;
+  await phonePushes;
+  inviteStop.abort();
+  await inviteEmails;
+  inviteAddresses.close();
   expenseEvents.close();
   paymentReminders.close();
   reminderMembership.close();
@@ -846,12 +940,16 @@ async function close() {
   arrivalChecks.close();
   announcements.close(); inbox.close(); pollInbox.close(); eligibleMembers.close();
   for (const consumer of activity) consumer.close();
+  photoRemovals.close();
+  adultNotices.close();
   await Promise.all([web.close(), admin.close()]);
   await new Promise<void>(resolve => dashboard.close(() => resolve()));
   relay.close();
   gateway.close();
   await Promise.all([eventApp.close(), notifications.close(), media.close(), expenses.close()]);
   peer.close();
+  previews.close();
+  photoRpc.server.forceShutdown();
   revocations.close();
   await events.close();
   await eventPool.end();

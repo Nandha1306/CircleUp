@@ -97,6 +97,12 @@ termination, active location cleanup, queued notification suppression, and
 durable realtime invalidation require the separately planned event consumers.
 This endpoint does not claim those flows are complete.
 
+## Totals
+
+`GET /v1/admin/totals/groups` counts circles by status with the same `groups.read`
+permission. The status rule now lives once, in `GROUP_STATUS`, so the list and the
+totals cannot disagree. See [the dashboard lesson](../admin/03-dashboard.md).
+
 ## Verify
 
 The real PostgreSQL regression seeds three groups with the same explicit

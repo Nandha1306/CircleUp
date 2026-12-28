@@ -54,7 +54,9 @@ Each run creates and removes only a random test schema.
 
 Apply migrations/001_events.sql, migrations/002_polls.sql, migrations/003_announce.sql,
 migrations/003_poll_closing.sql, migrations/004_announcement_group_rate.sql,
-migrations/005_reminders.sql and migrations/006_poll_event.sql in order
+migrations/005_reminders.sql, migrations/006_poll_event.sql,
+migrations/007_policy_admin.sql, migrations/008_event_changes.sql and
+migrations/009_event_update_notices.sql in order
 once before launch. The two 003 files change separate tables.
 Supply EVENTS_DATABASE_URL, MEMBER_JWT_PUBLIC_KEY_FILE, MEMBER_JWT_ISSUER,
 MEMBER_JWT_AUDIENCE, MEMBER_JWT_KEY_ID, MEMBER_IDENTITY_TARGET and
@@ -65,6 +67,10 @@ Run `node --import tsx services/events/src/server.ts` from the root.
 The gateway compose file covers transport. Use local:up for provisioned peers
 and real login. A 503 warrants checking migration state and private RPC health.
 See the [learning guide](../../learning/events/README.md).
+
+Admins read, change, list and restore the events switch at `/v1/admin/policies/events`,
+`/history` and `/rollback`. A restore saves the old value as a new version. See
+[lesson 09](../../learning/events/09-event-settings.md).
 
 ## CU-059 event calls
 
@@ -130,6 +136,35 @@ migrations 003 and 004 after 001 and 002 in its own database. Upgrade all
 consumers before enabling updated writers. Review sender-less legacy IDs in
 `announcement_sender_quarantine` before any manual recovery. No external provider runs
 for announcements.
+
+## Edit or cancel an event
+
+Apply `008_event_changes.sql` and `009_event_update_notices.sql` before starting
+this code. The organizer or a circle owner may use both routes. Each needs a 16–512 character `Idempotency-Key`.
+
+`PUT /v1/groups/{groupId}/events/{eventId}` replaces every field. Send the `version`
+from the event you loaded.
+
+```json
+{"title":"Picnic","startsAt":"2027-01-16T14:00:00+05:30","timeZone":"Asia/Kolkata","place":"Park","reminderMinutes":[15],"version":1}
+```
+
+`POST /v1/groups/{groupId}/events/{eventId}/cancel` has no body. Both return the event.
+
+| Answer | Meaning |
+| --- | --- |
+| 403 `EVENT_MANAGER_REQUIRED` | The caller is neither the organizer nor a circle owner |
+| 403 `FEATURE_DISABLED` | An admin turned events off. Edits stop; cancelling still works |
+| 409 `VERSION_CONFLICT` | Somebody changed the event first. Load it again |
+| 409 `EVENT_CANCELLED` | An edit, answer, call or announcement on a cancelled event |
+| 409 `IDEMPOTENCY_CONFLICT` | The key was used for a different change |
+
+Each event in a response has `version`, `canManage` (may this member edit or cancel?)
+and, once cancelled, `cancelledAt`. Other current members get one inbox row, **Group
+event updated** or **Group event cancelled**. One event sends at most one update
+notice per minute; every edit is still saved. The existing announcement worker sends
+them; upgrade Notifications before Events so it knows the two new types. See
+[lesson 10](../../learning/events/10-edit-cancel.md) for the flow, limits and tests.
 
 ## CU-074 group polls
 

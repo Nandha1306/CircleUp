@@ -116,6 +116,13 @@ export class AdminService {
     return new AdminUsers(this.pool).list(actor, query);
   }
 
+  /** Count the accounts visible to the authenticated admin's users.read scope. */
+  async accountTotals(token: string) {
+    const { actor } = await this.userAccess(token);
+
+    return new AdminUsers(this.pool).totals(actor);
+  }
+
   /** Suspend or reinstate a user within the authenticated admin's users.moderate scope. */
   async moderateUser(token: string, id: string, key: unknown, body: unknown, requestId: string) {
     const { actor, adminIds } = await this.userAccess(token);

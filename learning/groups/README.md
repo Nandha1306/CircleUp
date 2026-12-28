@@ -11,5 +11,6 @@
 9. [Paginated eligible-member RPC](09-eligible-member-list-rpc.md)
 10. [School expense context RPC](10-school-expense-context.md)
 11. [Blocking a person](11-blocking-a-person.md)
+12. [Circles in an organization](12-organization-circles.md)
 
 Read the Groups runtime and LOCAL guides for database setup and sessions.

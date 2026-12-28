@@ -9,6 +9,24 @@ type Group = {
   status: 'forming' | 'active' | 'disabled';
   ownerId: string;
   memberCount: number;
+  region: string;
+  organizationId: string | null;
+};
+
+type Organization = { id: string; name: string; region: string };
+type OrganizationEdit = {
+  groupId: string;
+  groupName: string;
+  region: string;
+  organizationId: string | null;
+  options: Organization[];
+  reason: string;
+  key: string;
+  submitted: boolean;
+};
+type OrganizationStudents = {
+  items: { groupId: string; groupName: string; students: { userId: string; displayName: string }[] }[];
+  truncated: boolean;
 };
 
 type Page = { items: Group[]; nextCursor?: string };
@@ -36,7 +54,9 @@ function validGroup(value: unknown): value is Group {
     ['forming', 'active', 'disabled'].includes(group.status) &&
     typeof group.ownerId === 'string' &&
     uuid.test(group.ownerId) &&
-    typeof group.memberCount === 'number'
+    typeof group.memberCount === 'number' &&
+    typeof group.region === 'string' && /^[A-Z]{2}$/.test(group.region) &&
+    (group.organizationId === null || typeof group.organizationId === 'string' && uuid.test(group.organizationId))
   );
 }
 
@@ -57,6 +77,8 @@ export function Groups() {
   const [search, setSearch] = useState('');
   const [status, setStatus] = useState<'all' | Group['status']>('all');
   const [pending, setPending] = useState<Confirmation>();
+  const [organizationEdit, setOrganizationEdit] = useState<OrganizationEdit>();
+  const [organizationStudents, setOrganizationStudents] = useState<{ name: string; value: OrganizationStudents }>();
   const [busy, setBusy] = useState(false);
   const [message, setMessage] = useState('');
 
@@ -64,6 +86,8 @@ export function Groups() {
     setGroups(undefined);
     setCursor(undefined);
     setPending(undefined);
+    setOrganizationEdit(undefined);
+    setOrganizationStudents(undefined);
     setSearch('');
     setStatus('all');
     setMessage(text);
@@ -138,6 +162,74 @@ export function Groups() {
       if (!authDenied(error)) {
         setMessage(feedback(error));
       }
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  async function openOrganization(group: Group) {
+    setBusy(true);
+    setMessage('');
+    try {
+      const result = await api<unknown>('/admin/groups/organizations');
+      if (!result || typeof result !== 'object' || !Array.isArray((result as { items?: unknown }).items)) {
+        throw new Error('Unexpected organization list response.');
+      }
+      const options = (result as { items: unknown[] }).items.filter((item): item is Organization =>
+        !!item && typeof item === 'object' &&
+        typeof (item as Organization).id === 'string' && uuid.test((item as Organization).id) &&
+        typeof (item as Organization).name === 'string' &&
+        typeof (item as Organization).region === 'string' && /^[A-Z]{2}$/.test((item as Organization).region),
+      );
+      setOrganizationEdit({
+        groupId: group.id, groupName: group.name, region: group.region,
+        organizationId: group.organizationId, options, reason: '', key: crypto.randomUUID(), submitted: false,
+      });
+    } catch (error) {
+      if (!authDenied(error)) setMessage(feedback(error));
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  async function submitOrganization() {
+    if (!organizationEdit) return;
+    const reason = organizationEdit.reason.trim();
+    if (!reason) {
+      setOrganizationEdit({ ...organizationEdit, submitted: true });
+      return;
+    }
+    setBusy(true);
+    setMessage('');
+    try {
+      const updated = await api<unknown>(
+        `/admin/groups/${encodeURIComponent(organizationEdit.groupId)}/organization`,
+        'PUT',
+        { organizationId: organizationEdit.organizationId, reason },
+        organizationEdit.key,
+      );
+      if (!validGroup(updated)) throw new Error('Unexpected response from organization endpoint.');
+      setGroups(previous => previous?.map(group => group.id === updated.id ? updated : group));
+      setOrganizationEdit(undefined);
+      setMessage(`Organization assignment saved for ${updated.name}.`);
+    } catch (error) {
+      if (!authDenied(error)) setMessage(feedback(error));
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  async function showStudents(group: Group) {
+    if (!group.organizationId) return;
+    setBusy(true);
+    setMessage('');
+    try {
+      const value = await api<OrganizationStudents>(
+        `/admin/groups/organizations/${encodeURIComponent(group.organizationId)}/students`,
+      );
+      setOrganizationStudents({ name: group.organizationId, value });
+    } catch (error) {
+      if (!authDenied(error)) setMessage(feedback(error));
     } finally {
       setBusy(false);
     }
@@ -226,6 +318,52 @@ export function Groups() {
         </div>
       )}
 
+      {organizationEdit && (
+        <div className="admin-groups-confirm" role="dialog" aria-label="Change circle organization">
+          <h3>Organization for "{organizationEdit.groupName}"</h3>
+          <p className="muted">Current region: {organizationEdit.region}. Moving to another region requires permission for both regions.</p>
+          <label>
+            Destination organization
+            <select
+              value={organizationEdit.organizationId ?? ''}
+              onChange={event => setOrganizationEdit({ ...organizationEdit, organizationId: event.target.value || null })}
+              disabled={busy}
+            >
+              <option value="">No organization</option>
+              {organizationEdit.options.map(organization => (
+                <option key={organization.id} value={organization.id}>{organization.name} ({organization.region})</option>
+              ))}
+            </select>
+          </label>
+          <label>
+            Reason (required)
+            <textarea rows={3} maxLength={1000} value={organizationEdit.reason}
+              onChange={event => setOrganizationEdit({ ...organizationEdit, reason: event.target.value })}
+              placeholder="Enter organization change reason" />
+          </label>
+          {organizationEdit.submitted && !organizationEdit.reason.trim() &&
+            <p className="admin-groups-error">A non-empty reason is required.</p>}
+          <div className="admin-groups-actions">
+            <button type="button" onClick={submitOrganization} disabled={busy}>{busy ? 'Saving…' : 'Save organization'}</button>
+            <button type="button" onClick={() => setOrganizationEdit(undefined)} disabled={busy}>Cancel</button>
+          </div>
+        </div>
+      )}
+
+      {organizationStudents && (
+        <section className="admin-groups-confirm" aria-label="Organization students">
+          <h3>Students in organization {organizationStudents.name}</h3>
+          {organizationStudents.value.items.map(group => (
+            <div key={group.groupId}>
+              <strong>{group.groupName}</strong>
+              <ul>{group.students.map(student => <li key={student.userId}>{student.displayName}</li>)}</ul>
+            </div>
+          ))}
+          {organizationStudents.value.truncated && <p className="muted">Showing the first 5,000 students.</p>}
+          <button type="button" onClick={() => setOrganizationStudents(undefined)}>Close student list</button>
+        </section>
+      )}
+
       {groups && visible.length === 0 && <p className="muted">No groups match the current filter.</p>}
 
       {visible.length > 0 && (
@@ -241,6 +379,14 @@ export function Groups() {
                 </div>
               </div>
               <div>
+                <button type="button" onClick={() => void openOrganization(group)} disabled={busy}>
+                  Change organization
+                </button>
+                {group.organizationId && (
+                  <button type="button" onClick={() => void showStudents(group)} disabled={busy}>
+                    View school students
+                  </button>
+                )}
                 {group.status === 'disabled' ? (
                   <button
                     type="button"

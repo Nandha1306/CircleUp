@@ -1,6 +1,6 @@
 # CircleUp: everything the project still needs
 
-**Updated:** 27 December 2026 · **Demo:** 28 December 2026 · **Code:** branch `release`, after PRs #129, #130, #131, #132, #133 and #134
+**Updated:** 28 December 2026 · **Demo:** 28 December 2026 · **Code:** branch `release`, after PRs #129 to #134, #139 to #142, #144 to #148 and #150
 
 The main features are built and merged into `release`. A few smaller parts are missing, and
 nothing is deployed on the internet yet. This file lists all of it.
@@ -15,6 +15,17 @@ nothing is deployed on the internet yet. This file lists all of it.
 | Documents: story evidence, rules, decisions, threats | [#133](https://github.com/Nandha1306/CircleUp/pull/133) |
 | Demo script and corrected handbook | [#134](https://github.com/Nandha1306/CircleUp/pull/134) |
 | Inbox notices for new expenses, confirmed payments and new photos | [#132](https://github.com/Nandha1306/CircleUp/pull/132) |
+
+**Also merged since then** (#139 to #142, #144 to #148 and #150; automated tests only, **not** checked by hand by this list):
+
+| Built | Still to check or finish |
+|---|---|
+| Edit and cancel an event | A hand check |
+| An admin sees a reported photo; removing it closes the report and is saved on the Audit page | A hand check |
+| Phone inbox notices for Android (#146) | A Firebase project, a new APK and a check on a real phone |
+| Invitation emails (#147) | A check with a real address through Brevo |
+| `circleup://` invitation links (#148) | Web links need an approved HTTPS domain |
+| Organization circles and the student list in the admin site; "you are now 18" notice; rule history; admin dashboard; notification settings on web and phone | A hand check |
 
 | Your question | Go to |
 |---|---|
@@ -108,7 +119,7 @@ is missing, and part 3 says what.
 |---|---|---|---|
 | Sign-in | US-001, 006 | Email code, date of birth, minimum age, same account on web and phone | Built |
 | Teens and parents | US-002, 003, 009, 010 | A parent approves the account and each circle, and has a family page | Built |
-| Turning 18, changing a parent | US-007, 012 | Parent access ends on the 18th birthday. A link can be removed | Partly |
+| Turning 18, changing a parent | US-007, 012 | Parent access ends on the 18th birthday. A link can be removed. A "you are now 18" inbox notice is sent once. Swapping one parent for another takes two steps | Partly |
 | Students and teachers | US-004, 005, 011, 019 | An admin marks a teacher. The teacher makes a class from student emails and sees who joined | Partly |
 | Account | US-008 | Download my data, delete my account | Built |
 | Circles | US-013 to 018 | Create, invite by link, accept, decline, remove, transfer, leave | Partly (invites) |
@@ -116,9 +127,9 @@ is missing, and part 3 says what.
 | Photos | US-025 to 028 | Upload, small previews, folders, cover, download, delete, report | Built |
 | Expenses | US-029 to 035 | Equal, amount and percentage splits, balances, fewer payments, settle up, edit, delete, parent payment, teacher split, reminders | Built |
 | Calls | US-036 to 039 | Group and one-to-one, voice and video, ringing, decline, mute, leave, reconnect | Partly (phone ringing) |
-| Events | US-040 to 044 | Create, reply, reminders, notify everyone, call the group, recommended places | Partly (edit, cancel) |
+| Events | US-040 to 044 | Create, edit, cancel, reply, reminders, notify everyone, call the group, recommended places | Built |
 | Polls | US-045 to 047 | Create, vote, close, make an event from the winner | Built |
-| Notifications | US-048 | Inbox, browser notices, choices for what to receive on the web | Partly |
+| Notifications | US-048 | Inbox, browser notices, Android phone notices (need Firebase and a new APK), choices for what to receive on web and phone | Partly |
 | Report and block | US-049 | Report a circle, a person or a photo, block and unblock | Built |
 | Admin site | US-050 to 058 | Sign-in with a second code, rules, users, circles, reports, teachers, places, regions, organizations, call limits, history | Partly |
 
@@ -130,28 +141,20 @@ confirm that you are taking the task before you start.
 
 The proposed steps for each one are in the [build plan](after-demo-build-plan.md).
 
-### Small gaps in the main features
+### Unfinished features
 
 | Task | What works today | What is missing | Planned owner |
 |---|---|---|---|
-| Edit or cancel an event (CU-058) | Create, reply and reminders | There is no way to change or cancel an event. Our [approved decisions](approved-demo-decisions.md) say **not to start this** before the demo | Niviya |
-| Photo removal in the admin history (CU-032) | An admin can remove a reported photo | The removal does not show on the Audit page, the report stays open until the admin closes it, and the admin cannot see the photo | Mohan |
-
-### Bigger features
-
-| Task | What works today | What is missing | Planned owner |
-|---|---|---|---|
-| Phone push notices (CU-124, CU-138) | Browser notices, and the inbox on phones | A Firebase project, the push code and a new Android build | Niviya |
+| Phone push notices (CU-124, CU-138) | Browser notices, and the Android push code | A Firebase project, a new APK and a device check | Niviya |
 | Ringing on phones (CU-121) | The phone shows the call and vibrates while the app is open | Ringtone sound, and calls while the app is closed or the screen is locked | Niviya |
-| Invitation emails (CU-140) | You can copy the invite link and send it yourself | CircleUp does not send the email | Pavi |
+| Invitation emails (CU-140) | CircleUp emails the invitation where email is set up; the link can still be copied | A check with a real address through Brevo | Pavi |
 | Phone number invites (CU-140) | The server can store an invite for a phone number | Nobody can verify a phone number, so the invited person cannot be matched. Real SMS costs money | Pavi |
-| Open an invite in the phone app (CU-124) | Paste the link into the app | Tapping the link does not open the app | Niviya |
+| Open an invite in the phone app (CU-124) | `circleup://` links open the app | Web links need an approved HTTPS domain. Not checked on a phone | Niviya |
 | Start the new notices worker (CU-076) | It runs in the app on our computers | When hosting is set up, also start `activity-worker` there | Ishwarya |
-| Notification choices (CU-077) | A member can change them on the web | A screen on phones, and a parent lock for teens | Niviya |
-| Circles in an organization (US-056) | An admin can name organizations and give them rules | No screen to put a circle in an organization, and no student list in the admin site | Niviya |
-| Admin dashboard (CU-091) | The history of admin actions | A page with totals, such as users, circles and open reports | Niviya |
-| Rule history (CU-087) | History and undo for sign-in, circle, location and photo rules | The same for expense, event and call rules | Niviya |
-| Student accounts and turning 18 (US-004, 007, 012) | Email invites from a class list. Adult rules apply on the 18th birthday | Check these stories against the plan. We found no "you are now 18" message and no way to swap one parent for another in one step | Nandha |
+| Notification choices (CU-077) | A member can see and change them on the web and on the phone | A check on a real phone, and a parent lock for teens. First decide which settings a parent may lock | Niviya |
+| Admin dashboard (CU-091) | The history of admin actions and a page with totals | A check in a real browser | Niviya |
+| Rule history (CU-087) | History and undo for all rules | A check in a real browser | Niviya |
+| Student accounts and turning 18 (US-004, 007, 012) | Email invites from a class list. Adult rules apply on the 18th birthday | Check these stories against the plan. A "you are now 18" message is sent once. There is no way to swap one parent for another in one step | Nandha |
 | iPhone app (CU-110) | The code is shared with Android | Never built or tested | Mohan |
 
 ### Checks after the demo

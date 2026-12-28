@@ -6,7 +6,6 @@ import {
   counts,
   fields,
   labels,
-  reminderChoices,
   useEventScreen,
   when,
   type EventProps,
@@ -46,7 +45,7 @@ function PlacePicker({ session, origin, disabled, choose }: Pick<EventProps, 'se
   </>;
 }
 
-/** Mobile events screen of one circle: list, detail with RSVP, and the new-event form. */
+/** Mobile events screen of one circle: list, detail with RSVP, and the form for new and edited events. */
 export function GroupEvents(props: EventProps) {
   const ui = useEventScreen(props, makeKey);
   const { busy, detail, denied, editing } = ui;
@@ -54,7 +53,7 @@ export function GroupEvents(props: EventProps) {
   return <View style={styles.panel}>
     <Text style={styles.circle}>{props.groupName}</Text>
     <Text accessibilityRole="header" style={styles.heading}>
-      {denied ? 'Events unavailable' : editing ? 'New event' : detail?.details.title ?? 'Events'}
+      {denied ? 'Events unavailable' : editing ? ui.editingSaved ? 'Edit event' : 'New event' : detail?.details.title ?? 'Events'}
     </Text>
     {(ui.validation || ui.error || denied) ? <Text accessibilityRole="alert" style={styles.error}>
       {ui.validation || ui.error || 'You no longer have access to these events.'}
@@ -91,27 +90,32 @@ export function GroupEvents(props: EventProps) {
           choose={text => ui.change('place', text)}
         />
         <Text style={styles.label}>Reminders</Text>
-        {reminderChoices.map(option => <Button
+        {ui.reminderOptions.map(option => <Button
           key={option.minutes}
           label={`${ui.reminderMinutes.includes(option.minutes) ? 'Selected' : 'Select'} ${option.label}`}
           disabled={busy}
           press={() => ui.toggleReminder(option.minutes)}
         />)}
-        <Text>Local time · {Intl.DateTimeFormat().resolvedOptions().timeZone}</Text>
-        <Button disabled={busy} label="Create event" press={() => void ui.submit()} />
+        <Text>{ui.editingSaved ? 'Event time zone' : 'Local time'} · {ui.formTimeZone}</Text>
+        <Button
+          disabled={busy}
+          label={ui.editingSaved ? 'Save changes' : 'Create event'}
+          press={() => void ui.submit()}
+        />
         <Button disabled={busy} label="Cancel" press={() => ui.edit(false)} />
       </> : detail ? <>
+        {detail.cancelledAt ? <Text style={styles.cancelled}>Cancelled</Text> : null}
         <Text>{when(detail)}</Text>
         <Text>{detail.details.place}</Text>
-        <Text style={styles.label}>Can you make it?</Text>
+        {!detail.cancelledAt && <Text style={styles.label}>Can you make it?</Text>}
         <Line text={counts(detail)} />
-        {choices.map(choice => <Button
+        {!detail.cancelledAt && choices.map(choice => <Button
           key={choice}
           label={'RSVP ' + labels[choice]}
           disabled={busy}
           press={() => ui.answer(choice)}
         />)}
-        {!ui.confirmingNotify
+        {detail.cancelledAt ? null : !ui.confirmingNotify
           ? <Button label="Notify everyone" disabled={busy} press={ui.requestNotify} />
           : <View
             accessibilityRole="alert"
@@ -123,6 +127,21 @@ export function GroupEvents(props: EventProps) {
             <Button label="Send notification" disabled={busy} press={() => void ui.confirmNotify()} />
             <Button label="Cancel notification" disabled={busy} press={ui.cancelNotify} />
           </View>}
+        {detail.canManage && !detail.cancelledAt && (!ui.confirmingCancel
+          ? <>
+            <Button label="Edit event" disabled={busy} press={ui.editEvent} />
+            <Button label="Cancel event" disabled={busy} press={ui.requestCancel} />
+          </>
+          : <View
+            accessibilityRole="alert"
+            accessibilityLabel="Cancel this event?"
+            style={styles.confirmation}
+          >
+            <Text accessibilityRole="header" style={styles.label}>Cancel this event?</Text>
+            <Text>It stays in the list marked as cancelled, and other members are told. This cannot be undone.</Text>
+            <Button label="Yes, cancel event" disabled={busy} press={ui.confirmCancel} />
+            <Button label="Keep event" disabled={busy} press={ui.keepEvent} />
+          </View>)}
         <Button label="Back to events" disabled={busy} press={ui.back} />
       </> : <>
         <Button label="New event" disabled={busy} press={() => ui.edit(true)} />
@@ -130,6 +149,7 @@ export function GroupEvents(props: EventProps) {
         {!busy && !ui.error && !ui.items.length && <Line text="No events yet" />}
         {ui.items.map(event => <View key={event.id} style={styles.row}>
           <Text style={styles.label}>{event.details.title}</Text>
+          {event.cancelledAt ? <Text style={styles.cancelled}>Cancelled</Text> : null}
           <Text>{when(event)}</Text>
           <Text>{event.details.place}</Text>
           <Text>{counts(event)}</Text>
@@ -151,6 +171,7 @@ const styles = StyleSheet.create({
   label: { color: '#181818', fontSize: 16, fontWeight: '600' },
   row: { borderTopWidth: 1, borderColor: '#ded1bf', paddingTop: 12, gap: 8 },
   error: { color: '#8d2922' },
+  cancelled: { color: '#8d2922', fontWeight: '700' },
   confirmation: { padding: 12, borderWidth: 1, borderColor: '#b3a38b', borderRadius: 12, gap: 8 },
   input: {
     minHeight: 48,

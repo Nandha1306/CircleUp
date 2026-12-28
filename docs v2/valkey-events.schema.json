@@ -70,6 +70,61 @@
           "format": "uuid"
         },
         "type": {
+          "const": "member.became_adult"
+        },
+        "version": {
+          "const": 1
+        },
+        "source": {
+          "const": "identity"
+        },
+        "occurredAt": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "subject": {
+          "type": "string",
+          "format": "uuid"
+        },
+        "requestId": {
+          "type": "string",
+          "minLength": 1
+        },
+        "data": {
+          "type": "object",
+          "properties": {
+            "userId": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          "required": [
+            "userId"
+          ],
+          "additionalProperties": false
+        }
+      },
+      "required": [
+        "id",
+        "type",
+        "version",
+        "source",
+        "occurredAt",
+        "subject",
+        "requestId",
+        "data"
+      ],
+      "additionalProperties": false,
+      "description": "identity.events -> Notifications inbox. Never holds a birth date"
+    },
+    {
+      "type": "object",
+      "properties": {
+        "id": {
+          "type": "string",
+          "format": "uuid"
+        },
+        "type": {
           "const": "otp.requested"
         },
         "version": {
@@ -229,7 +284,8 @@
                 "joined",
                 "removed",
                 "left",
-                "transferred"
+                "transferred",
+                "organization_changed"
               ]
             },
             "revision": {
@@ -510,6 +566,77 @@
       ],
       "additionalProperties": false,
       "description": "media.events -> Realtime; reload the authorized album snapshot after logical deletion"
+    },
+    {
+      "type": "object",
+      "properties": {
+        "id": {
+          "type": "string",
+          "format": "uuid"
+        },
+        "type": {
+          "const": "photo.removed_by_admin"
+        },
+        "version": {
+          "const": 1
+        },
+        "source": {
+          "const": "media"
+        },
+        "occurredAt": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "subject": {
+          "type": "string",
+          "format": "uuid"
+        },
+        "requestId": {
+          "type": "string",
+          "minLength": 1
+        },
+        "data": {
+          "type": "object",
+          "properties": {
+            "groupId": {
+              "type": "string",
+              "format": "uuid"
+            },
+            "photoId": {
+              "type": "string",
+              "format": "uuid"
+            },
+            "actorId": {
+              "type": "string",
+              "format": "uuid"
+            },
+            "reason": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 1000
+            }
+          },
+          "required": [
+            "groupId",
+            "photoId",
+            "actorId",
+            "reason"
+          ],
+          "additionalProperties": false
+        }
+      },
+      "required": [
+        "id",
+        "type",
+        "version",
+        "source",
+        "occurredAt",
+        "subject",
+        "requestId",
+        "data"
+      ],
+      "additionalProperties": false,
+      "description": "media.events -> Admin; saves the audit entry once and closes the open reports about the photo"
     },
     {
       "type": "object",
@@ -1027,6 +1154,136 @@
         },
         "type": {
           "const": "event.announce_requested"
+        },
+        "version": {
+          "const": 1
+        },
+        "source": {
+          "const": "events"
+        },
+        "occurredAt": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "subject": {
+          "type": "string",
+          "format": "uuid"
+        },
+        "requestId": {
+          "type": "string",
+          "minLength": 1
+        },
+        "data": {
+          "type": "object",
+          "properties": {
+            "groupId": {
+              "type": "string",
+              "format": "uuid"
+            },
+            "eventId": {
+              "type": "string",
+              "format": "uuid"
+            },
+            "occurrenceId": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          "required": [
+            "groupId",
+            "eventId",
+            "occurrenceId"
+          ],
+          "additionalProperties": false
+        }
+      },
+      "required": [
+        "id",
+        "type",
+        "version",
+        "source",
+        "occurredAt",
+        "subject",
+        "requestId",
+        "data"
+      ],
+      "additionalProperties": false,
+      "description": "events.events -> Notifications"
+    },
+    {
+      "type": "object",
+      "properties": {
+        "id": {
+          "type": "string",
+          "format": "uuid"
+        },
+        "type": {
+          "const": "event.updated"
+        },
+        "version": {
+          "const": 1
+        },
+        "source": {
+          "const": "events"
+        },
+        "occurredAt": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "subject": {
+          "type": "string",
+          "format": "uuid"
+        },
+        "requestId": {
+          "type": "string",
+          "minLength": 1
+        },
+        "data": {
+          "type": "object",
+          "properties": {
+            "groupId": {
+              "type": "string",
+              "format": "uuid"
+            },
+            "eventId": {
+              "type": "string",
+              "format": "uuid"
+            },
+            "occurrenceId": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          "required": [
+            "groupId",
+            "eventId",
+            "occurrenceId"
+          ],
+          "additionalProperties": false
+        }
+      },
+      "required": [
+        "id",
+        "type",
+        "version",
+        "source",
+        "occurredAt",
+        "subject",
+        "requestId",
+        "data"
+      ],
+      "additionalProperties": false,
+      "description": "events.events -> Notifications"
+    },
+    {
+      "type": "object",
+      "properties": {
+        "id": {
+          "type": "string",
+          "format": "uuid"
+        },
+        "type": {
+          "const": "event.cancelled"
         },
         "version": {
           "const": 1
@@ -2557,6 +2814,34 @@
       }
     },
     {
+      "id": "00000000-0000-4000-8000-000000000950",
+      "type": "event.updated",
+      "version": 1,
+      "source": "events",
+      "occurredAt": "2027-01-15T12:00:00Z",
+      "subject": "00000000-0000-4000-8000-000000000001",
+      "requestId": "demo-123",
+      "data": {
+        "groupId": "00000000-0000-4000-8000-000000000001",
+        "eventId": "00000000-0000-4000-8000-000000000002",
+        "occurrenceId": "00000000-0000-4000-8000-000000000003"
+      }
+    },
+    {
+      "id": "00000000-0000-4000-8000-000000000951",
+      "type": "event.cancelled",
+      "version": 1,
+      "source": "events",
+      "occurredAt": "2027-01-15T12:00:00Z",
+      "subject": "00000000-0000-4000-8000-000000000001",
+      "requestId": "demo-123",
+      "data": {
+        "groupId": "00000000-0000-4000-8000-000000000001",
+        "eventId": "00000000-0000-4000-8000-000000000002",
+        "occurrenceId": "00000000-0000-4000-8000-000000000003"
+      }
+    },
+    {
       "id": "00000000-0000-4000-8000-000000000116",
       "type": "report.resolved",
       "version": 1,
@@ -2673,6 +2958,21 @@
       }
     },
     {
+      "id": "00000000-0000-4000-8000-000000000111",
+      "type": "photo.removed_by_admin",
+      "version": 1,
+      "source": "media",
+      "occurredAt": "2027-01-15T12:00:00Z",
+      "subject": "00000000-0000-4000-8000-000000000001",
+      "requestId": "demo-123",
+      "data": {
+        "groupId": "00000000-0000-4000-8000-000000000001",
+        "photoId": "00000000-0000-4000-8000-000000000002",
+        "actorId": "00000000-0000-4000-8000-000000000005",
+        "reason": "Shared without permission"
+      }
+    },
+    {
       "id": "00000000-0000-4000-8000-000000000110",
       "type": "media.folder.changed",
       "version": 1,
@@ -2773,6 +3073,18 @@
         "reminderId": "00000000-0000-4000-8000-000000000003",
         "senderId": "00000000-0000-4000-8000-000000000004",
         "recipientId": "00000000-0000-4000-8000-000000000005"
+      }
+    },
+    {
+      "id": "00000000-0000-4000-8000-000000000113",
+      "type": "member.became_adult",
+      "version": 1,
+      "source": "identity",
+      "occurredAt": "2027-01-15T00:00:30Z",
+      "subject": "00000000-0000-4000-8000-000000000001",
+      "requestId": "demo-123",
+      "data": {
+        "userId": "00000000-0000-4000-8000-000000000001"
       }
     }
   ]

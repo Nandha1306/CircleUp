@@ -269,7 +269,7 @@ export function Editor({ domain }: { domain: Domain }) {
         <button disabled={!reason.trim()}>Save policy</button>
       </fieldset>
     </form>}
-    {view && domain !== 'expenses' && domain !== 'events' && domain !== 'calls' && <section>
+    {view && <section>
       <button disabled={busy} onClick={() => loadHistory()}>
         Load policy history
       </button>

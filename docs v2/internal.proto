@@ -8,6 +8,20 @@ service MembershipService {
   rpc CheckMembership(CheckMembershipRequest) returns (Membership);
   rpc ListEligibleGroupMembers(ListEligibleGroupMembersRequest) returns (ListEligibleGroupMembersResponse);
   rpc GetSchoolExpenseContext(SchoolExpenseContextRequest) returns (SchoolExpenseContext);
+  // Notifications only. NOT_FOUND when the invitation expired, was answered or its circle is closed.
+  rpc GetInviteEmail(InviteEmailRequest) returns (InviteEmail);
+}
+
+message InviteEmailRequest {
+  string invite_id = 1;
+}
+
+// Personal data: use it to send one email, never store or log it.
+message InviteEmail {
+  string recipient = 1;
+  string group_name = 2;
+  // ISO 8601 time. Never the private link, which Groups cannot rebuild.
+  string expires_at = 3;
 }
 
 message SchoolExpenseContextRequest {
@@ -35,6 +49,21 @@ service SessionStatusService {
 
 service LocationArrivalService {
   rpc CheckArrivalEventCurrent(CheckArrivalEventCurrentRequest) returns (ArrivalEventCurrent);
+}
+
+// Media asks this before it shows a reported photo to an admin whose session it has verified.
+service PhotoReportService {
+  rpc RecordPhotoPreview(RecordPhotoPreviewRequest) returns (PhotoPreview);
+}
+
+message RecordPhotoPreviewRequest {
+  string photo_id = 1;
+  string admin_id = 2;
+}
+
+message PhotoPreview {
+  // True only while a report about the photo is open. The audit entry is then already saved.
+  bool allowed = 1;
 }
 
 message CheckArrivalEventCurrentRequest {
@@ -133,6 +162,35 @@ message CheckSessionRequest {
 
 message SessionStatus {
   bool active = 1;
+}
+
+// Names and regions of organizations, for Groups only. Never returns people.
+service OrganizationService {
+  // NOT_FOUND when no organization has this id.
+  rpc GetOrganization(GetOrganizationRequest) returns (Organization);
+  rpc ListOrganizations(ListOrganizationsRequest) returns (Organizations);
+}
+
+message GetOrganizationRequest {
+  string organization_id = 1;
+}
+
+message ListOrganizationsRequest {
+  // Two capital letters, such as IN. Empty means all regions.
+  string region = 1;
+  uint32 page_size = 2;
+  string page_token = 3;
+}
+
+message Organization {
+  string id = 1;
+  string name = 2;
+  string region = 3;
+}
+
+message Organizations {
+  repeated Organization organizations = 1;
+  string next_page_token = 2;
 }
 
 service CallControlService {

@@ -1,11 +1,12 @@
 import React, { useState, type ComponentType } from 'react';
 import { rosterEmails } from './roster';
 import { inviteLink } from './invite-link';
+import { inviteEmailNote, type InviteEmailStatus } from './invite-share';
 
 /** The new circle plus one private invitation link per email. */
 type Created = {
   group: { id: string; name: string };
-  invitations: { email: string; link: string }[];
+  invitations: { email: string; link: string; emailStatus?: InviteEmailStatus }[];
 };
 
 /** Controls and actions the roster form needs from the circles screen. */
@@ -51,17 +52,23 @@ export function Roster({ Button, Field, Line, webOrigin, create, selected }: Pro
   return (
     <>
       <Line text="Create group from roster" />
-      <Line text="Email invitations only. Members must accept and meet the existing joining-age policy. No email is sent." />
+      <Line text="Email invitations only. Members must accept and meet the existing joining-age policy. After you confirm, you see a link and whether an email will be sent for each person." />
       {message && <Line text={message} />}
       {created ? (
         <>
           <Line
             text={
-              'Created ' + created.group.name + '. Share each link privately with its listed recipient.'
+              'Created ' + created.group.name + '. You can share each link privately with its listed recipient.'
             }
           />
           {created.invitations.map(invite => (
-            <Line key={invite.email} text={invite.email + ' — ' + inviteLink(invite.link, webOrigin)} />
+            <Line
+              key={invite.email}
+              text={
+                invite.email + ' — ' + inviteLink(invite.link, webOrigin) + ' — ' +
+                inviteEmailNote(invite.email, invite.emailStatus)
+              }
+            />
           ))}
         </>
       ) : (

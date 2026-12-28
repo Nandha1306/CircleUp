@@ -132,6 +132,19 @@ MEDIA_GROUPS_CERT_FILE=path/to/media-client-cert.pem
 MEDIA_GROUPS_KEY_FILE=path/to/media-client-key.pem
 ```
 
+An admin can see a reported photo only when Media can ask Admin for an open report:
+
+```text
+MEDIA_ADMIN_GRPC_ADDRESS=configured-admin-host:9111
+MEDIA_ADMIN_CA_FILE=path/to/ca.pem
+MEDIA_ADMIN_CERT_FILE=path/to/media-client-cert.pem
+MEDIA_ADMIN_KEY_FILE=path/to/media-client-key.pem
+```
+
+Without them `GET /v1/admin/photos/:photoId/preview` answers 503 and the rest of
+Media works. An admin removal also sends `photo.removed_by_admin`; see
+[the admin lesson](../../learning/services/admin/01-reports.md#seeing-and-removing-a-reported-photo).
+
 These are illustrative names. Staging uses the [workload role and AWS settings](../../learning/media/03-s3-staging-iam.md). Keep credentials in the workload credential provider;
 never in public client settings or Git. Omit a CA override only when the normal
 system trust store already trusts the provider. Certificate checks stay enabled.

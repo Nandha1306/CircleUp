@@ -14,6 +14,18 @@ export interface RevocationEvent {
   data: { userId: string; sessionId: string };
 }
 
+/** Identity announces that a member who had a parent request or link is now 18. */
+export interface BecameAdultEvent {
+  id: string;
+  type: 'member.became_adult';
+  version: 1;
+  source: 'identity';
+  occurredAt: string;
+  subject: string;
+  requestId: string;
+  data: { userId: string };
+}
+
 /** Identity announces that a policy changed. */
 export interface IdentityPolicyEvent {
   id: string;
@@ -112,6 +124,23 @@ export function revocationEvent(value: unknown): RevocationEvent {
     event.subject !== event.data.userId ||
     event.requestId.length > 200 ||
     Buffer.byteLength(JSON.stringify(value)) > 16_384
+  ) {
+    throw new Error('INVALID_EVENT');
+  }
+
+  return event;
+}
+
+/** Check the shared envelope and that the event is about one member. */
+export function becameAdultEvent(value: unknown): BecameAdultEvent {
+  validateEventEnvelope(value);
+  const event = value as BecameAdultEvent;
+
+  if (
+    event.type !== 'member.became_adult' ||
+    event.source !== 'identity' ||
+    event.subject !== event.data.userId ||
+    event.requestId.length > 200
   ) {
     throw new Error('INVALID_EVENT');
   }

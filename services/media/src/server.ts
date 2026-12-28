@@ -14,6 +14,7 @@ import { UploadStore } from './uploads.js';
 import { S3PrivateObjects } from './s3-objects.js';
 import { OutboxDispatcher, ValkeyEvents } from './outbox.js';
 import { GrpcMembership } from './membership-grpc.js';
+import { GrpcPhotoPreviews } from './photo-preview-grpc.js';
 import { readFileSync } from 'node:fs';
 
 const demo = process.env.MEDIA_DEMO_MODE === '1';
@@ -76,6 +77,18 @@ const membershipPeer =
       })
     : undefined;
 
+// Optional: without the Admin address, photo previews answer 503 and everything else works.
+const previews =
+  pool && process.env.MEDIA_ADMIN_GRPC_ADDRESS
+    ? new GrpcPhotoPreviews({
+        address: process.env.MEDIA_ADMIN_GRPC_ADDRESS,
+        caPath: process.env.MEDIA_ADMIN_CA_FILE ?? '',
+        certPath: process.env.MEDIA_ADMIN_CERT_FILE ?? '',
+        keyPath: process.env.MEDIA_ADMIN_KEY_FILE ?? '',
+        protoPath: process.env.MEDIA_INTERNAL_PROTO,
+      })
+    : undefined;
+
 if (connected && !membershipPeer)
   throw new Error('Connected Media requires the Groups membership peer');
 
@@ -97,6 +110,7 @@ const app = createService('media', app =>
           deletions: new DeletionStore(pool),
           albums: new AlbumStore(pool, objects!),
           folders: new FolderStore(pool),
+          previews,
           outbox,
           membershipPeer,
           policies: new PolicyStore(pool),
@@ -169,6 +183,7 @@ if (store && pool && uploads) {
     await delivery;
     await events?.close();
     membershipPeer?.close();
+    previews?.close();
     if (objects instanceof S3PrivateObjects) objects.close();
     await pool.end();
   });

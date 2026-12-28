@@ -7,6 +7,10 @@ import { Editor } from '../../apps/admin/features/policies/Editor';
 async function start() {
   const response = await fetch('/fixture/session', { cache: 'no-store' });
   setSession(await response.json());
-  createRoot(document.getElementById('root')!).render(<Editor domain="expenses" />);
+  const domain = new URLSearchParams(location.search).get('domain') ?? 'expenses';
+
+  createRoot(document.getElementById('root')!).render(
+    <Editor domain={domain as 'expenses' | 'events' | 'calls'} />,
+  );
 }
 void start();

@@ -1,6 +1,6 @@
 # 10. Demo script
 
-Previous: [Terms](09-terms.md) · [Index](README.md)
+Previous: [Terms](09-terms.md) · [Index](README.md) · Next: [Two presenters](11-rehearsal-two-presenters.md)
 
 Rehearse this twice, word for word. Words in **bold** are the labels on screen.
 
@@ -50,6 +50,8 @@ Presenter names are suggestions until the team agrees.
 | 7 | Mohan | Open the event → **Start audio call**. Others press **Answer** in the bar at the top. Mohan finishes with **End for everyone** | Ringing bar, then people in the call | Allow the microphone, **Turn on sound**, or **Join** in the **Calls** section |
 | 8 | Nandha | Admin: **Calls** → **Scope** global → **Load policy** → note the old value of **call Max Participants** → set `2` → **Reason for change** → **Save policy**. Then start a **new** call with **Start audio call**. A second person answers, a third presses **Join** | The third person reads "This call is full. Try again when someone leaves." | **Reload and discard edits**, then save again. The limit applies only to calls started after saving |
 | 9 | Nandha, Mohan, Pavi, Niviya | Teacher steps below. **Only if the teacher test (part 1, item 4 of the pending list) passed**. See [the teacher steps](#teacher-parent-and-student) | Teacher sees students; an under-18 student needs a parent | Skip it and explain it in words |
+
+**Invitation limits:** one address gets at most 5 invitation emails in 24 hours, and one circle sends at most 20 (the link still works). Invited people can also accept under **Invitations for you**.
 
 After step 8, put **call Max Participants** back to the old value. One-to-one calls (**Call one person**) always allow 2, whatever the setting says.
 

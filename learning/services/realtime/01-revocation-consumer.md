@@ -172,7 +172,23 @@ Receive repository, stream and unique instance name, with normal 30-second claim
   async process(entry: StreamEntry, afterCommit?: (entry: StreamEntry) => Promise<void>): Promise<void> {
     try {
       if (Buffer.byteLength(entry.body) > 16_384) throw new Error('INVALID_EVENT');
-      const event = revocationEvent(JSON.parse(entry.body));
+      const body = JSON.parse(entry.body);
+
+      // This consumer owns revocations only. Validate other Identity events before acknowledging them.
+      if (body.type === 'policy.changed' && body.source === 'identity') {
+        identityPolicyEvent(body);
+        await this.stream.ack(entry.id);
+        return;
+      }
+
+      if (body.type === 'member.became_adult') {
+        becameAdultEvent(body);
+        await this.stream.ack(entry.id);
+        return;
+      }
+
+      const event = revocationEvent(body);
+
       await this.repository.apply(event);
     } catch {
       if (await this.repository.failed(entry.id) < this.maxAttempts) return;
@@ -187,7 +203,7 @@ Receive repository, stream and unique instance name, with normal 30-second claim
   }
 ```
 
-Reject oversized input before JSON parsing, validate its contract and await the receipt/effect transaction. Processing failure increments a durable budget. Before exhaustion return WITHOUT ACK so it remains pending. At exhaustion append a bounded dead letter, await confirmation, then ACK. A failed DLQ append leaves the original pending. The optional afterCommit hook sits outside the processing catch, so simulated ACK-gap crashes do not reclassify an already committed effect as handler failure. Then ACK. A lost ACK/restarted process sees the stored receipt and skips reapplication.
+Reject oversized input before JSON parsing. Policy changes and "now 18" events belong to other readers of this stream, so they are checked, acknowledged and skipped. For a revocation, validate its contract and await the receipt/effect transaction. Processing failure increments a durable budget. Before exhaustion return WITHOUT ACK so it remains pending. At exhaustion append a bounded dead letter, await confirmation, then ACK. A failed DLQ append leaves the original pending. The optional afterCommit hook sits outside the processing catch, so simulated ACK-gap crashes do not reclassify an already committed effect as handler failure. Then ACK. A lost ACK/restarted process sees the stored receipt and skips reapplication.
 
 ### tick
 

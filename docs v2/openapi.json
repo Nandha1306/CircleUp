@@ -183,7 +183,8 @@
                   "required": [
                     "profile",
                     "sessions",
-                    "parentLinks"
+                    "parentLinks",
+                    "adultNoticeAt"
                   ],
                   "properties": {
                     "profile": {
@@ -295,6 +296,14 @@
                           }
                         }
                       }
+                    },
+                    "adultNoticeAt": {
+                      "type": [
+                        "string",
+                        "null"
+                      ],
+                      "format": "date-time",
+                      "description": "When the notice was created; null if there was none"
                     }
                   }
                 },
@@ -316,7 +325,8 @@
                       "revokedAt": null
                     }
                   ],
-                  "parentLinks": []
+                  "parentLinks": [],
+                  "adultNoticeAt": null
                 }
               }
             }
@@ -5731,7 +5741,9 @@
                     "yes": 1,
                     "no": 0,
                     "maybe": 0
-                  }
+                  },
+                  "version": 1,
+                  "canManage": true
                 }
               }
             }
@@ -5823,7 +5835,9 @@
                         "yes": 1,
                         "no": 0,
                         "maybe": 0
-                      }
+                      },
+                      "version": 1,
+                      "canManage": true
                     }
                   ]
                 }
@@ -5901,7 +5915,9 @@
                     "yes": 1,
                     "no": 0,
                     "maybe": 0
-                  }
+                  },
+                  "version": 1,
+                  "canManage": true
                 }
               }
             }
@@ -5947,6 +5963,206 @@
             "example": "00000000-0000-4000-8000-000000000004"
           }
         ]
+      },
+      "put": {
+        "operationId": "updateEvent",
+        "summary": "Edit an event",
+        "description": "Only the organizer or a circle owner may edit; others get EVENT_MANAGER_REQUIRED (403). Send every field and the version you loaded. An older version returns VERSION_CONFLICT (409) and a cancelled event returns EVENT_CANCELLED (409). FEATURE_DISABLED (403) while new events are turned off. Answers are kept. Changing the time or reminders replaces reminders that were not sent yet; a new time also repeats a sent reminder if its new moment is still ahead. Other members get at most one update notice per event per minute. Retry the same request with the same idempotency key.",
+        "tags": [
+          "Events"
+        ],
+        "x-upstream-port": 8110,
+        "x-use-cases": [
+          "UC-07"
+        ],
+        "responses": {
+          "200": {
+            "description": "Success",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Event"
+                },
+                "example": {
+                  "id": "00000000-0000-4000-8000-000000000004",
+                  "organizerId": "00000000-0000-4000-8000-000000000004",
+                  "details": {
+                    "title": "Saturday picnic",
+                    "startsAt": "2027-01-16T13:00:00Z",
+                    "timeZone": "Asia/Kolkata",
+                    "place": "City park",
+                    "reminderMinutes": [
+                      60
+                    ]
+                  },
+                  "rsvpCounts": {
+                    "yes": 1,
+                    "no": 0,
+                    "maybe": 0
+                  },
+                  "version": 2,
+                  "canManage": true
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/Error400"
+          },
+          "401": {
+            "$ref": "#/components/responses/Error401"
+          },
+          "403": {
+            "$ref": "#/components/responses/Error403"
+          },
+          "404": {
+            "$ref": "#/components/responses/Error404"
+          },
+          "409": {
+            "$ref": "#/components/responses/Error409"
+          },
+          "429": {
+            "$ref": "#/components/responses/Error429"
+          },
+          "503": {
+            "$ref": "#/components/responses/Error503"
+          }
+        },
+        "parameters": [
+          {
+            "name": "groupId",
+            "in": "path",
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            },
+            "required": true,
+            "example": "00000000-0000-4000-8000-000000000003"
+          },
+          {
+            "name": "eventId",
+            "in": "path",
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            },
+            "required": true,
+            "example": "00000000-0000-4000-8000-000000000004"
+          },
+          {
+            "$ref": "#/components/parameters/IdempotencyKey"
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/EventUpdate"
+              },
+              "example": {
+                "title": "Saturday picnic",
+                "startsAt": "2027-01-16T13:00:00Z",
+                "timeZone": "Asia/Kolkata",
+                "place": "City park",
+                "reminderMinutes": [
+                  60
+                ],
+                "version": 1
+              }
+            }
+          }
+        }
+      }
+    },
+    "/groups/{groupId}/events/{eventId}/cancel": {
+      "post": {
+        "operationId": "cancelEvent",
+        "summary": "Cancel an event",
+        "description": "Only the organizer or a circle owner may cancel; others get EVENT_MANAGER_REQUIRED (403). Send no body. The event stays visible with cancelledAt set, and reminders that were not sent yet are removed. Cancelling a cancelled event returns it unchanged. Allowed while new events are turned off.",
+        "tags": [
+          "Events"
+        ],
+        "x-upstream-port": 8110,
+        "x-use-cases": [
+          "UC-07"
+        ],
+        "responses": {
+          "200": {
+            "description": "Success",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Event"
+                },
+                "example": {
+                  "id": "00000000-0000-4000-8000-000000000004",
+                  "organizerId": "00000000-0000-4000-8000-000000000004",
+                  "details": {
+                    "title": "Saturday picnic",
+                    "startsAt": "2027-01-16T12:00:00Z",
+                    "timeZone": "Asia/Kolkata",
+                    "place": "City park"
+                  },
+                  "rsvpCounts": {
+                    "yes": 1,
+                    "no": 0,
+                    "maybe": 0
+                  },
+                  "version": 2,
+                  "canManage": true,
+                  "cancelledAt": "2027-01-15T12:00:00.000Z"
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/Error400"
+          },
+          "401": {
+            "$ref": "#/components/responses/Error401"
+          },
+          "403": {
+            "$ref": "#/components/responses/Error403"
+          },
+          "404": {
+            "$ref": "#/components/responses/Error404"
+          },
+          "409": {
+            "$ref": "#/components/responses/Error409"
+          },
+          "429": {
+            "$ref": "#/components/responses/Error429"
+          },
+          "503": {
+            "$ref": "#/components/responses/Error503"
+          }
+        },
+        "parameters": [
+          {
+            "name": "groupId",
+            "in": "path",
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            },
+            "required": true,
+            "example": "00000000-0000-4000-8000-000000000003"
+          },
+          {
+            "name": "eventId",
+            "in": "path",
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            },
+            "required": true,
+            "example": "00000000-0000-4000-8000-000000000004"
+          },
+          {
+            "$ref": "#/components/parameters/IdempotencyKey"
+          }
+        ]
       }
     },
     "/groups/{groupId}/events/{eventId}/rsvp": {
@@ -5981,7 +6197,9 @@
                     "yes": 1,
                     "no": 0,
                     "maybe": 0
-                  }
+                  },
+                  "version": 1,
+                  "canManage": true
                 }
               }
             }
@@ -5997,6 +6215,9 @@
           },
           "404": {
             "$ref": "#/components/responses/Error404"
+          },
+          "409": {
+            "$ref": "#/components/responses/Error409"
           },
           "429": {
             "$ref": "#/components/responses/Error429"
@@ -6039,7 +6260,8 @@
               }
             }
           }
-        }
+        },
+        "description": "Answering a cancelled event returns EVENT_CANCELLED (409)."
       }
     },
     "/groups/{groupId}/events/{eventId}/announce": {
@@ -6127,7 +6349,8 @@
               }
             }
           }
-        }
+        },
+        "description": "A cancelled event returns EVENT_CANCELLED (409)."
       }
     },
     "/events/export": {
@@ -6138,7 +6361,7 @@
           "Events"
         ],
         "x-upstream-port": 8110,
-        "description": "Returns events created, event RSVPs, polls created and poll votes for this member only. Responses are no-store.",
+        "description": "Returns events created and cancelled, event RSVPs, polls created and poll votes for this member only. Responses are no-store.",
         "responses": {
           "200": {
             "description": "Own Events data export; Cache-Control: no-store",
@@ -6149,6 +6372,7 @@
                   "additionalProperties": false,
                   "required": [
                     "eventsCreated",
+                    "eventsCancelled",
                     "replies",
                     "pollsCreated",
                     "votes"
@@ -6166,7 +6390,8 @@
                           "startsAt",
                           "timeZone",
                           "place",
-                          "createdAt"
+                          "createdAt",
+                          "cancelledAt"
                         ],
                         "properties": {
                           "id": {
@@ -6191,6 +6416,43 @@
                             "type": "string"
                           },
                           "createdAt": {
+                            "type": "string",
+                            "format": "date-time"
+                          },
+                          "cancelledAt": {
+                            "type": [
+                              "string",
+                              "null"
+                            ],
+                            "format": "date-time"
+                          }
+                        }
+                      }
+                    },
+                    "eventsCancelled": {
+                      "type": "array",
+                      "items": {
+                        "type": "object",
+                        "additionalProperties": false,
+                        "required": [
+                          "id",
+                          "circleId",
+                          "title",
+                          "cancelledAt"
+                        ],
+                        "properties": {
+                          "id": {
+                            "type": "string",
+                            "format": "uuid"
+                          },
+                          "circleId": {
+                            "type": "string",
+                            "format": "uuid"
+                          },
+                          "title": {
+                            "type": "string"
+                          },
+                          "cancelledAt": {
                             "type": "string",
                             "format": "date-time"
                           }
@@ -6301,9 +6563,11 @@
                       "startsAt": "2027-01-16T06:30:00.000Z",
                       "timeZone": "Asia/Kolkata",
                       "place": "City park",
-                      "createdAt": "2026-12-20T12:00:00.000Z"
+                      "createdAt": "2026-12-20T12:00:00.000Z",
+                      "cancelledAt": null
                     }
                   ],
+                  "eventsCancelled": [],
                   "replies": [],
                   "pollsCreated": [],
                   "votes": []
@@ -6726,7 +6990,7 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/Groups"
+                  "$ref": "#/components/schemas/AdminGroups"
                 },
                 "example": {
                   "items": [
@@ -6736,7 +7000,9 @@
                       "currency": "INR",
                       "status": "forming",
                       "ownerId": "00000000-0000-4000-8000-000000000001",
-                      "memberCount": 1
+                      "memberCount": 1,
+                      "region": "IN",
+                      "organizationId": null
                     }
                   ]
                 }
@@ -6794,7 +7060,7 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/Group"
+                  "$ref": "#/components/schemas/AdminGroup"
                 },
                 "example": {
                   "id": "00000000-0000-4000-8000-000000000004",
@@ -6802,7 +7068,9 @@
                   "currency": "INR",
                   "status": "disabled",
                   "ownerId": "00000000-0000-4000-8000-000000000001",
-                  "memberCount": 1
+                  "memberCount": 1,
+                  "region": "IN",
+                  "organizationId": null
                 }
               }
             }
@@ -6974,6 +7242,373 @@
           },
           "401": {
             "$ref": "#/components/responses/Error401"
+          },
+          "429": {
+            "$ref": "#/components/responses/Error429"
+          },
+          "503": {
+            "$ref": "#/components/responses/Error503"
+          }
+        }
+      }
+    },
+    "/admin/totals/accounts": {
+      "get": {
+        "operationId": "getAccountTotals",
+        "summary": "Count accounts by status",
+        "tags": [
+          "Administration"
+        ],
+        "x-upstream-port": 8101,
+        "x-use-cases": [
+          "UC-08"
+        ],
+        "description": "Requires users.read. A regional admin gets one sum over the assigned regions, and any number below 5 is sent as fewerThan.",
+        "security": [
+          {
+            "adminBearer": []
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Success",
+            "headers": {
+              "Cache-Control": {
+                "schema": {
+                  "type": "string",
+                  "const": "no-store"
+                }
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "additionalProperties": false,
+                  "required": [
+                    "scope",
+                    "totals"
+                  ],
+                  "properties": {
+                    "scope": {
+                      "type": "string",
+                      "enum": [
+                        "global",
+                        "regions"
+                      ]
+                    },
+                    "totals": {
+                      "type": "object",
+                      "additionalProperties": false,
+                      "required": [
+                        "active",
+                        "suspended"
+                      ],
+                      "properties": {
+                        "active": {
+                          "$ref": "#/components/schemas/Total"
+                        },
+                        "suspended": {
+                          "$ref": "#/components/schemas/Total"
+                        }
+                      }
+                    }
+                  }
+                },
+                "example": {
+                  "scope": "global",
+                  "totals": {
+                    "active": {
+                      "count": 120
+                    },
+                    "suspended": {
+                      "count": 2
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "401": {
+            "$ref": "#/components/responses/Error401"
+          },
+          "403": {
+            "$ref": "#/components/responses/Error403"
+          },
+          "429": {
+            "$ref": "#/components/responses/Error429"
+          },
+          "503": {
+            "$ref": "#/components/responses/Error503"
+          }
+        }
+      }
+    },
+    "/admin/totals/groups": {
+      "get": {
+        "operationId": "getGroupTotals",
+        "summary": "Count circles by status",
+        "tags": [
+          "Administration"
+        ],
+        "x-upstream-port": 8102,
+        "x-use-cases": [
+          "UC-08"
+        ],
+        "description": "Requires groups.read. A regional admin gets one sum over the assigned regions, and any number below 5 is sent as fewerThan.",
+        "security": [
+          {
+            "adminBearer": []
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Success",
+            "headers": {
+              "Cache-Control": {
+                "schema": {
+                  "type": "string",
+                  "const": "no-store"
+                }
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "additionalProperties": false,
+                  "required": [
+                    "scope",
+                    "totals"
+                  ],
+                  "properties": {
+                    "scope": {
+                      "type": "string",
+                      "enum": [
+                        "global",
+                        "regions"
+                      ]
+                    },
+                    "totals": {
+                      "type": "object",
+                      "additionalProperties": false,
+                      "required": [
+                        "forming",
+                        "active",
+                        "disabled"
+                      ],
+                      "properties": {
+                        "forming": {
+                          "$ref": "#/components/schemas/Total"
+                        },
+                        "active": {
+                          "$ref": "#/components/schemas/Total"
+                        },
+                        "disabled": {
+                          "$ref": "#/components/schemas/Total"
+                        }
+                      }
+                    }
+                  }
+                },
+                "example": {
+                  "scope": "regions",
+                  "totals": {
+                    "forming": {
+                      "count": 8
+                    },
+                    "active": {
+                      "count": 31
+                    },
+                    "disabled": {
+                      "fewerThan": 5
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "401": {
+            "$ref": "#/components/responses/Error401"
+          },
+          "403": {
+            "$ref": "#/components/responses/Error403"
+          },
+          "429": {
+            "$ref": "#/components/responses/Error429"
+          },
+          "503": {
+            "$ref": "#/components/responses/Error503"
+          }
+        }
+      }
+    },
+    "/admin/totals/reports": {
+      "get": {
+        "operationId": "getReportTotals",
+        "summary": "Count open reports",
+        "tags": [
+          "Administration"
+        ],
+        "x-upstream-port": 8111,
+        "x-use-cases": [
+          "UC-08"
+        ],
+        "description": "Requires the global reports permission, because a report has no region.",
+        "security": [
+          {
+            "adminBearer": []
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Success",
+            "headers": {
+              "Cache-Control": {
+                "schema": {
+                  "type": "string",
+                  "const": "no-store"
+                }
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "additionalProperties": false,
+                  "required": [
+                    "scope",
+                    "totals"
+                  ],
+                  "properties": {
+                    "scope": {
+                      "type": "string",
+                      "enum": [
+                        "global"
+                      ]
+                    },
+                    "totals": {
+                      "type": "object",
+                      "additionalProperties": false,
+                      "required": [
+                        "open"
+                      ],
+                      "properties": {
+                        "open": {
+                          "$ref": "#/components/schemas/Total"
+                        }
+                      }
+                    }
+                  }
+                },
+                "example": {
+                  "scope": "global",
+                  "totals": {
+                    "open": {
+                      "count": 3
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "401": {
+            "$ref": "#/components/responses/Error401"
+          },
+          "403": {
+            "$ref": "#/components/responses/Error403"
+          },
+          "429": {
+            "$ref": "#/components/responses/Error429"
+          },
+          "503": {
+            "$ref": "#/components/responses/Error503"
+          }
+        }
+      }
+    },
+    "/admin/totals/calls": {
+      "get": {
+        "operationId": "getCallTotals",
+        "summary": "Count calls started today and active now",
+        "tags": [
+          "Administration"
+        ],
+        "x-upstream-port": 8109,
+        "x-use-cases": [
+          "UC-08"
+        ],
+        "description": "Requires the calls permission; an organization grant is refused. startedToday counts calls created since 00:00 UTC, including unanswered ones. activeNow counts answered calls that have not ended. A regional admin gets one sum over the assigned regions, and any number below 5 is sent as fewerThan.",
+        "security": [
+          {
+            "adminBearer": []
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Success",
+            "headers": {
+              "Cache-Control": {
+                "schema": {
+                  "type": "string",
+                  "const": "no-store"
+                }
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "additionalProperties": false,
+                  "required": [
+                    "scope",
+                    "totals"
+                  ],
+                  "properties": {
+                    "scope": {
+                      "type": "string",
+                      "enum": [
+                        "global",
+                        "regions"
+                      ]
+                    },
+                    "totals": {
+                      "type": "object",
+                      "additionalProperties": false,
+                      "required": [
+                        "startedToday",
+                        "activeNow"
+                      ],
+                      "properties": {
+                        "startedToday": {
+                          "$ref": "#/components/schemas/Total"
+                        },
+                        "activeNow": {
+                          "$ref": "#/components/schemas/Total"
+                        }
+                      }
+                    }
+                  }
+                },
+                "example": {
+                  "scope": "global",
+                  "totals": {
+                    "startedToday": {
+                      "count": 14
+                    },
+                    "activeNow": {
+                      "count": 1
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "401": {
+            "$ref": "#/components/responses/Error401"
+          },
+          "403": {
+            "$ref": "#/components/responses/Error403"
           },
           "429": {
             "$ref": "#/components/responses/Error429"
@@ -8129,9 +8764,88 @@
             }
           }
         }
+      },
+      "delete": {
+        "operationId": "removePushDevice",
+        "tags": [
+          "Notifications"
+        ],
+        "summary": "Remove this signed-in member’s notification device",
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "deviceId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "Removed or already absent"
+          },
+          "400": {
+            "description": "Invalid identifier"
+          },
+          "401": {
+            "description": "Authentication required"
+          },
+          "503": {
+            "description": "Dependency unavailable"
+          }
+        },
+        "x-upstream-port": 8107,
+        "x-use-cases": [
+          "UC-09"
+        ]
       }
     },
     "/notifications/preferences": {
+      "get": {
+        "operationId": "getNotificationPreferences",
+        "summary": "Read my notification preferences",
+        "tags": [
+          "Notifications"
+        ],
+        "x-upstream-port": 8107,
+        "x-use-cases": [
+          "UC-09"
+        ],
+        "description": "Returns only the signed-in member's preferences. A member who never saved any gets the values used for sending: email off, push on and nothing muted. Responses are no-store.",
+        "responses": {
+          "200": {
+            "description": "Own notification preferences; Cache-Control: no-store",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Prefs"
+                },
+                "example": {
+                  "email": false,
+                  "push": true,
+                  "mutedGroupIds": []
+                }
+              }
+            }
+          },
+          "401": {
+            "$ref": "#/components/responses/Error401"
+          },
+          "429": {
+            "$ref": "#/components/responses/Error429"
+          },
+          "503": {
+            "$ref": "#/components/responses/Error503"
+          }
+        }
+      },
       "put": {
         "operationId": "updateNotificationPreferences",
         "summary": "Update notification preferences",
@@ -9217,11 +9931,71 @@
         ]
       }
     },
+    "/admin/photos/{photoId}/preview": {
+      "get": {
+        "operationId": "previewReportedPhoto",
+        "summary": "See a reported photo",
+        "description": "Needs a global reports grant and an open report about this photo. Returns the processed image, never the original, and adds an audit entry each time.",
+        "tags": [
+          "Media"
+        ],
+        "x-upstream-port": 8106,
+        "x-use-cases": [
+          "UC-04",
+          "UC-08"
+        ],
+        "security": [
+          {
+            "adminBearer": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "photoId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            },
+            "example": "00000000-0000-4000-8000-000000000004"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "The processed image. Never cached.",
+            "content": {
+              "image/webp": {
+                "schema": {
+                  "type": "string",
+                  "format": "binary"
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/Error400"
+          },
+          "401": {
+            "$ref": "#/components/responses/Error401"
+          },
+          "403": {
+            "$ref": "#/components/responses/Error403"
+          },
+          "404": {
+            "$ref": "#/components/responses/Error404"
+          },
+          "503": {
+            "$ref": "#/components/responses/Error503"
+          }
+        }
+      }
+    },
     "/admin/photos/{photoId}/remove": {
       "post": {
         "operationId": "removeReportedPhoto",
         "summary": "Remove a reported photo",
-        "description": "Needs a global reports grant. Deletes the photo for everyone, like the circle owner can. A retry with the same Idempotency-Key succeeds again and frees storage once.",
+        "description": "Needs a global reports grant and a reason. Deletes the photo for everyone, like the circle owner can. A retry with the same Idempotency-Key succeeds again and frees storage once. The removal then appears in the audit list and closes the open reports about the photo. If the photo was already deleted, nothing is recorded and its reports stay open.",
         "tags": [
           "Media"
         ],
@@ -9250,6 +10024,30 @@
             "$ref": "#/components/parameters/IdempotencyKey"
           }
         ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "reason": {
+                    "type": "string",
+                    "minLength": 1,
+                    "maxLength": 1000
+                  }
+                },
+                "required": [
+                  "reason"
+                ],
+                "additionalProperties": false
+              },
+              "example": {
+                "reason": "Shared without permission"
+              }
+            }
+          }
+        },
         "responses": {
           "204": {
             "description": "Removed or already removed"
@@ -11093,10 +11891,691 @@
         ]
       }
     },
+    "/admin/policies/expenses/history": {
+      "get": {
+        "operationId": "expensesPolicyHistory",
+        "summary": "Read the latest 100 scoped policy history entries",
+        "tags": [
+          "Expenses"
+        ],
+        "x-upstream-port": 8108,
+        "x-use-cases": [
+          "UC-08"
+        ],
+        "security": [
+          {
+            "adminBearer": []
+          }
+        ],
+        "description": "The owning service checks admin role and scope. Newest entries first; pass nextCursor as before to read older ones. Changes made outside this API are not listed.",
+        "responses": {
+          "200": {
+            "description": "Scoped policy history",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "items": {
+                      "type": "array",
+                      "items": {
+                        "type": "object",
+                        "properties": {
+                          "id": {
+                            "type": "string",
+                            "format": "uuid"
+                          },
+                          "version": {
+                            "type": "integer"
+                          },
+                          "actorId": {
+                            "type": "string",
+                            "format": "uuid"
+                          },
+                          "reason": {
+                            "type": "string"
+                          },
+                          "before": {
+                            "$ref": "#/components/schemas/ExpensesPolicyView"
+                          },
+                          "after": {
+                            "$ref": "#/components/schemas/ExpensesPolicyView"
+                          },
+                          "createdAt": {
+                            "type": "string",
+                            "format": "date-time"
+                          }
+                        }
+                      }
+                    },
+                    "nextCursor": {
+                      "type": "string"
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/Error400"
+          },
+          "401": {
+            "$ref": "#/components/responses/Error401"
+          },
+          "403": {
+            "$ref": "#/components/responses/Error403"
+          },
+          "409": {
+            "$ref": "#/components/responses/Error409"
+          },
+          "429": {
+            "$ref": "#/components/responses/Error429"
+          },
+          "503": {
+            "$ref": "#/components/responses/Error503"
+          }
+        },
+        "parameters": [
+          {
+            "name": "scopeType",
+            "in": "query",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "enum": [
+                "global",
+                "region",
+                "organization"
+              ]
+            }
+          },
+          {
+            "name": "scopeId",
+            "in": "query",
+            "description": "Required for region and organization.",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "before",
+            "in": "query",
+            "schema": {
+              "type": "string",
+              "pattern": "^[1-9][0-9]*$"
+            }
+          }
+        ]
+      }
+    },
+    "/admin/policies/expenses/rollback": {
+      "post": {
+        "operationId": "expensesPolicyRollback",
+        "summary": "Restore a previous scoped policy as a new version",
+        "tags": [
+          "Expenses"
+        ],
+        "x-upstream-port": 8108,
+        "x-use-cases": [
+          "UC-08"
+        ],
+        "security": [
+          {
+            "adminBearer": []
+          }
+        ],
+        "description": "The owning service checks admin role and scope, then validates the old values against current limits. They are saved as a new version with their own history entry; no entry is changed or removed.",
+        "responses": {
+          "200": {
+            "description": "Policy at requested scope",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ExpensesPolicyView"
+                },
+                "example": {
+                  "scope": {
+                    "type": "global"
+                  },
+                  "version": "v2",
+                  "values": {
+                    "enabled": true
+                  }
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/Error400"
+          },
+          "401": {
+            "$ref": "#/components/responses/Error401"
+          },
+          "403": {
+            "$ref": "#/components/responses/Error403"
+          },
+          "404": {
+            "$ref": "#/components/responses/Error404"
+          },
+          "409": {
+            "$ref": "#/components/responses/Error409"
+          },
+          "412": {
+            "$ref": "#/components/responses/Error412"
+          },
+          "429": {
+            "$ref": "#/components/responses/Error429"
+          },
+          "503": {
+            "$ref": "#/components/responses/Error503"
+          }
+        },
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "required": [
+                  "scope",
+                  "version",
+                  "expectedVersion",
+                  "reason"
+                ],
+                "properties": {
+                  "scope": {
+                    "$ref": "#/components/schemas/Scope"
+                  },
+                  "version": {
+                    "type": "string"
+                  },
+                  "expectedVersion": {
+                    "type": "string"
+                  },
+                  "reason": {
+                    "type": "string",
+                    "maxLength": 400
+                  }
+                }
+              }
+            }
+          }
+        },
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/IdempotencyKey"
+          },
+          {
+            "name": "If-Match",
+            "in": "header",
+            "required": false,
+            "schema": {
+              "type": "string"
+            },
+            "description": "Strong validator list or wildcard; expectedVersion still guards the atomic write."
+          }
+        ]
+      }
+    },
+    "/admin/policies/events/history": {
+      "get": {
+        "operationId": "eventsPolicyHistory",
+        "summary": "Read the latest 100 scoped policy history entries",
+        "tags": [
+          "Events"
+        ],
+        "x-upstream-port": 8110,
+        "x-use-cases": [
+          "UC-08"
+        ],
+        "security": [
+          {
+            "adminBearer": []
+          }
+        ],
+        "description": "The owning service checks admin role and scope. Newest entries first; pass nextCursor as before to read older ones. Changes made outside this API are not listed.",
+        "responses": {
+          "200": {
+            "description": "Scoped policy history",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "items": {
+                      "type": "array",
+                      "items": {
+                        "type": "object",
+                        "properties": {
+                          "id": {
+                            "type": "string",
+                            "format": "uuid"
+                          },
+                          "version": {
+                            "type": "integer"
+                          },
+                          "actorId": {
+                            "type": "string",
+                            "format": "uuid"
+                          },
+                          "reason": {
+                            "type": "string"
+                          },
+                          "before": {
+                            "$ref": "#/components/schemas/EventsPolicyView"
+                          },
+                          "after": {
+                            "$ref": "#/components/schemas/EventsPolicyView"
+                          },
+                          "createdAt": {
+                            "type": "string",
+                            "format": "date-time"
+                          }
+                        }
+                      }
+                    },
+                    "nextCursor": {
+                      "type": "string"
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/Error400"
+          },
+          "401": {
+            "$ref": "#/components/responses/Error401"
+          },
+          "403": {
+            "$ref": "#/components/responses/Error403"
+          },
+          "409": {
+            "$ref": "#/components/responses/Error409"
+          },
+          "429": {
+            "$ref": "#/components/responses/Error429"
+          },
+          "503": {
+            "$ref": "#/components/responses/Error503"
+          }
+        },
+        "parameters": [
+          {
+            "name": "scopeType",
+            "in": "query",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "enum": [
+                "global",
+                "region",
+                "organization"
+              ]
+            }
+          },
+          {
+            "name": "scopeId",
+            "in": "query",
+            "description": "Required for region and organization.",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "before",
+            "in": "query",
+            "schema": {
+              "type": "string",
+              "pattern": "^[1-9][0-9]*$"
+            }
+          }
+        ]
+      }
+    },
+    "/admin/policies/events/rollback": {
+      "post": {
+        "operationId": "eventsPolicyRollback",
+        "summary": "Restore a previous scoped policy as a new version",
+        "tags": [
+          "Events"
+        ],
+        "x-upstream-port": 8110,
+        "x-use-cases": [
+          "UC-08"
+        ],
+        "security": [
+          {
+            "adminBearer": []
+          }
+        ],
+        "description": "The owning service checks admin role and scope, then validates the old values against current limits. They are saved as a new version with their own history entry; no entry is changed or removed.",
+        "responses": {
+          "200": {
+            "description": "Policy at requested scope",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/EventsPolicyView"
+                },
+                "example": {
+                  "scope": {
+                    "type": "global"
+                  },
+                  "version": "v2",
+                  "values": {
+                    "enabled": true
+                  }
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/Error400"
+          },
+          "401": {
+            "$ref": "#/components/responses/Error401"
+          },
+          "403": {
+            "$ref": "#/components/responses/Error403"
+          },
+          "404": {
+            "$ref": "#/components/responses/Error404"
+          },
+          "409": {
+            "$ref": "#/components/responses/Error409"
+          },
+          "412": {
+            "$ref": "#/components/responses/Error412"
+          },
+          "429": {
+            "$ref": "#/components/responses/Error429"
+          },
+          "503": {
+            "$ref": "#/components/responses/Error503"
+          }
+        },
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "required": [
+                  "scope",
+                  "version",
+                  "expectedVersion",
+                  "reason"
+                ],
+                "properties": {
+                  "scope": {
+                    "$ref": "#/components/schemas/Scope"
+                  },
+                  "version": {
+                    "type": "string"
+                  },
+                  "expectedVersion": {
+                    "type": "string"
+                  },
+                  "reason": {
+                    "type": "string",
+                    "maxLength": 400
+                  }
+                }
+              }
+            }
+          }
+        },
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/IdempotencyKey"
+          },
+          {
+            "name": "If-Match",
+            "in": "header",
+            "required": false,
+            "schema": {
+              "type": "string"
+            },
+            "description": "Strong validator list or wildcard; expectedVersion still guards the atomic write."
+          }
+        ]
+      }
+    },
+    "/admin/policies/calls/history": {
+      "get": {
+        "operationId": "callsPolicyHistory",
+        "summary": "Read the latest 100 scoped policy history entries",
+        "tags": [
+          "Calls"
+        ],
+        "x-upstream-port": 8109,
+        "x-use-cases": [
+          "UC-08"
+        ],
+        "security": [
+          {
+            "adminBearer": []
+          }
+        ],
+        "description": "The owning service checks admin role and scope. Newest entries first; pass nextCursor as before to read older ones. Changes made outside this API are not listed.",
+        "responses": {
+          "200": {
+            "description": "Scoped policy history",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "items": {
+                      "type": "array",
+                      "items": {
+                        "type": "object",
+                        "properties": {
+                          "id": {
+                            "type": "string",
+                            "format": "uuid"
+                          },
+                          "version": {
+                            "type": "integer"
+                          },
+                          "actorId": {
+                            "type": "string",
+                            "format": "uuid"
+                          },
+                          "reason": {
+                            "type": "string"
+                          },
+                          "before": {
+                            "$ref": "#/components/schemas/CallsPolicyView"
+                          },
+                          "after": {
+                            "$ref": "#/components/schemas/CallsPolicyView"
+                          },
+                          "createdAt": {
+                            "type": "string",
+                            "format": "date-time"
+                          }
+                        }
+                      }
+                    },
+                    "nextCursor": {
+                      "type": "string"
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/Error400"
+          },
+          "401": {
+            "$ref": "#/components/responses/Error401"
+          },
+          "403": {
+            "$ref": "#/components/responses/Error403"
+          },
+          "409": {
+            "$ref": "#/components/responses/Error409"
+          },
+          "429": {
+            "$ref": "#/components/responses/Error429"
+          },
+          "503": {
+            "$ref": "#/components/responses/Error503"
+          }
+        },
+        "parameters": [
+          {
+            "name": "scopeType",
+            "in": "query",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "enum": [
+                "global",
+                "region",
+                "organization"
+              ]
+            }
+          },
+          {
+            "name": "scopeId",
+            "in": "query",
+            "description": "Required for region and organization.",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "before",
+            "in": "query",
+            "schema": {
+              "type": "string",
+              "pattern": "^[1-9][0-9]*$"
+            }
+          }
+        ]
+      }
+    },
+    "/admin/policies/calls/rollback": {
+      "post": {
+        "operationId": "callsPolicyRollback",
+        "summary": "Restore a previous scoped policy as a new version",
+        "tags": [
+          "Calls"
+        ],
+        "x-upstream-port": 8109,
+        "x-use-cases": [
+          "UC-08"
+        ],
+        "security": [
+          {
+            "adminBearer": []
+          }
+        ],
+        "description": "The owning service checks admin role and scope, then validates the old values against current limits. They are saved as a new version with their own history entry; no entry is changed or removed.",
+        "responses": {
+          "200": {
+            "description": "Policy at requested scope",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CallsPolicyView"
+                },
+                "example": {
+                  "scope": {
+                    "type": "global"
+                  },
+                  "version": "v2",
+                  "values": {
+                    "enabled": true,
+                    "callMaxParticipants": 8,
+                    "callMaxSeconds": 3600
+                  }
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/Error400"
+          },
+          "401": {
+            "$ref": "#/components/responses/Error401"
+          },
+          "403": {
+            "$ref": "#/components/responses/Error403"
+          },
+          "404": {
+            "$ref": "#/components/responses/Error404"
+          },
+          "409": {
+            "$ref": "#/components/responses/Error409"
+          },
+          "412": {
+            "$ref": "#/components/responses/Error412"
+          },
+          "429": {
+            "$ref": "#/components/responses/Error429"
+          },
+          "503": {
+            "$ref": "#/components/responses/Error503"
+          }
+        },
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "required": [
+                  "scope",
+                  "version",
+                  "expectedVersion",
+                  "reason"
+                ],
+                "properties": {
+                  "scope": {
+                    "$ref": "#/components/schemas/Scope"
+                  },
+                  "version": {
+                    "type": "string"
+                  },
+                  "expectedVersion": {
+                    "type": "string"
+                  },
+                  "reason": {
+                    "type": "string",
+                    "maxLength": 400
+                  }
+                }
+              }
+            }
+          }
+        },
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/IdempotencyKey"
+          },
+          {
+            "name": "If-Match",
+            "in": "header",
+            "required": false,
+            "schema": {
+              "type": "string"
+            },
+            "description": "Strong validator list or wildcard; expectedVersion still guards the atomic write."
+          }
+        ]
+      }
+    },
     "/groups/{groupId}/events/{eventId}/call": {
       "post": {
         "operationId": "startEventCall",
         "summary": "Start a call for an event",
+        "description": "A cancelled event returns EVENT_CANCELLED (409).",
         "tags": [
           "Events"
         ],
@@ -12736,6 +14215,263 @@
           }
         }
       }
+    },
+    "/groups/invites/mine": {
+      "get": {
+        "operationId": "listMyInvites",
+        "summary": "List open email invitations for the signed-in member",
+        "tags": [
+          "Groups"
+        ],
+        "x-upstream-port": 8102,
+        "responses": {
+          "200": {
+            "description": "Open invitations addressed to the verified sign-in email",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/MyInvites"
+                }
+              }
+            }
+          },
+          "401": {
+            "$ref": "#/components/responses/Error401"
+          },
+          "503": {
+            "$ref": "#/components/responses/Error503"
+          }
+        }
+      }
+    },
+    "/groups/invites/{inviteId}/response": {
+      "post": {
+        "operationId": "respondToMyInvite",
+        "summary": "Accept or decline an email invitation addressed to the signed-in member",
+        "tags": [
+          "Groups"
+        ],
+        "x-upstream-port": 8102,
+        "parameters": [
+          {
+            "name": "inviteId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/InviteDecision"
+              }
+            }
+          }
+        },
+        "responses": {
+          "202": {
+            "description": "Parent approval is required",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/WaitingForParent"
+                }
+              }
+            }
+          },
+          "204": {
+            "description": "Invitation accepted or declined"
+          },
+          "400": {
+            "$ref": "#/components/responses/Error400"
+          },
+          "401": {
+            "$ref": "#/components/responses/Error401"
+          },
+          "403": {
+            "$ref": "#/components/responses/Error403"
+          },
+          "404": {
+            "$ref": "#/components/responses/Error404"
+          },
+          "409": {
+            "$ref": "#/components/responses/Error409"
+          },
+          "503": {
+            "$ref": "#/components/responses/Error503"
+          }
+        }
+      }
+    },
+    "/admin/groups/organizations": {
+      "get": {
+        "operationId": "listGroupOrganizations",
+        "summary": "List organizations visible to the admin's groups.read grants",
+        "tags": [
+          "Administration"
+        ],
+        "x-upstream-port": 8102,
+        "security": [
+          {
+            "adminBearer": []
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Organizations in authorized regions",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/OrganizationOptions"
+                }
+              }
+            }
+          },
+          "401": {
+            "$ref": "#/components/responses/Error401"
+          },
+          "403": {
+            "$ref": "#/components/responses/Error403"
+          },
+          "503": {
+            "$ref": "#/components/responses/Error503"
+          }
+        }
+      }
+    },
+    "/admin/groups/organizations/{organizationId}/students": {
+      "get": {
+        "operationId": "listOrganizationStudents",
+        "summary": "List active school-circle students in one organization",
+        "tags": [
+          "Administration"
+        ],
+        "x-upstream-port": 8102,
+        "security": [
+          {
+            "adminBearer": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "organizationId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Public student names and IDs, with no contact or age data",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/OrganizationStudents"
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/Error400"
+          },
+          "401": {
+            "$ref": "#/components/responses/Error401"
+          },
+          "403": {
+            "$ref": "#/components/responses/Error403"
+          },
+          "404": {
+            "$ref": "#/components/responses/Error404"
+          },
+          "503": {
+            "$ref": "#/components/responses/Error503"
+          }
+        }
+      }
+    },
+    "/admin/groups/{groupId}/organization": {
+      "put": {
+        "operationId": "assignGroupOrganization",
+        "summary": "Attach, move or detach a circle from an organization",
+        "tags": [
+          "Administration"
+        ],
+        "x-upstream-port": 8102,
+        "security": [
+          {
+            "adminBearer": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "groupId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          {
+            "$ref": "#/components/parameters/IdempotencyKey"
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/GroupOrganizationChange"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Updated circle metadata",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AdminGroup"
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/Error400"
+          },
+          "401": {
+            "$ref": "#/components/responses/Error401"
+          },
+          "403": {
+            "$ref": "#/components/responses/Error403"
+          },
+          "404": {
+            "$ref": "#/components/responses/Error404"
+          },
+          "409": {
+            "description": "Idempotency conflict or current members do not fit destination policy",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "503": {
+            "$ref": "#/components/responses/Error503"
+          }
+        }
+      }
     }
   },
   "components": {
@@ -13143,6 +14879,14 @@
           "link": {
             "type": "string",
             "format": "uri-reference"
+          },
+          "emailStatus": {
+            "type": "string",
+            "enum": [
+              "queued",
+              "limit_reached",
+              "off"
+            ]
           }
         },
         "required": [
@@ -13998,6 +15742,52 @@
         ],
         "additionalProperties": false
       },
+      "EventUpdate": {
+        "type": "object",
+        "properties": {
+          "title": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 120
+          },
+          "startsAt": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "timeZone": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 80
+          },
+          "place": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 200
+          },
+          "reminderMinutes": {
+            "type": "array",
+            "items": {
+              "type": "integer",
+              "minimum": 0,
+              "maximum": 10080
+            }
+          },
+          "version": {
+            "type": "integer",
+            "minimum": 1,
+            "description": "The version of the event this edit was made from."
+          }
+        },
+        "required": [
+          "title",
+          "startsAt",
+          "timeZone",
+          "place",
+          "reminderMinutes",
+          "version"
+        ],
+        "additionalProperties": false
+      },
       "Event": {
         "type": "object",
         "properties": {
@@ -14034,13 +15824,29 @@
               "maybe"
             ],
             "additionalProperties": false
+          },
+          "version": {
+            "type": "integer",
+            "minimum": 1,
+            "description": "Rises by one on every edit and on cancellation. Send it back when editing."
+          },
+          "cancelledAt": {
+            "type": "string",
+            "format": "date-time",
+            "description": "Present only when the event was cancelled."
+          },
+          "canManage": {
+            "type": "boolean",
+            "description": "Whether the signed-in member is the organizer or a circle owner, and so may edit or cancel."
           }
         },
         "required": [
           "id",
           "organizerId",
           "details",
-          "rsvpCounts"
+          "rsvpCounts",
+          "version",
+          "canManage"
         ],
         "additionalProperties": false
       },
@@ -14599,6 +16405,37 @@
           "items"
         ],
         "additionalProperties": false
+      },
+      "Total": {
+        "oneOf": [
+          {
+            "type": "object",
+            "additionalProperties": false,
+            "required": [
+              "count"
+            ],
+            "properties": {
+              "count": {
+                "type": "integer",
+                "minimum": 0
+              }
+            }
+          },
+          {
+            "type": "object",
+            "additionalProperties": false,
+            "required": [
+              "fewerThan"
+            ],
+            "properties": {
+              "fewerThan": {
+                "type": "integer",
+                "const": 5
+              }
+            }
+          }
+        ],
+        "description": "An exact number, or only that it is below a limit."
       },
       "AdminUsers": {
         "type": "object",
@@ -16197,6 +18034,249 @@
           },
           "nextCursor": {
             "type": "string"
+          }
+        }
+      },
+      "MyInvites": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "items"
+        ],
+        "properties": {
+          "items": {
+            "type": "array",
+            "maxItems": 100,
+            "items": {
+              "type": "object",
+              "additionalProperties": false,
+              "required": [
+                "id",
+                "groupName"
+              ],
+              "properties": {
+                "id": {
+                  "type": "string",
+                  "format": "uuid"
+                },
+                "groupName": {
+                  "type": "string"
+                }
+              }
+            }
+          }
+        }
+      },
+      "InviteDecision": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "decision"
+        ],
+        "properties": {
+          "decision": {
+            "type": "string",
+            "enum": [
+              "accept",
+              "decline"
+            ]
+          }
+        }
+      },
+      "WaitingForParent": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "status"
+        ],
+        "properties": {
+          "status": {
+            "type": "string",
+            "enum": [
+              "waiting_for_parent"
+            ]
+          }
+        }
+      },
+      "AdminGroup": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "id",
+          "name",
+          "currency",
+          "status",
+          "ownerId",
+          "memberCount",
+          "region",
+          "organizationId"
+        ],
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "name": {
+            "type": "string"
+          },
+          "currency": {
+            "type": "string"
+          },
+          "status": {
+            "type": "string",
+            "enum": [
+              "forming",
+              "active",
+              "disabled"
+            ]
+          },
+          "ownerId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "memberCount": {
+            "type": "integer",
+            "minimum": 0
+          },
+          "region": {
+            "type": "string",
+            "pattern": "^[A-Z]{2}$"
+          },
+          "organizationId": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "uuid"
+          }
+        }
+      },
+      "AdminGroups": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "items"
+        ],
+        "properties": {
+          "items": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/AdminGroup"
+            }
+          },
+          "nextCursor": {
+            "type": "string"
+          }
+        }
+      },
+      "GroupOrganizationChange": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "organizationId",
+          "reason"
+        ],
+        "properties": {
+          "organizationId": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "uuid"
+          },
+          "reason": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 1000
+          }
+        }
+      },
+      "OrganizationOptions": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "items"
+        ],
+        "properties": {
+          "items": {
+            "type": "array",
+            "maxItems": 10000,
+            "items": {
+              "type": "object",
+              "additionalProperties": false,
+              "required": [
+                "id",
+                "name",
+                "region"
+              ],
+              "properties": {
+                "id": {
+                  "type": "string",
+                  "format": "uuid"
+                },
+                "name": {
+                  "type": "string"
+                },
+                "region": {
+                  "type": "string",
+                  "pattern": "^[A-Z]{2}$"
+                }
+              }
+            }
+          }
+        }
+      },
+      "OrganizationStudents": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "items",
+          "truncated"
+        ],
+        "properties": {
+          "truncated": {
+            "type": "boolean"
+          },
+          "items": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "additionalProperties": false,
+              "required": [
+                "groupId",
+                "groupName",
+                "students"
+              ],
+              "properties": {
+                "groupId": {
+                  "type": "string",
+                  "format": "uuid"
+                },
+                "groupName": {
+                  "type": "string"
+                },
+                "students": {
+                  "type": "array",
+                  "items": {
+                    "type": "object",
+                    "additionalProperties": false,
+                    "required": [
+                      "userId",
+                      "displayName"
+                    ],
+                    "properties": {
+                      "userId": {
+                        "type": "string",
+                        "format": "uuid"
+                      },
+                      "displayName": {
+                        "type": "string"
+                      }
+                    }
+                  }
+                }
+              }
+            }
           }
         }
       }

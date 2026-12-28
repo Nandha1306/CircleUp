@@ -26,13 +26,14 @@ global `reports` permission has a separate address, described next.
 
 ## Admin removal of a reported photo
 
-`POST /v1/admin/photos/{photoId}/remove` takes an `Idempotency-Key`, no body,
-and answers 204. The flow: a member reports the photo, the admin reads the
-report, removes the photo, then resolves the report.
+`POST /v1/admin/photos/{photoId}/remove` takes an `Idempotency-Key` and
+`{ "reason": "…" }`, and answers 204. The flow: a member reports the photo, the
+admin looks at it and removes it with a reason, and the report closes by itself.
 
 The address starts with `/v1/admin/`, so the shared login hook accepts only an
 admin token (both sign-in codes). The [route](../../services/media/src/routes.ts)
-then checks the permission before it looks at the photo ID:
+then checks the permission before it looks at the photo ID. The preview and the
+removal share this check in `reportsAdmin`:
 
 ```ts
 // A setup without the reports check refuses everyone.
@@ -63,16 +64,32 @@ report only holds the photo ID, then reuses the normal delete:
 if (!rows[0]) throw new MediaError(404, 'PHOTO_NOT_FOUND', 'Photo is unavailable');
 
 // An admin may remove any photo, exactly as the circle owner can.
-await this.delete(admin, rows[0].group_id, photo, key, 'owner', requestId);
+await this.delete(admin, rows[0].group_id, photo, key, 'owner', requestId, reason);
 ```
 
 So quota, folder cover, hiding, the `photo.deleted` event and retry safety are
 the same code as below. Example: the same request sent twice answers 204 twice
 and frees the bytes once. The deletion receipt records which admin removed it.
 
-Limits: the admin does not see the photo, and the removal has no row in the
-admin Audit page (only the report decision does). Adding either needs its own
-decision.
+The last value, `reason`, is given only here. With it, the same transaction saves
+a second event for the admin Audit page:
+
+```ts
+if (adminReason) {
+  const removal = {
+    ...event,
+    id: randomUUID(),
+    type: 'photo.removed_by_admin',
+    data: { ...event.data, actorId: user, reason: adminReason }
+  };
+```
+
+`...event` copies the fields of `photo.deleted`; the lines after it replace some
+of them. A removal and its record are saved together, so the record is not lost
+when Admin is down. A photo that is already deleted gets no second record.
+
+How Admin uses this event, and how an admin sees the photo first, is in
+[Reports and the audit log](../services/admin/01-reports.md#seeing-and-removing-a-reported-photo).
 
 **Exercise:** why is the permission checked before the photo ID? (Otherwise a
 refused caller could learn whether an ID is valid or exists.)

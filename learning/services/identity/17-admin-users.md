@@ -69,6 +69,9 @@ pnpm local:up
 - [services/identity/src/routes.ts](../../../services/identity/src/routes.ts): Exposes `GET /v1/admin/users` and `POST /v1/admin/users/:userId/moderation` with `Cache-Control: no-store`.
 - [apps/admin/features/users/Users.tsx](../../../apps/admin/features/users/Users.tsx): Connects the Admin **Users** tab to real APIs via APISIX (port 8101) with loaded-page search/filter, mandatory reason, confirmation, and idempotent retry.
 
+### Totals for the dashboard
+`GET /v1/admin/totals/accounts` counts active and suspended accounts for an admin with `users.read`. It uses the same live check of the operator's file as the list. See [the dashboard lesson](../admin/03-dashboard.md).
+
 ### Mentor Review Q&A
 1. **Why save the audit row inside the same transaction as the suspension?**
    If the process crashes or a query fails after committing the suspension but before writing the audit row, the account would be suspended with no record of who did it or why. One transaction makes account state, session revocation, outbox events, audit row, and idempotency record all-or-nothing.

@@ -19,9 +19,9 @@ Scope order: organization, then region, then global. "Admin page" is the [policy
 | Pin lifetime | 86,400 seconds | Up to 2,147,483,647 | Location | Yes | same |
 | Expenses on/off | On | On, off | Expenses | Yes | [migration](../services/expenses/migrations/001_expenses.sql) |
 | New events on/off | On | On, off | Events | Yes | [migration](../services/events/migrations/003_announce.sql), [policy](../services/events/src/policies.ts) |
-| Calls on/off | On | On, off | Calls | Yes (no history view) | [migration](../services/calls/migrations/002_policy.sql) |
-| People per call | 8 | 1 to 100 | Calls | Yes (no history view) | [policy](../services/calls/src/policies.ts) |
-| Call length | 3,600 seconds | 1 to 86,400 | Calls | Yes (no history view) | [policy](../services/calls/src/policies.ts) |
+| Calls on/off | On | On, off | Calls | Yes | [migration](../services/calls/migrations/002_policy.sql) |
+| People per call | 8 | 1 to 100 | Calls | Yes | [policy](../services/calls/src/policies.ts) |
+| Call length | 3,600 seconds | 1 to 86,400 | Calls | Yes | [policy](../services/calls/src/policies.ts) |
 
 **Teens:** with the defaults, nobody under 18 can register or join a circle. An admin must lower both the registration age and the join age. The [teen journey test](../tests/a05-complete.test.ts) does this.
 
@@ -42,6 +42,7 @@ Scope order: organization, then region, then global. "Admin page" is the [policy
 | Arrival | Fix at most 60 s old, accuracy 50 m or better, distance plus accuracy within 100 m | Location | [arrival-alert](../services/location/src/arrival-alert.ts) |
 | Ringing / absent from call | 60 seconds / 30 seconds | Calls | [calls](../services/calls/src/calls.ts) |
 | Event announcements | 5 per circle per minute | Events | [repository](../services/events/src/repository.ts) |
+| Edit or cancel an event | Organizer or circle owner; cancelling is final; at most one edit notice per event per minute | Events | [repository](../services/events/src/repository.ts) |
 | Close a poll early | Creator or circle owner; results are final | Events | [poll-closing](../services/events/src/poll-closing.ts) |
 | Expense edit or delete | Creator or circle owner; locked after a later settlement | Expenses | [repository](../services/expenses/src/repository.ts) |
 | Settlement | Counts only after the receiver confirms | Expenses | [settlements](../services/expenses/src/settlements.ts) |

@@ -14,3 +14,8 @@ Then follow [07. Arrival alerts](07-arrival-alerts.md).
 Continue to [08. Identity OTP email through Brevo](08-brevo-email.md).
 Then follow [09. Browser push](09-browser-push.md).
 Then follow [10. Expense, payment and photo notices](10-activity-notices.md).
+Then follow [11. Group invitation emails](11-invitation-email-delivery.md).
+
+Then follow [12. Phone push and invitation links](12-phone-push-and-links.md).
+The "you are now 18" notice is explained in [Identity lesson 19](../services/identity/19-turning-18.md).
+Then follow [11. Notification settings you can read and change](11-settings.md).

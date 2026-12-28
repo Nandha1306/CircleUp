@@ -49,14 +49,11 @@ try {
   await click('Unread only');
   await card.waitFor({state:'hidden'});
   await click('Unread only');
-  await click('Set preferences');
   await page.locator('select[name=email]').selectOption('on');
   await page.locator('select[name=push]').selectOption('off');
-  await page.getByLabel('Replace all previous settings').check();
-  await click('Save preferences');
-  await page.getByText(/Preferences saved/).waitFor();
+  await click('Save settings');
+  await page.getByText('Settings saved.').waitFor();
   if (!item.read) await shot('preferences');
-  assert.equal(await page.getByLabel('Replace all previous settings').isChecked(),false);
   await click('Turn on notifications in this browser');
   await page.getByText(/Notifications are blocked/).waitFor();
   await page.setViewportSize({width:390,height:844});

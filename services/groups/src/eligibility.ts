@@ -6,8 +6,8 @@ import { join } from 'node:path';
 import { memberMode } from '../../../packages/member-auth/requests.js';
 
 /** The age rule Identity is asked to check. */
-type Policy = { revision: string; min_age: number; max_age: number };
-type Candidate = { id: string; age?: number };
+export type Policy = { revision: string; min_age: number; max_age: number };
+export type Candidate = { id: string; age?: number };
 type Eligibility = { eligible?: boolean; policyVersion?: string; parentApprovalRequired?: boolean };
 
 /** Whether the person may join, and whether a parent must approve first. */
