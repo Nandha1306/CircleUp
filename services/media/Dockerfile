@@ -30,6 +30,8 @@ COPY --from=build /out/server.mjs /out/worker.mjs /out/s3-probe.mjs ./
 # Includes Sharp and its platform-specific optional packages from the Linux build.
 COPY --from=runtime-deps /deps/node_modules ./node_modules
 COPY --from=build ["/src/docs v2/internal.proto", "./contracts/internal.proto"]
+# Shared member-auth and Swagger code read these by their repository path.
+COPY --from=build ["/src/docs v2/internal.proto", "/src/docs v2/openapi.json", "./docs v2/"]
 USER node
 EXPOSE 8106
 CMD ["node", "server.mjs"]

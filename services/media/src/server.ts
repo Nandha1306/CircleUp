@@ -136,8 +136,12 @@ if (store && pool && uploads) {
     );
   }
 
-  const { registerSwagger } = await import('./swagger.js');
-  registerSwagger(app);
+  // Swagger publishes the demo tokens, so it exists only in local demo mode.
+  if (demo) {
+    const { registerSwagger } = await import('./swagger.js');
+    registerSwagger(app);
+  }
+
   let cleanup: Promise<void> | undefined;
 
   const timer = setInterval(() => {

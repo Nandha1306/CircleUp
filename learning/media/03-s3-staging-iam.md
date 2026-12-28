@@ -60,7 +60,61 @@ current object. Older versions remain. See
 DevOps must decide retention and eventual removal of noncurrent versions.
 The application has no version-delete operation.
 
+## Startup failure
+
+The first staging image exited during startup for two reasons.
+
+| Before | After |
+| --- | --- |
+| Swagger was always registered, and `assertLocalDemo()` threw in production | Swagger is registered only in demo mode, so `/docs` and `/openapi.json` return 404 |
+| The proto existed only at `/app/contracts`, so startup failed with `ENOENT` | The image also has `docs v2/internal.proto` and `docs v2/openapi.json` |
+
+```ts
+// Swagger publishes the demo tokens, so it exists only in local demo mode.
+if (demo) {
+  const { registerSwagger } = await import('./swagger.js');
+  registerSwagger(app);
+}
+```
+
+`await import(...)` loads the file only when this line runs. `assertLocalDemo()`
+stays inside `swagger.ts` as a second guard.
+
+`MEDIA_INTERNAL_PROTO` tells Media's own gRPC clients where the proto is. The
+shared Identity session and erasure clients in `packages/member-auth` do not
+read that variable. They load the relative path `docs v2/internal.proto`, so the
+image must contain that path too.
+
+### Deploy prerequisites
+
+- Database `circleup_media` with migrations 1-8 applied first, using
+  `node --import tsx scripts/media.ts migrate` from a source checkout. The image
+  has no migration runner.
+- `NODE_ENV=production`, `CIRCLEUP_LOCAL=0`, `MEDIA_DEMO_MODE=0`.
+- `MEMBER_JWT_PUBLIC_KEY_FILE`, `MEMBER_JWT_ISSUER`, `MEMBER_JWT_AUDIENCE`,
+  `MEMBER_JWT_KEY_ID`.
+- Identity (`MEMBER_IDENTITY_TARGET`, TLS files in `MEMBER_IDENTITY_TLS_DIR`,
+  default `/run/tls`) and Groups (`MEDIA_GROUPS_GRPC_ADDRESS`,
+  `MEDIA_GROUPS_CA_FILE`, `MEDIA_GROUPS_CERT_FILE`, `MEDIA_GROUPS_KEY_FILE`)
+  reachable at startup.
+- Media's certificate fingerprint allowlisted in Identity
+  (`IDENTITY_SESSION_CLIENT_FINGERPRINTS`, keeping the existing entries) and in
+  Groups (`GROUPS_MEMBERSHIP_CHECK_CLIENT_FINGERPRINTS`).
+- S3 endpoint, bucket, region and workload credentials.
+- `MEDIA_VALKEY_URL` using `rediss://`, plus `MEDIA_VALKEY_CA_FILE` for a private CA.
+- Listener `key.pem`, `cert.pem` and `ca.pem` in `/run/tls`.
+- A second container from the same image running `node worker.mjs`.
+- Uploads stay off until an admin enables the media policy.
+
 ## Verification
+
+The startup fix was checked on 28 December 2026. `tests/media-startup.test.ts`
+failed before the change and passes after it. `pnpm typecheck`, `pnpm lint` and
+`pnpm test` passed (867 passed, 426 opt-in tests skipped). The real image was
+booted with throwaway PostgreSQL, TLS Valkey and stub Identity, Groups and S3
+servers: `/healthz` and `/readyz` returned 200, `/docs` and `/openapi.json`
+returned 404, and `node worker.mjs --check` passed. No staging deployment or
+AWS call was made.
 
 Run the local role fixture with `pnpm exec vitest run tests/media-s3-role.test.ts`.
 It exercises actual SDK signing with invented temporary credentials served over

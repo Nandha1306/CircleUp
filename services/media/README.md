@@ -176,7 +176,7 @@ API completion. Worker processing is separate from transport acceptance.
 - `access.ts`, `routes.ts`: provider boundaries and HTTP problem responses.
 - `server.ts`, `database.ts`: lifecycle, bounded DB connections and cleanup.
 - `swagger.ts`, `demo.ts`: local review UI and guarded fixture adapters.
-- `Dockerfile`: bundles the server with a distinct runtime import alias and checks the emitted JavaScript syntax before creating the runtime image.
+- `Dockerfile`: bundles the server with a distinct runtime import alias and checks the emitted JavaScript syntax before creating the runtime image. The image includes `internal.proto` and `openapi.json` under `docs v2/`, because the shared member-auth and Swagger code read those repository paths. `/docs` and `/openapi.json` exist only in local demo mode.
 - `scripts/media.ts`: dedicated database check and versioned migration runner.
 
 Use Node 24 and pnpm 10.28.2. Configure ignored `.env.local` from `.env.example`
