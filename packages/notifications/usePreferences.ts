@@ -147,7 +147,7 @@ export function usePreferences(
     load,
     save,
 
-    /** Turn email or browser notices on or off. */
+    /** Turn email or browser and phone notices on or off. */
     setChannel(channel: 'email' | 'push', on: boolean) {
       if (settings) change({ ...settings.preferences, [channel]: on });
     },

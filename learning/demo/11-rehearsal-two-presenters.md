@@ -55,7 +55,9 @@ Click through sign-in and open one circle before the audience arrives.
 | 12 | Both | Under **Call one person** choose the other → **Video call** → **Answer** → **Turn camera off** → **Hang up**. Repeat once and press **Decline** | Video shows. Decline stops the ringing |
 | 13 | Niviya | **Notifications** → **Load inbox** | Photo and expense notices |
 | 14 | Pavi | Admin: **Calls** → **Load policy** → note **call Max Participants** → `2` → reason → **Save policy**. Start a new call; the third person presses **Join**. Put the old number back | "This call is full." No restart was needed |
-| 15 | Niviya | **Report photo** → reason → **Send report**. Pavi, admin **Reports**: **Remove photo** → **Confirm remove** → **Resolve** → **Reason** → **Confirm resolve** | The photo leaves the album |
+| 15 | Niviya | **Report photo** → reason → **Send report**. Pavi, admin **Reports**: **Show photo** → **Remove photo** → reason → **Confirm remove** → wait 2 seconds → **Refresh**. Then **Audit** → **Load audit history** | The photo leaves the album and the report leaves the open list (it closes by itself). The history shows `photo.previewed` and `photo.removed` |
+
+**Invitation limits:** one address gets at most 5 invitation emails in 24 hours, and one circle sends at most 20 (the link still works). Invited people can also accept under **Invitations for you**.
 
 ## If something fails
 
@@ -68,4 +70,4 @@ Click through sign-in and open one circle before the audience arrives.
 
 - **Teacher and student location.** It stays out until school-governance approval and authorization
   are confirmed. See Pavi's [task notes](../../docs%20v2/team-tasks/pavi.md).
-- Phone features, real emails, and anything from pull requests #139 to #148 that is not merged.
+- Phone features and real emails, unless the lead has tested them today.

@@ -3,6 +3,7 @@ import { readdirSync, readFileSync } from 'node:fs';
 import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 import { isPushEndpoint, PushIdentity, pushIdentity, sendBrowserPushes } from '../services/notifications/src/browser-push.js';
 import { closePool, getPool } from '../services/notifications/src/db.js';
+import { sendPhonePushes, type PhonePush } from '../services/notifications/src/phone-push.js';
 
 const pair = createECDH('prime256v1');
 pair.generateKeys();
@@ -132,5 +133,20 @@ describe.skipIf(!process.env.CU059_TEST_URL)('browser push on PostgreSQL', () =>
     expect(send).toHaveBeenCalledTimes(3);
     const { rows } = await getPool().query('SELECT endpoint FROM notification_devices WHERE user_id=$1', [ana]);
     expect(rows.map(row => row.endpoint).sort()).toEqual([failing, offline].sort());
+  });
+
+  it('sends a phone notice once and leaves the browser claim alone', async () => {
+    await getPool().query('UPDATE notifications SET phone_push_due=false');
+    const ana = randomUUID();
+    await getPool().query(
+      "INSERT INTO notification_devices(device_id,user_id,platform,token) VALUES ($1,$2,'android',$3)",
+      [randomUUID(), ana, randomUUID()]);
+    await note(ana);
+    const sender = { notify: async () => 'sent' } as unknown as PhonePush;
+
+    expect(await sendPhonePushes(sender)).toBe(1);
+    expect(await sendPhonePushes(sender)).toBe(0);
+    const { rows } = await getPool().query('SELECT push_due FROM notifications WHERE user_id=$1', [ana]);
+    expect(rows).toEqual([{ push_due: true }]);
   });
 });

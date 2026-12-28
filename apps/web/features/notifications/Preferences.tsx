@@ -49,7 +49,7 @@ export function Preferences() {
       }}
     >
       <fieldset disabled={form.busy}>
-        {([['email', 'Email'], ['push', 'Browser notices']] as const).map(([channel, label]) => <div
+        {([['email', 'Email'], ['push', 'Browser and phone notices']] as const).map(([channel, label]) => <div
           key={channel}
         >
           <label>

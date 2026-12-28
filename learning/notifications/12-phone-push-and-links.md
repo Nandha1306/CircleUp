@@ -44,6 +44,26 @@ tags reduce repeated presentation, but this is **not exactly-once push**.
 The durable inbox remains authoritative. iOS/APNs and incoming-call full-screen
 ringtone delivery remain separate work; APNs tokens are not sent as FCM tokens.
 
+## Phone push in the local app
+
+[`scripts/local/app.mts`](../../scripts/local/app.mts) starts the same sender in its own loop:
+
+```ts
+const phoneSender = phonePush();
+
+while (phoneSender && !stopped) {
+  await sendPhonePushes(phoneSender).catch(() => {});
+  await new Promise(resolve => setTimeout(resolve, 1000));
+}
+```
+
+`phonePush()` returns `undefined` unless `PHONE_PUSH_ENABLED=1` and
+`FIREBASE_SERVICE_ACCOUNT_FILE` are set (for example in `.env.demo.local`), so the loop
+normally never runs. It is created before Docker starts, so a broken credential file stops
+`pnpm local:up` early. `.catch` keeps a Firebase outage from stopping the loop.
+[`tests/browser-push.test.ts`](../../tests/browser-push.test.ts) checks on PostgreSQL that one
+note is sent to a phone once and stays due for the browser. Delivery to a real phone is not tested.
+
 ## Native consent, cleanup and deep links
 
 [PhoneNotifications](../../apps/mobile/features/notifications/PhoneNotifications.tsx)

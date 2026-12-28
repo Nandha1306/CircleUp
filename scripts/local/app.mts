@@ -5,6 +5,7 @@ import { ActivityConsumer } from '../../services/notifications/src/activity';
 import { AdultNoticeConsumer } from '../../services/notifications/src/adult-notice';
 import { EligibleMembersGrpc } from '../../services/notifications/src/eligible-members-grpc';
 import { pushIdentity, sendBrowserPushes } from '../../services/notifications/src/browser-push';
+import { phonePush, sendPhonePushes } from '../../services/notifications/src/phone-push';
 import { ArrivalConsumer } from '../../services/notifications/src/arrival-consumer';
 import { ArrivalChecks } from '../../services/notifications/src/arrival-checks';
 import { PaymentReminderConsumer } from '../../services/notifications/src/payment-reminders';
@@ -120,6 +121,9 @@ mkdirSync(directory, { recursive: true });
 
 // Optional private settings for the demo, such as the Brevo key. Git ignores this file.
 if (existsSync('.env.demo.local')) process.loadEnvFile('.env.demo.local');
+
+// Read here, so bad Firebase credentials fail before Docker starts.
+const phoneSender = phonePush();
 
 // Without a Brevo key only demo addresses get an invitation email, on the local dashboard.
 process.env.GROUPS_INVITE_EMAILS ??= 'local';
@@ -583,6 +587,14 @@ const browserPush = (async () => {
   }
 })();
 
+// Off unless PHONE_PUSH_ENABLED=1 and a Firebase service account file are set.
+const phonePushes = (async () => {
+  while (phoneSender && !stopped) {
+    await sendPhonePushes(phoneSender).catch(() => {});
+    await new Promise(resolve => setTimeout(resolve, 1000));
+  }
+})();
+
 const accounts = [
   { email: 'nandha.demo@example.test', name: 'Nandha · local admin' },
   { email: 'pavi.demo@example.test', name: 'Pavi · local member' },
@@ -915,6 +927,7 @@ async function close() {
   stopped = true;
   await worker;
   await browserPush;
+  await phonePushes;
   inviteStop.abort();
   await inviteEmails;
   inviteAddresses.close();

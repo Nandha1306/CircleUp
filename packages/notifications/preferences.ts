@@ -25,8 +25,8 @@ export type LoadedSettings = {
 export const settingsText = {
   email: 'Email is used for circle invitations when email delivery is available. ' +
     'Sign-in codes are always sent.',
-  push: 'Browser notices reach only the browsers where you turned notifications on.',
-  mute: 'Muted circles send no invitation emails or browser notices. ' +
+  push: 'Notices reach only the browsers and Android phones where you turned them on.',
+  mute: 'Muted circles send no invitation emails or browser or phone notices. ' +
     'Most of their updates also stay out of your inbox.',
 };
 

@@ -109,6 +109,9 @@ export function LoginShell({
   const [inboxOpen, setInboxOpen] = useState(false);
   const openPhoneInbox = useCallback(() => {
     setSettingsOpen(false);
+    // An open circle handles Back itself, so leave it or Back would exit the app.
+    setSelectedId(undefined);
+    setPollTarget(undefined);
     setInboxOpen(true);
   }, []);
   // Belongs to the inbox: it counts only while the inbox is open, and opening the inbox resets it.
