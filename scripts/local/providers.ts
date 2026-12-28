@@ -333,11 +333,14 @@ export async function startLocalProviders(
       .replace('0.0.0.0', '127.0.0.1'),
   };
   const callsUrl = calls ? await address(calls) : undefined;
-  const sources = ['groups', 'location', 'identity', 'media', 'calls', 'events'] as const;
+  const sources = ['groups', 'location', 'identity', 'media', 'calls', 'events', 'expenses'] as const;
 
-  const streams = sources.map(
-    source => new EventStream(process.env.EVENTS_VALKEY_URL!, `${source}.events`, groupFeedName),
-  );
+  // The local Media service publishes to its own queue database (see app.mts).
+  const streams = sources.map(source => new EventStream(
+    source === 'media' ? `${process.env.EVENTS_VALKEY_URL}/3` : process.env.EVENTS_VALKEY_URL!,
+    `${source}.events`,
+    groupFeedName,
+  ));
 
   for (const stream of streams) {
     await stream.ready();
