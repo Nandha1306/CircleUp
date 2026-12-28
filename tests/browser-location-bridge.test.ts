@@ -125,7 +125,7 @@ it('does not emit a fix queued just before stop', async () => {
   expect(onPoint).not.toHaveBeenCalled();
 });
 
-it('stops an admitted share on a real provider error after its first fix', async () => {
+it('stops an admitted share when permission is withdrawn after its first fix', async () => {
   const group = '00000000-0000-4000-8000-000000000003';
   const share = '00000000-0000-4000-8000-000000000004';
   const failure = vi.fn(() => { void controller.stop(); });
@@ -139,7 +139,12 @@ it('stops an admitted share on a real provider error after its first fix', async
   await vi.waitFor(() => expect(test.callbacks).toHaveLength(1));
   test.callbacks[0].success({ coords: { latitude: 1, longitude: 2 }, timestamp: Date.now() } as GeolocationPosition);
   await start;
-  test.callbacks[0].failure({ code: 2, message: 'provider diagnostic must stay private' } as GeolocationPositionError);
+  // A weak signal or a slow fix must not end the share.
+  test.callbacks[0].failure({ code: 2, message: 'weak' } as GeolocationPositionError);
+  test.callbacks[0].failure({ code: 3, message: 'slow' } as GeolocationPositionError);
+  expect(controller.state).toBe('sharing');
+  expect(failure).not.toHaveBeenCalled();
+  test.callbacks[0].failure({ code: 1, message: 'provider diagnostic must stay private' } as GeolocationPositionError);
   await vi.waitFor(() => expect(controller.state).toBe('stopped'));
   expect(failure).toHaveBeenCalledWith('Browser could not read your location.');
   expect(test.geolocation.clearWatch).toHaveBeenCalledWith(1);

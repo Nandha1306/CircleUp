@@ -1,3 +1,4 @@
+import { SharingController, type LocationBridge, type Position } from '../packages/location-ui/sharing.js';
 import { expect, it, vi } from 'vitest';
 import { LocationClient } from '../packages/location-ui/client';
 import type { MemberSessionAccess } from '../packages/member-ui/session';
@@ -119,4 +120,35 @@ it('fails closed on denied snapshots and rejects insecure nonlocal endpoints', a
   expect(() => new LocationClient(group, 'http://example.test', session())).toThrow('secure');
   const client = new LocationClient(group, '', session(), vi.fn(async () => new Response(null, { status: 403 })));
   await expect(client.read()).rejects.toMatchObject({ status: 403 });
+});
+
+it('keeps sharing through a lost point and stops only when the server refuses it', async () => {
+  let send!: (point: Position) => Promise<void>;
+  const bridge: LocationBridge = {
+    available: async () => true,
+    permission: async () => true,
+    requestPermission: async () => true,
+    start: async (_background, onPoint) => {
+      send = onPoint;
+    },
+    stop: async () => {},
+  };
+  const point = vi.fn()
+    .mockRejectedValueOnce(new Error('Offline'))
+    .mockRejectedValueOnce(Object.assign(new Error('Busy'), { status: 503 }))
+    .mockRejectedValueOnce(Object.assign(new Error('Refused'), { status: 403 }));
+  const controller = new SharingController(
+    bridge,
+    { start: async () => ({ id: share, endsAt: new Date(Date.now() + 60000).toISOString() }), point, stop: async () => {} },
+    true,
+  );
+  await controller.start(group, 60, false, true);
+  const fix = () => send({ latitude: 10, longitude: 20, timestamp: Date.now() });
+
+  await fix();
+  await fix();
+  expect(controller.state).toBe('sharing');
+
+  await fix();
+  expect(controller.state).toBe('stopped');
 });

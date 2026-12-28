@@ -131,8 +131,10 @@ export class SharingController {
           }
 
           await this.api.point(group, created.id, point);
-        } catch {
-          await this.stop();
+        } catch (error) {
+          // Only a refusal ends the share. A dropped connection just loses this one point.
+          const status = (error as { status?: number }).status ?? 0;
+          if ([401, 403, 404, 409, 410].includes(status)) await this.stop();
         }
       });
 

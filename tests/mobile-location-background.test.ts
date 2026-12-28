@@ -117,6 +117,13 @@ describe('A06 HTTPS contract transport', () => {
     await t.delivery.deliver(t.point);
     expect(t.transport.point).toHaveBeenCalledWith(expect.objectContaining({ gateway: local }), t.point, expect.any(AbortSignal));
   });
+  it('reports the status of a refused point, so sharing stops', async () => {
+    const t = fixture();
+    const refuse = vi.fn<typeof fetch>(async () => new Response(null, { status: 403 }));
+    const api = createShareTransport(t.record()!.gateway, refuse);
+
+    await expect(api.point(t.record()!, t.point, new AbortController().signal)).rejects.toMatchObject({ status: 403 });
+  });
   it('keeps an opted-in local bearer bound to its exact endpoint', async () => {
     const local = 'https://localhost:18444/v1';
     const otherLoopback = 'https://127.0.0.1:18444/v1';

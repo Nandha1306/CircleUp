@@ -631,3 +631,32 @@ Run pnpm check with GROUPS_TEST_URL set to include the database tests.
 These controls retain synthetic local accounts and fixed places. They never
 request device location. The signed-in increment and its acceptance gaps are
 described above; passing this demo does not complete CU-116.
+
+## When a share stops, and when it only waits
+
+A weak signal or a dropped connection is not a reason to stop sharing.
+
+| What happened | Result |
+| --- | --- |
+| Sending a point fails with 401, 403, 404, 409 or 410 (the server refuses) | Share stops |
+| Sending a point fails any other way (offline, 503) | That point is lost, sharing continues |
+| Browser reports "position unavailable" or "timeout" after the first fix | Sharing continues |
+| Permission withdrawn (error code 1) | Share stops |
+| Reading the map fails with 401, 403 or 404 | Map cleared, share stops |
+| Reading the map fails any other way | Last positions stay, with "Reconnecting" |
+
+The check in [sharing.ts](../packages/location-ui/sharing.ts):
+
+```ts
+const status = (error as { status?: number }).status ?? 0;
+if ([401, 403, 404, 409, 410].includes(status)) await this.stop();
+```
+
+The phone's transport attaches the same `status` to its errors with `Object.assign`,
+which copies extra properties onto the error object. Without it a refusal would look
+like a lost connection and the phone would keep collecting.
+
+`as { status?: number }` tells TypeScript the error may carry a number; `?? 0` uses 0
+when there is none, as with a network failure. The server still expires each position
+and each share by its own clock, so keeping the old map cannot show a stale position
+as live for long.
