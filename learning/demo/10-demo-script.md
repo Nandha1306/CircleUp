@@ -1,6 +1,6 @@
 # 10. Demo script
 
-Previous: [Terms](09-terms.md) · [Index](README.md)
+Previous: [Terms](09-terms.md) · [Index](README.md) · Next: [Two presenters](11-rehearsal-two-presenters.md)
 
 Rehearse this twice, word for word. Words in **bold** are the labels on screen.
 

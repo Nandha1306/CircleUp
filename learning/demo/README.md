@@ -14,6 +14,7 @@ This handbook gets a beginner ready to present CircleUp and answer "what does th
 | [8. Line by line](08-line-by-line.md) | The main call, login and gRPC code, explained line by line |
 | [9. Terms](09-terms.md) | Look up any word you do not know |
 | [10. Demo script](10-demo-script.md) | Who shows what, what to click and what to do if it fails |
+| [11. Two-presenter rehearsal](11-rehearsal-two-presenters.md) | The same demo split between Pavi and Niviya |
 
 ## How to answer "what does this line do?"
 
