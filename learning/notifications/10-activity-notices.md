@@ -164,3 +164,5 @@ Add a notice for `photo.rejected` that goes only to the uploader. Which two list
 
 **Why is delivering a message twice safe here?** The table allows one row for each event and
 member, so the second attempt inserts nothing.
+
+Next: [12. Phone push and invitation links](12-phone-push-and-links.md).

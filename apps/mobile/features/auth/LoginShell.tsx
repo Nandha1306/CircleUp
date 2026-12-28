@@ -1,4 +1,4 @@
-import React, { useEffect, useMemo, useState, useSyncExternalStore } from 'react';
+import React, { useCallback, useEffect, useMemo, useState, useSyncExternalStore } from 'react';
 import {
   ActivityIndicator,
   AppState,
@@ -22,6 +22,9 @@ import { memberControls } from '../../MemberControls';
 import { controllerGuardianApi } from './parent-links';
 import { backAction, subscribeBack } from './backPolicy';
 import { MobileInbox } from './MobileInbox';
+import { PhoneNotifications } from '../notifications/PhoneNotifications';
+import type { PendingInvitation } from '../links/InvitationLink';
+import { PendingInvitation as InvitationPreview } from '../links/PendingInvitation';
 import { AnsweringCall, type Answering } from '../calls/answering';
 import { PhoneRinging } from '../calls/PhoneRinging';
 import { createPollTarget, shouldClearSelectedGroup } from './pollNavigation';
@@ -76,11 +79,15 @@ export function LoginShell({
   config,
   slots,
   community,
+  invitation,
+  invitationHandled,
 }: {
   controller: LoginController;
   config: MobileConfig;
   slots?: GroupSlots;
   community?: (openGroup?: string) => React.ReactNode;
+  invitation?: PendingInvitation;
+  invitationHandled?: () => void;
 }) {
   const state = useSyncExternalStore(controller.subscribe, controller.snapshot);
   const guardianEpoch = controller.sessionEpoch;
@@ -99,6 +106,7 @@ export function LoginShell({
   const [consent, setConsent] = useState(false);
   const [clock, setClock] = useState(Date.now());
   const [inboxOpen, setInboxOpen] = useState(false);
+  const openPhoneInbox = useCallback(() => setInboxOpen(true), []);
   const [communityOpen, setCommunityOpen] = useState(false);
   const [selectedId, setSelectedId] = useState<string>();
   const [pollTarget, setPollTarget] = useState<GroupPollTarget>();
@@ -290,6 +298,19 @@ export function LoginShell({
                     <Text style={styles.link}>Sign out</Text>
                   </Pressable>
                 </View>
+                {invitation && invitationHandled && <InvitationPreview
+                  key={invitation.request}
+                  invitation={invitation}
+                  controller={controller}
+                  baseUrl={config.baseUrl}
+                  handled={invitationHandled}
+                />}
+                {config.mode === 'gateway' && <PhoneNotifications
+                  key={guardianEpoch}
+                  controller={controller}
+                  baseUrl={config.baseUrl}
+                  openInbox={openPhoneInbox}
+                />}
                 {inboxOpen ? (
                   <MobileInbox
                     controller={controller}

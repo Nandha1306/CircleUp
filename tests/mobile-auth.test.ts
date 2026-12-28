@@ -342,6 +342,24 @@ describe('Mobile sign-in state and sessions', () => {
 });
 
 describe('Location credential lifecycle', () => {
+  it('passes the current session token to bounded logout cleanup while clearing local UI immediately', async () => {
+    const { api, controller } = setup();
+    await signIn(controller);
+    let received: string | undefined;
+    let release!: () => void;
+    controller.onBeforeLogout(token => {
+      received = token;
+      return new Promise<void>(resolve => { release = resolve; });
+    });
+    const pending = controller.logout();
+    expect(received).toBe(session.accessToken);
+    expect(controller.state.screen).toBe('email');
+    expect(api.logout).not.toHaveBeenCalled();
+    release();
+    await pending;
+    expect(api.logout).toHaveBeenCalledWith(session.accessToken);
+  });
+
   it('clears local auth immediately, waits for location stop, then revokes the session', async () => {
     const { api, controller } = setup();
     await signIn(controller);

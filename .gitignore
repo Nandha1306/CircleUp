@@ -18,3 +18,8 @@ outputs/
 __pycache__/
 
 docs v2\archive
+
+# Firebase configuration is supplied privately by the build/deployment owner.
+**/google-services.json
+**/GoogleService-Info.plist
+**/*firebase-adminsdk*.json
