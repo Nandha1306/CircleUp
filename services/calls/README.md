@@ -12,5 +12,7 @@ signed with `LIVEKIT_API_KEY`. Without them calls work, but react more slowly.
 
 Admins read, change, list and restore the policy at `/v1/admin/policies/calls`,
 `/history` and `/rollback`. A restore saves the old values as a new version.
+Admins with the `calls` permission can read `GET /v1/admin/totals/calls`: calls
+started since 00:00 UTC and calls active now, without ids.
 
 Lessons: [learning/services/calls](../../learning/services/calls/README.md).

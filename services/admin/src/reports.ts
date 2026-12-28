@@ -1,5 +1,6 @@
 import { createHash } from 'node:crypto';
 import type { Pool, PoolClient } from 'pg';
+import { totalsView, type Totals } from '../../../packages/member-auth/totals.js';
 
 const REPORTS_PER_DAY = 20;
 const uuid = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
@@ -233,6 +234,17 @@ async function page<R extends { id: string }, T>(
 /** List reports for an admin. */
 export function listReports(pool: Pool, query: unknown): Promise<Page<Report>> {
   return page<ReportRow, Report>(pool, 'reports', query, view);
+}
+
+/** Count open reports. A report has no region, so the number is always for everyone. */
+export async function reportTotals(pool: Pool): Promise<Totals> {
+  const {
+    rows: [counts],
+  } = await pool.query<{ open: number }>(
+    `SELECT count(*)::int AS open FROM reports WHERE status='open'`,
+  );
+
+  return totalsView({ global: true, regions: [] }, counts);
 }
 
 /** List admin decisions about reports and changes to the shared lists. */
