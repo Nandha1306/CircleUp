@@ -86,6 +86,8 @@ export function Groups() {
     setGroups(undefined);
     setCursor(undefined);
     setPending(undefined);
+    setOrganizationEdit(undefined);
+    setOrganizationStudents(undefined);
     setSearch('');
     setStatus('all');
     setMessage(text);
@@ -342,7 +344,7 @@ export function Groups() {
           {organizationEdit.submitted && !organizationEdit.reason.trim() &&
             <p className="admin-groups-error">A non-empty reason is required.</p>}
           <div className="admin-groups-actions">
-            <button type="button" onClick={submitOrganization} disabled={busy}>{busy ? 'Saving&' : 'Save organization'}</button>
+            <button type="button" onClick={submitOrganization} disabled={busy}>{busy ? 'Saving…' : 'Save organization'}</button>
             <button type="button" onClick={() => setOrganizationEdit(undefined)} disabled={busy}>Cancel</button>
           </div>
         </div>
