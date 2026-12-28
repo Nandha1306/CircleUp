@@ -257,6 +257,8 @@ const providers = await startLocalProviders({
   organizations,
   webOrigin: `http://localhost:${ports.member}`,
   adminWebOrigin: `http://localhost:${ports.admin}`,
+  // Local Media publishes to its own queue database; the group feed must read it there.
+  mediaValkeyUrl: `redis://127.0.0.1:${ports.valkey}/3`,
   ...(reuseTlsDirectory !== undefined ? { reuseCertificateDirectory: reuseTlsDirectory } : {}),
 });
 

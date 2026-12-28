@@ -78,6 +78,8 @@ export async function startLocalProviders(
     adminWebOrigin?: string;
     reuseCertificateDirectory?: string;
     organizations?: OrganizationCatalog;
+    /** Where Media publishes, when it is not the shared events queue. */
+    mediaValkeyUrl?: string;
   } = {},
 ) {
   if (process.env.NODE_ENV === 'production')
@@ -335,9 +337,8 @@ export async function startLocalProviders(
   const callsUrl = calls ? await address(calls) : undefined;
   const sources = ['groups', 'location', 'identity', 'media', 'calls', 'events', 'expenses'] as const;
 
-  // The local Media service publishes to its own queue database (see app.mts).
   const streams = sources.map(source => new EventStream(
-    source === 'media' ? `${process.env.EVENTS_VALKEY_URL}/3` : process.env.EVENTS_VALKEY_URL!,
+    (source === 'media' && options.mediaValkeyUrl) || process.env.EVENTS_VALKEY_URL!,
     `${source}.events`,
     groupFeedName,
   ));
