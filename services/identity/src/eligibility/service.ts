@@ -38,6 +38,13 @@ export class EligibilityService {
     private readonly now: () => number = Date.now,
   ) {}
 
+  /** Where the account is registered; undefined for an unknown id. */
+  async region(userId: string): Promise<string | undefined> {
+    if (!this.accounts.findRegion) throw new Error('Region lookup unavailable');
+
+    return this.accounts.findRegion(userId);
+  }
+
   /** Apply Groups' policy and echo its version; registration policy is a separate decision. */
   async check(request: EligibilityRequest): Promise<{
     eligible: boolean;

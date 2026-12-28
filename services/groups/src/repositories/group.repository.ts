@@ -68,6 +68,7 @@ export async function listGroups(userId: string) {
             g.id,
             g.name,
             g.currency,
+            g.is_school AS school,
 
             -- Determine the group status based on member count
             CASE
@@ -93,8 +94,8 @@ export async function listGroups(userId: string) {
             ON m.group_id = g.id
             AND m.status = 'active'
 
-        -- Check whether the requesting user is an active member
-        WHERE EXISTS (
+        -- A deleted circle is gone from the list; check the requester is an active member
+        WHERE g.closed_at IS NULL AND EXISTS (
             SELECT 1
             FROM memberships um
             WHERE um.group_id = g.id
@@ -122,6 +123,7 @@ export async function getGroupById(groupId: string, userId: string) {
             g.id,
             g.name,
             g.currency,
+            g.is_school AS school,
 
             -- Determine the current group status
             CASE
@@ -148,7 +150,7 @@ export async function getGroupById(groupId: string, userId: string) {
             AND m.status = 'active'
 
         -- Filter the group using its ID
-        WHERE g.id = $1
+        WHERE g.id = $1 AND g.closed_at IS NULL
 
             -- Verify the requesting user's active membership
             AND EXISTS (

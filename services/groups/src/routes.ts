@@ -61,7 +61,7 @@ export function register(
       'http://127.0.0.1:5173',
       ...(process.env.MEMBER_WEB_ORIGIN ? [process.env.MEMBER_WEB_ORIGIN] : []),
     ],
-    methods: ['GET', 'POST', 'PUT', 'DELETE', 'OPTIONS'],
+    methods: ['GET', 'POST', 'PUT', 'PATCH', 'DELETE', 'OPTIONS'],
     exposedHeaders: ['ETag'],
   });
 
@@ -118,7 +118,9 @@ export function register(
         });
       }
 
-      const group = await createGroup(name.trim(), currency, actor(request)!.id, 'IN');
+      // The account's own region decides which age and size rules the circle follows.
+      const region = await identity.region(actor(request)!.id);
+      const group = await createGroup(name.trim(), currency, actor(request)!.id, region);
 
       return reply.code(201).send(group);
     },

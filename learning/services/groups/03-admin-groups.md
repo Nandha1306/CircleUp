@@ -2,7 +2,7 @@
 
 Previous: [Stored currency in the membership RPC](../../groups/02-membership-currency.md) ·
 [Groups service index](README.md) ·
-Next: [Live policy recovery and invalidations](../realtime/12-policy-invalidation.md)
+Next: [Circle link, renaming and deleting](04-circle-link.md)
 
 ## Before and after
 

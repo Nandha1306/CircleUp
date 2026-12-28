@@ -1501,6 +1501,117 @@
             "description": "Revalidate the authorized JSON representation; authorization runs before a 304 response."
           }
         ]
+      },
+      "patch": {
+        "operationId": "renameCircle",
+        "summary": "Owner renames the circle",
+        "tags": [
+          "Groups"
+        ],
+        "x-upstream-port": 8102,
+        "parameters": [
+          {
+            "name": "groupId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "Renamed"
+          },
+          "400": {
+            "description": "Invalid, unauthorized, conflicting or unavailable request"
+          },
+          "401": {
+            "description": "Invalid, unauthorized, conflicting or unavailable request"
+          },
+          "403": {
+            "description": "Invalid, unauthorized, conflicting or unavailable request"
+          },
+          "404": {
+            "description": "Invalid, unauthorized, conflicting or unavailable request"
+          },
+          "409": {
+            "description": "Invalid, unauthorized, conflicting or unavailable request"
+          },
+          "429": {
+            "description": "Invalid, unauthorized, conflicting or unavailable request"
+          },
+          "503": {
+            "description": "Invalid, unauthorized, conflicting or unavailable request"
+          }
+        },
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "name": {
+                    "type": "string",
+                    "minLength": 1,
+                    "maxLength": 100
+                  }
+                },
+                "required": [
+                  "name"
+                ],
+                "additionalProperties": false
+              }
+            }
+          }
+        }
+      },
+      "delete": {
+        "operationId": "closeCircle",
+        "summary": "Owner disables the circle; data remains available for admin restoration",
+        "tags": [
+          "Groups"
+        ],
+        "x-upstream-port": 8102,
+        "parameters": [
+          {
+            "name": "groupId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "Closed"
+          },
+          "400": {
+            "description": "Invalid, unauthorized, conflicting or unavailable request"
+          },
+          "401": {
+            "description": "Invalid, unauthorized, conflicting or unavailable request"
+          },
+          "403": {
+            "description": "Invalid, unauthorized, conflicting or unavailable request"
+          },
+          "404": {
+            "description": "Invalid, unauthorized, conflicting or unavailable request"
+          },
+          "409": {
+            "description": "Invalid, unauthorized, conflicting or unavailable request"
+          },
+          "429": {
+            "description": "Invalid, unauthorized, conflicting or unavailable request"
+          },
+          "503": {
+            "description": "Invalid, unauthorized, conflicting or unavailable request"
+          }
+        }
       }
     },
     "/groups/{groupId}/members": {
@@ -14469,6 +14580,525 @@
           },
           "503": {
             "$ref": "#/components/responses/Error503"
+          }
+        }
+      }
+    },
+    "/groups/{groupId}/join-link": {
+      "post": {
+        "operationId": "createCircleJoinLink",
+        "summary": "Owner creates or replaces the seven-day circle link",
+        "tags": [
+          "Groups"
+        ],
+        "x-upstream-port": 8102,
+        "parameters": [
+          {
+            "name": "groupId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "responses": {
+          "201": {
+            "description": "Token shown once; Cache-Control: no-store",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "link": {
+                      "type": "string",
+                      "example": "/join#g_<token>"
+                    },
+                    "needsApproval": {
+                      "type": "boolean"
+                    },
+                    "expiresAt": {
+                      "type": "string",
+                      "format": "date-time"
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid, unauthorized, conflicting or unavailable request"
+          },
+          "401": {
+            "description": "Invalid, unauthorized, conflicting or unavailable request"
+          },
+          "403": {
+            "description": "Invalid, unauthorized, conflicting or unavailable request"
+          },
+          "404": {
+            "description": "Invalid, unauthorized, conflicting or unavailable request"
+          },
+          "409": {
+            "description": "Invalid, unauthorized, conflicting or unavailable request"
+          },
+          "429": {
+            "description": "Invalid, unauthorized, conflicting or unavailable request"
+          },
+          "503": {
+            "description": "Invalid, unauthorized, conflicting or unavailable request"
+          }
+        },
+        "requestBody": {
+          "required": false,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "needsApproval": {
+                    "type": "boolean",
+                    "default": true
+                  }
+                },
+                "additionalProperties": false
+              }
+            }
+          }
+        }
+      },
+      "get": {
+        "operationId": "getCircleJoinLink",
+        "summary": "Owner reads active link metadata without the token",
+        "tags": [
+          "Groups"
+        ],
+        "x-upstream-port": 8102,
+        "parameters": [
+          {
+            "name": "groupId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Active metadata or null",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "link": {
+                      "type": [
+                        "object",
+                        "null"
+                      ],
+                      "properties": {
+                        "needsApproval": {
+                          "type": "boolean"
+                        },
+                        "expiresAt": {
+                          "type": "string",
+                          "format": "date-time"
+                        },
+                        "useCount": {
+                          "type": "integer"
+                        }
+                      }
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid, unauthorized, conflicting or unavailable request"
+          },
+          "401": {
+            "description": "Invalid, unauthorized, conflicting or unavailable request"
+          },
+          "403": {
+            "description": "Invalid, unauthorized, conflicting or unavailable request"
+          },
+          "404": {
+            "description": "Invalid, unauthorized, conflicting or unavailable request"
+          },
+          "409": {
+            "description": "Invalid, unauthorized, conflicting or unavailable request"
+          },
+          "429": {
+            "description": "Invalid, unauthorized, conflicting or unavailable request"
+          },
+          "503": {
+            "description": "Invalid, unauthorized, conflicting or unavailable request"
+          }
+        }
+      },
+      "delete": {
+        "operationId": "revokeCircleJoinLink",
+        "summary": "Owner revokes the shared link",
+        "tags": [
+          "Groups"
+        ],
+        "x-upstream-port": 8102,
+        "parameters": [
+          {
+            "name": "groupId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "Revoked"
+          },
+          "400": {
+            "description": "Invalid, unauthorized, conflicting or unavailable request"
+          },
+          "401": {
+            "description": "Invalid, unauthorized, conflicting or unavailable request"
+          },
+          "403": {
+            "description": "Invalid, unauthorized, conflicting or unavailable request"
+          },
+          "404": {
+            "description": "Invalid, unauthorized, conflicting or unavailable request"
+          },
+          "409": {
+            "description": "Invalid, unauthorized, conflicting or unavailable request"
+          },
+          "429": {
+            "description": "Invalid, unauthorized, conflicting or unavailable request"
+          },
+          "503": {
+            "description": "Invalid, unauthorized, conflicting or unavailable request"
+          }
+        }
+      }
+    },
+    "/groups/join-link/preview": {
+      "post": {
+        "operationId": "previewCircleJoinLink",
+        "summary": "Signed-in account previews a working circle link",
+        "tags": [
+          "Groups"
+        ],
+        "x-upstream-port": 8102,
+        "parameters": [
+          {
+            "name": "Invite-Token",
+            "in": "header",
+            "required": true,
+            "description": "Sensitive shared-link token without g_. Redact from logs.",
+            "schema": {
+              "type": "string",
+              "pattern": "^[a-f0-9]{64}$"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Preview",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "groupName": {
+                      "type": "string"
+                    },
+                    "needsApproval": {
+                      "type": "boolean"
+                    },
+                    "expiresAt": {
+                      "type": "string",
+                      "format": "date-time"
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid, unauthorized, conflicting or unavailable request"
+          },
+          "401": {
+            "description": "Invalid, unauthorized, conflicting or unavailable request"
+          },
+          "403": {
+            "description": "Invalid, unauthorized, conflicting or unavailable request"
+          },
+          "404": {
+            "description": "Invalid, unauthorized, conflicting or unavailable request"
+          },
+          "409": {
+            "description": "Invalid, unauthorized, conflicting or unavailable request"
+          },
+          "429": {
+            "description": "Invalid, unauthorized, conflicting or unavailable request"
+          },
+          "503": {
+            "description": "Invalid, unauthorized, conflicting or unavailable request"
+          }
+        }
+      }
+    },
+    "/groups/join-link/join": {
+      "post": {
+        "operationId": "joinCircleLink",
+        "summary": "Join a circle or request owner or parent approval",
+        "tags": [
+          "Groups"
+        ],
+        "x-upstream-port": 8102,
+        "parameters": [
+          {
+            "name": "Invite-Token",
+            "in": "header",
+            "required": true,
+            "description": "Sensitive shared-link token without g_. Redact from logs.",
+            "schema": {
+              "type": "string",
+              "pattern": "^[a-f0-9]{64}$"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Joined, including an existing member retry",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "status": {
+                      "type": "string",
+                      "enum": [
+                        "joined",
+                        "waiting_for_owner",
+                        "waiting_for_parent"
+                      ]
+                    },
+                    "groupId": {
+                      "type": "string",
+                      "format": "uuid"
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "202": {
+            "description": "Waiting for approval",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "status": {
+                      "type": "string",
+                      "enum": [
+                        "joined",
+                        "waiting_for_owner",
+                        "waiting_for_parent"
+                      ]
+                    },
+                    "groupId": {
+                      "type": "string",
+                      "format": "uuid"
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid, unauthorized, conflicting or unavailable request"
+          },
+          "401": {
+            "description": "Invalid, unauthorized, conflicting or unavailable request"
+          },
+          "403": {
+            "description": "Invalid, unauthorized, conflicting or unavailable request"
+          },
+          "404": {
+            "description": "Invalid, unauthorized, conflicting or unavailable request"
+          },
+          "409": {
+            "description": "Invalid, unauthorized, conflicting or unavailable request"
+          },
+          "429": {
+            "description": "Invalid, unauthorized, conflicting or unavailable request"
+          },
+          "503": {
+            "description": "Invalid, unauthorized, conflicting or unavailable request"
+          }
+        }
+      }
+    },
+    "/groups/{groupId}/join-requests": {
+      "get": {
+        "operationId": "listCircleJoinRequests",
+        "summary": "Owner lists pending requests, up to 100",
+        "tags": [
+          "Groups"
+        ],
+        "x-upstream-port": 8102,
+        "parameters": [
+          {
+            "name": "groupId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Pending requests",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "items": {
+                      "type": "array",
+                      "items": {
+                        "type": "object",
+                        "properties": {
+                          "id": {
+                            "type": "string",
+                            "format": "uuid"
+                          },
+                          "userId": {
+                            "type": "string",
+                            "format": "uuid"
+                          },
+                          "createdAt": {
+                            "type": "string",
+                            "format": "date-time"
+                          },
+                          "displayName": {
+                            "type": "string"
+                          }
+                        }
+                      }
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid, unauthorized, conflicting or unavailable request"
+          },
+          "401": {
+            "description": "Invalid, unauthorized, conflicting or unavailable request"
+          },
+          "403": {
+            "description": "Invalid, unauthorized, conflicting or unavailable request"
+          },
+          "404": {
+            "description": "Invalid, unauthorized, conflicting or unavailable request"
+          },
+          "409": {
+            "description": "Invalid, unauthorized, conflicting or unavailable request"
+          },
+          "429": {
+            "description": "Invalid, unauthorized, conflicting or unavailable request"
+          },
+          "503": {
+            "description": "Invalid, unauthorized, conflicting or unavailable request"
+          }
+        }
+      }
+    },
+    "/groups/{groupId}/join-requests/{requestId}": {
+      "post": {
+        "operationId": "decideCircleJoinRequest",
+        "summary": "Owner approves or rejects; approval rechecks age and seats",
+        "tags": [
+          "Groups"
+        ],
+        "x-upstream-port": 8102,
+        "parameters": [
+          {
+            "name": "groupId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          {
+            "name": "requestId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "Decision recorded or same decision replayed"
+          },
+          "400": {
+            "description": "Invalid, unauthorized, conflicting or unavailable request"
+          },
+          "401": {
+            "description": "Invalid, unauthorized, conflicting or unavailable request"
+          },
+          "403": {
+            "description": "Invalid, unauthorized, conflicting or unavailable request"
+          },
+          "404": {
+            "description": "Invalid, unauthorized, conflicting or unavailable request"
+          },
+          "409": {
+            "description": "Invalid, unauthorized, conflicting or unavailable request"
+          },
+          "429": {
+            "description": "Invalid, unauthorized, conflicting or unavailable request"
+          },
+          "503": {
+            "description": "Invalid, unauthorized, conflicting or unavailable request"
+          }
+        },
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "decision": {
+                    "type": "string",
+                    "enum": [
+                      "approve",
+                      "reject"
+                    ]
+                  }
+                },
+                "required": [
+                  "decision"
+                ],
+                "additionalProperties": false
+              }
+            }
           }
         }
       }

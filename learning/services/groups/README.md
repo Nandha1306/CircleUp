@@ -25,3 +25,5 @@ For A06 membership TLS configuration and verification, read [11: live revocation
 
 This initial index does not certify feature completion or test results. Each lesson must name what was implemented, what was verified and any remaining fixtures or limitations.
 
+
+- [04: Circle link, renaming and deleting](04-circle-link.md)

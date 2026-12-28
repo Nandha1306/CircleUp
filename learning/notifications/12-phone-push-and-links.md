@@ -9,6 +9,8 @@ Before, only browser subscriptions received push. Android device tokens could
 be registered but had no sender, and invitations had to be pasted manually.
 Now an explicitly configured worker sends generic Android inbox notices and
 the native app handles `circleup://join#token` at startup and while open.
+It also recognizes `/join#g_<token>` circle links and uses the shared-link
+preview and join routes after sign-in.
 Production delivery stays disabled without its configuration gates.
 
 ## Separate workers and private content
@@ -86,9 +88,24 @@ custom scheme, exact join host/path, a bounded fragment and no extra URL fields.
 The pending token stays in memory while signed out. After sign-in,
 [PendingInvitation](../../apps/mobile/features/links/PendingInvitation.tsx)
 loads the authenticated preview and displays the circle name. Only pressing
-Accept or Decline sends a response. Completion, dismissal and logout clear the
-pending state. The link token is never printed or persisted by this flow.
-Existing Groups ownership, email, age and parent checks remain authoritative.
+Accept or Decline sends a personal invitation response. A shared circle link
+shows Join circle and calls the join route; the API can then report an owner or
+parent approval wait. Completion and dismissal clear the pending state. The
+link token stays in memory and is sent only in the `Invite-Token` header.
+
+```ts
+export function circleJoinToken(token: string): string | undefined {
+  if (!token.startsWith('g_')) return undefined;
+
+  const value = token.slice(2);
+  return /^[a-f0-9]{64}$/.test(value) ? value : undefined;
+}
+```
+
+The prefix selects the shared-link flow, but the server token is the part after
+`g_`. The exact 64-character lowercase hexadecimal check matches the server's
+random token format, even if the helper is called with a value that did not come
+from the URL parser. The server still enforces membership, age and parent rules.
 
 ## Configuration and review boundary
 
@@ -190,7 +207,8 @@ before the project owner provisions anything.
 
 ### HTTPS Android App Links
 
-The implemented parser currently accepts `circleup://join#TOKEN`. The app
+The implemented parser currently accepts `circleup://join#TOKEN` and the
+`g_`-prefixed circle link token. The app
 does not yet declare an HTTPS Android intent filter, and no production hostname
 has been approved. Do not guess a domain or change the parser until the owner
 chooses the exact HTTPS origin.

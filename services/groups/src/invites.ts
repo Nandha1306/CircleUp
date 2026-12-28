@@ -70,6 +70,14 @@ export async function answerInvite(
   }
 
   if (decision !== 'accept' && decision !== 'decline') fail(400);
+
+  // A member opening a link meant for someone else, such as its owner, must not use it up.
+  const member = await db.query(
+    "SELECT 1 FROM memberships WHERE group_id=$1 AND user_id=$2 AND status='active'",
+    [group.id, user.id],
+  );
+
+  if (member.rowCount) fail(409);
   let needsParent = false;
 
   if (decision === 'accept') {

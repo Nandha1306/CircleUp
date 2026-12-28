@@ -82,6 +82,30 @@ export function identityChecker(
   };
 }
 
+/** Ask Identity where an account is registered. No answer refuses the action; nothing is guessed. */
+export function identityRegion(
+  app: FastifyInstance,
+  target: string,
+  credentials: grpc.ChannelCredentials,
+) {
+  const Client = grpc.makeGenericClientConstructor(eligibilityService(), 'EligibilityService');
+  const client = new Client(target, credentials);
+
+  app.addHook('onClose', async () => client.close());
+
+  return (userId: string) =>
+    new Promise<string>((resolve, reject) => {
+      client.GetAccountRegion(
+        { userId },
+        { deadline: Date.now() + 1200 },
+        (error: grpc.ServiceError | null, result?: { region?: string }) => {
+          if (error || !/^[A-Z]{2}$/.test(result?.region ?? '')) reject(unavailable());
+          else resolve(result!.region!);
+        },
+      );
+    });
+}
+
 /** Ask Identity which teens this adult supervises right now. */
 export function identityChildren(
   app: FastifyInstance,
@@ -198,7 +222,8 @@ export function identityClients(app: FastifyInstance) {
 
     return {
       eligible: async (user: Candidate, p: Policy): Promise<JoinDecision> => {
-        const age = user.age ?? (user.id === teen.id ? 17 : undefined);
+        // Approving a join request has only the id, so demo adults count as 25.
+        const age = user.age ?? (user.id === teen.id ? 17 : /^[1-3]/.test(user.id) ? 25 : undefined);
 
         return {
           eligible: age !== undefined && age >= p.min_age && age <= p.max_age,
@@ -210,6 +235,7 @@ export function identityClients(app: FastifyInstance) {
       names: async (userIds: string[]): Promise<Account[]> =>
         userIds.map(id => ({ id, displayName: 'User ' + id[0] })),
       teacher: async (userId: string): Promise<boolean> => userId.startsWith('1'),
+      region: async (): Promise<string> => 'IN',
     };
   }
 
@@ -230,5 +256,6 @@ export function identityClients(app: FastifyInstance) {
     children: identityChildren(app, target, credentials),
     names: identityNames(app, target, credentials, profiles),
     teacher: identityTeacher(app, target, credentials, profiles),
+    region: identityRegion(app, target, credentials),
   };
 }

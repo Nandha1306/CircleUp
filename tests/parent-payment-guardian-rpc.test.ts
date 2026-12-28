@@ -66,7 +66,7 @@ it('authorizes the Expenses workload for guardian lookups without granting profi
       profiles: { displayNames, isTeacher: async () => true },
       sessions: { active: async () => true },
     };
-    const eligibility = new EligibilityService({ findBirthDate: async () => '2000-01-01' });
+    const eligibility = new EligibilityService({ findBirthDate: async () => '2000-01-01', findRegion: async () => 'IN' });
     await expect(startEligibility(eligibility, { ...options, guardianClientFingerprints: ['invalid'] }))
       .rejects.toThrow('Invalid guardian workload fingerprint');
     const listener = await startEligibility(eligibility, options);

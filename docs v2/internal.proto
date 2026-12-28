@@ -41,6 +41,8 @@ message SchoolExpenseContext {
 
 service EligibilityService {
   rpc CheckJoinEligibility(CheckJoinEligibilityRequest) returns (Eligibility);
+  // The region chosen at registration, so a new circle follows the right rules.
+  rpc GetAccountRegion(GetAccountRegionRequest) returns (AccountRegion);
 }
 
 service SessionStatusService {
@@ -276,6 +278,14 @@ message CheckJoinEligibilityRequest {
   uint32 minimum_age = 3;
   uint32 maximum_age = 4;
   string scope_time_zone = 5;
+}
+
+message GetAccountRegionRequest {
+  string user_id = 1;
+}
+
+message AccountRegion {
+  string region = 1;
 }
 
 message Eligibility {

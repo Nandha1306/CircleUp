@@ -284,7 +284,10 @@ export async function moderateAdminGroup(
       return { statusCode: existing.status_code, body: existing.response_body };
     }
 
-    await client.query(`UPDATE groups SET is_disabled = $2 WHERE id = $1`, [
+    // Restoring a circle also undoes the owner's deletion.
+    await client.query(`UPDATE groups SET is_disabled = $2,
+      closed_at = CASE WHEN $2 THEN closed_at END, closed_by = CASE WHEN $2 THEN closed_by END
+      WHERE id = $1`, [
       input.groupId,
       nextDisabled,
     ]);

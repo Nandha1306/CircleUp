@@ -8,7 +8,50 @@ import {
   identityClients,
   identityNames,
   identityTeacher,
+  identityRegion,
 } from './eligibility.js';
+
+it('uses the account region and refuses missing, invalid or unavailable region answers', async () => {
+  const app = Fastify();
+  const server = new grpc.Server();
+  const replies = ['GB', '', 'india'];
+
+  server.addService(eligibilityService(), {
+    GetAccountRegion(
+      _call: grpc.ServerUnaryCall<unknown, unknown>,
+      done: grpc.sendUnaryData<unknown>,
+    ) {
+      const region = replies.shift();
+
+      if (region === undefined) {
+        done({ code: grpc.status.UNAVAILABLE, message: 'offline' });
+      } else {
+        done(null, { region });
+      }
+    },
+  });
+
+  try {
+    const port = await new Promise<number>((resolve, reject) => {
+      server.bindAsync('127.0.0.1:0', grpc.ServerCredentials.createInsecure(), (error, port) => {
+        if (error) reject(error);
+        else resolve(port);
+      });
+    });
+    const region = identityRegion(app, `127.0.0.1:${port}`, grpc.credentials.createInsecure());
+
+    expect(await region('11111111-1111-4111-8111-111111111111')).toBe('GB');
+
+    for (let attempt = 0; attempt < 3; attempt++) {
+      await expect(region('11111111-1111-4111-8111-111111111111')).rejects.toMatchObject({
+        statusCode: 503,
+      });
+    }
+  } finally {
+    await app.close();
+    server.forceShutdown();
+  }
+});
 
 it('refuses incomplete Identity configuration even in the demo', async () => {
   const app = Fastify();

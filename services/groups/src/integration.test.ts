@@ -65,6 +65,10 @@ it.skipIf(!process.env.GROUPS_TEST_URL)(
         '009_member_blocks',
         '010_class_location',
         '011_invite_emails',
+        '012_group_organizations',
+        '013_join_links',
+        // 014 is left out: it moves the policy version this test starts from.
+        '015_closed_groups',
       ])
         await db.query(
           readFileSync('services/groups/migrations/' + file + '.sql', 'utf8'),

@@ -127,6 +127,17 @@ export async function startEligibility(
       );
   }
 
+  /** Age and region answers go to the Groups certificate alone. */
+  function groupsOnly(call: Pick<grpc.ServerUnaryCall<unknown, unknown>, 'getAuthContext'>) {
+    const auth = call.getAuthContext();
+
+    return (
+      Boolean(options.localTest) ||
+      (auth.transportSecurityType === 'ssl' &&
+        auth.sslPeerCertificate?.fingerprint256 === options.allowedClientFingerprint?.toUpperCase())
+    );
+  }
+
   /** Accept only UUID text, so nothing else reaches a database query. */
   const isId = (id: string) => id.length === 36 && /^[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}$/i.test(id);
 
@@ -285,20 +296,36 @@ export async function startEligibility(
   }
 
   server.addService(eligibilityDefinition(), {
+    /** Only Groups may ask; an unknown account answers like an outage, never with a guess. */
+    GetAccountRegion: async (
+      call: grpc.ServerUnaryCall<{ userId: string }, unknown>,
+      done: grpc.sendUnaryData<unknown>,
+    ) => {
+      if (!groupsOnly(call)) {
+        done({ code: grpc.status.PERMISSION_DENIED, message: 'Service is not authorized' });
+        return;
+      }
+
+      if (!isId(call.request.userId)) {
+        done({ code: grpc.status.INVALID_ARGUMENT, message: 'Invalid account identity' });
+        return;
+      }
+
+      try {
+        const region = await service.region(call.request.userId);
+        if (!region) done({ code: grpc.status.NOT_FOUND, message: 'Unknown account' });
+        else done(null, { region });
+      } catch {
+        done({ code: grpc.status.UNAVAILABLE, message: 'Region unavailable' });
+      }
+    },
+
     /** Check workload identity before accessing an account, then map only safe RPC errors. */
     CheckJoinEligibility: async (
       call: grpc.ServerUnaryCall<EligibilityRequest, unknown>,
       done: grpc.sendUnaryData<unknown>,
     ) => {
-      const auth = call.getAuthContext();
-
-      const authorized =
-        options.localTest ||
-        (auth.transportSecurityType === 'ssl' &&
-          auth.sslPeerCertificate?.fingerprint256 ===
-            options.allowedClientFingerprint?.toUpperCase());
-
-      if (!authorized) {
+      if (!groupsOnly(call)) {
         done({ code: grpc.status.PERMISSION_DENIED, message: 'Service is not authorized' });
         return;
       }
