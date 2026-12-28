@@ -8,6 +8,20 @@ service MembershipService {
   rpc CheckMembership(CheckMembershipRequest) returns (Membership);
   rpc ListEligibleGroupMembers(ListEligibleGroupMembersRequest) returns (ListEligibleGroupMembersResponse);
   rpc GetSchoolExpenseContext(SchoolExpenseContextRequest) returns (SchoolExpenseContext);
+  // Notifications only. NOT_FOUND when the invitation expired, was answered or its circle is closed.
+  rpc GetInviteEmail(InviteEmailRequest) returns (InviteEmail);
+}
+
+message InviteEmailRequest {
+  string invite_id = 1;
+}
+
+// Personal data: use it to send one email, never store or log it.
+message InviteEmail {
+  string recipient = 1;
+  string group_name = 2;
+  // ISO 8601 time. Never the private link, which Groups cannot rebuild.
+  string expires_at = 3;
 }
 
 message SchoolExpenseContextRequest {

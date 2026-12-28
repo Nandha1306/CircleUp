@@ -4,6 +4,20 @@ export type InviteTarget =
   | { channel: 'email'; email: string }
   | { channel: 'phone'; phone: string };
 
+/** What Groups decided about the email for one invitation. */
+export type InviteEmailStatus = 'queued' | 'limit_reached' | 'off';
+
+/** Tell the owner about the email, promising one only when Groups accepted it. */
+export function inviteEmailNote(email: string, status?: InviteEmailStatus): string {
+  if (status === 'queued') return `An email will be sent to ${email}.`;
+
+  if (status === 'limit_reached') {
+    return `No email will be sent to ${email}: the daily email limit is reached. The link still works.`;
+  }
+
+  return `No email is sent to ${email}.`;
+}
+
 /** Parse the owner's input into a link, email address, or E.164 phone number. */
 export function inviteTarget(value: string): InviteTarget {
   const trimmed = value.trim();

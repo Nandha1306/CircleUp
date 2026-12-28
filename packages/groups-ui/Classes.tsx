@@ -8,6 +8,7 @@ import {
   type StudentStatus,
 } from './classes-api';
 import { inviteLink } from './invite-link';
+import { inviteEmailNote } from './invite-share';
 
 const reinviteStatuses: StudentStatus[] = ['expired', 'declined', 'left'];
 const notTeacherMessage =
@@ -89,7 +90,7 @@ export function Classes({
 
       setLinks(previous => ({ ...previous, [key]: fullLink }));
       setVersion(value => value + 1);
-      say(`New invitation created for ${email}. No email is sent.`);
+      say('New invitation created. ' + inviteEmailNote(email, invite.emailStatus));
     } catch (error) {
       say(error instanceof Error ? error.message : `Could not invite ${email}.`);
     } finally {
@@ -136,7 +137,7 @@ export function Classes({
                   )}
                   {generatedLink && (
                     <Line
-                      text={`Share this link privately with ${student.email} (no email is sent): ${generatedLink}`}
+                      text={`You can share this link privately with ${student.email}: ${generatedLink}`}
                     />
                   )}
                 </React.Fragment>

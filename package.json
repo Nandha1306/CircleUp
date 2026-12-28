@@ -36,6 +36,8 @@
     "events:close": "node --env-file=.env.events.local --import tsx services/events/src/closure-worker.ts",
     "notifications:polls": "node --env-file=.env.notifications.local --env-file=.env.events.local --import tsx services/notifications/src/poll-inbox-worker.ts",
     "notifications:activity": "node --env-file=.env.notifications.local --env-file=.env.events.local --import tsx services/notifications/src/activity-worker.ts",
+    "notifications:invites:config": "node --import tsx scripts/notifications-invite-config.ts",
+    "notifications:invites": "node --env-file=.env.notifications.local --env-file=.env.events.local --import tsx services/notifications/src/invite-email-worker.ts",
     "notifications:push": "node --env-file=.env.notifications.local --import tsx services/notifications/src/browser-push-worker.ts",
     "notifications:arrivals": "node --import tsx services/notifications/src/arrival-worker.ts",
     "notifications:reminders": "node --import tsx services/notifications/src/payment-reminder-worker.ts",

@@ -4,9 +4,8 @@ import {
   processOne,
   receive,
   type Event,
-  type Job,
-  type Letter,
-  type Mailer
+  type Mailer,
+  type Resolve
 } from './delivery.js';
 
 /** One stream message and the function that acknowledges it. */
@@ -54,12 +53,13 @@ export function consumer(
 // Drain due work sequentially. Short sleeps avoid busy polling on empty queues.
 // The host handles database failures and restarts. Stop between sends on shutdown.
 export async function runWorker(
-  resolve: (job: Job) => Promise<Letter>,
+  resolve: Resolve,
   mail: Mailer,
-  signal: AbortSignal
+  signal: AbortSignal,
+  kind?: Event['type'],
 ) {
   while (!signal.aborted) {
-    if (await processOne(resolve, mail) === 'idle') {
+    if (await processOne(resolve, mail, kind) === 'idle') {
       try {
         await pause(1000, undefined, { signal });
       } catch (error) {
@@ -107,8 +107,9 @@ export async function runDeliveryRuntime(
     entries: (signal: AbortSignal) => AsyncIterable<Entry>;
     validate: (value: unknown) => boolean;
     recipient: (inviteId: string) => Promise<string | undefined>;
-    resolve: (job: Job) => Promise<Letter>;
+    resolve: Resolve;
     mail: Mailer;
+    kind?: Event['type'];
   },
   stop: AbortSignal
 ) {
@@ -124,7 +125,7 @@ export async function runDeliveryRuntime(
     }
   }
 
-  const tasks = [ingest(), runWorker(host.resolve, host.mail, signal)];
+  const tasks = [ingest(), runWorker(host.resolve, host.mail, signal, host.kind)];
 
   try {
     await Promise.all(tasks);

@@ -41,6 +41,10 @@ export class GroupFeed {
           // Notifications owns arrivals; the point that caused one already refreshed the map.
           validateEventEnvelope(event);
           unrelated = true;
+        } else if (this.source === 'groups' && event.type === 'invite.created') {
+          // Notifications emails invitations; nobody in the circle changed.
+          validateEventEnvelope(event);
+          unrelated = true;
         } else if (event.type === 'policy.changed') policy = domainPolicyEvent(event);
         else if (this.source === 'identity' || this.source === 'media') {
           validateEventEnvelope(event);
