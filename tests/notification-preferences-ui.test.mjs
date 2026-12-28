@@ -364,13 +364,13 @@ describe('phone notification settings', () => {
 
   beforeEach(() => { controller.sessionEpoch = 1; });
 
-  it('shows the saved choices without promising phone notices', async () => {
+  it('shows the saved choices and where notices arrive', async () => {
     const view = await open();
 
     expect(toggle(view, 'Email').value).toBe(true);
-    expect(toggle(view, 'Browser notices').value).toBe(false);
+    expect(toggle(view, 'Browser and phone notices').value).toBe(false);
     expect(toggle(view, 'Mute Hikers').value).toBe(true);
-    expect(view.text()).toContain('does not show notices outside the app');
+    expect(view.text()).toContain('browsers and Android phones where you turned them on');
 
     press(view, 'Back to notifications')();
     expect(close).toHaveBeenCalledOnce();

@@ -78,11 +78,8 @@ export function MobilePreferences({
     {form.settings && <>
       {choice('Email', form.settings.preferences.email, on => form.setChannel('email', on))}
       <Text>{settingsText.email}</Text>
-      {choice('Browser notices', form.settings.preferences.push, on => form.setChannel('push', on))}
-      <Text>
-        {settingsText.push} This phone app does not show notices outside the app. Open Notifications
-        to read your updates.
-      </Text>
+      {choice('Browser and phone notices', form.settings.preferences.push, on => form.setChannel('push', on))}
+      <Text>{settingsText.push}</Text>
       <Text accessibilityRole="header" style={{ fontSize: 18, fontWeight: '600' }}>
         Mute circles
       </Text>

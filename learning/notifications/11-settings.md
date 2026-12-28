@@ -2,7 +2,7 @@
 
 [Previous lesson](10-activity-notices.md) | [Index](README.md)
 
-A member chooses email on or off, browser notices on or off, and which circles are muted.
+A member chooses email on or off, browser and phone notices on or off, and which circles are muted.
 
 ## Before and after
 
@@ -128,12 +128,12 @@ The phone needs none of this: it creates the screen when you open it and removes
 ### Unsaved changes survive a visit elsewhere
 
 Ana turns email off, does not save, and joins Book club on another page. Meanwhile her phone
-turned browser notices on. When she returns, `keepChanges` combines three sets of choices:
+turned browser and phone notices on. When she returns, `keepChanges` combines three sets of choices:
 
 | | Last confirmed (`stored`) | On her screen (`draft`) | Server now (`fresh`) | Result |
 |---|---|---|---|---|
 | Email | on | **off** | on | off: she changed it |
-| Browser notices | off | off | **on** | on: she did not touch it |
+| Browser and phone notices | off | off | **on** | on: she did not touch it |
 
 ```ts
 email: draft.email === stored.email ? fresh.email : draft.email,
@@ -170,8 +170,9 @@ The loader also follows `nextCursor`, up to 20 pages, so circles on later pages 
 - **No parent lock for teens.** A teen can change every setting. The team has not decided which
   settings a parent may lock. Decide that first; the check then belongs in the PUT route,
   because hiding a switch does not protect anything.
-- **Phones get no notices outside the app.** Nothing sends them yet, and the screen says so. The
-  switch there changes *browser* notices. When phone push is built, change that text.
+- **Phone notices need setup.** One switch covers browser and Android phone notices. Phones get
+  them only where Firebase is configured and the member turned them on
+  ([lesson 12](12-phone-push-and-links.md)). Real-phone delivery is not tested yet.
 - **Email depends on delivery being connected.** The local app does not start the email worker.
   Sign-in codes ignore this setting.
 - **A closed poll still reaches the inbox of a member who muted the circle.**
