@@ -11093,6 +11093,686 @@
         ]
       }
     },
+    "/admin/policies/expenses/history": {
+      "get": {
+        "operationId": "expensesPolicyHistory",
+        "summary": "Read the latest 100 scoped policy history entries",
+        "tags": [
+          "Expenses"
+        ],
+        "x-upstream-port": 8108,
+        "x-use-cases": [
+          "UC-08"
+        ],
+        "security": [
+          {
+            "adminBearer": []
+          }
+        ],
+        "description": "The owning service checks admin role and scope. Newest entries first; pass nextCursor as before to read older ones. Changes made outside this API are not listed.",
+        "responses": {
+          "200": {
+            "description": "Scoped policy history",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "items": {
+                      "type": "array",
+                      "items": {
+                        "type": "object",
+                        "properties": {
+                          "id": {
+                            "type": "string",
+                            "format": "uuid"
+                          },
+                          "version": {
+                            "type": "integer"
+                          },
+                          "actorId": {
+                            "type": "string",
+                            "format": "uuid"
+                          },
+                          "reason": {
+                            "type": "string"
+                          },
+                          "before": {
+                            "$ref": "#/components/schemas/ExpensesPolicyView"
+                          },
+                          "after": {
+                            "$ref": "#/components/schemas/ExpensesPolicyView"
+                          },
+                          "createdAt": {
+                            "type": "string",
+                            "format": "date-time"
+                          }
+                        }
+                      }
+                    },
+                    "nextCursor": {
+                      "type": "string"
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/Error400"
+          },
+          "401": {
+            "$ref": "#/components/responses/Error401"
+          },
+          "403": {
+            "$ref": "#/components/responses/Error403"
+          },
+          "409": {
+            "$ref": "#/components/responses/Error409"
+          },
+          "429": {
+            "$ref": "#/components/responses/Error429"
+          },
+          "503": {
+            "$ref": "#/components/responses/Error503"
+          }
+        },
+        "parameters": [
+          {
+            "name": "scopeType",
+            "in": "query",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "enum": [
+                "global",
+                "region",
+                "organization"
+              ]
+            }
+          },
+          {
+            "name": "scopeId",
+            "in": "query",
+            "description": "Required for region and organization.",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "before",
+            "in": "query",
+            "schema": {
+              "type": "string",
+              "pattern": "^[1-9][0-9]*$"
+            }
+          }
+        ]
+      }
+    },
+    "/admin/policies/expenses/rollback": {
+      "post": {
+        "operationId": "expensesPolicyRollback",
+        "summary": "Restore a previous scoped policy as a new version",
+        "tags": [
+          "Expenses"
+        ],
+        "x-upstream-port": 8108,
+        "x-use-cases": [
+          "UC-08"
+        ],
+        "security": [
+          {
+            "adminBearer": []
+          }
+        ],
+        "description": "The owning service checks admin role and scope, then validates the old values against current limits. They are saved as a new version with their own history entry; no entry is changed or removed.",
+        "responses": {
+          "200": {
+            "description": "Policy at requested scope",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ExpensesPolicyView"
+                },
+                "example": {
+                  "scope": {
+                    "type": "global"
+                  },
+                  "version": "v2",
+                  "values": {
+                    "enabled": true
+                  }
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/Error400"
+          },
+          "401": {
+            "$ref": "#/components/responses/Error401"
+          },
+          "403": {
+            "$ref": "#/components/responses/Error403"
+          },
+          "404": {
+            "$ref": "#/components/responses/Error404"
+          },
+          "409": {
+            "$ref": "#/components/responses/Error409"
+          },
+          "412": {
+            "$ref": "#/components/responses/Error412"
+          },
+          "429": {
+            "$ref": "#/components/responses/Error429"
+          },
+          "503": {
+            "$ref": "#/components/responses/Error503"
+          }
+        },
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "required": [
+                  "scope",
+                  "version",
+                  "expectedVersion",
+                  "reason"
+                ],
+                "properties": {
+                  "scope": {
+                    "$ref": "#/components/schemas/Scope"
+                  },
+                  "version": {
+                    "type": "string"
+                  },
+                  "expectedVersion": {
+                    "type": "string"
+                  },
+                  "reason": {
+                    "type": "string",
+                    "maxLength": 400
+                  }
+                }
+              }
+            }
+          }
+        },
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/IdempotencyKey"
+          },
+          {
+            "name": "If-Match",
+            "in": "header",
+            "required": false,
+            "schema": {
+              "type": "string"
+            },
+            "description": "Strong validator list or wildcard; expectedVersion still guards the atomic write."
+          }
+        ]
+      }
+    },
+    "/admin/policies/events/history": {
+      "get": {
+        "operationId": "eventsPolicyHistory",
+        "summary": "Read the latest 100 scoped policy history entries",
+        "tags": [
+          "Events"
+        ],
+        "x-upstream-port": 8110,
+        "x-use-cases": [
+          "UC-08"
+        ],
+        "security": [
+          {
+            "adminBearer": []
+          }
+        ],
+        "description": "The owning service checks admin role and scope. Newest entries first; pass nextCursor as before to read older ones. Changes made outside this API are not listed.",
+        "responses": {
+          "200": {
+            "description": "Scoped policy history",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "items": {
+                      "type": "array",
+                      "items": {
+                        "type": "object",
+                        "properties": {
+                          "id": {
+                            "type": "string",
+                            "format": "uuid"
+                          },
+                          "version": {
+                            "type": "integer"
+                          },
+                          "actorId": {
+                            "type": "string",
+                            "format": "uuid"
+                          },
+                          "reason": {
+                            "type": "string"
+                          },
+                          "before": {
+                            "$ref": "#/components/schemas/EventsPolicyView"
+                          },
+                          "after": {
+                            "$ref": "#/components/schemas/EventsPolicyView"
+                          },
+                          "createdAt": {
+                            "type": "string",
+                            "format": "date-time"
+                          }
+                        }
+                      }
+                    },
+                    "nextCursor": {
+                      "type": "string"
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/Error400"
+          },
+          "401": {
+            "$ref": "#/components/responses/Error401"
+          },
+          "403": {
+            "$ref": "#/components/responses/Error403"
+          },
+          "409": {
+            "$ref": "#/components/responses/Error409"
+          },
+          "429": {
+            "$ref": "#/components/responses/Error429"
+          },
+          "503": {
+            "$ref": "#/components/responses/Error503"
+          }
+        },
+        "parameters": [
+          {
+            "name": "scopeType",
+            "in": "query",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "enum": [
+                "global",
+                "region",
+                "organization"
+              ]
+            }
+          },
+          {
+            "name": "scopeId",
+            "in": "query",
+            "description": "Required for region and organization.",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "before",
+            "in": "query",
+            "schema": {
+              "type": "string",
+              "pattern": "^[1-9][0-9]*$"
+            }
+          }
+        ]
+      }
+    },
+    "/admin/policies/events/rollback": {
+      "post": {
+        "operationId": "eventsPolicyRollback",
+        "summary": "Restore a previous scoped policy as a new version",
+        "tags": [
+          "Events"
+        ],
+        "x-upstream-port": 8110,
+        "x-use-cases": [
+          "UC-08"
+        ],
+        "security": [
+          {
+            "adminBearer": []
+          }
+        ],
+        "description": "The owning service checks admin role and scope, then validates the old values against current limits. They are saved as a new version with their own history entry; no entry is changed or removed.",
+        "responses": {
+          "200": {
+            "description": "Policy at requested scope",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/EventsPolicyView"
+                },
+                "example": {
+                  "scope": {
+                    "type": "global"
+                  },
+                  "version": "v2",
+                  "values": {
+                    "enabled": true
+                  }
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/Error400"
+          },
+          "401": {
+            "$ref": "#/components/responses/Error401"
+          },
+          "403": {
+            "$ref": "#/components/responses/Error403"
+          },
+          "404": {
+            "$ref": "#/components/responses/Error404"
+          },
+          "409": {
+            "$ref": "#/components/responses/Error409"
+          },
+          "412": {
+            "$ref": "#/components/responses/Error412"
+          },
+          "429": {
+            "$ref": "#/components/responses/Error429"
+          },
+          "503": {
+            "$ref": "#/components/responses/Error503"
+          }
+        },
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "required": [
+                  "scope",
+                  "version",
+                  "expectedVersion",
+                  "reason"
+                ],
+                "properties": {
+                  "scope": {
+                    "$ref": "#/components/schemas/Scope"
+                  },
+                  "version": {
+                    "type": "string"
+                  },
+                  "expectedVersion": {
+                    "type": "string"
+                  },
+                  "reason": {
+                    "type": "string",
+                    "maxLength": 400
+                  }
+                }
+              }
+            }
+          }
+        },
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/IdempotencyKey"
+          },
+          {
+            "name": "If-Match",
+            "in": "header",
+            "required": false,
+            "schema": {
+              "type": "string"
+            },
+            "description": "Strong validator list or wildcard; expectedVersion still guards the atomic write."
+          }
+        ]
+      }
+    },
+    "/admin/policies/calls/history": {
+      "get": {
+        "operationId": "callsPolicyHistory",
+        "summary": "Read the latest 100 scoped policy history entries",
+        "tags": [
+          "Calls"
+        ],
+        "x-upstream-port": 8109,
+        "x-use-cases": [
+          "UC-08"
+        ],
+        "security": [
+          {
+            "adminBearer": []
+          }
+        ],
+        "description": "The owning service checks admin role and scope. Newest entries first; pass nextCursor as before to read older ones. Changes made outside this API are not listed.",
+        "responses": {
+          "200": {
+            "description": "Scoped policy history",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "items": {
+                      "type": "array",
+                      "items": {
+                        "type": "object",
+                        "properties": {
+                          "id": {
+                            "type": "string",
+                            "format": "uuid"
+                          },
+                          "version": {
+                            "type": "integer"
+                          },
+                          "actorId": {
+                            "type": "string",
+                            "format": "uuid"
+                          },
+                          "reason": {
+                            "type": "string"
+                          },
+                          "before": {
+                            "$ref": "#/components/schemas/CallsPolicyView"
+                          },
+                          "after": {
+                            "$ref": "#/components/schemas/CallsPolicyView"
+                          },
+                          "createdAt": {
+                            "type": "string",
+                            "format": "date-time"
+                          }
+                        }
+                      }
+                    },
+                    "nextCursor": {
+                      "type": "string"
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/Error400"
+          },
+          "401": {
+            "$ref": "#/components/responses/Error401"
+          },
+          "403": {
+            "$ref": "#/components/responses/Error403"
+          },
+          "409": {
+            "$ref": "#/components/responses/Error409"
+          },
+          "429": {
+            "$ref": "#/components/responses/Error429"
+          },
+          "503": {
+            "$ref": "#/components/responses/Error503"
+          }
+        },
+        "parameters": [
+          {
+            "name": "scopeType",
+            "in": "query",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "enum": [
+                "global",
+                "region",
+                "organization"
+              ]
+            }
+          },
+          {
+            "name": "scopeId",
+            "in": "query",
+            "description": "Required for region and organization.",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "before",
+            "in": "query",
+            "schema": {
+              "type": "string",
+              "pattern": "^[1-9][0-9]*$"
+            }
+          }
+        ]
+      }
+    },
+    "/admin/policies/calls/rollback": {
+      "post": {
+        "operationId": "callsPolicyRollback",
+        "summary": "Restore a previous scoped policy as a new version",
+        "tags": [
+          "Calls"
+        ],
+        "x-upstream-port": 8109,
+        "x-use-cases": [
+          "UC-08"
+        ],
+        "security": [
+          {
+            "adminBearer": []
+          }
+        ],
+        "description": "The owning service checks admin role and scope, then validates the old values against current limits. They are saved as a new version with their own history entry; no entry is changed or removed.",
+        "responses": {
+          "200": {
+            "description": "Policy at requested scope",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CallsPolicyView"
+                },
+                "example": {
+                  "scope": {
+                    "type": "global"
+                  },
+                  "version": "v2",
+                  "values": {
+                    "enabled": true,
+                    "callMaxParticipants": 8,
+                    "callMaxSeconds": 3600
+                  }
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/Error400"
+          },
+          "401": {
+            "$ref": "#/components/responses/Error401"
+          },
+          "403": {
+            "$ref": "#/components/responses/Error403"
+          },
+          "404": {
+            "$ref": "#/components/responses/Error404"
+          },
+          "409": {
+            "$ref": "#/components/responses/Error409"
+          },
+          "412": {
+            "$ref": "#/components/responses/Error412"
+          },
+          "429": {
+            "$ref": "#/components/responses/Error429"
+          },
+          "503": {
+            "$ref": "#/components/responses/Error503"
+          }
+        },
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "required": [
+                  "scope",
+                  "version",
+                  "expectedVersion",
+                  "reason"
+                ],
+                "properties": {
+                  "scope": {
+                    "$ref": "#/components/schemas/Scope"
+                  },
+                  "version": {
+                    "type": "string"
+                  },
+                  "expectedVersion": {
+                    "type": "string"
+                  },
+                  "reason": {
+                    "type": "string",
+                    "maxLength": 400
+                  }
+                }
+              }
+            }
+          }
+        },
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/IdempotencyKey"
+          },
+          {
+            "name": "If-Match",
+            "in": "header",
+            "required": false,
+            "schema": {
+              "type": "string"
+            },
+            "description": "Strong validator list or wildcard; expectedVersion still guards the atomic write."
+          }
+        ]
+      }
+    },
     "/groups/{groupId}/events/{eventId}/call": {
       "post": {
         "operationId": "startEventCall",

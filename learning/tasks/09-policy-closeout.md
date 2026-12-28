@@ -33,6 +33,8 @@ Groups creation retains its existing region selection; resolution uses the
 persisted region/organization afterward. The general admin organization
 assignment workflow belongs to CU-144. Full-value overrides match current
 write contracts; Media legacy nullable keys retain per-key inheritance.
+Expenses, Events and Calls joined the same history and restore contract on
+27 December 2026; see [the owner walkthrough](../shared/02-scoped-policy-and-client-flow.md).
 Historical snapshots identify missing prior values rather than fabricating
 an audit trail. Scope and owner authority are checked before returning cached
 responses, history or write receipts.

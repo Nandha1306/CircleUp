@@ -10,4 +10,7 @@ without the LiveKit settings.
 LiveKit must send its webhooks to `POST /v1/calls/livekit/webhook` on the gateway,
 signed with `LIVEKIT_API_KEY`. Without them calls work, but react more slowly.
 
+Admins read, change, list and restore the policy at `/v1/admin/policies/calls`,
+`/history` and `/rollback`. A restore saves the old values as a new version.
+
 Lessons: [learning/services/calls](../../learning/services/calls/README.md).

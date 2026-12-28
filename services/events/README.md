@@ -54,8 +54,8 @@ Each run creates and removes only a random test schema.
 
 Apply migrations/001_events.sql, migrations/002_polls.sql, migrations/003_announce.sql,
 migrations/003_poll_closing.sql, migrations/004_announcement_group_rate.sql,
-migrations/005_reminders.sql and migrations/006_poll_event.sql in order
-once before launch. The two 003 files change separate tables.
+migrations/005_reminders.sql, migrations/006_poll_event.sql and
+migrations/007_policy_admin.sql in order once before launch. The two 003 files change separate tables.
 Supply EVENTS_DATABASE_URL, MEMBER_JWT_PUBLIC_KEY_FILE, MEMBER_JWT_ISSUER,
 MEMBER_JWT_AUDIENCE, MEMBER_JWT_KEY_ID, MEMBER_IDENTITY_TARGET and
 MEMBER_IDENTITY_TLS_DIR. Configure EVENTS_GROUPS_GRPC_ADDRESS and
@@ -65,6 +65,10 @@ Run `node --import tsx services/events/src/server.ts` from the root.
 The gateway compose file covers transport. Use local:up for provisioned peers
 and real login. A 503 warrants checking migration state and private RPC health.
 See the [learning guide](../../learning/events/README.md).
+
+Admins read, change, list and restore the events switch at `/v1/admin/policies/events`,
+`/history` and `/rollback`. A restore saves the old value as a new version. See
+[lesson 09](../../learning/events/09-event-settings.md).
 
 ## CU-059 event calls
 

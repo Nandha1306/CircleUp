@@ -15,6 +15,7 @@ and retries.
 | --- | --- |
 | A single database flag controlled all expenses. | The existing flag remains the global setting, with optional regional and organization overrides. |
 | Changing the flag required direct database access. | Authorized admins can edit it through the API and editor. Each edit records an audit entry and an outbox event. |
+| Audit entries could be read only in the database. | The editor lists them and can restore an earlier version as a new one. |
 
 The member endpoints resolve the setting from trusted Groups membership data.
 An organization override wins over a region override, which wins over global.
@@ -114,6 +115,55 @@ back all those writes. Sequence values may be skipped after a rollback. The
 event carries the policy ID, revision and scope. The reason and actor remain
 in the private audit table.
 
+## History and restore
+
+`GET /v1/admin/policies/expenses/history` takes the same `scopeType` and
+`scopeId` as the policy read. It returns the newest change first, at most 100,
+from the `expense_policy_audit` table that migration 004 already created. No new
+migration was needed. When older entries exist the answer has `nextCursor`; send
+it back as `before`.
+
+```sql
+WHERE after_values->'scope'=$1::jsonb AND ($2::integer IS NULL OR revision<$2)
+ORDER BY revision DESC LIMIT $3
+```
+
+`after_values` is a JSON column. `->'scope'` takes the scope out of it, so a
+region sees only its own entries. `$2` is the cursor; without one it is `NULL`
+and the first half of the `OR` lets every row through.
+
+`POST /v1/admin/policies/expenses/rollback` names an old version instead of a
+value:
+
+```json
+{
+  "scope": {"type": "region", "id": "US"},
+  "version": "v43",
+  "expectedVersion": "v44",
+  "reason": "Undo a mistake"
+}
+```
+
+Save and restore share one function, `savePolicy`. Only one step differs:
+
+```ts
+const values =
+  'version' in input ? await valuesAt(client, input.scope, input.version) : input.values;
+```
+
+`'version' in input` asks whether the object has a `version` field. TypeScript
+uses the answer to know whether this is a restore or a save. `valuesAt` finds
+the old entry (404 if this scope has none) and checks its value against today's
+rules (400 if it is no longer allowed). It runs after the receipt and version
+checks, so a repeated request still gets its first answer.
+
+In the example the result is `v45` with the value of v43, plus its own audit
+entry and `policy.changed` event. v43 and v44 stay in the list unchanged.
+
+The first value from the migration, and changes typed directly into the
+database, have no audit entry. They are not listed and cannot be restored by
+version. The first listed entry still shows the value before it.
+
 ## Locks and deployment
 
 [004_policies.sql](../../services/expenses/migrations/004_policies.sql) adds
@@ -124,9 +174,7 @@ member transactions and admin edits. Member transactions take a shared lock
 while checking policy. An edit waits for those transactions to finish and
 holds an exclusive lock until its writes commit.
 
-The editor exposes read and update for Expenses. Policy history and rollback
-HTTP endpoints are unavailable for Expenses. The private audit records are
-available to authorized database operators. A scope override currently cannot
+A scope override currently cannot
 be removed through the editor. Setting it to the inherited value still leaves
 an explicit override in place.
 
@@ -134,7 +182,9 @@ an explicit override in place.
 
 The focused [PostgreSQL tests](../../tests/expense-policies-db.test.ts) use an
 isolated schema. They cover migration adoption, inheritance, normalized retries,
-conflicts, concurrent updates, transaction rollback and lock waiting. With a
+conflicts, concurrent updates, transaction rollback, lock waiting, history pages
+and restore. The [HTTP tests](../../tests/expense-policy-http.test.ts) check that
+a regional admin cannot read or restore another scope. With a
 disposable database configured in `EXPENSES_TEST_URL`, run
 `pnpm exec vitest run tests/expense-policies-db.test.ts`. Without a database
 URL the PostgreSQL cases are skipped.
@@ -142,6 +192,9 @@ URL the PostgreSQL cases are skipped.
 Try tracing an organization with a regional override through a member request
 and an admin read. Explain why the two values can differ until an organization
 override is saved.
+
+Exercise: restore v43 twice with the same key, then with a new key and the same
+`expectedVersion`. Predict each answer before running it.
 
 ## Rollout and access
 
@@ -169,7 +222,10 @@ the stream. Verify delivery in the target environment after deployment.
 
 ## Verified results and limits
 
-Verified locally on 24 December 2026 in `feat/expense-policy-admin`, based on
+History and restore were verified locally on 27 December 2026 with the storage,
+HTTP and Chrome tests in the two files above. The gateway was not run.
+
+The first version was verified locally on 24 December 2026 in `feat/expense-policy-admin`, based on
 release `1c9ad6f`:
 
 - `pnpm check` passed: lint, root/mobile types, contracts, 436 tests and

@@ -129,4 +129,144 @@ describe.skipIf(!url)('events settings on PostgreSQL', () => {
     expect((await app.inject(path + '?scopeType=region&scopeId=IN')).statusCode).toBe(200);
     who.admin = global;
   });
+
+  /** Read one page of a scope's history. */
+  const history = async (query: string) => {
+    const response = await app.inject(path + '/history?' + query);
+
+    return { status: response.statusCode, body: response.json() };
+  };
+
+  /** Try to restore an earlier version. */
+  const restore = async (
+    scope: object,
+    version: string,
+    expectedVersion: string,
+    key: string = randomUUID(),
+    headers = {},
+  ) => {
+    const response = await app.inject({
+      method: 'POST', url: path + '/rollback', headers: { 'idempotency-key': key, ...headers },
+      payload: { scope, version, expectedVersion, reason: 'Undo a mistake' },
+    });
+
+    return { status: response.statusCode, body: response.json() };
+  };
+
+  it('lists the recorded changes of one scope, newest first', async () => {
+    const scope = { type: 'region', id: 'NP' };
+    const { version: inherited } = await read('scopeType=region&scopeId=NP');
+    expect((await history('scopeType=region&scopeId=NP')).body).toEqual({ items: [] });
+
+    const first = (await save(inherited, false, scope)).body;
+    // A global change in between must not appear here or become the "before" version.
+    await save((await read()).version, true);
+    const second = (await save(first.version, true, scope)).body;
+
+    const { body } = await history('scopeType=region&scopeId=NP');
+    expect(body).toEqual({
+      items: [
+        {
+          id: expect.any(String), version: Number(second.version.slice(1)), actorId: who.admin!.userId,
+          reason: 'Maintenance', before: first, after: second, createdAt: expect.any(String),
+        },
+        {
+          id: expect.any(String), version: Number(first.version.slice(1)), actorId: who.admin!.userId,
+          reason: 'Maintenance', before: { scope, version: inherited, values: { enabled: false } },
+          after: first, createdAt: expect.any(String),
+        },
+      ],
+    });
+    expect((await history('scopeType=global')).body.items.at(-1).before)
+      .toEqual({ scope: { type: 'global' }, version: 'v1', values: { enabled: true } });
+  });
+
+  it('pages through more than 100 changes without gaps or repeats', async () => {
+    await db.query(
+      `INSERT INTO events_policy_audit(scope,revision,actor_id,reason,before_enabled,after_enabled)
+       SELECT 'region:ZZ',10000+n,$1,'Synthetic change',true,false FROM generate_series(1,101) n`,
+      [randomUUID()],
+    );
+
+    const first = (await history('scopeType=region&scopeId=ZZ')).body;
+    expect(first.items).toHaveLength(100);
+    expect(first.nextCursor).toBe('10002');
+    const last = (await history('scopeType=region&scopeId=ZZ&before=' + first.nextCursor)).body;
+    expect(last.items.map((item: { version: number }) => item.version)).toEqual([10001]);
+    expect(last.nextCursor).toBeUndefined();
+
+    for (const query of ['', 'scopeType=global&before=0', 'scopeType=global&before=x', 'scopeType=global&x=1']) {
+      expect((await history(query)).status, query).toBe(400);
+    }
+  });
+
+  it('restores an old value as a new version, once per retry key', async () => {
+    const scope = { type: 'region', id: 'LK' };
+    const { version: inherited } = await read('scopeType=region&scopeId=LK');
+    const off = (await save(inherited, false, scope)).body;
+    const on = (await save(off.version, true, scope)).body;
+    const old = (await history('scopeType=region&scopeId=LK')).body.items;
+
+    const key = randomUUID();
+    const restored = await restore(scope, off.version, on.version, key);
+    expect(restored).toMatchObject({ status: 200, body: { scope, values: { enabled: false } } });
+    expect(Number(restored.body.version.slice(1))).toBeGreaterThan(Number(on.version.slice(1)));
+    expect(await read('scopeType=region&scopeId=LK')).toEqual(restored.body);
+
+    // A retry repeats the answer, and the key cannot be used for another restore or a save.
+    expect((await restore(scope, off.version, on.version, key)).body).toEqual(restored.body);
+    expect((await restore(scope, on.version, on.version, key)).body.code).toBe('IDEMPOTENCY_CONFLICT');
+    expect((await save(on.version, false, scope, key)).body.code).toBe('IDEMPOTENCY_CONFLICT');
+
+    const items = (await history('scopeType=region&scopeId=LK')).body.items;
+    expect(items).toHaveLength(3);
+    expect(items[0]).toMatchObject({ reason: 'Undo a mistake', before: on, after: restored.body });
+    expect(items.slice(1)).toEqual(old);
+  });
+
+  it('refuses a stale or unknown restore and changes nothing', async () => {
+    const scope = { type: 'region', id: 'BT' };
+    const { version: inherited } = await read('scopeType=region&scopeId=BT');
+    const off = (await save(inherited, false, scope)).body;
+    const on = (await save(off.version, true, scope)).body;
+
+    expect((await restore(scope, off.version, off.version)).status).toBe(409);
+    expect((await restore(scope, off.version, off.version, undefined, { 'if-match': `"${off.version}"` })).status).toBe(412);
+    expect((await restore(scope, off.version, on.version, undefined, { 'if-match': '"v1"' })).status).toBe(412);
+    // Another scope's version is as unknown as one that never existed.
+    expect((await restore(scope, 'v2', on.version)).status).toBe(404);
+    expect((await restore(scope, 'v999999', on.version)).body.code).toBe('POLICY_VERSION_NOT_FOUND');
+    expect((await restore(scope, '2', on.version)).status).toBe(400);
+    expect((await restore(scope, off.version, on.version, 'short')).status).toBe(400);
+    expect(await read('scopeType=region&scopeId=BT')).toEqual(on);
+
+    const both = await Promise.all([
+      restore(scope, off.version, on.version),
+      restore(scope, off.version, on.version),
+    ]);
+    expect(both.map(result => result.status).sort()).toEqual([200, 409]);
+  });
+
+  it('keeps history and restore inside the admin scope, even for a finished retry', async () => {
+    const global = who.admin!;
+    const scope = { type: 'region', id: 'MV' };
+    const off = (await save((await read('scopeType=region&scopeId=MV')).version, false, scope)).body;
+    const on = (await save(off.version, true, scope)).body;
+    const key = randomUUID();
+    expect((await restore(scope, off.version, on.version, key)).status).toBe(200);
+
+    // The same person, but now limited to India.
+    who.admin = { ...global, grants: [{ domain: 'events', type: 'region', id: 'IN' }] };
+    const organization = 'scopeType=organization&scopeId=' + randomUUID();
+    for (const query of ['scopeType=global', 'scopeType=region&scopeId=MV', organization]) {
+      expect((await history(query)).status, query).toBe(403);
+    }
+    expect((await history('scopeType=region&scopeId=IN')).body.items).toHaveLength(2);
+    expect((await restore(scope, off.version, on.version, key)).status).toBe(403);
+    expect((await restore({ type: 'global' }, 'v2', 'v3')).status).toBe(403);
+
+    who.admin = actor([{ domain: 'expenses', type: 'global' }]);
+    expect((await history('scopeType=global')).status).toBe(403);
+    who.admin = global;
+  });
 });
