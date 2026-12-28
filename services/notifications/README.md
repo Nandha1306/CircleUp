@@ -140,9 +140,19 @@ HTTP behavior to be tested independently of PostgreSQL.
 | GET | /v1/notifications | Implemented locally |
 | PUT | /v1/notifications/{notificationId}/read | Local development |
 | PUT | /v1/notifications/devices/{deviceId} | Local development |
+| GET | /v1/notifications/preferences | Implemented |
 | PUT | /v1/notifications/preferences | Local development |
 | GET | /healthz | Implemented |
 | GET | /readyz | Implemented |
+
+## Notification settings
+
+GET /v1/notifications/preferences returns the signed-in member's own email,
+push and muted-circle choices, in the shape that PUT accepts, with
+Cache-Control: no-store. A member without a saved row gets email off, push on
+and nothing muted, because the senders apply those values. PUT replaces the
+whole row, so clients must load the current choices before saving. See the
+[settings lesson](../../learning/notifications/11-settings.md).
 
 ## Notification Retrieval
 

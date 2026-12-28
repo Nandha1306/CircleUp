@@ -1,6 +1,6 @@
 # 10. Expense, payment and photo notices
 
-[Previous lesson](09-browser-push.md) | [Index](README.md)
+[Previous lesson](09-browser-push.md) | [Index](README.md) | [Next lesson](11-settings.md)
 
 Expenses and Media already wrote events. Now Notifications reads them and fills the inbox.
 

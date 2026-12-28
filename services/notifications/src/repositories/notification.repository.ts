@@ -1,4 +1,5 @@
 import { getPool } from '../db.js';
+import type { Prefs } from './writes.js';
 
 /** One notification as the API returns it. */
 export interface Notification {
@@ -32,6 +33,25 @@ interface NotificationRow {
   is_read: boolean;
   group_id: string | null;
   poll_id: string | null;
+}
+
+/** Read the user's settings, or the ones the senders apply to a user who never saved any. */
+export async function readPrefs(userId: string): Promise<Prefs> {
+  const result = await getPool().query<Prefs>(
+    `
+    SELECT
+      email_enabled AS email,
+      push_enabled AS push,
+      muted_group_ids AS "mutedGroupIds"
+    FROM notification_preferences
+    WHERE user_id = $1
+    `,
+    [userId]
+  );
+
+  // Without a row, delivery.ts sends no email and browser-push.ts does send notices.
+  // Keep these in step with the COALESCE defaults in those two files.
+  return result.rows[0] ?? { email: false, push: true, mutedGroupIds: [] };
 }
 
 /** Return a user's notifications, newest first, one page at a time. */

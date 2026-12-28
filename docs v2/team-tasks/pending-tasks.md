@@ -147,7 +147,7 @@ The proposed steps for each one are in the [build plan](after-demo-build-plan.md
 | Phone number invites (CU-140) | The server can store an invite for a phone number | Nobody can verify a phone number, so the invited person cannot be matched. Real SMS costs money | Pavi |
 | Open an invite in the phone app (CU-124) | Paste the link into the app | Tapping the link does not open the app | Niviya |
 | Start the new notices worker (CU-076) | It runs in the app on our computers | When hosting is set up, also start `activity-worker` there | Ishwarya |
-| Notification choices (CU-077) | A member can change them on the web | A screen on phones, and a parent lock for teens | Niviya |
+| Notification choices (CU-077) | A member can see and change them on the web and on the phone | A check on a real phone, and a parent lock for teens. First decide which settings a parent may lock | Niviya |
 | Circles in an organization (US-056) | An admin can name organizations and give them rules | No screen to put a circle in an organization, and no student list in the admin site | Niviya |
 | Admin dashboard (CU-091) | The history of admin actions | The page with totals is built on branch `feat/admin-dashboard`. It still needs review, merge and a check in a real browser | Niviya |
 | Rule history (CU-087) | History and undo for sign-in, circle, location and photo rules | The same for expense, event and call rules | Niviya |

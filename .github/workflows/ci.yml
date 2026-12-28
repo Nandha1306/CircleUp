@@ -225,6 +225,10 @@ jobs:
         env:
           CU059_TEST_URL: postgres://event_test:local-events-only@127.0.0.1:5432/circleup_inbox
         run: pnpm exec vitest run tests/browser-push.test.ts --maxWorkers=1
+      - name: Notification settings
+        env:
+          CU059_TEST_URL: postgres://event_test:local-events-only@127.0.0.1:5432/circleup_inbox
+        run: pnpm exec vitest run tests/notification-preferences-db.test.ts --maxWorkers=1
       - name: Expense, payment and photo notices
         env:
           CU059_TEST_URL: postgres://event_test:local-events-only@127.0.0.1:5432/circleup_inbox
