@@ -1,4 +1,5 @@
 import {
+  becameAdultEvent,
   identityPolicyEvent,
   revocationEvent
 } from '../../../../packages/events/contract.js';
@@ -31,9 +32,15 @@ export class RevocationConsumer {
       if (Buffer.byteLength(entry.body) > 16_384) throw new Error('INVALID_EVENT');
       const body = JSON.parse(entry.body);
 
-      // This consumer owns revocations only. Validate policy events before acknowledging them.
+      // This consumer owns revocations only. Validate other Identity events before acknowledging them.
       if (body.type === 'policy.changed' && body.source === 'identity') {
         identityPolicyEvent(body);
+        await this.stream.ack(entry.id);
+        return;
+      }
+
+      if (body.type === 'member.became_adult') {
+        becameAdultEvent(body);
         await this.stream.ack(entry.id);
         return;
       }

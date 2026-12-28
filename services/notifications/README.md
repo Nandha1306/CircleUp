@@ -844,3 +844,9 @@ and logical invitation IDs share a database receipt. Provider receipt is not
 exactly-once: `X-CircleUp-Delivery-Key` is a correlation header, and lost-response
 Brevo deduplication remains unverified. See [lesson 11](../../learning/notifications/11-invitation-email-delivery.md)
 for retry, binding and expiry details.
+## Standalone "you are now 18" worker
+
+`pnpm notifications:turning-18` (Docker: `node adult-notice-worker.mjs`) reads
+`member.became_adult` from `identity.events` and adds one inbox row for the member.
+It needs only `DATABASE_URL` and `EVENTS_VALKEY_URL`, and no new migration. See
+[Identity lesson 19](../../learning/services/identity/19-turning-18.md).

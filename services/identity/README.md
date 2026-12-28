@@ -15,6 +15,8 @@ Admins with `users.read` can read `GET /v1/admin/totals/accounts`: active and su
 
 Teens and parents: an account under 18 without an approved parent gets a waiting token that every other service refuses. `GET /v1/auth/guardianship`, `POST /v1/auth/guardian-links`, `POST …/{linkId}/decision` and `DELETE …/{linkId}` manage the link; `GuardianshipService.CheckGuardian` answers other services on port 9101. Apply migration 006 before starting this version. The default minimum registration age stays 18, so teens can register only after an administrator lowers it. See the [teen and parent lesson](../../learning/services/identity/14-teens-and-parents.md).
 
+Turning 18: `pnpm identity:turning-18` (image: `node turning-18-worker.mjs`) finds members with a parent link who are now 18 and writes one `member.became_adult` event each. It needs only `IDENTITY_DATABASE_URL` and migration 010. The existing publisher sends the event. Update Realtime before starting it. See the [turning 18 lesson](../../learning/services/identity/19-turning-18.md).
+
 Identity owns registration-age checks, email verification and sessions. NA-A01 connects OTP/account registration; NA-A02 adds signed access tokens, durable refresh rotation, logout and private join eligibility. Fake email delivery remains local-only. Non-local OTP delivery uses Brevo. Live delivery and staging login await DevOps configuration. A06 adds MFA-backed owner policy grants and private live-session checks; see the learning guide below.
 
 ## Current files and flow

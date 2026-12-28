@@ -176,7 +176,7 @@ region gets 403.
 
 **Build**
 
-1. **You are now 18:** a daily job finds members who turned 18 and publishes a **new** `member.became_adult` event once. Notifications adds the inbox message. Store that it was sent.
+1. **You are now 18:** a daily job finds members who turned 18 and publishes a **new** `member.became_adult` event once. Notifications adds the inbox message. Store that it was sent. *Built on branch `feat/turning-18-notice`, awaiting merge; see the [lesson](../../learning/services/identity/19-turning-18.md).*
 2. **Change a parent:** the teen names the new parent, and the old link stays until the new parent accepts. In one transaction, end the old link and start the new one.
 3. After the switch, every circle and location permission from the old parent ends. The new parent must allow them again.
 
