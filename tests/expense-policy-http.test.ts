@@ -86,7 +86,7 @@ describe.skipIf(!url)('expense policy HTTP with signed admin sessions', () => {
     }
 
     identity = await startEligibility(
-      new EligibilityService({ findBirthDate: async () => '2000-01-01' }),
+      new EligibilityService({ findBirthDate: async () => '2000-01-01', findRegion: async () => 'IN' }),
       {
         host: '127.0.0.1',
         port: 0,

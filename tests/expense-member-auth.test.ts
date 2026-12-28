@@ -41,7 +41,7 @@ describe.skipIf(!database)('expense API with verified member tokens', () => {
     for (const [target, source] of [['ca.pem', 'ca.pem'], ['key.pem', 'groups-key.pem'], ['cert.pem', 'groups.pem']]) {
       writeFileSync(join(directory, target), certificates.read(source));
     }
-    identity = await startEligibility(new EligibilityService({ findBirthDate: async () => '2000-01-01' }), {
+    identity = await startEligibility(new EligibilityService({ findBirthDate: async () => '2000-01-01', findRegion: async () => 'IN' }), {
       host: '127.0.0.1', port: 0, allowedClientFingerprint: certificates.groupsFingerprint,
       credentials: grpc.ServerCredentials.createSsl(certificates.read('ca.pem'), [{
         private_key: certificates.read('server-key.pem'), cert_chain: certificates.read('server.pem'),

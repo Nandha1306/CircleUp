@@ -82,7 +82,7 @@ describe.skipIf(!database)('Expenses with the real Groups membership RPC', () =>
     serverCredentials = grpc.ServerCredentials.createSsl(certificates.read('ca.pem'), [{
       private_key: certificates.read('server-key.pem'), cert_chain: certificates.read('server.pem'),
     }], true);
-    identity = await startEligibility(new EligibilityService({ findBirthDate: async () => '2000-01-01' }), {
+    identity = await startEligibility(new EligibilityService({ findBirthDate: async () => '2000-01-01', findRegion: async () => 'IN' }), {
       host: '127.0.0.1', port: 0, allowedClientFingerprint: certificates.groupsFingerprint,
       credentials: serverCredentials,
       // Session decisions are synthetic. The RPC and TLS transport are real.
