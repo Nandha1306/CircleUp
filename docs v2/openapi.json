@@ -14231,6 +14231,83 @@
               "application/json": {
                 "schema": {
                   "$ref": "#/components/schemas/MyInvites"
+                }
+              }
+            }
+          },
+          "401": {
+            "$ref": "#/components/responses/Error401"
+          },
+          "503": {
+            "$ref": "#/components/responses/Error503"
+          }
+        }
+      }
+    },
+    "/groups/invites/{inviteId}/response": {
+      "post": {
+        "operationId": "respondToMyInvite",
+        "summary": "Accept or decline an email invitation addressed to the signed-in member",
+        "tags": [
+          "Groups"
+        ],
+        "x-upstream-port": 8102,
+        "parameters": [
+          {
+            "name": "inviteId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/InviteDecision"
+              }
+            }
+          }
+        },
+        "responses": {
+          "202": {
+            "description": "Parent approval is required",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/WaitingForParent"
+                }
+              }
+            }
+          },
+          "204": {
+            "description": "Invitation accepted or declined"
+          },
+          "400": {
+            "$ref": "#/components/responses/Error400"
+          },
+          "401": {
+            "$ref": "#/components/responses/Error401"
+          },
+          "403": {
+            "$ref": "#/components/responses/Error403"
+          },
+          "404": {
+            "$ref": "#/components/responses/Error404"
+          },
+          "409": {
+            "$ref": "#/components/responses/Error409"
+          },
+          "503": {
+            "$ref": "#/components/responses/Error503"
+          }
+        }
+      }
+    },
     "/admin/groups/organizations": {
       "get": {
         "operationId": "listGroupOrganizations",
@@ -14267,17 +14344,6 @@
         }
       }
     },
-    "/groups/invites/{inviteId}/response": {
-      "post": {
-        "operationId": "respondToMyInvite",
-        "summary": "Accept or decline an email invitation addressed to the signed-in member",
-        "tags": [
-          "Groups"
-        ],
-        "x-upstream-port": 8102,
-        "parameters": [
-          {
-            "name": "inviteId",
     "/admin/groups/organizations/{organizationId}/students": {
       "get": {
         "operationId": "listOrganizationStudents",
@@ -14363,19 +14429,12 @@
           "content": {
             "application/json": {
               "schema": {
-                "$ref": "#/components/schemas/InviteDecision"
                 "$ref": "#/components/schemas/GroupOrganizationChange"
               }
             }
           }
         },
         "responses": {
-          "202": {
-            "description": "Parent approval is required",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/WaitingForParent"
           "200": {
             "description": "Updated circle metadata",
             "content": {
@@ -14385,9 +14444,6 @@
                 }
               }
             }
-          },
-          "204": {
-            "description": "Invitation accepted or declined"
           },
           "400": {
             "$ref": "#/components/responses/Error400"
@@ -14402,7 +14458,6 @@
             "$ref": "#/components/responses/Error404"
           },
           "409": {
-            "$ref": "#/components/responses/Error409"
             "description": "Idempotency conflict or current members do not fit destination policy",
             "content": {
               "application/problem+json": {
@@ -17983,6 +18038,66 @@
         }
       },
       "MyInvites": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "items"
+        ],
+        "properties": {
+          "items": {
+            "type": "array",
+            "maxItems": 100,
+            "items": {
+              "type": "object",
+              "additionalProperties": false,
+              "required": [
+                "id",
+                "groupName"
+              ],
+              "properties": {
+                "id": {
+                  "type": "string",
+                  "format": "uuid"
+                },
+                "groupName": {
+                  "type": "string"
+                }
+              }
+            }
+          }
+        }
+      },
+      "InviteDecision": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "decision"
+        ],
+        "properties": {
+          "decision": {
+            "type": "string",
+            "enum": [
+              "accept",
+              "decline"
+            ]
+          }
+        }
+      },
+      "WaitingForParent": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "status"
+        ],
+        "properties": {
+          "status": {
+            "type": "string",
+            "enum": [
+              "waiting_for_parent"
+            ]
+          }
+        }
+      },
       "AdminGroup": {
         "type": "object",
         "additionalProperties": false,
@@ -18045,7 +18160,6 @@
         "properties": {
           "items": {
             "type": "array",
-            "maxItems": 100,
             "items": {
               "$ref": "#/components/schemas/AdminGroup"
             }
@@ -18092,7 +18206,6 @@
               "additionalProperties": false,
               "required": [
                 "id",
-                "groupName"
                 "name",
                 "region"
               ],
@@ -18101,8 +18214,6 @@
                   "type": "string",
                   "format": "uuid"
                 },
-                "groupName": {
-                  "type": "string"
                 "name": {
                   "type": "string"
                 },
@@ -18115,34 +18226,6 @@
           }
         }
       },
-      "InviteDecision": {
-        "type": "object",
-        "additionalProperties": false,
-        "required": [
-          "decision"
-        ],
-        "properties": {
-          "decision": {
-            "type": "string",
-            "enum": [
-              "accept",
-              "decline"
-            ]
-          }
-        }
-      },
-      "WaitingForParent": {
-        "type": "object",
-        "additionalProperties": false,
-        "required": [
-          "status"
-        ],
-        "properties": {
-          "status": {
-            "type": "string",
-            "enum": [
-              "waiting_for_parent"
-            ]
       "OrganizationStudents": {
         "type": "object",
         "additionalProperties": false,

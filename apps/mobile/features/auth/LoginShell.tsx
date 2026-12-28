@@ -1,5 +1,4 @@
-import React, { useCallback, useEffect, useMemo, useState, useSyncExternalStore } from 'react';
-import React, { useEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react';
+import React, { useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react';
 import {
   ActivityIndicator,
   AppState,
@@ -108,7 +107,10 @@ export function LoginShell({
   const [consent, setConsent] = useState(false);
   const [clock, setClock] = useState(Date.now());
   const [inboxOpen, setInboxOpen] = useState(false);
-  const openPhoneInbox = useCallback(() => setInboxOpen(true), []);
+  const openPhoneInbox = useCallback(() => {
+    setSettingsOpen(false);
+    setInboxOpen(true);
+  }, []);
   // Belongs to the inbox: it counts only while the inbox is open, and opening the inbox resets it.
   const [settingsOpen, setSettingsOpen] = useState(false);
   const savingSettings = useRef(false);
@@ -321,7 +323,6 @@ export function LoginShell({
                   baseUrl={config.baseUrl}
                   openInbox={openPhoneInbox}
                 />}
-                {inboxOpen ? (
                 {inboxOpen && settingsOpen ? (
                   <MobilePreferences
                     controller={controller}
