@@ -55,3 +55,53 @@ export type MemberSessionAccess = Pick<MemberSession, 'identity' | 'access'> &
 ```
 
 `Pick` selects named properties from the full class. The `|` lists either property name, and `&` combines the selected property sets. `Partial` makes the selected logout-registration method optional. The actual member app has the method, while older adapters and focused test doubles remain compatible. This type describes what a feature can use; the concrete session class owns the logout sequence.
+
+## Staying signed in through an outage
+
+The refresh cookie always lasted 30 days, but two things ended the login much earlier.
+
+**1. Any failed refresh signed you out.** `credential()` in
+[session.ts](../../packages/member-ui/session.ts) called `dispose()` on every error, so a train
+tunnel looked the same as "your login was revoked". Now it asks first:
+
+```ts
+function transient(error: unknown): boolean {
+  const { status = 0, name } = error as { status?: number; name?: string };
+
+  return status === 408 || status === 429 || status >= 500 || name === 'TypeError' || name === 'AbortError';
+}
+```
+
+`const { status = 0, name } = ...` is destructuring: it pulls two properties into variables and
+uses `0` when `status` is missing. `fetch` throws a `TypeError` when the network is down and an
+`AbortError` when our 8-second timer cancels it. Those, and server trouble, keep the login. A real
+answer such as 401 or 403 still signs out.
+
+`restore()` (page reload) follows the same rule and retries after 1, 2, 5, then every 15 seconds,
+or immediately when the browser says it is `online`.
+
+**2. A lost reply looked like theft.** A refresh token works once. If the server swapped it but
+the reply never arrived, the browser sent the old one again and the whole login was revoked.
+[service.ts](../../services/identity/src/sessions/service.ts) now allows that within 30 seconds,
+but only if the replacement was never used:
+
+```ts
+const retry =
+  refresh.usedAt !== null &&
+  now.getTime() - refresh.usedAt.getTime() <= RETRY_GRACE_MS &&
+  !(await queries.rotatedSince(session.id, refresh.usedAt, refresh.digest));
+```
+
+On a retry the lost replacement is marked as used long ago. If somebody else does hold it and
+tries it, the login is revoked, exactly as before.
+
+**Cost of this rule:** a stolen token that was used in the last 30 seconds also gets this chance.
+Logout, suspension, erasure and expiry are checked first and are unaffected.
+
+Try it: `pnpm vitest run tests/member-session.test.ts`. Exercise: why must the retry be refused
+once the replacement has been used?
+
+**Retrying must not mix two people.** While `restore()` retries, the sign-in form is usable.
+`verify()` therefore first cancels the retry and raises `generation`, so an old answer is
+ignored, and takes the same browser lock as refresh so the old cookie cannot be written after
+the new one.
