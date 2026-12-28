@@ -1,5 +1,5 @@
 import { randomUUID } from 'node:crypto';
-import { readFileSync } from 'node:fs';
+import { readdirSync, readFileSync } from 'node:fs';
 import type { FastifyInstance } from 'fastify';
 import pg from 'pg';
 import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
@@ -27,7 +27,7 @@ describe.skipIf(!url)('reports on PostgreSQL', () => {
     vi.stubEnv('CIRCLEUP_LOCAL', '1');
     db = new pg.Pool({ connectionString: url, options: '-c search_path=' + schema });
     await db.query('CREATE SCHEMA ' + schema);
-    for (const file of ['001_reports.sql', '002_catalog.sql']) {
+    for (const file of readdirSync('services/admin/migrations').sort()) {
       await db.query(readFileSync('services/admin/migrations/' + file, 'utf8'));
     }
     app = createService('admin', instance =>

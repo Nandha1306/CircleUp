@@ -29,6 +29,8 @@ export interface MediaDependencies {
   albums?: AlbumStore;
   folders?: FolderStore;
   deletions?: DeletionStore;
+  /** Asks Admin for an open report. Without it, nobody can preview a photo. */
+  previews?: { record(adminId: string, photoId: string): Promise<boolean> };
   outbox?: OutboxDispatcher;
   membershipPeer?: { ready(): Promise<void> };
 }
@@ -300,7 +302,56 @@ export function register(app: FastifyInstance, dependencies?: MediaDependencies)
     },
   );
 
-  // Removal of a reported photo. The permission is checked before anything about the photo.
+  /** The admin behind a reported-photo request. Checked before anything about the photo. */
+  async function reportsAdmin(request: FastifyRequest, access: MediaAccess) {
+    const user = await peerCall(() => access.authenticate(request.headers.authorization, request));
+
+    // A setup without the reports check refuses everyone.
+    if (!access.authorizeReports)
+      throw new MediaError(403, 'ADMIN_SCOPE_DENIED', 'Reports permission required');
+
+    await peerCall(() => access.authorizeReports!(user, request));
+
+    return user;
+  }
+
+  /** The photo UUID from the path of a reported-photo request. */
+  function reportedPhoto(request: FastifyRequest<{ Params: { photoId: string } }>) {
+    const photo = request.params.photoId.toLowerCase();
+
+    if (!uuidPattern.test(photo) || Object.keys(request.query as object).length)
+      throw new MediaError(400, 'INVALID_PHOTO_PATH', 'Use a photo UUID without a query');
+
+    return photo;
+  }
+
+  // One look at a reported photo. Media cannot see reports, so Admin confirms that one is open.
+  app.get<{ Params: { photoId: string } }>(
+    '/v1/admin/photos/:photoId/preview',
+    async (request, reply) => {
+      reply.header('Cache-Control', 'no-store').header('X-Content-Type-Options', 'nosniff');
+
+      try {
+        if (!dependencies?.albums || !dependencies.previews)
+          throw new MediaError(503, 'DEPENDENCY_UNAVAILABLE', 'Photo previews are unavailable');
+
+        const { access, albums, previews } = dependencies;
+        const user = await reportsAdmin(request, access);
+        const photo = reportedPhoto(request);
+        const bytes = await albums.reported(photo);
+
+        // Asked last: the answer is fresh, and a photo that cannot be read leaves no audit entry.
+        if (!(await peerCall(() => previews.record(user, photo))))
+          throw new MediaError(404, 'NO_OPEN_REPORT', 'No open report about this photo');
+
+        return reply.type('image/webp').send(bytes);
+      } catch (error) {
+        return fail(error, request, reply);
+      }
+    },
+  );
+
+  // Removal of a reported photo, with the reason that the Audit page shows.
   app.post<{ Params: { photoId: string } }>(
     '/v1/admin/photos/:photoId/remove',
     async (request, reply) => {
@@ -310,28 +361,21 @@ export function register(app: FastifyInstance, dependencies?: MediaDependencies)
         if (!dependencies?.deletions)
           throw new MediaError(503, 'DEPENDENCY_UNAVAILABLE', 'Deletion adapters are unavailable');
 
-        const { access, deletions } = dependencies;
-        const user = await peerCall(() =>
-          access.authenticate(request.headers.authorization, request),
+        const user = await reportsAdmin(request, dependencies.access);
+        const photo = reportedPhoto(request);
+        const body = request.body as { reason?: unknown } | null | undefined;
+        const reason = typeof body?.reason === 'string' ? body.reason.trim() : '';
+
+        if (!reason || reason.length > 1000 || Object.keys(body!).length !== 1)
+          throw new MediaError(400, 'INVALID_REASON', 'Give only a reason of 1 to 1000 characters');
+
+        await dependencies.deletions.removeByAdmin(
+          user,
+          photo,
+          idempotencyKey(request),
+          reason,
+          request.id,
         );
-
-        // A setup without the reports check refuses everyone.
-        if (!access.authorizeReports)
-          throw new MediaError(403, 'ADMIN_SCOPE_DENIED', 'Reports permission required');
-
-        await peerCall(() => access.authorizeReports!(user, request));
-
-        const photo = request.params.photoId.toLowerCase();
-
-        if (
-          !uuidPattern.test(photo) ||
-          Object.keys(request.query as object).length ||
-          (request.body !== undefined && request.body !== null)
-        ) {
-          throw new MediaError(400, 'INVALID_PHOTO_PATH', 'Use a photo UUID without a body or query');
-        }
-
-        await deletions.removeByAdmin(user, photo, idempotencyKey(request), request.id);
 
         return reply.code(204).send();
       } catch (error) {

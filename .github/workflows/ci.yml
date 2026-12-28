@@ -196,6 +196,10 @@ jobs:
         env:
           POLICY_HISTORY_SCREEN_TEST: '1'
         run: pnpm exec vitest run tests/policy-history-screen.test.ts
+      - name: Admin photo reports in a browser
+        env:
+          ADMIN_WEB_TEST: '1'
+        run: pnpm exec vitest run tests/admin-reports-web.test.ts
       - name: Prove actual producer delivery, member login and browser recovery
         env:
           A05_FULL_TEST: '1'
@@ -213,7 +217,8 @@ jobs:
       - name: Reports and audit log
         env:
           ADMIN_TEST_URL: postgres://event_test:local-events-only@127.0.0.1:5432/circleup_admin
-        run: pnpm exec vitest run tests/admin-reports-db.test.ts --maxWorkers=1
+          ADMIN_TEST_VALKEY_URL: redis://127.0.0.1:6379/7
+        run: pnpm exec vitest run tests/admin-reports-db.test.ts tests/admin-photos-db.test.ts --maxWorkers=1
       - name: Browser push
         env:
           CU059_TEST_URL: postgres://event_test:local-events-only@127.0.0.1:5432/circleup_inbox

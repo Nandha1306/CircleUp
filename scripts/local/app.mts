@@ -13,7 +13,7 @@ import { localMailbox } from '../../services/notifications/src/delivery';
 import { localInviteMailer } from './otp-delivery';
 import { ReminderMembership } from '../../services/notifications/src/reminder-membership';
 import { execFileSync } from 'node:child_process';
-import { createECDH, randomBytes, randomUUID } from 'node:crypto';
+import { createECDH, randomBytes, randomUUID, X509Certificate } from 'node:crypto';
 import { existsSync, mkdirSync, readFileSync, readdirSync, writeFileSync } from 'node:fs';
 import { join, resolve } from 'node:path';
 import { Agent } from 'node:https';
@@ -36,6 +36,8 @@ import { localRuntimeConfig } from './runtime-config';
 import { owns } from './cleanup.mjs';
 import { createService } from '../../packages/server';
 import { register as adminRoutes } from '../../services/admin/src/routes';
+import { startPhotoRpc } from '../../services/admin/src/photo-rpc';
+import { PhotoRemovalConsumer, recordPreview } from '../../services/admin/src/photos';
 import { register as mediaRoutes } from '../../services/media/src/routes';
 import { register as notificationRoutes } from '../../services/notifications/src/routes';
 import { register as expenseRoutes } from '../../services/expenses/src/routes';
@@ -43,6 +45,7 @@ import { createExpensePool } from '../../services/expenses/src/db';
 import { migrateExpenses } from '../../services/expenses/src/migrate';
 import { memberAccess } from '../../services/media/src/member-access';
 import { GrpcMembership } from '../../services/media/src/membership-grpc';
+import { GrpcPhotoPreviews } from '../../services/media/src/photo-preview-grpc';
 import { ReservationStore } from '../../services/media/src/reservations';
 import { PolicyStore } from '../../services/media/src/policies';
 import { UploadStore } from '../../services/media/src/uploads';
@@ -301,11 +304,28 @@ const adminPool = new pg.Pool({ connectionString: base + 'circleup_admin' });
 await migrate(adminPool, 'services/admin/migrations');
 const adminService = createService('admin', app => adminRoutes(app, { pool: adminPool }));
 
-const peer = new GrpcMembership({
-  address: 'localhost:' + providers.membershipPort,
+// Local Media identifies itself with this certificate to Groups and to Admin.
+const mediaCertificate = {
   caPath: join(providers.memberTls, 'ca.pem'),
   certPath: join(providers.memberTls, 'cert.pem'),
   keyPath: join(providers.memberTls, 'key.pem'),
+};
+const peer = new GrpcMembership({
+  address: 'localhost:' + providers.membershipPort,
+  ...mediaCertificate,
+});
+
+process.env.ADMIN_PHOTO_PREVIEW_TLS_DIR = providers.tls;
+process.env.ADMIN_PHOTO_PREVIEW_CLIENT_FINGERPRINTS = new X509Certificate(
+  readFileSync(mediaCertificate.certPath),
+).fingerprint256;
+const photoRpc = await startPhotoRpc(
+  (adminId, photoId) => recordPreview(adminPool, adminId, photoId),
+  0,
+);
+const previews = new GrpcPhotoPreviews({
+  address: 'localhost:' + photoRpc.port,
+  ...mediaCertificate,
 });
 
 await peer.ready();
@@ -336,6 +356,7 @@ const media = createService('media', app =>
     // Download my data and account deletion read this member's photos directly.
     pool: mediaPool,
     access: memberAccess(peer),
+    previews,
     outbox: dispatcher,
     membershipPeer: peer,
   }),
@@ -472,6 +493,8 @@ const activity = (['expenses', 'media'] as const).map(source => new ActivityCons
   source,
   (groupId, causedBy) => eligibleMembers.currentMembers(groupId, causedBy),
 ));
+// Saves photo removals in the Audit page and closes their reports.
+const photoRemovals = new PhotoRemovalConsumer(`${process.env.EVENTS_VALKEY_URL}/3`, adminPool);
 // Local Identity trusts the Groups workload certificate; Groups and Location trust Notifications.
 const arrivalChecks = new ArrivalChecks({
   location: 'localhost:' + providers.arrivalRpcPort,
@@ -525,6 +548,7 @@ const worker = (async () => {
       await pollInbox.tick();
       await arrivals.tick();
       for (const consumer of activity) await consumer.tick();
+      await photoRemovals.tick();
       workerStatus = 'running';
     } catch {
       workerStatus = 'retrying a dependency';
@@ -888,12 +912,15 @@ async function close() {
   arrivalChecks.close();
   announcements.close(); inbox.close(); pollInbox.close(); eligibleMembers.close();
   for (const consumer of activity) consumer.close();
+  photoRemovals.close();
   await Promise.all([web.close(), admin.close()]);
   await new Promise<void>(resolve => dashboard.close(() => resolve()));
   relay.close();
   gateway.close();
   await Promise.all([eventApp.close(), notifications.close(), media.close(), expenses.close()]);
   peer.close();
+  previews.close();
+  photoRpc.server.forceShutdown();
   revocations.close();
   await events.close();
   await eventPool.end();
