@@ -44,6 +44,7 @@ export interface MobileInboxApi extends MobileApi {
     accessToken: string,
     cursor?: string,
   ): Promise<{ items: InboxItem[]; nextCursor?: string }>;
+  unread(accessToken: string): Promise<number>;
   markRead(accessToken: string, id: string): Promise<void>;
   preferences(accessToken: string): Promise<NotificationPreferences>;
   savePreferences(
@@ -370,6 +371,17 @@ export function createMobileApi(
         items,
         ...(typeof result.nextCursor === 'string' ? { nextCursor: result.nextCursor } : {}),
       };
+    },
+
+    /** Count every unread notification, including pages not loaded yet. */
+    async unread(accessToken) {
+      const result = await request('/notifications/unread-count', 'GET', undefined, accessToken);
+
+      if (!object(result) || !Number.isSafeInteger(result.count) || (result.count as number) < 0) {
+        throw new ApiError(503, 'INVALID_RESPONSE', 'Could not count notifications. Please try again.');
+      }
+
+      return result.count as number;
     },
 
     /** Mark one notification as read. */

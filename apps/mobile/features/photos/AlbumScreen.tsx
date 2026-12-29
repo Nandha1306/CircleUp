@@ -46,7 +46,9 @@ function Preview({
   client,
   group,
   onError,
+  small = false,
 }: {
+  small?: boolean;
   photo: Photo;
   client: MediaClient;
   group: string;
@@ -81,7 +83,7 @@ function Preview({
     <Image
       source={{ uri }}
       accessibilityLabel={photo.caption || 'Shared photo'}
-      style={styles.image}
+      style={small ? styles.thumb : styles.image}
       onLoad={() => photoTimings.mark(photo.id, 'previewVisible')}
       onError={() => {
         photoTimings.fail(photo.id, 'preview-failed');
@@ -212,6 +214,9 @@ export function AlbumScreen({
 
   const [sharing, setSharing] = useState(false);
   const [preview, setPreview] = useState<{ id: string; uri: string; caption: string }>();
+  const [chosen, setChosen] = useState<string>();
+  // The newest photo is shown large until another thumbnail is picked.
+  const shown = album.items.find(photo => photo.id === chosen) ?? album.items[0];
 
   useEffect(() => {
     if (!active || album.error) setPreview(undefined);
@@ -560,9 +565,9 @@ export function AlbumScreen({
         accessibilityRole="button"
         disabled={album.busy}
         onPress={() => void pick()}
-        style={styles.button}
+        style={[styles.button, styles.add]}
       >
-        <Text style={styles.buttonText}>Choose photo</Text>
+        <Text style={[styles.buttonText, styles.addText]}>Add photos</Text>
       </Pressable>
       <Text style={styles.muted}>JPEG, PNG or WebP · up to 12 MiB</Text>
       {album.source && (
@@ -632,7 +637,7 @@ export function AlbumScreen({
       {!album.items.length && !album.loading && !album.error && (
         <Text style={styles.card}>No photos yet. Add your first shared moment.</Text>
       )}
-      {album.items.map(photo => (
+      {(shown ? [shown] : []).map(photo => (
         <View key={photo.id} style={styles.card}>
           {photo.status === 'ready' && active ? (
             <Preview photo={photo} client={client} group={group} onError={album.fail} />
@@ -731,8 +736,28 @@ export function AlbumScreen({
           )}
         </View>
       ))}
+      {album.items.length > 1 && (
+        <View style={styles.grid}>
+          {album.items.map(photo => (
+            <Pressable
+              key={photo.id}
+              accessibilityRole="button"
+              accessibilityLabel={`Show ${photo.caption || 'shared photo'}`}
+              accessibilityState={{ selected: photo.id === shown?.id }}
+              onPress={() => setChosen(photo.id)}
+              style={[styles.cell, photo.id === shown?.id && styles.chosen]}
+            >
+              {photo.status === 'ready' && active ? (
+                <Preview photo={photo} client={client} group={group} onError={album.fail} small />
+              ) : (
+                <Text style={styles.muted}>…</Text>
+              )}
+            </Pressable>
+          ))}
+        </View>
+      )}
       <Modal visible={!!preview} animationType="fade" onRequestClose={() => setPreview(undefined)}>
-        <View style={{ flex: 1, backgroundColor: '#F5EFE5', padding: 24, paddingTop: 60 }}>
+        <View style={{ flex: 1, backgroundColor: '#ffffff', padding: 24, paddingTop: 60 }}>
           <Pressable accessibilityRole="button" onPress={() => setPreview(undefined)}>
             <Text style={styles.link}>Close preview</Text>
           </Pressable>
@@ -763,21 +788,30 @@ export function AlbumScreen({
 
 const styles = StyleSheet.create({
   stack: { gap: 16 },
-  title: { fontSize: 24, fontWeight: '700', color: '#181818' },
-  muted: { color: '#756F66', lineHeight: 22 },
-  button: { backgroundColor: '#181818', borderRadius: 12, padding: 16, alignItems: 'center' },
+  title: { fontSize: 24, fontWeight: '700', color: '#17192f' },
+  muted: { color: '#5a5e72', lineHeight: 22 },
+  button: { backgroundColor: '#17192f', borderRadius: 26, padding: 16, alignItems: 'center' },
+  add: { backgroundColor: '#ffcc2f' },
+  addText: { color: '#17192f' },
+  grid: { flexDirection: 'row', flexWrap: 'wrap', gap: 6 },
+  cell: {
+    width: '23%', aspectRatio: 1, borderRadius: 12, borderWidth: 3, borderColor: 'transparent',
+    overflow: 'hidden', alignItems: 'center', justifyContent: 'center', backgroundColor: '#f2f3f7',
+  },
+  chosen: { borderColor: '#ffcc2f' },
+  thumb: { width: '100%', height: '100%', resizeMode: 'cover' },
   buttonText: { color: 'white', fontWeight: '600' },
-  link: { color: '#181818', fontWeight: '600', paddingVertical: 10 },
+  link: { color: '#17192f', fontWeight: '600', paddingVertical: 10 },
   card: {
     backgroundColor: 'white',
-    borderColor: '#D8C7AD',
+    borderColor: '#e2e3ea',
     borderWidth: 1,
     borderRadius: 16,
     padding: 18,
     gap: 14,
   },
   image: { width: '100%', height: 220, borderRadius: 10, resizeMode: 'cover' },
-  placeholder: { paddingVertical: 42, textAlign: 'center', color: '#756F66' },
-  input: { borderWidth: 1, borderColor: '#D8C7AD', borderRadius: 9, padding: 12 },
+  placeholder: { paddingVertical: 42, textAlign: 'center', color: '#5a5e72' },
+  input: { borderWidth: 1, borderColor: '#ffcc2f', borderRadius: 9, padding: 12 },
   error: { color: '#9E352D', padding: 12, backgroundColor: '#FFF1ED' },
 });

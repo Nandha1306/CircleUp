@@ -7,7 +7,7 @@ const shown = vi.hoisted(() => ({ detail: undefined as unknown, items: [] as unk
 
 // Server rendering runs no effects, so supply the loaded data directly.
 vi.mock('../packages/events-ui/useEvents', () => ({
-  useEvents: () => ({ ...shown, busy: false, error: '', denied: false, notice: '' }),
+  useEvents: () => ({ ...shown, rsvps: [{ userId: 'u1', choice: 'yes' }], busy: false, error: '', denied: false, notice: '' }),
 }));
 vi.mock('../apps/web/features/CallRinging', () => ({ useCallRinging: () => ({ inCall: false }) }));
 
@@ -27,6 +27,7 @@ function html(item: EventItem, open = true) {
   return renderToStaticMarkup(createElement(GroupEvents, {
     session: { identity: undefined, access: async () => 'token' },
     groupId: 'g1', groupName: 'Friends', version: 0, origin: '',
+    members: [{ userId: 'u1', role: 'owner', displayName: 'Asha' }],
   }));
 }
 
@@ -35,6 +36,7 @@ it('shows Edit and Cancel only to somebody who may manage the event', () => {
   expect(manager).toContain('Edit event');
   expect(manager).toContain('Cancel event');
   expect(manager).toContain('RSVP Yes');
+  expect(manager).toContain('<li>Yes: Asha</li>');
 
   const member = html({ ...event, canManage: false });
   expect(member).not.toContain('Edit event');

@@ -86,12 +86,12 @@ function PollPanel(props: PollProps) {
 }
 
 const styles = StyleSheet.create({
-  panel: { padding: 16, borderRadius: 18, backgroundColor: '#fffaf2', gap: 12, borderWidth: 1, borderColor: '#d8c7ad' },
-  circle: { color: '#38533f', fontWeight: '600' },
-  heading: { color: '#181818', fontSize: 24, fontWeight: '700' },
-  label: { color: '#181818', fontWeight: '600', fontSize: 16 },
-  field: { gap: 6 }, row: { gap: 8, paddingTop: 12, borderTopWidth: 1, borderColor: '#d8c7ad' },
-  input: { minHeight: 48, padding: 12, borderWidth: 1, borderColor: '#b3a38b', color: '#181818', borderRadius: 10 },
-  button: { minHeight: 44, justifyContent: 'center', paddingHorizontal: 14, borderWidth: 1, borderColor: '#b3a38b', borderRadius: 10, backgroundColor: '#fff' },
-  buttonText: { color: '#181818', fontWeight: '600' }, disabled: { opacity: 0.55 }, error: { color: '#8d2922' },
+  panel: { padding: 16, borderRadius: 18, backgroundColor: '#f7f8fb', gap: 12, borderWidth: 1, borderColor: '#ffcc2f' },
+  circle: { color: '#2348d6', fontWeight: '600' },
+  heading: { color: '#17192f', fontSize: 24, fontWeight: '700' },
+  label: { color: '#17192f', fontWeight: '600', fontSize: 16 },
+  field: { gap: 6 }, row: { gap: 8, paddingTop: 12, borderTopWidth: 1, borderColor: '#ffcc2f' },
+  input: { minHeight: 48, padding: 12, borderWidth: 1, borderColor: '#8b8fa3', color: '#17192f', borderRadius: 10 },
+  button: { minHeight: 44, justifyContent: 'center', paddingHorizontal: 14, borderWidth: 1, borderColor: '#8b8fa3', borderRadius: 10, backgroundColor: '#fff' },
+  buttonText: { color: '#17192f', fontWeight: '600' }, disabled: { opacity: 0.55 }, error: { color: '#8d2922' },
 });

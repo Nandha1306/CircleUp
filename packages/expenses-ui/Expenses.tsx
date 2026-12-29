@@ -23,6 +23,22 @@ export type GroupExpensesProps = ExpenseControls & {
   session: MemberSessionAccess;
   /** Rises when the circle's live connection reports a change. */
   version?: number;
+  /** Arrange the parts on a wide screen; without it they stack. */
+  Layout?: ComponentType<MoneyParts>;
+};
+
+/** The pieces of the expenses panel, for a platform that arranges them itself. */
+export type MoneyParts = {
+  status: React.ReactNode;
+  currency?: string;
+  selfId: string;
+  name: (id: string) => string;
+  balances: { userId: string; netMinor: string }[];
+  payments: { fromUserId: string; toUserId: string; amountMinor: string }[];
+  settle: React.ReactNode;
+  history: React.ReactNode;
+  expenses: React.ReactNode;
+  add: React.ReactNode;
 };
 
 /** Label a person in expenses and payments; the signed-in member reads as "You". */
@@ -394,7 +410,7 @@ function ExpensePanel(props: GroupExpensesProps) {
   const currency = state.balances?.currency;
   const isOwner = members.some(member => member.userId === selfId && member.role === 'owner');
 
-  return <>
+  const status = <>
     <Line text="Expenses and balances" />
     <Button
       label="Refresh expenses"
@@ -406,24 +422,14 @@ function ExpensePanel(props: GroupExpensesProps) {
     />
     {state.loading && <Line text="Loading expenses…" />}
     {state.notice && <Line text={state.notice} />}
-    {currency && state.balances && <>
-      <Line text={'Currency: ' + currency} />
-      <Line text="Net balances" />
-      {state.balances.balances.length === 0 && <Line text="No balances yet." />}
-      {state.balances.balances.map(row => {
-        const negative = row.netMinor.startsWith('-');
-        const zero = row.netMinor === '0';
-        const amount = negative ? row.netMinor.slice(1) : row.netMinor;
-        const status = zero ? 'settled' : negative ? 'owes ' : 'is owed ';
+  </>;
 
-        return <Line
-          key={row.userId}
-          text={name(row.userId) + ' · ' + status + (zero ? '' : moneyLabel(currency, amount))}
-        />;
-      })}
+  const ready = currency && state.balances;
+
+  const settle = ready && <>
       <Line text="Suggested payments" />
-      {state.balances.suggestedPayments.length === 0 && <Line text="No payments suggested." />}
-      {state.balances.suggestedPayments.map(payment => <React.Fragment
+      {state.balances!.suggestedPayments.length === 0 && <Line text="No payments suggested." />}
+      {state.balances!.suggestedPayments.map(payment => <React.Fragment
         key={payment.fromUserId + '/' + payment.toUserId}
       >
         <Line text={
@@ -448,7 +454,10 @@ function ExpensePanel(props: GroupExpensesProps) {
             disabled={state.saving}
           />}
       </React.Fragment>)}
-      <StudentParentPayments groupId={groupId} origin={origin} session={session} selfId={selfId} members={members} payments={state.balances.suggestedPayments} settlements={state.settlements} currency={currency} refreshExpenses={()=>void controller.refresh()} controls={props} />
+      <StudentParentPayments groupId={groupId} origin={origin} session={session} selfId={selfId} members={members} payments={state.balances!.suggestedPayments} settlements={state.settlements} currency={currency} refreshExpenses={()=>void controller.refresh()} controls={props} />
+  </>;
+
+  const history = ready && <>
       <Line text="Payment history" />
       {state.settlements.length === 0 && <Line text="No payments recorded yet." />}
       {state.settlements.map(payment => <React.Fragment key={payment.id}>
@@ -492,6 +501,9 @@ function ExpensePanel(props: GroupExpensesProps) {
         }}
         disabled={state.loading || state.loadingSettlements}
       />}
+  </>;
+
+  const expenses = ready && <>
       <Line text="Recent expenses" />
       {state.items.length === 0 && <Line text="No expenses yet." />}
       {state.items.map(item => {
@@ -585,6 +597,9 @@ function ExpensePanel(props: GroupExpensesProps) {
         }}
         disabled={state.loading || state.loadingMore}
       />}
+  </>;
+
+  const add = ready && <>
       {members.length > 0 && <>
         <TeacherSplit
           {...props}
@@ -602,7 +617,7 @@ function ExpensePanel(props: GroupExpensesProps) {
         />
         <SettlementForm
           members={members}
-          pastRecipients={state.balances.suggestedPayments
+          pastRecipients={state.balances!.suggestedPayments
             .filter(payment => payment.fromUserId === selfId)
             .map(payment => payment.toUserId)}
           selfId={selfId}
@@ -612,6 +627,44 @@ function ExpensePanel(props: GroupExpensesProps) {
           currency={currency}
         />
       </>}
+  </>;
+
+  if (props.Layout) {
+    return <props.Layout
+      status={status}
+      currency={currency}
+      selfId={selfId}
+      name={name}
+      balances={state.balances?.balances ?? []}
+      payments={state.balances?.suggestedPayments ?? []}
+      settle={settle}
+      history={history}
+      expenses={expenses}
+      add={add}
+    />;
+  }
+
+  return <>
+    {status}
+    {ready && <>
+      <Line text={'Currency: ' + currency} />
+      <Line text="Net balances" />
+      {state.balances!.balances.length === 0 && <Line text="No balances yet." />}
+      {state.balances!.balances.map(row => {
+        const negative = row.netMinor.startsWith('-');
+        const zero = row.netMinor === '0';
+        const amount = negative ? row.netMinor.slice(1) : row.netMinor;
+        const status = zero ? 'settled' : negative ? 'owes ' : 'is owed ';
+
+        return <Line
+          key={row.userId}
+          text={name(row.userId) + ' · ' + status + (zero ? '' : moneyLabel(currency, amount))}
+        />;
+      })}
+      {settle}
+      {history}
+      {expenses}
+      {add}
     </>}
   </>;
 }

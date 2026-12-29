@@ -91,6 +91,7 @@ function setup(first: EventItem = saved) {
     const headers = init.headers as Record<string, string>;
     const body = init.body ? JSON.parse(String(init.body)) : undefined;
     const path = url.split('/events')[1];
+    if (path.endsWith('/rsvps')) return Response.json({ items: [{ userId: 'u1', choice: 'yes' }] });
     if (init.method === 'GET') {
       return Response.json(path.startsWith('?') ? { items: [server.event] } : server.event);
     }

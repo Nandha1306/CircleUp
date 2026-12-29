@@ -133,15 +133,18 @@ try {
       await click('Verify');
 
       for (const domain of ['Identity', 'Groups', 'Media', 'Location']) {
-        await click(domain);
-        await click('Load policy');
-        const editor = page.locator('section:visible');
+        await click('Rules');
+        const history = page.getByText('History, restore and single-service editing');
+        if (!(await page.getByLabel('Service').isVisible())) await history.click();
+        await page.getByLabel('Service').selectOption(domain.toLowerCase());
+        const editor = page.getByRole('group', { name: domain.toLowerCase() + ' policy' });
+        await editor.getByRole('button', { name: 'Load policy' }).click();
         await editor.getByText('Version v2').waitFor();
         await editor.getByLabel('Reason').fill('Acceptance fixture');
 
         if (domain === 'Groups') {
-          await click('Location');
-          await click('Groups');
+          await page.getByLabel('Service').selectOption('location');
+          await page.getByLabel('Service').selectOption('groups');
           assert.equal(await editor.getByLabel('Reason').inputValue(), 'Acceptance fixture');
         }
 
@@ -149,15 +152,15 @@ try {
 
         if (domain === 'Identity') {
           fault = 409;
-          await click('Save policy');
+          await editor.getByRole('button', { name: 'Save policy' }).click();
           await see('conflict');
           assert.ok(await editor.getByRole('button', { name: 'Save policy' }).isDisabled());
           fault = undefined;
-          await click('Reload and discard edits');
+          await editor.getByRole('button', { name: 'Reload and discard edits' }).click();
           await editor.getByLabel('Reason').fill('Retry after review');
         }
 
-        await click('Save policy');
+        await editor.getByRole('button', { name: 'Save policy' }).click();
         await editor.getByText('Version v3').waitFor();
         const [path, body, key] = writes.at(-1);
         assert.equal(path, '/admin/policies/' + domain.toLowerCase());
@@ -167,7 +170,7 @@ try {
       }
 
       fault = 403;
-      await click('Reload and discard edits');
+      await page.getByRole('group', { name: 'location policy' }).getByRole('button', { name: 'Reload and discard edits' }).click();
       await see('Access denied');
       fault = undefined;
       await click('Audit');

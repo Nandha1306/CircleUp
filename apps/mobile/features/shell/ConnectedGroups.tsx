@@ -1,5 +1,6 @@
 import React, { useEffect, useMemo, useState } from 'react';
 import { Text } from 'react-native';
+import { GroupChat } from '../GroupChat';
 import { GroupEvents } from '../GroupEvents';
 import { GroupPolls } from '../GroupPolls';
 import { circlesChanged } from '../../../../packages/calls-ui/ringer';
@@ -19,17 +20,22 @@ import { ParentLinking } from '../../../../packages/member-ui/guardians';
 import { controllerGuardianApi } from '../auth/parent-links';
 import { ExportMyData } from './ExportMyData';
 import { DeleteMyAccount } from './DeleteMyAccount';
+import { PhoneCircle, PhoneCircleLayout } from './PhoneCircleLayout';
 
 /** The circles area for a signed-in member, with parent links and the family list below it. */
 export function ConnectedGroups({
   controller,
   baseUrl,
   openGroup,
+  photos,
+  location,
 }: {
   controller: LoginController;
   baseUrl: string;
   /** Open this circle first, for example when a call from it was answered. */
   openGroup?: string;
+  photos?: React.ContextType<typeof PhoneCircle>['photos'];
+  location?: React.ContextType<typeof PhoneCircle>['location'];
 }) {
   const [session, setSession] = useState<MemberSessionAccess>();
   const [failed, setFailed] = useState(false);
@@ -61,28 +67,8 @@ export function ConnectedGroups({
 
   const origin = baseUrl.replace(/\/v1$/, '');
 
-  return <>
-    <Groups
-      Events={GroupEvents}
-      Polls={GroupPolls}
-      {...memberControls}
-      MapView={Park}
-      session={session}
-      Expenses={GroupExpenses}
-      Calls={GroupCalls}
-      openGroup={openGroup}
-      openUrl={openUrl}
-      circlesChanged={circlesChanged}
-      reportOrigin={origin}
-      origin={origin}
-      webOrigin={process.env.EXPO_PUBLIC_WEB_ORIGIN}
-      locationOrigin={origin}
-      feed={{
-        platform: 'mobile',
-        origin,
-        socketUrl: origin.replace(/^https:/, 'wss:') + '/v1/realtime/socket',
-      }}
-    />
+  // Account and family tools sit under the circles home, not under every circle.
+  const footer = <>
     <ParentLinking key={guardianEpoch} {...memberControls} api={guardianApi} waiting={false} />
     <ExportMyData
       sessionKey={guardianEpoch}
@@ -130,4 +116,30 @@ export function ConnectedGroups({
       webOrigin={process.env.EXPO_PUBLIC_WEB_ORIGIN}
     />
   </>;
+
+  return <PhoneCircle.Provider value={{ photos, location, footer }}>
+    <Groups
+      Layout={PhoneCircleLayout}
+      Chat={GroupChat}
+      Events={GroupEvents}
+      Polls={GroupPolls}
+      {...memberControls}
+      MapView={Park}
+      session={session}
+      Expenses={GroupExpenses}
+      Calls={GroupCalls}
+      openGroup={openGroup}
+      openUrl={openUrl}
+      circlesChanged={circlesChanged}
+      reportOrigin={origin}
+      origin={origin}
+      webOrigin={process.env.EXPO_PUBLIC_WEB_ORIGIN}
+      locationOrigin={origin}
+      feed={{
+        platform: 'mobile',
+        origin,
+        socketUrl: origin.replace(/^https:/, 'wss:') + '/v1/realtime/socket',
+      }}
+    />
+  </PhoneCircle.Provider>;
 }

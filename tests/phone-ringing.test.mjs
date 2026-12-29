@@ -51,6 +51,7 @@ vi.mock('../apps/mobile/node_modules/react-native', () => ({
   StyleSheet: { create: styles => styles },
   Text: 'Text',
   View: 'View',
+  Modal: 'Modal',
   Vibration: phone,
   AppState: {
     get currentState() { return phone.currentState; },

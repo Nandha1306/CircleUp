@@ -248,7 +248,9 @@ export function LocationScreen({
     arrivalAlerts && (pinsLoading || !!pinsError || !selectedPin);
 
   return <View style={styles.card}>
-    <Text style={styles.title}>Share your location</Text>
+    <Text style={styles.title}>
+      {state === 'sharing' ? 'You’re sharing live' : 'Share your location'}
+    </Text>
     <Text style={styles.body}>
       {school
         ? 'This is a school class. Only the teacher sees where you are, and only while the app is open. Under 18, a parent must agree first.'
@@ -365,7 +367,7 @@ export function LocationScreen({
     </Pressable> : <Pressable
       accessibilityRole="button"
       disabled={busy}
-      style={[styles.button, busy && styles.dim]}
+      style={[styles.button, styles.stop, busy && styles.dim]}
       onPress={() => void stop()}
     >
       <Text style={styles.buttonText}>{busy ? 'Please wait…' : 'Stop sharing'}</Text>
@@ -377,22 +379,23 @@ const styles = StyleSheet.create({
   card: {
     backgroundColor: 'white',
     borderWidth: 1,
-    borderColor: '#D8C7AD',
-    borderRadius: 18,
+    borderColor: '#e2e3ea',
+    borderRadius: 28,
     padding: 22,
     gap: 16,
   },
-  title: { fontSize: 24, fontWeight: '700', color: '#181818' },
-  body: { color: '#756F66', lineHeight: 22, flexShrink: 1 },
+  title: { fontSize: 24, fontWeight: '700', color: '#17192f' },
+  body: { color: '#5a5e72', lineHeight: 22, flexShrink: 1 },
   label: { fontWeight: '600' },
   row: { flexDirection: 'row', alignItems: 'center', gap: 14 },
-  choice: { padding: 12, borderWidth: 1, borderColor: '#D8C7AD', borderRadius: 10 },
+  choice: { padding: 12, paddingHorizontal: 18, borderWidth: 1, borderColor: '#8b8fa3', borderRadius: 22 },
   pinList: { maxHeight: 180 },
-  pinChoice: { padding: 12, borderWidth: 1, borderColor: '#D8C7AD', borderRadius: 10, marginTop: 8 },
-  selected: { backgroundColor: '#EAE0D2', borderColor: '#181818' },
-  button: { backgroundColor: '#181818', borderRadius: 12, padding: 16, alignItems: 'center' },
+  pinChoice: { padding: 12, borderWidth: 1, borderColor: '#ffcc2f', borderRadius: 10, marginTop: 8 },
+  selected: { backgroundColor: '#ffcc2f', borderColor: '#ffcc2f' },
+  button: { backgroundColor: '#17192f', borderRadius: 26, padding: 16, alignItems: 'center' },
+  stop: { backgroundColor: '#c62f26' },
   buttonText: { color: 'white', fontWeight: '600' },
-  link: { color: '#181818', fontWeight: '600', paddingTop: 8 },
+  link: { color: '#17192f', fontWeight: '600', paddingTop: 8 },
   dim: { opacity: 0.5 },
   error: { color: '#9E352D' },
 });

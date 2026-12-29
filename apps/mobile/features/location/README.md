@@ -160,7 +160,7 @@ PR #97; this does not establish native or device acceptance. Mobile testing and
 DevOps handoff remain deferred by Mohan, and the tracker must not mark native
 acceptance Done.
 
-Read the [learning lesson](../../../../learning/mobile/02-android-location-sharing.md)
+Read the learning lesson
 for code-by-code explanations and before/after flow.
 
-[CU-117 lifecycle lesson](../../../../learning/mobile/06-location-lifecycle.md)
+CU-117 lifecycle lesson

@@ -11,7 +11,7 @@ import {
 } from '../../../../packages/notifications/inbox';
 
 /** Notification inbox with all/unread/read filters, plus delivery preferences beside it. */
-export function Inbox() {
+export function Inbox({ changed }: { changed?: () => void }) {
   const navigate = useContext(WorkspaceNavigation);
   const [filter, setFilter] = useState<InboxFilter>('all');
   const [items, update] = useState<InboxItem[]>();
@@ -28,6 +28,7 @@ export function Inbox() {
       if (id) {
         await api('/notifications/' + encodeURIComponent(id) + '/read', 'PUT');
         update(items?.map(item => item.id === id ? { ...item, read: true } : item));
+        changed?.();
       } else {
         const page = await api<{ items: InboxItem[]; nextCursor?: string }>(
           '/notifications' + (after ? '?cursor=' + encodeURIComponent(after) : ''),
@@ -35,6 +36,7 @@ export function Inbox() {
 
         update(mergeInbox(after ? items ?? [] : [], page.items));
         next(page.nextCursor);
+        changed?.();
       }
     } catch (error) {
       report(feedback(error));

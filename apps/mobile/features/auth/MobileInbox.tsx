@@ -78,9 +78,9 @@ export function MobileInbox({ controller, baseUrl, close, openSettings, openPoll
       accessibilityState={{ disabled: busy, selected }}
       disabled={busy}
       onPress={press}
-      style={{ padding: 14, backgroundColor: selected ? '#51402b' : '#181818', borderRadius: 14 }}
+      style={{ padding: 14, backgroundColor: selected ? '#51402b' : '#17192f', borderRadius: 14 }}
     >
-      <Text style={{ color: '#fffaf2', fontWeight: '600' }}>
+      <Text style={{ color: '#f7f8fb', fontWeight: '600' }}>
         {label}
         {selected ? ' (selected)' : ''}
       </Text>
@@ -118,7 +118,7 @@ export function MobileInbox({ controller, baseUrl, close, openSettings, openPoll
     {rows && visible.length === 0 && <Text>
       {rows.length === 0 ? 'No notifications yet.' : `No ${filter} notifications on loaded pages.`}
     </Text>}
-    {visible.map(item => <View key={item.id} style={{ backgroundColor: '#fffaf2', padding: 16, borderRadius: 18, gap: 10 }}>
+    {visible.map(item => <View key={item.id} style={{ backgroundColor: '#f7f8fb', padding: 16, borderRadius: 18, gap: 10 }}>
       <Text>{item.read ? 'Read' : 'Unread'}</Text>
       <Text style={{ fontSize: 18, fontWeight: '600' }}>{item.title}</Text>
       <Text>{new Date(item.createdAt).toLocaleString()}</Text>

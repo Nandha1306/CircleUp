@@ -1,3 +1,4 @@
+import type { ChatProps } from '../chat-ui/useChat';
 import type { EventProps } from '../events-ui/screen';
 import { Roster } from './RosterForm';
 import { JoinApprovals } from './JoinApprovals';
@@ -29,8 +30,33 @@ type Group = {
 
 type Member = NamedMember;
 
+/** The finished pieces of the circle screen, for a platform that arranges them its own way. */
+export type CircleParts = {
+  session?: MemberSessionAccess;
+  groups: Group[];
+  active?: Group;
+  /** Members of the open circle, already with the name to show. */
+  people: { userId: string; name: string; role: string; self: boolean }[];
+  busy: boolean;
+  loaded: boolean;
+  open(groupId: string): void;
+  status: React.ReactNode;
+  invitations: React.ReactNode;
+  create: React.ReactNode;
+  join: React.ReactNode;
+  chat: React.ReactNode;
+  events: React.ReactNode;
+  polls: React.ReactNode;
+  calls: React.ReactNode;
+  money: React.ReactNode;
+  map: React.ReactNode;
+  members: React.ReactNode;
+};
+
 /** What each platform passes in: its own controls plus the optional feature panels. */
 type Controls = {
+  /** Arranges the circle screen; without it everything is stacked on one page. */
+  Layout?: ComponentType<CircleParts>;
   MapView: ComponentType<MapProps>;
   GroupCard?: ComponentType<{
     name: string;
@@ -59,6 +85,7 @@ type Controls = {
   locationBridge?: LocationBridgeFactory;
   arrivalAlerts?: boolean;
   feed?: { origin: string; socketUrl: string; platform: 'web' | 'mobile' };
+  Chat?: ComponentType<ChatProps>;
   Events?: ComponentType<EventProps>;
   Polls?: ComponentType<EventProps & {
     initialPollId?: string;
@@ -110,6 +137,7 @@ export function Groups({
   arrivalAlerts,
   feed,
   Calls,
+  Chat,
   Events,
   Polls,
   Expenses,
@@ -118,6 +146,7 @@ export function Groups({
   openUrl,
   reportOrigin,
   circlesChanged,
+  Layout,
 }: Controls) {
   const [account, switchTo] = useState(1);
 
@@ -141,6 +170,7 @@ export function Groups({
         arrivalAlerts,
         feed,
         Calls,
+        Chat,
         Events,
         Polls,
         Expenses,
@@ -149,6 +179,7 @@ export function Groups({
         openUrl,
         reportOrigin,
         circlesChanged,
+        Layout,
       }}
     />;
   }
@@ -184,6 +215,7 @@ function Panel({
   arrivalAlerts,
   feed,
   Calls,
+  Chat,
   Events,
   Polls,
   Expenses,
@@ -192,6 +224,7 @@ function Panel({
   openUrl,
   reportOrigin,
   circlesChanged,
+  Layout,
 }: Controls & { account: number }) {
   const snapshots = useRef(new ConditionalSnapshots());
   const [groups, setGroups] = useState<Group[]>([]);
@@ -217,6 +250,7 @@ function Panel({
   const [connection, setConnection] = useState('');
   const [updates, setUpdates] = useState(0);
   const [refreshes, setRefreshes] = useState(0);
+  const [chats, setChats] = useState(0);
 
   /** Call the Groups API as this user, turning error statuses into readable messages. */
   async function api(path = '', method = 'GET', body?: object, invite?: string, signal?: AbortSignal) {
@@ -354,6 +388,9 @@ function Panel({
         setLiveSnapshot(data.locations);
         setUpdates(count => count + 1);
       },
+      chat: () => {
+        if (alive) setChats(count => count + 1);
+      },
       clear: () => {
         if (!alive) return;
         setMembers([]);
@@ -477,10 +514,14 @@ function Panel({
     }
   }
 
-  return (
+  const statusPart = (
     <>
       <Line text={busy ? 'Working…' : message || 'My groups'} />
       {session && connection && <Line text={connection} />}
+    </>
+  );
+  const invitationPart = (
+    <>
       {refreshes > 0 && (
         <MyInvites
           Button={Button}
@@ -500,6 +541,10 @@ function Panel({
           decide={(approvalId, decision) => api('/join-approvals/' + approvalId, 'POST', { decision })}
         />
       )}
+    </>
+  );
+  const listPart = (
+    <>
       {groups.map((group) =>
         GroupCard ? (
           <GroupCard
@@ -516,9 +561,30 @@ function Panel({
           </React.Fragment>
         ),
       )}
+    </>
+  );
+  const chatPart = (
+    <>
+      {Chat && session && active?.status === 'active' && (
+        <Chat
+          key={'chat/' + active.id}
+          groupId={active.id}
+          groupName={active.name}
+          members={members}
+          session={session}
+          origin={origin}
+          // Blocking someone reloads the circle, and must also hide their messages.
+          version={updates + refreshes + chats}
+        />
+      )}
+    </>
+  );
+  const eventPart = (
+    <>
       {Events && session && active?.status === 'active' && (
         <Events
           key={'events/' + active.id}
+          members={members}
           groupId={active.id}
           groupName={active.name}
           session={session}
@@ -526,6 +592,10 @@ function Panel({
           version={updates}
         />
       )}
+    </>
+  );
+  const pollPart = (
+    <>
       {Polls && session && active && (active.status === 'active' || openPoll?.groupId === active.id) && (
         <Polls
           key={'polls/' + active.id}
@@ -539,6 +609,10 @@ function Panel({
           readOnly={active.status !== 'active'}
         />
       )}
+    </>
+  );
+  const createPart = (
+    <>
       <Field label="Group name" value={name} change={setName} />
       {action('Create group', async () => {
         const g = await api('', 'POST', { name });
@@ -553,8 +627,10 @@ function Panel({
         create={(name, roster) => api('/roster', 'POST', { name, roster })}
         selected={groupId => refresh(groupId)}
       />
-      {active && (
-        <>
+    </>
+  );
+  const callPart = active && (
+    <>
           {/* Keyed by group, so switching circles closes the old call's media. */}
           {Calls && session && active.status === 'active' && (
             <Calls
@@ -566,6 +642,10 @@ function Panel({
               origin={origin}
             />
           )}
+    </>
+  );
+  const moneyPart = active && (
+    <>
           {Expenses && session && active.status === 'active' && (
             <Expenses
               key={'expenses/' + id}
@@ -576,6 +656,10 @@ function Panel({
               {...{ origin, Button, Field, Line }}
             />
           )}
+    </>
+  );
+  const mapPart = active && (
+    <>
           {active.status === 'active' && (
             <Location
               key={'location/' + id}
@@ -585,6 +669,10 @@ function Panel({
               liveSnapshot={liveSnapshot}
             />
           )}
+    </>
+  );
+  const memberPart = active && (
+    <>
           <Line text={active.name + ' · Members'} />
           {members.map((m) => {
             const person = memberName(members, m.userId);
@@ -727,8 +815,10 @@ function Panel({
               await refresh('');
             })
           )}
-        </>
-      )}
+    </>
+  );
+  const joinPart = (
+    <>
       <Field label="Invitation link or token" value={token} change={setToken} />
       {token && circleLink && (
         <>
@@ -748,7 +838,52 @@ function Panel({
           {action('Decline', respond('decline'))}
         </>
       )}
-      {action('Refresh', () => refresh())}
+    </>
+  );
+  const refreshPart = action('Refresh', () => refresh());
+
+  if (Layout) {
+    return <Layout session={session}
+      groups={groups}
+      active={active}
+      people={members.map(member => ({
+        userId: member.userId,
+        name: memberName(members, member.userId),
+        role: member.role,
+        self: session?.identity?.userId === member.userId,
+      }))}
+      busy={busy}
+      loaded={refreshes > 0}
+      open={groupId => void run(() => refresh(groupId))}
+      status={<>{statusPart}{refreshPart}</>}
+      invitations={invitationPart}
+      create={createPart}
+      join={joinPart}
+      chat={chatPart}
+      events={eventPart}
+      polls={pollPart}
+      calls={callPart}
+      money={moneyPart}
+      map={mapPart}
+      members={memberPart}
+    />;
+  }
+
+  return (
+    <>
+      {statusPart}
+      {invitationPart}
+      {listPart}
+      {chatPart}
+      {eventPart}
+      {pollPart}
+      {createPart}
+      {callPart}
+      {moneyPart}
+      {mapPart}
+      {memberPart}
+      {joinPart}
+      {refreshPart}
     </>
   );
 }

@@ -225,8 +225,7 @@ export function Album({
   const alive = useRef(true);
   const [preview, setPreview] = useState<{ id: string; url: string; caption: string }>();
 
-  const previewUrl = useRef<string | undefined>(undefined),
-    dialog = useRef<HTMLDialogElement>(null);
+  const previewUrl = useRef<string | undefined>(undefined);
 
   /** Close the preview and free the memory its image used. */
   function closePreview() {
@@ -234,10 +233,6 @@ export function Album({
     previewUrl.current = undefined;
     setPreview(undefined);
   }
-
-  useEffect(() => {
-    if (preview) dialog.current?.showModal();
-  }, [preview]);
 
   useEffect(() => {
     if (album.error) {
@@ -334,6 +329,15 @@ export function Album({
       if (!signal.aborted) setDownloading(undefined);
     }
   }
+
+  const newest = album.items.find(photo => photo.status === 'ready');
+
+  // Fill the large viewer with the newest photo until the member picks another.
+  useEffect(() => {
+    if (newest && !preview && !album.error && document.visibilityState === 'visible') {
+      void viewPhoto(newest);
+    }
+  }, [newest?.id, preview?.id, album.error]);
 
   return (
     <section aria-label="Shared album">
@@ -672,25 +676,12 @@ export function Album({
           </article>
         ))}
       </div>
-      {preview && (
-        <dialog ref={dialog} aria-label="Photo preview" onClose={closePreview}>
-          <button className="secondary" onClick={() => dialog.current?.close()}>
-            Close preview
-          </button>
-          <img
-            src={preview.url}
-            alt={preview.caption}
-            style={{
-              display: 'block',
-              maxWidth: '80vw',
-              maxHeight: '75vh',
-              objectFit: 'contain',
-              marginTop: 16,
-            }}
-          />
-          <p>{preview.caption}</p>
-        </dialog>
-      )}
+      <figure className="photo-viewer">
+        {preview ? <>
+          <img src={preview.url} alt={preview.caption} />
+          <figcaption>{preview.caption}</figcaption>
+        </> : <p>Choose a photo to see it here.</p>}
+      </figure>
       {album.next && (
         <button
           className="secondary"

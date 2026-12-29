@@ -6,6 +6,7 @@ import { ScrollView, Text, TextInput, Button } from 'react-native';
 import { Groups } from '../../packages/groups-ui/Groups';
 import { memberControls as controls } from './MemberControls';
 import { MemberSignIn } from '../../packages/member-ui/SignIn';
+import { GroupChat } from './features/GroupChat';
 import { GroupExpenses } from './features/shell/GroupExpenses';
 import { MemberParentLinks } from './features/shell/MemberParentLinks';
 import { ExportMyData } from './features/shell/ExportMyData';
@@ -109,6 +110,7 @@ export default function RealtimeMemberApp() {
               {...controls}
               MapView={Park}
               session={session}
+              Chat={GroupChat}
               Expenses={RealtimeExpenses}
               Polls={RealtimePolls}
               openUrl={openUrl}

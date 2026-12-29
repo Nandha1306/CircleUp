@@ -18,6 +18,8 @@ type Props = {
   retainGroups?: boolean;
   initial?: string;
   labels?: Record<string, string>;
+  /** Unread counts shown beside a menu label. */
+  unread?: Record<string, number>;
   /** Menu pages that show the same screen as another, e.g. `{ Location: 'Groups' }`. */
   sameAs?: Record<string, string>;
 };
@@ -25,7 +27,7 @@ type Props = {
 // Retain form drafts across tabs, but unmount member Groups, Albums, Family and Classes
 // when leaving, so polling and protected requests stop and each visit loads fresh data.
 // The admin Dashboard also unmounts, even with retainGroups: old totals must not stay on screen.
-export function Workspace({ pages, actions, retainGroups, initial, labels, sameAs }: Props) {
+export function Workspace({ pages, actions, retainGroups, initial, labels, unread, sameAs }: Props) {
   const names = Object.keys(pages);
   const [active, select] = useState(initial && names.includes(initial) ? initial : names[0]);
   const [pollTarget, setPollTarget] = useState<PollNavigationTarget>();
@@ -67,9 +69,14 @@ export function Workspace({ pages, actions, retainGroups, initial, labels, sameA
         key={name}
         type="button"
         aria-pressed={name === active}
+        aria-describedby={unread?.[name] ? 'unread-' + name : undefined}
         onClick={() => { select(name); setPollTarget(undefined); }}
       >
         {labels?.[name] ?? name}
+        {/* Read out as the button's description, so its name stays the same. */}
+        {unread?.[name] ? <span id={'unread-' + name} aria-hidden="true" className="workspace-unread">
+          {unread[name]} unread
+        </span> : null}
       </button>)}
       {actions}
     </nav>

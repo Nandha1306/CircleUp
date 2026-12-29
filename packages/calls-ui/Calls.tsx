@@ -157,7 +157,7 @@ function CallPanel({
       {phase === 'connecting' && (
         <>
           <p>Connecting…</p>
-          <button type="button" onClick={() => void controller.leave()}>
+          <button type="button" className="call-leave" onClick={() => void controller.leave()}>
             Cancel
           </button>
         </>
@@ -276,7 +276,7 @@ function CallPanel({
                 {state.cameraOn ? 'Turn camera off' : 'Turn camera on'}
               </button>
             )}
-            <button type="button" onClick={() => void controller.leave()}>
+            <button type="button" className="call-leave" onClick={() => void controller.leave()}>
               {direct ? 'Hang up' : 'Leave call'}
             </button>
             {!direct && (

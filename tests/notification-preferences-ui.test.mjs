@@ -42,6 +42,7 @@ vi.mock('react', reactMock);
 vi.mock('../apps/mobile/node_modules/react', reactMock);
 vi.mock('../apps/mobile/node_modules/react-native', () => ({
   Button: 'NativeButton',
+  Pressable: 'Pressable',
   Switch: 'Switch',
   Text: 'Text',
   TextInput: 'TextInput',
@@ -232,7 +233,7 @@ describe('web notification settings inside the workspace', () => {
   /** Press a menu button, let the screen react, and wait for its answers. */
   async function go(view, page) {
     view.all().find(item =>
-      item.type === 'button' && 'aria-pressed' in item.props && item.props.children === page).props.onClick();
+      item.type === 'button' && 'aria-pressed' in item.props && item.props.children[0] === page).props.onClick();
     view.all();
     await settle();
   }
@@ -359,8 +360,10 @@ describe('phone notification settings', () => {
     MobilePreferences({ controller, baseUrl: 'https://gateway.example/v1', close, saving }));
   const toggle = (view, label) => view.all().find(item =>
     item.type === 'Switch' && item.props.accessibilityLabel === label).props;
-  const press = (view, title) => view.all().find(item =>
-    item.type === 'NativeButton' && item.props.title === title)?.props.onPress;
+  /** A phone button is a Pressable whose label is the text inside it. */
+  const button = (view, title) => view.all().find(item =>
+    item.type === 'Pressable' && item.props.children?.props?.children === title)?.props;
+  const press = (view, title) => button(view, title)?.onPress;
 
   beforeEach(() => { controller.sessionEpoch = 1; });
 
@@ -389,8 +392,7 @@ describe('phone notification settings', () => {
 
   it('waits for a save before it can be left', async () => {
     const view = await open();
-    const back = () => view.all().find(item =>
-      item.type === 'NativeButton' && item.props.title === 'Back to notifications').props.disabled;
+    const back = () => button(view, 'Back to notifications').disabled;
     expect([back(), saving.current]).toEqual([false, false]);
 
     press(view, 'Save settings')();

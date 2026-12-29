@@ -9,7 +9,7 @@ type Group = { id: string; name: string; ownerId: string };
 type GroupPage = { items: Group[]; nextCursor?: string };
 
 /** Member page for choosing one of your groups and opening its album. */
-export function MemberAlbums() {
+export function MemberAlbums({ groupId }: { groupId?: string } = {}) {
   const client = useMemo(() => {
     const origin = window.location.origin;
 
@@ -38,7 +38,9 @@ export function MemberAlbums() {
   }, []);
 
   const [groups, setGroups] = useState<Group[]>([]);
-  const [selected, select] = useState('');
+  const [picked, select] = useState('');
+  // Inside a circle the album is already chosen.
+  const selected = groupId ?? picked;
   const [next, setNext] = useState<string>();
   const [busy, setBusy] = useState(false);
   const [error, report] = useState('');
@@ -83,7 +85,7 @@ export function MemberAlbums() {
   }
 
   return <div className="media-albums">
-    <label>
+    {!groupId && <label>
       Choose group
       <select value={selected} onChange={event => select(event.target.value)}>
         <option value="">Select a group</option>
@@ -91,8 +93,8 @@ export function MemberAlbums() {
           {group.name}
         </option>)}
       </select>
-    </label>
-    {next && <button disabled={busy} onClick={() => void more()}>
+    </label>}
+    {!groupId && next && <button disabled={busy} onClick={() => void more()}>
       More groups
     </button>}
     {error && <p role="alert">{error}</p>}

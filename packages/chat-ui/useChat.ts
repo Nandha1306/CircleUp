@@ -1,0 +1,191 @@
+import { useEffect, useMemo, useRef, useState } from 'react';
+import { memberName, type NamedMember } from '../member-ui/names';
+import type { MemberSessionAccess } from '../member-ui/session';
+import { createChatApi, type ChatMessage, type ChatPage } from './api';
+
+/** What the web and mobile chat screens receive from the circle page. */
+export type ChatProps = {
+  origin: string;
+  groupId: string;
+  groupName: string;
+  session: MemberSessionAccess;
+  members: NamedMember[];
+  /** A new number makes the chat read its newest page again. */
+  version: number;
+};
+
+export const maxMessageLength = 2000;
+
+type Loaded = { items: ChatMessage[]; cursor?: string };
+
+/**
+ * Put a fresh newest page over what is on screen, oldest first.
+ * Older pages stay only when the new page still touches them; otherwise messages would be missing between.
+ */
+export function mergeNewest(previous: Loaded, page: ChatPage): Loaded {
+  const newest = [...page.items].reverse();
+  const join = newest.length ? previous.items.findIndex(item => item.id === newest[0].id) : -1;
+
+  // shortcut: a message someone else deleted in an older page stays until the chat is reopened;
+  // re-read the older pages here too if members complain.
+  return join > 0
+    ? { items: [...previous.items.slice(0, join), ...newest], cursor: previous.cursor }
+    : { items: newest, cursor: page.nextCursor };
+}
+
+/** A sentence for each refusal a member can meet. */
+export function chatProblem(status?: number): string {
+  if (status === 401) return 'Your session has expired. Sign in again.';
+  if (status === 403) return 'Only the sender or the circle owner can delete this message.';
+  if (status === 404) return 'You no longer have access to this chat.';
+  if (status === 429) return 'You are sending messages too quickly. Wait a moment and try again.';
+
+  return 'Could not reach the chat. Check your connection and try again.';
+}
+
+/** Chat of one circle: messages, older pages, the draft, sending and deleting. */
+export function useChat({ origin, groupId, session, members, version }: ChatProps, makeKey: () => string) {
+  const api = useMemo(() => createChatApi({ origin, groupId, session }), [origin, groupId, session]);
+  const [loaded, setLoaded] = useState<Loaded>();
+  const [draft, setDraft] = useState('');
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState('');
+  const [denied, setDenied] = useState(false);
+  const [confirming, setConfirming] = useState<string>();
+  const [attempt, setAttempt] = useState(0);
+  const closed = useRef(new AbortController());
+  const acting = useRef(false);
+  // The key stays with its text until the send succeeds, so a retry cannot post it twice.
+  const unsent = useRef<{ text: string; key: string } | undefined>(undefined);
+
+  /** Show a failure; losing access also takes the messages off the screen. */
+  function failed(reason: unknown) {
+    const { status } = (reason ?? {}) as { status?: number };
+
+    if (status === 401 || status === 404) {
+      setDenied(true);
+      setLoaded(undefined);
+      setDraft('');
+    }
+
+    setError(chatProblem(status));
+  }
+
+  useEffect(() => {
+    closed.current = new AbortController();
+    return () => closed.current.abort();
+  }, [api]);
+
+  // Read the newest page now and after every change; a newer change replaces an unfinished read.
+  useEffect(() => {
+    if (denied) return;
+    const reading = new AbortController();
+
+    void api.list(reading.signal).then(
+      page => {
+        if (reading.signal.aborted) return;
+        setLoaded(previous => mergeNewest(previous ?? { items: [] }, page));
+        setError('');
+      },
+      reason => {
+        if (!reading.signal.aborted) failed(reason);
+      },
+    );
+
+    return () => reading.abort();
+  }, [api, version, attempt, denied]);
+
+  /** Run one action at a time; two quick taps count once. */
+  async function run(work: (signal: AbortSignal) => Promise<void>) {
+    if (acting.current || denied) return;
+    const { signal } = closed.current;
+
+    acting.current = true;
+    setBusy(true);
+    setError('');
+
+    try {
+      await work(signal);
+    } catch (reason) {
+      if (!signal.aborted) failed(reason);
+    } finally {
+      acting.current = false;
+      if (!signal.aborted) setBusy(false);
+    }
+  }
+
+  /** Send the draft; it stays in the box when sending fails. */
+  function send() {
+    const text = draft.trim();
+    if (!text) return;
+
+    return run(async signal => {
+      if (unsent.current?.text !== text) unsent.current = { text, key: makeKey() };
+      const saved = await api.send(text, unsent.current.key, signal);
+
+      unsent.current = undefined;
+      if (signal.aborted) return;
+      // Keep anything typed while the message was on its way.
+      setDraft(current => current.trim() === text ? '' : current);
+      setLoaded(previous => previous?.items.some(item => item.id === saved.id)
+        ? previous
+        : { ...previous, items: [...previous?.items ?? [], saved] });
+    });
+  }
+
+  /** Delete the message that was just confirmed. */
+  function remove(id: string) {
+    setConfirming(undefined);
+
+    return run(async signal => {
+      await api.remove(id, signal);
+      if (signal.aborted) return;
+      setLoaded(previous => previous && { ...previous, items: previous.items.filter(item => item.id !== id) });
+    });
+  }
+
+  /** Put the page before the oldest loaded message on top. */
+  function older() {
+    const cursor = loaded?.cursor;
+    if (!cursor) return;
+
+    return run(async signal => {
+      const page = await api.list(signal, cursor);
+      if (signal.aborted) return;
+
+      setLoaded(previous => {
+        // A refresh replaced the pages meanwhile, so this older page no longer fits on top.
+        if (previous?.cursor !== cursor) return previous;
+        return { items: [...page.items].reverse().concat(previous.items), cursor: page.nextCursor };
+      });
+    });
+  }
+
+  const me = session.identity?.userId;
+  const owner = members.some(member => member.userId === me && member.role === 'owner');
+
+  return {
+    messages: loaded?.items.map(message => ({
+      ...message,
+      mine: message.senderId === me,
+      author: message.senderId === me ? 'You' : memberName(members, message.senderId),
+      time: new Date(message.createdAt).toLocaleString(undefined, { dateStyle: 'medium', timeStyle: 'short' }),
+      canDelete: message.senderId === me || owner,
+    })),
+    hasOlder: Boolean(loaded?.cursor),
+    draft,
+    setDraft,
+    busy,
+    error,
+    denied,
+    confirming,
+    setConfirming,
+    send,
+    remove,
+    older,
+    retry: () => {
+      setError('');
+      setAttempt(value => value + 1);
+    },
+  };
+}
