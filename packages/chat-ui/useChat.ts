@@ -51,7 +51,9 @@ export function useChat({ origin, groupId, session, members, version }: ChatProp
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
   const [denied, setDenied] = useState(false);
-  const [confirming, setConfirming] = useState<string>();
+  const [confirming, confirm] = useState<string>();
+  const [removeFailed, setRemoveFailed] = useState(false);
+  const [removed, setRemoved] = useState(false);
   const [attempt, setAttempt] = useState(0);
   const closed = useRef(new AbortController());
   const acting = useRef(false);
@@ -66,7 +68,10 @@ export function useChat({ origin, groupId, session, members, version }: ChatProp
       setDenied(true);
       setLoaded(undefined);
       setDraft('');
+      confirm(undefined);
     }
+    // 404 means the reader left or was removed; 401 is only an expired session.
+    if (status === 404) setRemoved(true);
 
     setError(chatProblem(status));
   }
@@ -133,13 +138,31 @@ export function useChat({ origin, groupId, session, members, version }: ChatProp
     });
   }
 
-  /** Delete the message that was just confirmed. */
-  function remove(id: string) {
-    setConfirming(undefined);
+  /** Open or close the delete question; a running delete keeps it open. */
+  function setConfirming(id?: string) {
+    if (acting.current) return;
+    setRemoveFailed(false);
+    confirm(id);
+  }
 
+  /** Delete the confirmed message. The question stays open until it worked, so it can be retried. */
+  function remove(id: string) {
     return run(async signal => {
-      await api.remove(id, signal);
+      setRemoveFailed(false);
+
+      try {
+        await api.remove(id, signal);
+      } catch (reason) {
+        const { status } = (reason ?? {}) as { status?: number };
+        if (signal.aborted) return;
+        // Refusals close the question; anything else is worth another try.
+        if (status !== 401 && status !== 403 && status !== 404) return setRemoveFailed(true);
+        confirm(undefined);
+        throw reason;
+      }
+
       if (signal.aborted) return;
+      confirm(undefined);
       setLoaded(previous => previous && { ...previous, items: previous.items.filter(item => item.id !== id) });
     });
   }
@@ -178,6 +201,8 @@ export function useChat({ origin, groupId, session, members, version }: ChatProp
     busy,
     error,
     denied,
+    removed,
+    removeFailed,
     confirming,
     setConfirming,
     send,

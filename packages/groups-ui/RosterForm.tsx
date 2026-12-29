@@ -12,12 +12,27 @@ type Created = {
 /** Controls and actions the roster form needs from the circles screen. */
 type Props = {
   Button: ComponentType<{ label: string; press: () => void; disabled: boolean }>;
-  Field: ComponentType<{ label: string; value: string; change: (value: string) => void }>;
+  Field: ComponentType<{
+    label: string;
+    value: string;
+    change: (value: string) => void;
+    multiline?: boolean;
+  }>;
   Line: ComponentType<{ text: string }>;
   webOrigin?: string;
   create: (name: string, roster: string) => Promise<Created>;
   selected: (id: string) => Promise<void>;
 };
+
+/** Count the addresses that are ready while the teacher is still typing. */
+export function readyNote(text: string): string {
+  try {
+    const count = rosterEmails(text).length;
+    return count + (count === 1 ? ' student ready' : ' students ready');
+  } catch {
+    return '';
+  }
+}
 
 /** Preview explicit recipients before issuing recipient-bound invitations. */
 export function Roster({ Button, Field, Line, webOrigin, create, selected }: Props) {
@@ -76,6 +91,7 @@ export function Roster({ Button, Field, Line, webOrigin, create, selected }: Pro
           <Field label="Roster title" value={name} change={setName} />
           <Field
             label="Roster emails (comma separated)"
+            multiline
             value={text}
             change={value => {
               setText(value);
@@ -83,6 +99,7 @@ export function Roster({ Button, Field, Line, webOrigin, create, selected }: Pro
               setMessage('');
             }}
           />
+          <Line text={readyNote(text) || 'Paste a list of emails, one on each line.'} />
           <Button
             label="Preview roster"
             disabled={busy}

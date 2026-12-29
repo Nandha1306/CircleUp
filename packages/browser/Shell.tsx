@@ -1,6 +1,7 @@
 import { useEffect, useState, type FormEvent } from 'react';
 import { api, feedback, clearSession, setSession, onSessionEnd } from './api';
 import { Workspace, type Pages } from './Workspace';
+import { useResend } from '../member-ui/resend';
 
 type Session = {
   expiresIn?: number;
@@ -27,6 +28,7 @@ export function Shell({
   const [email, setEmail] = useState('');
   const [busy, setBusy] = useState(false);
   const [message, report] = useState('');
+  const resend = useResend();
 
   useEffect(
     () =>
@@ -68,6 +70,7 @@ export function Shell({
       if (step === 'email') {
         await api('/auth/otp/request', 'POST', { email });
         setStep('code');
+        resend.start();
       } else if (step === 'mfa') {
         const result = await api<Session>('/auth/admin/session', 'POST', { code });
         enter({ ...result, tokenType: 'Bearer' });
@@ -75,7 +78,7 @@ export function Shell({
         const result = await api<Session>('/auth/otp/verify', 'POST', {
           email,
           code,
-          ...(signup && { profile }),
+          ...(signup && { profile: { ...profile, consentVersion: 'v1' } }),
         });
 
         if (!admin) return enter(result);
@@ -175,8 +178,7 @@ export function Shell({
             <input required name="region" pattern="[A-Z]{2}" />
           </label>
           <label>
-            Consent version accepted
-            <input required name="consentVersion" maxLength={40} />
+            <input required type="checkbox" /> I accept the terms and privacy policy
           </label>
         </>}
         <button
@@ -187,8 +189,21 @@ export function Shell({
             report('');
           }}
         >
-          Start over
+          Use a different email
         </button>
+        {step === 'code' && <button
+          disabled={busy || resend.seconds > 0}
+          type="button"
+          onClick={() =>
+            void run(async () => {
+              await api('/auth/otp/request', 'POST', { email });
+              resend.start();
+              report('Code sent again.');
+            })
+          }
+        >
+          {resend.seconds ? `New code in ${resend.seconds} s` : 'Resend code'}
+        </button>}
       </>}
       <button disabled={busy}>{step === 'email' ? 'Request email code' : 'Verify'}</button>
     </form>}

@@ -35,6 +35,11 @@ export function deletionNotice(eraseAt: string): string {
   return `You were signed out because your account will be deleted on ${new Date(eraseAt).toLocaleDateString()}. Sign in before then to keep it.`;
 }
 
+/** Whole days left before erasure, never below zero. */
+export function daysLeft(eraseAt: string, now = Date.now()): number {
+  return Math.max(0, Math.ceil((Date.parse(eraseAt) - now) / 86_400_000));
+}
+
 /** Show a known message instead of raw server text. */
 function safeError(error: unknown): string {
   const code = error && typeof error === 'object' && 'code' in error ? String(error.code) : '';
@@ -165,6 +170,7 @@ export function DeleteAccount({
   const [status, setStatus] = useState<DeletionStatus>();
   const [confirming, setConfirming] = useState(false);
   const [code, setCode] = useState('');
+  const [understood, setUnderstood] = useState(false);
   const [busy, setBusy] = useState(false);
   const [message, setMessage] = useState('');
   const lifecycle = useRef(0);
@@ -212,6 +218,7 @@ export function DeleteAccount({
     setStatus(undefined);
     setConfirming(false);
     setCode('');
+    setUnderstood(false);
     void load();
 
     return () => {
@@ -268,6 +275,7 @@ export function DeleteAccount({
     controls = busy ? [] : [button('Check account deletion', () => void load())];
   } else if (status.scheduled) {
     controls = [
+      line(`${daysLeft(status.eraseAt)} days left.`),
       line(`Your account will be deleted on ${new Date(status.eraseAt).toLocaleDateString()}.`),
       button('Keep my account', keep),
     ];
@@ -277,13 +285,16 @@ export function DeleteAccount({
     controls = [
       line('You will be signed out everywhere.'),
       line('You have 7 days to change your mind by signing in. After that it cannot be undone.'),
+      line('Your messages, photos, poll votes and event replies are removed.'),
       line('Shared expenses and events you created stay, without your name.'),
       line('Download your data first if you want a copy.'),
+      button(understood ? 'You understand (press to undo)' : 'I understand', () => setUnderstood(!understood)),
       button('Send code to my email', sendCode),
       React.createElement(Field, { key: 'code', label: 'Deletion code', value: code, change: setCode }),
-      button('Delete my account in 7 days', schedule, busy || !/^\d{6}$/.test(code)),
-      button('Cancel', () => {
+      button('Delete my account in 7 days', schedule, busy || !understood || !/^\d{6}$/.test(code)),
+      button('Keep my account', () => {
         setConfirming(false);
+        setUnderstood(false);
         setCode('');
         setMessage('');
       }),
