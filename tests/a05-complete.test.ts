@@ -678,6 +678,8 @@ describe.skipIf(process.env.A05_FULL_TEST !== '1')(
           ).status,
         ).toBe(201);
 
+        // Pins are listed on the circle's Map tab.
+        await page.getByRole('tab', { name: 'Map', exact: true }).click();
         await page.getByText('Pin · Browser live pin', { exact: true }).waitFor();
         const before = tickets;
         const raw = new Redis(process.env.REALTIME_REPLAY_URL!);
@@ -723,7 +725,7 @@ describe.skipIf(process.env.A05_FULL_TEST !== '1')(
         }
 
         await page.getByRole('button', { name: 'Sign out', exact: true }).click();
-        await page.getByRole('button', { name: 'Verify and sign in' }).waitFor();
+        await page.getByRole('button', { name: 'Request code' }).waitFor();
         await context.close();
       },
     );

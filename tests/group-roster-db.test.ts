@@ -28,7 +28,8 @@ it.skipIf(!process.env.GROUPS_TEST_URL)('creates roster invitations atomically a
     expect(created.invitations).toHaveLength(2);
     const members = await db.query('SELECT role,user_id FROM memberships WHERE group_id=$1', [created.group.id]);
     expect(members.rows).toEqual([{ role: 'owner', user_id: owner.id }]);
-    expect((await db.query('SELECT id FROM group_event_outbox')).rowCount).toBe(1);
+    // The new circle, then one inbox notice for each invitation.
+    expect((await db.query('SELECT id FROM group_event_outbox')).rowCount).toBe(3);
     await expect(createRosterGroup('Duplicate', 'ANA@example.org,ana@example.org', owner, 'IN')).rejects.toMatchObject({ statusCode: 400 });
     await expect(createRosterGroup('Self', owner.email, owner, 'IN')).rejects.toMatchObject({ statusCode: 400 });
     // Admin edits now live here; leave the legacy table unchanged to reproduce the bug.
@@ -68,7 +69,7 @@ it.skipIf(!process.env.GROUPS_TEST_URL)('creates roster invitations atomically a
     expect((await db.query('SELECT id FROM groups')).rowCount).toBe(4);
     expect((await db.query('SELECT user_id FROM memberships')).rowCount).toBe(4);
     expect((await db.query('SELECT id FROM group_invites')).rowCount).toBe(6);
-    expect((await db.query('SELECT id FROM group_event_outbox')).rowCount).toBe(4);
+    expect((await db.query('SELECT id FROM group_event_outbox')).rowCount).toBe(10);
     await db.query('ALTER TABLE group_event_outbox DROP CONSTRAINT refuse_event');
     const { createService } = await import('../packages/server/index.js');
     const { register } = await import('../services/groups/src/routes.js');

@@ -91,7 +91,7 @@ describe.skipIf(!database || process.env.CU113_BROWSER_TEST !== '1')('CU-113 wit
       await parent.getByRole('button', { name: 'Confirm end parent link', exact: true }).click();
       await parent.getByText('No open parent requests or links.', { exact: true }).waitFor();
       await teen.getByRole('button', { name: 'Refresh parent links', exact: true }).click();
-      await teen.getByRole('button', { name: 'Verify and sign in', exact: true }).waitFor();
+      await teen.getByRole('button', { name: 'Request code', exact: true }).waitFor();
       await expect(fixture.sessions.authenticate(activated.accessToken)).rejects.toThrow();
       expect((await fixture.pool.query("SELECT action FROM identity.guardian_consents WHERE action='WITHDRAWN'")).rows).toHaveLength(1);
       // Shorten only this fixture's consumed OTP cooldown to test a new login on the same mounted owner.
