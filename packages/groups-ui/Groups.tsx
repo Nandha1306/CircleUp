@@ -252,6 +252,13 @@ function Panel({
   /** Name of a circle that was taken away while it was open. */
   const [removed, setRemoved] = useState('');
   const [blocking, setBlocking] = useState('');
+  const acting = useRef(false);
+  const [confirmation, setConfirmation] = useState<{
+    kind: 'remove' | 'transfer' | 'leave';
+    groupId: string;
+    userId?: string;
+    person?: string;
+  }>();
   const active = groups.find((g) => g.id === id);
 
   const owner = session?.identity
@@ -341,6 +348,9 @@ function Panel({
 
   /** Run one action with the busy indicator, showing its error message. */
   async function run(fn: () => Promise<void>) {
+    // React state updates after the handler returns; a ref also blocks same-frame taps.
+    if (acting.current) return;
+    acting.current = true;
     setBusy(true);
     say('');
 
@@ -349,6 +359,7 @@ function Panel({
     } catch (e) {
       say(e instanceof Error ? e.message : 'Could not reach Groups');
     } finally {
+      acting.current = false;
       setBusy(false);
     }
   }
@@ -485,6 +496,36 @@ function Panel({
   const action = (label: string, fn: () => Promise<void>) => (
     <Button disabled={busy} label={label} press={() => void run(fn)} />
   );
+
+  useEffect(() => { setConfirmation(undefined); }, [id]);
+
+  async function confirmMembership() {
+    const pending = confirmation;
+    if (!pending || pending.groupId !== id) return;
+    await run(async () => {
+      if (pending.kind === 'transfer') {
+        await api('/' + pending.groupId + '/owner', 'PUT', { newOwnerId: pending.userId });
+      } else {
+        const path = pending.kind === 'leave' ? '/membership' : '/members/' + pending.userId;
+        await api('/' + pending.groupId + path, 'DELETE');
+      }
+      setConfirmation(undefined);
+      await refresh(pending.kind === 'leave' ? '' : pending.groupId);
+    });
+  }
+
+  // Same cross-platform Line/Button pattern as CircleOwner's Delete circle prompt.
+  const membershipConfirmation = confirmation?.groupId === id && <>
+    <Line text={confirmation.kind === 'leave'
+      ? 'Leave this circle? You will lose access to its shared content.'
+      : confirmation.kind === 'transfer'
+        ? 'Transfer ownership to ' + confirmation.person + '? You will become a member.'
+        : 'Remove ' + confirmation.person + ' from this circle? They will lose access.'} />
+    <Button label={confirmation.kind === 'leave' ? 'Confirm leave circle'
+      : confirmation.kind === 'transfer' ? 'Confirm transfer ownership' : 'Confirm remove member'}
+      disabled={busy} press={() => void confirmMembership()} />
+    <Button label="Cancel membership action" disabled={busy} press={() => setConfirmation(undefined)} />
+  </>;
 
   // A circle link carries a "g_" mark; a personal invitation does not.
   const circleLink = token.split('#').pop()!.trim().startsWith('g_');
@@ -704,6 +745,7 @@ function Panel({
   const memberPart = active && (
     <>
           <Line text={active.name + ' · Members'} />
+          {membershipConfirmation}
           {members.map((m) => {
             const person = memberName(members, m.userId);
             const self = session?.identity?.userId === m.userId;
@@ -733,17 +775,10 @@ function Panel({
                 )}
                 {owner && m.role === 'member' && (
                   <>
-                    {action('Transfer ownership to ' + person, async () => {
-                      await api('/' + id + '/owner', 'PUT', {
-                        newOwnerId: m.userId,
-                      });
-
-                      await refresh();
-                    })}
-                    {action('Remove ' + person, async () => {
-                      await api('/' + id + '/members/' + m.userId, 'DELETE');
-                      await refresh();
-                    })}
+                    <Button label={'Transfer ownership to ' + person} disabled={busy}
+                      press={() => setConfirmation({ kind: 'transfer', groupId: id, userId: m.userId, person })} />
+                    <Button label={'Remove ' + person} disabled={busy}
+                      press={() => setConfirmation({ kind: 'remove', groupId: id, userId: m.userId, person })} />
                   </>
                 )}
               </React.Fragment>
@@ -856,10 +891,8 @@ function Panel({
                 ))}
             </>
           ) : (
-            action('Leave group', async () => {
-              await api('/' + id + '/membership', 'DELETE');
-              await refresh('');
-            })
+            <Button label="Leave group" disabled={busy}
+              press={() => setConfirmation({ kind: 'leave', groupId: id })} />
           )}
     </>
   );

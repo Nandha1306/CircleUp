@@ -1,0 +1,28 @@
+# F5 membership confirmations - 29 December 2026
+
+Implemented on `fix/pavi-membership-confirmation`, isolated worktree
+`.worktrees/pavi-membership-confirmation`, base
+`fac302861ccd4a8ac95c1b8730c7ba7722faa0bc`.
+
+`packages/groups-ui/Groups.tsx` reuses the inline Line/Button confirmation pattern
+from `CircleOwner`'s Delete circle. Remove, Transfer and Leave first display the
+specific consequence and target. Cancel changes local state only. Confirm sends
+the existing endpoint and payload, with an immediate `acting` ref protecting the
+existing `run` wrapper against same-frame duplicate taps. Busy disables controls;
+failure preserves the prompt and uses existing status feedback. Changing circles
+clears the pending action. No server authorization, API, event or migration changed.
+
+`tests/membership-confirmation.test.mjs`: **4/4 PASS**, exercising shared web and
+phone control configurations with synthetic accounts and mocked transport:
+cancellation/no mutation for all three actions; confirmed method/target/payload;
+same-frame repeated taps/one request; loading-disabled controls; failed leave,
+visible failure, then successful retry/return to circle list. These are component
+simulations, not live browser or physical Android acceptance.
+
+`pnpm lint`, `pnpm typecheck` (server and mobile), and `pnpm build` passed.
+The existing Vite large-chunk warning remains. No runtime, database, container,
+volume or APK was created or changed. Existing completed worktrees were preserved.
+
+N1 is still absent from release `c0b961d824e51806f43cf753bbdac114ca105fef`, so
+PR publication, hosted CI and independent review remain pending. Local ignored
+study notes: `learning/groups/03-membership-confirmation.md`; no force-add.
