@@ -6,5 +6,3 @@ localResources:
   specs:
     - ../docs v2/internal.proto
     - ../docs v2/openapi.json
-    - ../docs v2/archive/before-service-owned-policies/internal.proto
-    - ../docs v2/archive/before-service-owned-policies/openapi.json

@@ -180,8 +180,12 @@ export async function startLocalProviders(
       host: '127.0.0.1',
       port: 0,
       allowedClientFingerprint: certificate.groupsFingerprint,
-      // Expenses uses this same synthetic workload identity in the local fixture.
-      guardianClientFingerprints: [certificate.groupsFingerprint],
+      // Groups and Notifications use separate workload identities for parent lookups.
+      notificationProfileFingerprints: [certificate.notificationsFingerprint],
+      guardianClientFingerprints: [
+        certificate.groupsFingerprint,
+        certificate.notificationsFingerprint,
+      ],
       sessions,
       guardians,
       profiles: new PostgresDisplayNames(identityPool),
