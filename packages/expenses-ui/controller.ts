@@ -4,6 +4,7 @@ import {
   type Expense,
   type ExpenseApi,
   type ExpenseInput,
+  type ReceivedSettlementInput,
   type SettlementInput,
 } from './model';
 
@@ -336,9 +337,26 @@ export class ExpenseController {
     return this.write('settlement', input, (key, signal) => this.api.settle(input, key, signal));
   }
 
+  /** Record money received from a departed debtor. */
+  receive(input: ReceivedSettlementInput) {
+    return this.write('settlement-received', input, (key, signal) =>
+      this.api.received(input, key, signal));
+  }
+
+  /** Cancel one pending payment sent by this member. */
+  cancel(id: string) {
+    return this.write('cancel', { id }, (key, signal) => this.api.cancel(id, key, signal));
+  }
+
+  /** Reject one pending payment addressed to this member. */
+  reject(id: string) {
+    return this.write('reject', { id }, (key, signal) => this.api.reject(id, key, signal));
+  }
+
   /** Do one write at a time, reusing its key on retry so it is never applied twice. */
   private async write(
-    kind: 'expense' | 'edit' | 'delete' | 'settlement' | 'confirmation',
+    kind: 'expense' | 'edit' | 'delete' | 'settlement' | 'settlement-received' |
+      'confirmation' | 'cancel' | 'reject',
     input: object,
     send: (key: string, signal: AbortSignal) => Promise<unknown>,
   ): Promise<boolean> {
@@ -367,7 +385,13 @@ export class ExpenseController {
               ? 'Expense deleted and kept in history.'
               : kind === 'confirmation'
                 ? 'Payment confirmed.'
-                : 'Payment recorded. The recipient must confirm it before balances change.';
+                : kind === 'cancel'
+                  ? 'Payment cancelled.'
+                  : kind === 'reject'
+                    ? 'Payment rejected.'
+                    : kind === 'settlement-received'
+                      ? 'Payment received and recorded.'
+                      : 'Payment recorded. The recipient must confirm it before balances change.';
 
       this.update({
         notice: this.state.balances
@@ -395,7 +419,9 @@ export class ExpenseController {
                 ? 'This expense has already been deleted.'
                 : error.code === 'EXPENSE_ACCESS_DENIED'
                   ? 'Only the expense creator or circle owner can change this expense.'
-                  : 'Request rejected. Refresh and try again.';
+                  : error.code === 'PAST_MEMBER_SHARE'
+                    ? 'A past member’s share cannot increase, and they cannot be the payer.'
+                    : 'Request rejected. Refresh and try again.';
 
           if (error.code === 'EXPENSE_LOCKED' || error.code === 'EXPENSE_DELETED') {
             await this.refresh();

@@ -27,6 +27,8 @@ export type Expense = {
   totalMinor: string;
   currency: string;
   shares: Share[];
+  /** Missing only for expenses saved before split choices were persisted. */
+  split?: Split;
   createdAt: string;
   updatedAt?: string;
   deletedAt?: string | null;
@@ -47,7 +49,13 @@ export type Balances = {
 export type SettlementInput = { toUserId: string; amountMinor: string };
 
 /** A recorded payment; it counts only after the recipient confirms it. */
-export type Settlement = Payment & { id: string; status: 'pending' | 'confirmed' };
+export type Settlement = Payment & {
+  id: string;
+  status: 'pending' | 'confirmed' | 'cancelled' | 'rejected';
+};
+
+/** A payment the current member confirms they received from a departed debtor. */
+export type ReceivedSettlementInput = { fromUserId: string; amountMinor: string };
 
 /** One page of expenses and the cursor for the next one. */
 export type ExpensePage = { items: Expense[]; nextCursor?: string };
@@ -64,6 +72,9 @@ export interface ExpenseApi {
   list(cursor: string | undefined, signal: AbortSignal): Promise<ExpensePage>;
   settlements(cursor: string | undefined, signal: AbortSignal): Promise<SettlementPage>;
   confirm(id: string, key: string, signal: AbortSignal): Promise<Settlement>;
+  received(input: ReceivedSettlementInput, key: string, signal: AbortSignal): Promise<Settlement>;
+  cancel(id: string, key: string, signal: AbortSignal): Promise<void>;
+  reject(id: string, key: string, signal: AbortSignal): Promise<void>;
   create(input: ExpenseInput, key: string, signal: AbortSignal): Promise<Expense>;
   edit(id: string, input: ExpenseInput, key: string, signal: AbortSignal): Promise<Expense>;
   remove(id: string, key: string, signal: AbortSignal): Promise<Expense>;

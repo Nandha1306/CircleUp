@@ -14,6 +14,8 @@ balances.
 | Expenses could only be created and listed | Expenses can be edited (`PUT`) and soft-deleted (`DELETE`) |
 | Corrections always required a manual offset | Unlocked mistakes can be fixed in place by creator or owner |
 | No lock after settlements existed | Any pending or confirmed settlement at or after `created_at` locks the expense |
+| Edits always reopened as fixed amounts | Saved equal, fixed or percentage split is restored; old rows use fixed shares |
+| Historical shares could be reassigned after departure | Past members can stay or have their share reduced, but cannot gain a larger share or become the new payer |
 
 ## Schema and locking
 
@@ -54,6 +56,41 @@ const { rowCount } = await client.query(
 if (rowCount) throw new ExpenseError(409, 'EXPENSE_LOCKED');
 ```
 
+## Preserve splits and protect past members
+
+Migration [006](../../services/expenses/migrations/006_split_input.sql)
+stores the original split mode and its inputs as JSON. That lets an edit
+screen restore the person's chosen rule instead of silently converting an
+equal or percentage split to fixed amounts. Old rows have no saved split, so
+the UI falls back to their existing exact shares:
+
+```ts
+const split = expense.split ?? { mode: 'fixed' as const, shares: expense.shares };
+const selected = new Set(
+  split.mode === 'equal'
+    ? split.userIds
+    : split.shares.map(share => share.userId),
+);
+```
+
+The editor includes historical participants so the saved shares remain
+visible. Under the same ledger lock used for settlement checks, the server
+compares each past member's proposed share with the saved share. A share may
+remain the same or decrease, but cannot increase; a past member cannot be
+made the new payer. The original payer may be retained after leaving. This blocks edits from creating new debt for someone who can
+no longer participate.
+
+The shared UI also lets an active creditor record payment already received
+from a departed debtor, and lets the named departed recipient confirm an
+existing pending payment. Pending payments can be cancelled by their payer
+or rejected by their recipient. Closing either way removes its balance
+reservation and unlocks expenses that were waiting only on that payment.
+An active recipient uses today's circle policy context. A departed recipient
+uses the saved settlement's region and organization because their membership
+cannot supply those fields. Old rows without a saved scope cannot be confirmed
+after departure; the API returns unavailable instead of guessing. See
+[settlements.ts](../../services/expenses/src/settlements.ts).
+
 ## Balances, history and exports
 
 - `getBalances` in [settlements.ts](../../services/expenses/src/settlements.ts)
@@ -75,10 +112,22 @@ the loaded screen visible with a clear notice instead of wiping all data.
 
 ## Limitations
 
+PR 5 verification: server/mobile TypeScript, ESLint, contracts and both builds
+passed. The isolated default suite passed 897 tests and skipped 438 tests that
+require explicit integration environments. The final expense and settlement
+PostgreSQL run passed 28 tests; UI/balance/live-feed focused tests passed 45.
+Pavi and Mohan browser contexts verified preserved split type, live editing,
+cancel/reject propagation, past-member visibility and received payments. Real
+HTTP checks also verified overpayment refusal, departed receiver-only
+confirmation and denial of other circle access. A confirm/cancel race produced
+one winner. A stale displayed amount was refused, then succeeded after refresh.
+
 The expense event-worker test fixture truncates `expense_mutation_receipts`
 alongside `expenses`. PostgreSQL requires both tables in the same reset because
 the receipts retain a foreign key to the expense history.
 
-- The event schema (`docs v2/valkey-events.schema.json`) is unchanged; no new
-  `expense.updated` / `expense.deleted` events were added.
+- Expense edits and deletions already publish their PR 1 live-update events.
+  PR 5 adds the `settlement.cancelled` contract and forwards it as a circle
+  snapshot change for either cancellation or rejection. The ledger row retains
+  the precise final status.
 - Physical Android phone acceptance remains pending.
