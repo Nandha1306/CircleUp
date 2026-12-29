@@ -51,16 +51,24 @@ export function usePreferences(
     if (!settings) setMessage('');
 
     try {
-      const { preferences, circles } = await loadSettings(api);
+      const fresh = await loadSettings(api);
+      const { preferences, circles } = fresh;
       if (current !== visit.current) return;
+
+      const draft = settings
+        ? keepChanges(settings.stored, settings.preferences, preferences)
+        : preferences;
+      // A lock that arrived while the form was open overrides unsaved channel-off drafts.
+      const safeDraft = fresh.lockedByParent
+        ? { ...draft, email: true, push: true }
+        : draft;
 
       setHeld({
         api,
         circles,
+        lockedByParent: fresh.lockedByParent,
         stored: preferences,
-        preferences: settings
-          ? keepChanges(settings.stored, settings.preferences, preferences)
-          : preferences,
+        preferences: safeDraft,
       });
     } catch (error) {
       if (current !== visit.current) return;
@@ -123,13 +131,32 @@ export function usePreferences(
     setMessage('');
 
     try {
-      const preferences = checkPreferences(await api.save(settings.preferences));
+      const response = await api.save(settings.preferences);
+      const preferences = checkPreferences(response);
+      const lockedByParent = Boolean(
+        response && typeof response === 'object' &&
+        (response as { lockedByParent?: unknown }).lockedByParent === true,
+      );
       if (current !== visit.current) return;
 
-      setHeld({ ...settings, stored: preferences, preferences });
+      setHeld({ ...settings, stored: preferences, preferences, lockedByParent });
       setMessage('Settings saved.');
     } catch (error) {
-      if (current === visit.current) setMessage(`Your changes were not confirmed. ${explain(error)}`);
+      if (current === visit.current) {
+        const failure = error as { status?: number; code?: string };
+        const lockedByParent = failure.code === 'PARENT_NOTIFICATION_LOCKED';
+        if (lockedByParent) {
+          setHeld({
+            ...settings,
+            stored: { ...settings.stored, email: true, push: true },
+            preferences: { ...settings.preferences, email: true, push: true },
+            lockedByParent: true,
+          });
+        }
+        setMessage(`Your changes were not confirmed. ${lockedByParent
+          ? 'Locked by your parent. Email and push preferences must stay on.'
+          : explain(error)}`);
+      }
     } finally {
       if (current === visit.current) {
         locked.current = false;
@@ -149,7 +176,9 @@ export function usePreferences(
 
     /** Turn email or browser and phone notices on or off. */
     setChannel(channel: 'email' | 'push', on: boolean) {
-      if (settings) change({ ...settings.preferences, [channel]: on });
+      if (settings && !(settings.lockedByParent && !on)) {
+        change({ ...settings.preferences, [channel]: on });
+      }
     },
 
     /** Mute or unmute one listed circle. */

@@ -11,6 +11,11 @@ import { readFileSync } from 'node:fs';
 const uuidPattern = /^[0-9a-f]{8}-(?:[0-9a-f]{4}-){3}[0-9a-f]{12}$/i;
 
 type GuardianClient = Client & {
+  checkGuardian(
+    input: { guardianId: string; childId: string },
+    options: { deadline: Date },
+    callback: (error: ServiceError | null, result?: { active?: boolean }) => void,
+  ): unknown;
   listParents(
     input: { childId: string },
     options: { deadline: Date },
@@ -63,6 +68,27 @@ export class IdentityActivityGrpc {
       options.address,
       tls,
     ) as unknown as ProfileClient;
+  }
+
+  /** Ask Identity whether an approved under-18 link is active right now. */
+  async checkGuardian(guardianId: string, childId: string): Promise<boolean> {
+    if (!uuidPattern.test(guardianId) || !uuidPattern.test(childId)) {
+      throw Error('Invalid guardian check');
+    }
+
+    const result = await new Promise<{ active?: boolean }>((resolve, reject) => {
+      this.guardians.checkGuardian(
+        { guardianId, childId },
+        { deadline: new Date(Date.now() + 1200) },
+        (error, response) => error || !response
+          ? reject(Error('Guardian check unavailable'))
+          : resolve(response),
+      );
+    });
+
+    if (typeof result.active !== 'boolean') throw Error('Invalid guardian response');
+
+    return result.active;
   }
 
   /** Return current parent IDs only; do not expose Identity's display names to the inbox worker. */

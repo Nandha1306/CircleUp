@@ -11,6 +11,10 @@ export async function eraseMember(pool: Pool, userId: string): Promise<void> {
     await db.query('DELETE FROM notification_preferences WHERE user_id=$1', [userId]);
     await db.query('DELETE FROM notification_devices WHERE user_id=$1', [userId]);
     await db.query('DELETE FROM notification_delivery WHERE member_id=$1', [userId]);
+    await db.query(
+      'DELETE FROM notification_parent_locks WHERE child_id=$1 OR guardian_id=$1',
+      [userId],
+    );
 
     await db.query('COMMIT');
   } catch (error) {

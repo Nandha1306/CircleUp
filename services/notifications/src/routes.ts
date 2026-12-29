@@ -9,15 +9,14 @@ import { registerWrites } from './writes.js';
 import { registerDocs } from './swagger.js';
 import type { FastifyInstance } from 'fastify';
 import { closePool, getPool } from './db.js';
+import { IdentityActivityGrpc } from './identity-activity-grpc.js';
+import type { GuardianChecker } from './parent-locks.js';
+import { ParentLockError, readPreferenceState } from './parent-locks.js';
+import { join } from 'node:path';
 import { memberExport } from './export.js';
 import { startErasure } from '../../../packages/member-auth/erasure.js';
 import { eraseMember } from './erasure.js';
-import {
-  listNotifications,
-  unreadCount,
-  readPrefs,
-  type NotificationCursor,
-} from './repositories/notification.repository.js';
+import { listNotifications, unreadCount, type NotificationCursor } from './repositories/notification.repository.js';
 
 /** Query string of the list endpoint; values arrive as text. */
 interface ListNotificationsQuery {
@@ -60,7 +59,7 @@ function localUser() {
 }
 
 /** Add the Notifications routes. */
-export function register(app: FastifyInstance) {
+export function register(app: FastifyInstance, options: { identity?: GuardianChecker } = {}) {
   const connected = memberMode();
 
   if (connected) installMembers(app);
@@ -69,10 +68,22 @@ export function register(app: FastifyInstance) {
     ? async (request: import('fastify').FastifyRequest) => memberFor(request)?.userId
     : principal(localUser);
 
-  registerWrites(app, authenticate);
+  const identityDirectory = process.env.IDENTITY_NOTIFICATION_TLS_DIR;
+  const identityAddress = process.env.MEMBER_IDENTITY_TARGET;
+  const identity = options.identity ?? (identityDirectory && identityAddress
+    ? new IdentityActivityGrpc({
+        address: identityAddress,
+        caPath: join(identityDirectory, 'ca.pem'),
+        certPath: join(identityDirectory, 'cert.pem'),
+        keyPath: join(identityDirectory, 'key.pem'),
+      })
+    : undefined);
+
+  registerWrites(app, authenticate, identity);
   if (localUser() && !process.env.NOTIFICATIONS_PUBLIC_KEY_FILE) registerDocs(app);
 
   app.addHook('onClose', async () => {
+    if (identity instanceof IdentityActivityGrpc) identity.close();
     await closePool();
   });
 
@@ -162,8 +173,11 @@ export function register(app: FastifyInstance) {
     }
 
     try {
-      return await readPrefs(userId);
-    } catch {
+      return await readPreferenceState(getPool(), userId, identity);
+    } catch (error) {
+      if (error instanceof ParentLockError && error.code === 'identity_unavailable') {
+        return problem(503, 'Guardian status is temporarily unavailable');
+      }
       request.log.error('Failed to read notification preferences');
 
       return problem(503, 'Notifications temporarily unavailable');

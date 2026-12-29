@@ -8961,7 +8961,7 @@
         "x-use-cases": [
           "UC-09"
         ],
-        "description": "Returns only the signed-in member's preferences. A member who never saved any gets the values used for sending: email off, push on and nothing muted. Responses are no-store.",
+        "description": "Returns only the signed-in member's preferences. A member who never saved any gets email off, push on and nothing muted. When Identity confirms an active parent lock, lockedByParent is true and both channel values are on. The optional response-only field is not accepted in PUT bodies. Responses are no-store.",
         "responses": {
           "200": {
             "description": "Own notification preferences; Cache-Control: no-store",
@@ -8971,9 +8971,10 @@
                   "$ref": "#/components/schemas/Prefs"
                 },
                 "example": {
-                  "email": false,
+                  "email": true,
                   "push": true,
-                  "mutedGroupIds": []
+                  "mutedGroupIds": [],
+                  "lockedByParent": true
                 }
               }
             }
@@ -8999,6 +9000,7 @@
         "x-use-cases": [
           "UC-09"
         ],
+        "description": "Only email, push and mutedGroupIds may be sent. A direct channel-off request during an active parent lock returns 403 PARENT_NOTIFICATION_LOCKED; an Identity lookup failure returns 503 and leaves the saved values unchanged.",
         "responses": {
           "200": {
             "description": "Success",
@@ -9051,6 +9053,59 @@
         }
       }
     },
+    "/notifications/children/{childId}/parent-lock": {
+      "get": {
+        "operationId": "getParentNotificationLock",
+        "summary": "Read the signed-in parent's notification lock for a linked teen",
+        "tags": ["Notifications"],
+        "x-upstream-port": 8107,
+        "parameters": [{
+          "name": "childId",
+          "in": "path",
+          "required": true,
+          "schema": { "type": "string", "format": "uuid" }
+        }],
+        "responses": {
+          "200": {
+            "description": "The caller's own switch and effective lock state; no other parent identity is returned.",
+            "content": { "application/json": { "schema": { "$ref": "#/components/schemas/ParentNotificationLock" } } }
+          },
+          "401": { "$ref": "#/components/responses/Error401" },
+          "400": { "$ref": "#/components/responses/Error400" },
+          "403": { "$ref": "#/components/responses/Error403" },
+          "503": { "$ref": "#/components/responses/Error503" }
+        }
+      },
+      "put": {
+        "operationId": "lockParentNotificationPreferences",
+        "summary": "Keep a linked teen's email and push preferences on",
+        "tags": ["Notifications"],
+        "x-upstream-port": 8107,
+        "parameters": [{ "name": "childId", "in": "path", "required": true, "schema": { "type": "string", "format": "uuid" } }],
+        "description": "Identity must confirm an active guardian link and that the child is under 18. Device permission and external delivery are not guaranteed.",
+        "responses": {
+          "200": { "description": "The caller's lock is active.", "content": { "application/json": { "schema": { "$ref": "#/components/schemas/ParentNotificationLock" } } } },
+          "401": { "$ref": "#/components/responses/Error401" },
+          "400": { "$ref": "#/components/responses/Error400" },
+          "403": { "$ref": "#/components/responses/Error403" },
+          "503": { "$ref": "#/components/responses/Error503" }
+        }
+      },
+      "delete": {
+        "operationId": "unlockParentNotificationPreferences",
+        "summary": "Remove only the signed-in parent's notification lock",
+        "tags": ["Notifications"],
+        "x-upstream-port": 8107,
+        "parameters": [{ "name": "childId", "in": "path", "required": true, "schema": { "type": "string", "format": "uuid" } }],
+        "responses": {
+          "200": { "description": "The caller's lock is removed; another current guardian may still keep the effective lock active.", "content": { "application/json": { "schema": { "$ref": "#/components/schemas/ParentNotificationLock" } } } },
+          "401": { "$ref": "#/components/responses/Error401" },
+          "400": { "$ref": "#/components/responses/Error400" },
+          "403": { "$ref": "#/components/responses/Error403" },
+          "503": { "$ref": "#/components/responses/Error503" }
+        }
+      }
+    },
     "/notifications/export": {
       "get": {
         "operationId": "exportNotificationsData",
@@ -9059,7 +9114,7 @@
           "Notifications"
         ],
         "x-upstream-port": 8107,
-        "description": "Returns this member's notifications, notification preferences (or null) and device platforms without push tokens, endpoints or encryption keys. Responses are no-store.",
+        "description": "Returns this member's notifications, preferences, device platforms without push credentials, and stored parent-lock records involving the member without another guardian's identity. A stored record does not prove the guardian link remains active. Responses are no-store.",
         "responses": {
           "200": {
             "description": "Own Notifications data export; Cache-Control: no-store",
@@ -9071,7 +9126,8 @@
                   "required": [
                     "notifications",
                     "preferences",
-                    "devices"
+                    "devices",
+                    "parentNotificationLocks"
                   ],
                   "properties": {
                     "notifications": {
@@ -9144,6 +9200,19 @@
                           }
                         }
                       }
+                    },
+                    "parentNotificationLocks": {
+                      "type": "array",
+                      "description": "Stored lock records involving this member. No other guardian identity is included, and a record does not imply the link remains active.",
+                      "items": {
+                        "type": "object",
+                        "additionalProperties": false,
+                        "required": ["childId", "createdAt"],
+                        "properties": {
+                          "childId": { "type": "string", "format": "uuid" },
+                          "createdAt": { "type": "string", "format": "date-time" }
+                        }
+                      }
                     }
                   }
                 },
@@ -9167,7 +9236,8 @@
                       "platform": "android",
                       "updatedAt": "2026-12-20T12:00:00.000Z"
                     }
-                  ]
+                  ],
+                  "parentNotificationLocks": []
                 }
               }
             }
@@ -16279,6 +16349,15 @@
         ],
         "additionalProperties": false
       },
+      "ParentNotificationLock": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": ["enabledByMe", "enabled"],
+        "properties": {
+          "enabledByMe": { "type": "boolean", "description": "Whether the signed-in parent owns a current lock row." },
+          "enabled": { "type": "boolean", "description": "Whether any currently linked parent maintains a lock." }
+        }
+      },
       "Otp": {
         "type": "object",
         "properties": {
@@ -18116,6 +18195,11 @@
               "type": "string",
               "format": "uuid"
             }
+          },
+          "lockedByParent": {
+            "type": "boolean",
+            "readOnly": true,
+            "description": "Present only when Identity confirms at least one active under-18 guardian lock. It never identifies a guardian."
           }
         },
         "required": [

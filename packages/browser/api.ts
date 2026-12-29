@@ -130,7 +130,19 @@ export async function api<T>(
 
   if (member && (member !== memberSession || !member.identity)) throw new HttpError(401);
   if (response.status === 304 && conditional?.cached !== undefined) return conditional.cached;
-  if (!response.ok) throw new HttpError(response.status);
+  if (!response.ok) {
+    let code: string | undefined;
+    if (response.status === 403) {
+      const problem: unknown = await response.json().catch(() => undefined);
+      if (
+        problem && typeof problem === 'object' &&
+        (problem as { code?: unknown }).code === 'PARENT_NOTIFICATION_LOCKED'
+      ) {
+        code = 'PARENT_NOTIFICATION_LOCKED';
+      }
+    }
+    throw new HttpError(response.status, code);
+  }
   // Only callers expecting no content use the 204 endpoints.
   if (response.status === 204) return undefined as T;
   // An image arrives as a Blob, which the page shows through a temporary address.
@@ -148,7 +160,7 @@ export async function api<T>(
 /** A refused request, with a message that is safe to show. */
 export class HttpError extends Error {
   /** Pick a readable message for the status code. */
-  constructor(readonly status: number) {
+  constructor(readonly status: number, readonly code?: string) {
     super(
       (
         {

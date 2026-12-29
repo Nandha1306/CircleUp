@@ -382,6 +382,7 @@ const media = createService('media', app =>
 );
 
 process.env.DATABASE_URL = base + 'circleup_notifications';
+process.env.IDENTITY_NOTIFICATION_TLS_DIR = providers.notificationTls;
 const eventPeer = new EventMembership('localhost:' + providers.membershipPort, providers.memberTls);
 
 const eventCalls = providers.callsControl

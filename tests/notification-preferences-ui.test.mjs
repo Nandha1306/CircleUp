@@ -15,7 +15,7 @@ const reactMock = vi.hoisted(() => async importOriginal => {
     useState: initial => {
       const held = slot(() => ({ value: initial }));
 
-      return [held.value, next => { held.value = next; }];
+      return [held.value, next => { held.value = typeof next === 'function' ? next(held.value) : next; }];
     },
     useContext: context =>
       hooks.contexts.has(context) ? hooks.contexts.get(context) : context._currentValue,
@@ -48,7 +48,8 @@ vi.mock('../apps/mobile/node_modules/react-native', () => ({
   TextInput: 'TextInput',
   View: 'View',
 }));
-vi.mock('../packages/browser/api', () => ({
+vi.mock('../packages/browser/api', async importOriginal => ({
+  ...(await importOriginal()),
   api: web.api,
   feedback: () => 'Cannot reach the service.',
 }));
@@ -60,6 +61,10 @@ vi.mock('../apps/web/features/notifications/browserPush', () => ({
 import { MobilePreferences } from '../apps/mobile/features/auth/MobilePreferences';
 import { Inbox } from '../apps/web/features/notifications/Inbox';
 import { Preferences } from '../apps/web/features/notifications/Preferences';
+import { Family } from '../packages/groups-ui/Family';
+import { NotificationLock } from '../packages/groups-ui/NotificationLock';
+import { createFamilyApi } from '../packages/groups-ui/family-api';
+import { HttpError } from '../packages/browser/api';
 import { Workspace } from '../packages/browser/Workspace';
 
 const hikers = '22222222-2222-4222-8222-222222222222';
@@ -83,7 +88,7 @@ beforeEach(() => {
       if (server.failing.has(method + ' ' + path)) throw new Error('offline');
       if (path === '/notifications/preferences' && method === 'PUT') {
         server.puts.push(body);
-        server.stored = body;
+        server.stored = { ...body, ...(server.stored.lockedByParent && { lockedByParent: true }) };
       }
       if (path === '/notifications/preferences') return server.stored;
       if (path.includes('cursor=next')) return { items: [circle(family, 'Family')] };
@@ -156,6 +161,29 @@ describe('web notification settings', () => {
     await settle();
   };
 
+  it('locks only the channels and still saves circle muting without response metadata', async () => {
+    server.stored = { ...saved, email: true, push: true, lockedByParent: true };
+    const view = await open();
+    expect(view.text()).toContain('Locked by your parent');
+    expect(channel(view, 'email').disabled).toBe(true);
+    expect(channel(view, 'push').disabled).toBe(true);
+    channel(view, 'email').onChange({ target: { value: 'off' } });
+    expect(channel(view, 'email').value).toBe('on');
+    box(view, 'Family').onChange({ target: { checked: true } });
+    await submit(view);
+    expect(server.puts).toEqual([{ email: true, push: true, mutedGroupIds: [left, hikers, family] }]);
+    expect(view.text()).toContain('Locked by your parent');
+  });
+  it('explains a parent lock that arrives just before saving, without relabeling other refusals', async () => {
+    const view = await open();
+    web.api.mockRejectedValueOnce(new HttpError(403, 'PARENT_NOTIFICATION_LOCKED'));
+    await submit(view);
+    expect(view.text()).toContain('Locked by your parent');
+    web.api.mockRejectedValueOnce(new HttpError(403));
+    await submit(view);
+    expect(view.text()).toContain('Your changes were not confirmed. Cannot reach the service.');
+    expect(view.text()).not.toContain('Your changes were not confirmed. Locked by your parent');
+  });
   it('shows the saved choices and every page of circles', async () => {
     const view = await open();
 
@@ -293,6 +321,22 @@ describe('web notification settings inside the workspace', () => {
     expect(server.puts).toEqual([{ email: false, push: true, mutedGroupIds: [left, family] }]);
   });
 
+  it('replaces unsaved off channels when a parent locks, retaining draft circle mutes', async () => {
+    const view = await open();
+    await go(view, 'Inbox');
+    select(view, 'email').onChange({ target: { value: 'off' } });
+    box(view, 'Family').onChange({ target: { checked: true } });
+    await go(view, 'Home');
+    server.stored = { ...saved, email: true, push: true, lockedByParent: true };
+    await go(view, 'Inbox');
+    expect(select(view, 'email').value).toBe('on');
+    expect(select(view, 'push').value).toBe('on');
+    expect(select(view, 'email').disabled).toBe(true);
+    expect(box(view, 'Family').checked).toBe(true);
+    submit(view);
+    await settle();
+    expect(server.puts).toEqual([{ email: true, push: true, mutedGroupIds: [left, hikers, family] }]);
+  });
   it('keeps unsaved changes when a second load fails, but hides an unchanged form', async () => {
     const view = await open();
     await go(view, 'Inbox');
@@ -367,6 +411,27 @@ describe('phone notification settings', () => {
 
   beforeEach(() => { controller.sessionEpoch = 1; });
 
+  it('shows the parent lock and leaves circle mute controls usable on the phone', async () => {
+    server.stored = { ...saved, email: true, push: true, lockedByParent: true };
+    const view = await open();
+    expect(view.text()).toContain('Locked by your parent');
+    expect(toggle(view, 'Email').disabled).toBe(true);
+    expect(toggle(view, 'Browser and phone notices').disabled).toBe(true);
+    expect(toggle(view, 'Mute Hikers').disabled).toBe(false);
+    toggle(view, 'Email').onValueChange(false);
+    expect(toggle(view, 'Email').value).toBe(true);
+    toggle(view, 'Mute Hikers').onValueChange(false);
+    press(view, 'Save settings')();
+    await settle();
+    expect(server.puts).toEqual([{ email: true, push: true, mutedGroupIds: [left] }]);
+  });
+  it('explains the server parent-lock code when the lock arrives during a phone visit', async () => {
+    const view = await open();
+    fetch.mockResolvedValueOnce(Response.json({ code: 'PARENT_NOTIFICATION_LOCKED' }, { status: 403 }));
+    press(view, 'Save settings')();
+    await settle();
+    expect(view.text()).toContain('Locked by your parent');
+  });
   it('shows the saved choices and where notices arrive', async () => {
     const view = await open();
 
@@ -423,5 +488,109 @@ describe('phone notification settings', () => {
     await settle();
 
     expect(server.puts).toEqual([]);
+  });
+});
+
+describe('shared parent notification controls', () => {
+  const childId = '55555555-5555-4555-8555-555555555555';
+  const session = {
+    identity: { userId: 'parent', sessionId: 'parent-session' },
+    access: async () => 'parent-token',
+  };
+  const Button = ({ label, press, disabled }) => createElement('FamilyButton', { label, press, disabled });
+  const Line = ({ text }) => createElement('FamilyLine', null, text);
+  const lockButton = (view, label) => view.all().find(item =>
+    item.type === 'FamilyButton' && item.props.label === label)?.props;
+  async function open() {
+    const view = await mount(() => Family({
+      origin: 'https://groups.example', notificationsOrigin: 'https://notices.example',
+      session, Button, Line, embedded: true,
+    }));
+    view.all();
+    await settle();
+    return view;
+  }
+  function respond(lock) {
+    vi.stubGlobal('fetch', vi.fn(async (url, options) => {
+      if (url.endsWith('/v1/groups/children')) {
+        return Response.json({ items: [{ id: childId, displayName: 'Synthetic teen', groups: [] }] });
+      }
+      if (url.includes('/parent-payment-requests')) return Response.json({ items: [] });
+      if (url.endsWith('/parent-lock')) return lock(options);
+      throw Error('Unexpected fixture route');
+    }));
+  }
+
+  it('changes only my switch and still shows another parent keeping the lock on', async () => {
+    respond(options => Response.json(options.method === 'GET'
+      ? { enabledByMe: false, enabled: false }
+      : { enabledByMe: options.method === 'PUT', enabled: true }));
+    const view = await open();
+    lockButton(view, 'Lock email and push preferences on').press();
+    await settle();
+    expect(lockButton(view, 'Unlock email and push preferences')).toBeDefined();
+    lockButton(view, 'Unlock email and push preferences').press();
+    await settle();
+    expect(lockButton(view, 'Lock email and push preferences on')).toBeDefined();
+    expect(view.text()).toContain('Another parent still keeps email and push preferences on.');
+    const changes = fetch.mock.calls.filter(([, options]) => ['PUT', 'DELETE'].includes(options.method));
+    expect(changes.map(([, options]) => options.method)).toEqual(['PUT', 'DELETE']);
+    for (const [url, options] of changes) {
+      expect(url).toBe('https://notices.example/v1/notifications/children/' + childId + '/parent-lock');
+      expect(options.headers.Authorization).toBe('Bearer parent-token');
+    }
+  });
+
+  it('does not show an unlocked state or allow toggling when the check fails', async () => {
+    respond(() => Response.json({ code: 'IDENTITY_UNAVAILABLE' }, { status: 503 }));
+    const view = await open();
+    expect(lockButton(view, 'Lock email and push preferences on')).toBeUndefined();
+    expect(lockButton(view, 'Unlock email and push preferences')).toBeUndefined();
+    expect(view.text()).not.toContain('preferences are not locked');
+    expect(view.text()).toMatch(/could not|unavailable/i);
+  });
+});
+describe('parent lock session changes', () => {
+  it('drops an old toggle response and permits the next parent to use their own switch', async () => {
+    let finish;
+    let sessionKey = 'first-parent';
+    let api = {
+      notificationLock: async () => ({ enabledByMe: false, enabled: false }),
+      setNotificationLock: () => new Promise(resolve => { finish = resolve; }),
+    };
+    const Button = props => createElement('LockButton', props);
+    const Line = ({ text }) => createElement('LockLine', null, text);
+    const view = await mount(() => NotificationLock({
+      childId: 'teen', childName: 'Synthetic teen', sessionKey, api, Button, Line,
+    }));
+    const toggle = () => view.all().find(item => item.type === 'LockButton')?.props;
+    toggle().press();
+    expect(toggle().disabled).toBe(true);
+    sessionKey = 'second-parent';
+    api = {
+      notificationLock: async () => ({ enabledByMe: false, enabled: false }),
+      setNotificationLock: async () => ({ enabledByMe: true, enabled: true }),
+    };
+    view.all();
+    await settle();
+    expect(toggle().disabled).toBe(false);
+    finish({ enabledByMe: true, enabled: true });
+    await settle();
+    expect(toggle().label).toBe('Lock email and push preferences on');
+  });
+
+  it('does not send an old child action with credentials obtained after an account change', async () => {
+    let finish;
+    const session = {
+      identity: { userId: 'first-parent', sessionId: 'first-session' },
+      access: () => new Promise(resolve => { finish = resolve; }),
+    };
+    const send = vi.fn();
+    const api = createFamilyApi({ origin: 'https://groups.example', session, fetch: send });
+    const change = api.setNotificationLock('old-child', true);
+    session.identity = { userId: 'second-parent', sessionId: 'second-session' };
+    finish('second-parent-token');
+    await expect(change).rejects.toThrow();
+    expect(send).not.toHaveBeenCalled();
   });
 });
