@@ -10,11 +10,12 @@ async function signup(page: Page, origin: string, fixture: Awaited<ReturnType<ty
   email: string, name: string, birth: string, open = true) {
   if (open) await page.goto(origin);
   await page.getByLabel('Email', { exact: true }).fill(email);
+  await page.getByRole('button', { name: 'Request code', exact: true }).click();
+  await page.getByText('Code requested. Check your configured mailbox.', { exact: true }).waitFor();
   await page.getByLabel('Display name', { exact: true }).fill(name);
   await page.getByLabel('Date of birth (YYYY-MM-DD)', { exact: true }).fill(birth);
   await page.getByLabel('Country code', { exact: true }).fill('QT');
-  await page.getByRole('button', { name: 'Request code', exact: true }).click();
-  await page.getByText('Code requested. Check your configured mailbox.', { exact: true }).waitFor();
+  await page.getByRole('button', { name: 'I accept the terms and privacy policy' }).click();
   await page.getByLabel('Verification code', { exact: true }).fill(fixture.code(email));
   const response = page.waitForResponse(value => value.url().endsWith('/v1/auth/otp/verify'));
   await page.getByRole('button', { name: 'Verify and sign in', exact: true }).click();

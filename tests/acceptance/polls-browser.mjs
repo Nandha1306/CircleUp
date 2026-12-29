@@ -100,7 +100,7 @@ try {
     const fill = (label, value) => page.getByLabel(label, { exact: true }).fill(value);
     hold = true;
     await page.goto('http://127.0.0.1:' + server.address().port);
-    await text('Loading polls…');
+    await text('Loading polls');
     await waitForHeldRead();
     release(); release = undefined;
     await text('No polls yet');
@@ -191,9 +191,9 @@ try {
     });
     await click('Simulate live update');
     await click('Back to polls');
-    await text('Tie · A, B · 2 votes');
+    await text('It’s a tie');
     await click('Load more polls');
-    await text('Winner · Park · 1 votes');
+    await text('Park won');
     // Hold a live read, then switch accounts. Old data must not return to the new session.
     hold = true;
     await click('Simulate live update');
@@ -203,7 +203,7 @@ try {
     release?.();
     removed = true;
     await click('Simulate live update');
-    await text('You no longer have access to these polls.');
+    await text('You are no longer a member');
     assert.equal(await page.getByText('Tie poll', { exact: true }).count(), 0);
     assert.deepEqual(errors, []);
     assert.equal(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth), true);

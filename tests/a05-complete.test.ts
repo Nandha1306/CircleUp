@@ -599,6 +599,7 @@ describe.skipIf(process.env.A05_FULL_TEST !== '1')(
         await page.getByLabel('Verification code').fill(env.mailbox.read(email)[0].code);
         await page.getByLabel('Display name').fill('Browser owner');
         await page.getByLabel('Date of birth (YYYY-MM-DD)').fill('2000-01-01');
+        await page.getByRole('button', { name: 'I accept the terms and privacy policy' }).click();
         await page.getByRole('button', { name: 'Verify and sign in' }).click();
         await page.getByRole('button', { name: 'My circles', exact: true }).click();
         await page.getByLabel('Group name').fill('Browser integration');

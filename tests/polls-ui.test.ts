@@ -1,6 +1,6 @@
 import { describe, expect, it, vi } from 'vitest';
 import {
-  buildPollInput, canVote, createPollApi, emptyDraft, mergePolls, pollError, PollRequestError,
+  buildPollInput, canVote, createPollApi, draftFrom, emptyDraft, pollHeadline, mergePolls, pollError, PollRequestError,
   pollStatus, type Poll,
 } from '../packages/polls-ui/model';
 
@@ -33,6 +33,16 @@ describe('poll screen model', () => {
     expect(pollStatus({ ...poll, state: 'closed', result: 'tie', tiedOptionIds: ['a', 'b'] })).toBe('Tie · Park, Cafe');
     expect(pollStatus({ ...poll, state: 'closed', result: 'no_votes', totalVotes: 0 })).toBe('No votes');
     expect(canVote({ ...poll, state: 'closed' }, 0)).toBe(false);
+  });
+
+  it('words a result and refills New poll from an earlier one', () => {
+    const closed: Poll = { ...poll, state: 'closed', result: 'winner', winnerOptionId: 'b' };
+    expect(pollHeadline(closed)).toBe('Cafe wins');
+    expect(pollHeadline(closed, 'won')).toBe('Cafe won');
+    expect(pollHeadline({ ...closed, result: 'tie' })).toBe('It’s a tie');
+    expect(pollHeadline({ ...closed, result: 'no_votes' })).toBe('Nobody voted');
+    expect(pollHeadline(poll)).toBeUndefined();
+    expect(draftFrom(closed)).toEqual({ question: 'Where?', options: ['Park', 'Cafe'], date: '', time: '' });
   });
 
   it('deduplicates pages and replaces existing entries with fresh data', () => {
