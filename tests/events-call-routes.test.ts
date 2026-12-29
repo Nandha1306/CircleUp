@@ -68,6 +68,37 @@ describe('Events event-call route', () => {
     expect(calls.start).toHaveBeenCalledWith({ groupId, eventId, actorId: actor.userId, idempotencyKey: key, video: false });
   });
 
+  it('lists RSVP identities only after checking current group membership', async () => {
+    const query = vi.fn().mockResolvedValue({ rows: [{ userId: actor.userId, choice: 'yes' }] });
+    await app.close();
+    app = Fastify();
+    register(app, { query } as unknown as Pool, membership, calls);
+
+    const response = await app.inject(`/v1/groups/${groupId}/events/${eventId}/rsvps`);
+
+    expect(response.statusCode).toBe(200);
+    expect(response.json()).toEqual({ items: [{ userId: actor.userId, choice: 'yes' }] });
+    expect(getEvent).toHaveBeenCalledWith(groupId, eventId);
+
+    membership.membership.mockResolvedValue({ active: false, role: 'member' });
+    expect((await app.inject(`/v1/groups/${groupId}/events/${eventId}/rsvps`)).statusCode).toBe(403);
+    expect(query).toHaveBeenCalledTimes(1);
+  });
+
+  it('reports disabled event policy as data while still refusing nonmembers', async () => {
+    const query = vi.fn().mockResolvedValue({ rows: [{ enabled: false }] });
+    await app.close();
+    app = Fastify();
+    register(app, { query } as unknown as Pool, membership, calls);
+    const path = `/v1/groups/${groupId}/events/availability`;
+
+    expect((await app.inject(path)).json()).toEqual({ enabled: false });
+    query.mockResolvedValue({ rows: [{ enabled: true }] });
+    expect((await app.inject(path)).json()).toEqual({ enabled: true });
+    membership.membership.mockResolvedValue({ active: false, role: 'member' });
+    expect((await app.inject(path)).statusCode).toBe(403);
+  });
+
   it('denies a member who is no longer active', async () => {
     membership.membership.mockResolvedValue({ active: false, groupFeaturesAvailable: true, role: 'member' });
 

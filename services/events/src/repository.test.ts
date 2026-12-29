@@ -50,6 +50,21 @@ describe.skipIf(process.env.EVENTS_DB_TEST !== '1')('Events PostgreSQL repositor
     return id;
   }
 
+  it('lists only ids and choices for the requested circle event', async () => {
+    const groupId = group();
+    const organizer = user();
+    const attendee = user();
+    const event = await repository.create(groupId, organizer, randomUUID(), input);
+    await repository.rsvp(groupId, event.id, attendee, 'yes');
+    await repository.rsvp(groupId, event.id, organizer, 'maybe');
+
+    expect(await repository.rsvps(groupId, event.id)).toEqual([
+      { userId: attendee, choice: 'yes' }, { userId: organizer, choice: 'maybe' },
+    ].sort((left, right) => left.userId.localeCompare(right.userId)));
+    await expect(repository.rsvps(group(), event.id)).rejects.toThrow('not_found');
+    await expect(repository.rsvps(groupId, randomUUID())).rejects.toThrow('not_found');
+  });
+
   it('links only a closed winner and replays normalized sources with ordinary defaults unchanged', async () => {
     const groupId = group();
     const organizer = user();
@@ -293,18 +308,7 @@ describe.skipIf(process.env.EVENTS_DB_TEST !== '1')('Events PostgreSQL repositor
     expect(first).toBe(1);
     await pool.query('UPDATE event_announce_outbox SET next_attempt_at=now() WHERE published_at IS NULL');
     const bodies: string[] = [];
-    const reminderId = randomUUID();
-    await pool.query(
-      'INSERT INTO event_announce_outbox(id,payload) VALUES ($1,$2)',
-      [reminderId, { type: 'event.reminder_due' }],
-    );
-    expect(await outbox.tick(async body => { bodies.push(body); }, 'announcements')).toBe(1);
-    const reminder = await pool.query(
-      'SELECT attempts, published_at FROM event_announce_outbox WHERE id=$1',
-      [reminderId],
-    );
-    expect(reminder.rows).toEqual([{ attempts: 0, published_at: null }]);
-    await pool.query('DELETE FROM event_announce_outbox WHERE id=$1', [reminderId]);
+    expect(await outbox.tick(async body => { bodies.push(body); })).toBe(1);
     expect(JSON.parse(bodies[0])).toMatchObject({ type: 'event.announce_requested', data: { eventId: event.id } });
   });
 

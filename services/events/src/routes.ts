@@ -2,6 +2,7 @@ import type { FastifyInstance, FastifyRequest } from 'fastify';
 import type { Pool } from 'pg';
 import type { EventMembership } from './membership.js';
 import { registerPolls } from './poll-routes.js';
+import { eventsEnabled } from './policies.js';
 import { registerPolicies } from './policies.js';
 import type { EventCalls } from './calls.js';
 import { installMembers, memberFor } from '../../../packages/member-auth/requests.js';
@@ -157,6 +158,20 @@ export function register(
 
   registerPolls(app, pool, authorize);
   registerPolicies(app, pool);
+
+  app.get(collection + '/availability', async request => {
+    const { region, organizationId, groupFeaturesAvailable } = await authorize(request, false, true);
+
+    return {
+      enabled: groupFeaturesAvailable && await eventsEnabled(pool, region, organizationId),
+    };
+  });
+
+  app.get(item + '/rsvps', async request => {
+    const { groupId, eventId } = await authorize(request);
+
+    return { items: await repository.rsvps(groupId, eventId) };
+  });
 
   // Download everything Events stores about this signed-in member.
   app.get('/v1/events/export', async (request, reply) => {

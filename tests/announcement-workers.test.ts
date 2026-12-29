@@ -11,6 +11,29 @@ const host = vi.hoisted(() => ({
   currentMembers: vi.fn(),
   tick: vi.fn(),
   construct: vi.fn(),
+  publish: vi.fn(),
+  schedule: vi.fn(),
+  deliverable: vi.fn(),
+  bodies: [] as string[],
+}));
+
+vi.mock('../packages/events/stream.js', () => ({
+  EventStream: class {
+    ready = vi.fn();
+    close = vi.fn();
+    publish = host.publish;
+  },
+}));
+vi.mock('../services/events/src/outbox.js', () => ({
+  EventAnnouncementOutbox: class {
+    ready = vi.fn();
+    scheduleReminders = host.schedule;
+    canDeliverReminder = host.deliverable;
+    async tick(publish: (body: string) => Promise<unknown>) {
+      for (const body of host.bodies) await publish(body);
+      return host.bodies.length;
+    }
+  },
 }));
 
 vi.mock('../packages/events/worker.js', () => ({ runWorker: host.runWorker }));
@@ -47,6 +70,28 @@ describe('announcement worker entry points', () => {
     expect(result.stderr.trim()).toBe(message);
   }, 15000);
 
+  it('schedules reminders and publishes only those that still apply', async () => {
+    vi.stubEnv('EVENTS_DATABASE_URL', 'postgres://localhost/test');
+    vi.stubEnv('EVENTS_VALKEY_URL', 'rediss://valkey.test');
+    const reminder = (eventId: string) => JSON.stringify({ type: 'event.reminder_due', data: { eventId } });
+    const cancelled = JSON.stringify({ type: 'event.cancelled', data: { eventId: 'moved' } });
+    host.bodies = [reminder('current'), reminder('moved'), cancelled];
+    host.deliverable.mockImplementation(async data => data.eventId === 'current');
+
+    try {
+      await import('../services/events/src/announcement-publisher.js');
+      const [, tick, close] = host.runWorker.mock.calls[0];
+      // A dropped reminder counts as handled, so it is not retried.
+      expect(await tick()).toBe(3);
+      expect(host.schedule).toHaveBeenCalledOnce();
+      expect(host.publish.mock.calls).toEqual([[reminder('current')], [cancelled]]);
+      await close();
+    } finally {
+      vi.unstubAllEnvs();
+      host.runWorker.mockClear();
+    }
+  });
+
   it('checks dependencies, forwards the actor and closes all resources', async () => {
     vi.stubEnv('DATABASE_URL', 'postgres://localhost/test');
     vi.stubEnv('EVENTS_VALKEY_URL', 'rediss://valkey.test');
@@ -63,7 +108,8 @@ describe('announcement worker entry points', () => {
       expect(url).toBe('rediss://valkey.test');
       await members('group', 'actor');
       expect(host.currentMembers).toHaveBeenCalledWith('group', 'actor');
-      await expect(validateReminder()).rejects.toThrow('Reminder validation unavailable');
+      expect(await validateReminder({}, Date.now() - 60_000)).toBe(true);
+      expect(await validateReminder({}, Date.now() - 11 * 60_000)).toBe(false);
       host.tick.mockResolvedValue(2);
       expect(await tick()).toBe(2);
       await close();

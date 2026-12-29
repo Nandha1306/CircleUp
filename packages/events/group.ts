@@ -19,11 +19,14 @@ export const snapshotTypes: Record<string, readonly string[]> = {
   media: ['photo.ready', 'photo.deleted', 'photo.removed_by_admin', 'media.folder.changed'],
 };
 
+/** What an open screen must do: reload the circle, or only its chat. */
+type GroupKind = 'membership.changed' | 'share.stopped' | 'chat.changed' | 'snapshot.changed';
+
 /** Select replay-safe metadata only after validating the existing producer contract. */
 export function groupInvalidation(input: unknown): {
   id: string;
   groupId: string;
-  kind: 'membership.changed' | 'share.stopped' | 'snapshot.changed';
+  kind: GroupKind;
 } {
   const serialized = JSON.stringify(input);
   if (typeof serialized !== 'string' || Buffer.byteLength(serialized) > 16_384)
@@ -34,6 +37,7 @@ export function groupInvalidation(input: unknown): {
     id: string;
     type:
       | 'membership.changed'
+      | 'chat.changed'
       | 'share.stopped'
       | 'location.changed'
       | 'call.ringing'
@@ -50,7 +54,7 @@ export function groupInvalidation(input: unknown): {
 
   if (
     snapshotTypes[event.source]?.includes(event.type) ||
-    (event.type === 'membership.changed' && event.source === 'groups') ||
+    (['membership.changed', 'chat.changed'].includes(event.type) && event.source === 'groups') ||
     (['share.stopped', 'location.changed'].includes(event.type) && event.source === 'location') ||
     (['call.ringing', 'call.changed', 'call.ended'].includes(event.type) &&
       event.source === 'calls') ||
@@ -58,9 +62,11 @@ export function groupInvalidation(input: unknown): {
       event.source === 'events' &&
       event.subject === event.data.pollId)
   ) {
-    const kind: 'membership.changed' | 'share.stopped' | 'snapshot.changed' =
-      event.type === 'membership.changed' || event.type === 'share.stopped'
-        ? (event.type as 'membership.changed' | 'share.stopped')
+    const kind: GroupKind =
+      event.type === 'membership.changed' ||
+      event.type === 'share.stopped' ||
+      event.type === 'chat.changed'
+        ? (event.type as GroupKind)
         : 'snapshot.changed';
 
     return { id: event.id.toLowerCase(), groupId: event.data.groupId.toLowerCase(), kind };

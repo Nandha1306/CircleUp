@@ -1,19 +1,31 @@
 import React, { useEffect, useRef, useState } from 'react';
-import { AppState, StyleSheet, Text, Vibration, View } from 'react-native';
+import { AppState, Modal, Pressable, StyleSheet, Text, Vibration, View } from 'react-native';
 import { createCallApi } from '../../../../packages/calls-ui/api';
 import { Ringer, type Circle, type RingingCall } from '../../../../packages/calls-ui/ringer';
 import { isRinging } from '../../../../packages/calls-ui/model';
 import type { MemberSessionAccess } from '../../../../packages/member-ui/session';
 import { createNativeClient } from '../../../../packages/realtime-client/native';
-import { memberControls } from '../../MemberControls';
 import type { LoginController } from '../auth/controller';
 import { controllerMemberSession } from '../shell/member-session';
 import type { Answering } from './answering';
 
-const { Button } = memberControls;
-
 // Wait, buzz, pause, buzz, pause: repeated until the ringing stops.
 const RING_PATTERN = [0, 600, 300, 600, 1500];
+
+/** A round call button with its name underneath. */
+function RoundButton({ label, press, colour }: { label: string; press(): void; colour: string }) {
+  return <View style={styles.action}>
+    <Pressable
+      accessibilityRole="button"
+      accessibilityLabel={label}
+      onPress={press}
+      style={[styles.round, { backgroundColor: colour }]}
+    >
+      <Text style={styles.glyph}>{label === 'Decline' ? '✕' : '✓'}</Text>
+    </Pressable>
+    <Text style={styles.actionText}>{label}</Text>
+  </View>;
+}
 
 /** Ring on every signed-in screen while the app is open, and offer Answer and Decline. */
 export function PhoneRinging({
@@ -117,39 +129,60 @@ export function PhoneRinging({
       .catch(() => {});
   }
 
+  /** Stop ringing here and open the circle's call, with or without the camera. */
+  function pickUp({ circle, call }: RingingCall, audioOnly?: boolean) {
+    ringer.current?.handle(call.id);
+    answer({ groupId: circle.id, callId: call.id, ...(audioOnly ? { audioOnly } : {}) });
+  }
+
   return (
     <>
-      {state.ringing.map(item => (
-        <View key={item.call.id} style={styles.banner} accessibilityLiveRegion="assertive">
-          <Text style={styles.title}>{item.circle.name}</Text>
-          <Text>
-            {(item.call.calleeId ? 'A member is calling only you' : 'Incoming call') +
-              ` (${item.call.mode})` +
-              (state.inCall ? '. Answering leaves your current call.' : '')}
-          </Text>
-          <Button
-            label="Answer"
-            disabled={false}
-            press={() => {
-              ringer.current?.handle(item.call.id);
-              answer({ groupId: item.circle.id, callId: item.call.id });
-            }}
-          />
-          <Button label="Decline" disabled={false} press={() => decline(item)} />
-        </View>
-      ))}
+      {state.ringing.length > 0 && (
+        <Modal
+          visible
+          animationType="slide"
+          // Back silences this phone without declining the call for the member.
+          onRequestClose={() => state.ringing.forEach(({ call }) => {
+            ringer.current?.handle(call.id);
+          })}
+        >
+          <View style={styles.screen}>
+            {state.ringing.map(item => (
+              <View key={item.call.id} style={styles.banner} accessibilityLiveRegion="assertive">
+                <Text style={styles.title}>{item.circle.name}</Text>
+                <Text style={styles.message}>
+                  {(item.call.calleeId ? 'A member is calling only you' : 'Incoming call') +
+                    ` (${item.call.mode})` +
+                    (state.inCall ? '. Answering leaves your current call.' : '')}
+                </Text>
+                <View style={styles.actions}>
+                  <RoundButton label="Decline" colour="#c62f26" press={() => decline(item)} />
+                  {item.call.mode === 'video' && (
+                    <RoundButton label="Audio" colour="#5a5e72" press={() => pickUp(item, true)} />
+                  )}
+                  <RoundButton
+                    label={item.call.mode === 'video' ? 'Video' : 'Answer'}
+                    colour="#17192f"
+                    press={() => pickUp(item)}
+                  />
+                </View>
+              </View>
+            ))}
+          </View>
+        </Modal>
+      )}
     </>
   );
 }
 
 const styles = StyleSheet.create({
-  banner: {
-    padding: 16,
-    gap: 10,
-    borderRadius: 18,
-    borderWidth: 2,
-    borderColor: '#181818',
-    backgroundColor: '#fffaf2',
-  },
-  title: { fontSize: 20, fontWeight: '700' },
+  screen: { flex: 1, backgroundColor: '#ffcc2f', justifyContent: 'center', padding: 24, gap: 24 },
+  banner: { alignItems: 'center', gap: 16 },
+  title: { color: '#17192f', fontSize: 32, fontWeight: '700', textAlign: 'center' },
+  message: { color: '#17192f', fontSize: 16, textAlign: 'center' },
+  actions: { flexDirection: 'row', gap: 56, marginTop: 40 },
+  action: { alignItems: 'center', gap: 8 },
+  round: { width: 72, height: 72, borderRadius: 36, alignItems: 'center', justifyContent: 'center' },
+  glyph: { color: '#ffffff', fontSize: 30, fontWeight: '700' },
+  actionText: { color: '#17192f', fontWeight: '700' },
 });

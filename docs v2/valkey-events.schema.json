@@ -323,6 +323,141 @@
           "format": "uuid"
         },
         "type": {
+          "const": "join.requested"
+        },
+        "version": {
+          "const": 1
+        },
+        "source": {
+          "const": "groups"
+        },
+        "occurredAt": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "subject": {
+          "type": "string",
+          "format": "uuid"
+        },
+        "requestId": {
+          "type": "string",
+          "minLength": 1
+        },
+        "data": {
+          "type": "object",
+          "properties": {
+            "groupId": {
+              "type": "string",
+              "format": "uuid"
+            },
+            "userId": {
+              "type": "string",
+              "format": "uuid"
+            },
+            "ownerId": {
+              "type": "string",
+              "format": "uuid"
+            },
+            "joinRequestId": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          "required": [
+            "groupId",
+            "userId",
+            "ownerId",
+            "joinRequestId"
+          ],
+          "additionalProperties": false
+        }
+      },
+      "required": [
+        "id",
+        "type",
+        "version",
+        "source",
+        "occurredAt",
+        "subject",
+        "requestId",
+        "data"
+      ],
+      "additionalProperties": false,
+      "description": "groups.events -> Notifications; contains IDs only"
+    },
+    {
+      "type": "object",
+      "properties": {
+        "id": {
+          "type": "string",
+          "format": "uuid"
+        },
+        "type": {
+          "const": "parent.requested"
+        },
+        "version": {
+          "const": 1
+        },
+        "source": {
+          "const": "groups"
+        },
+        "occurredAt": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "subject": {
+          "type": "string",
+          "format": "uuid"
+        },
+        "requestId": {
+          "type": "string",
+          "minLength": 1
+        },
+        "data": {
+          "type": "object",
+          "properties": {
+            "groupId": {
+              "type": "string",
+              "format": "uuid"
+            },
+            "userId": {
+              "type": "string",
+              "format": "uuid"
+            },
+            "approvalId": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          "required": [
+            "groupId",
+            "userId",
+            "approvalId"
+          ],
+          "additionalProperties": false
+        }
+      },
+      "required": [
+        "id",
+        "type",
+        "version",
+        "source",
+        "occurredAt",
+        "subject",
+        "requestId",
+        "data"
+      ],
+      "additionalProperties": false,
+      "description": "groups.events -> Notifications; contains IDs only"
+    },
+    {
+      "type": "object",
+      "properties": {
+        "id": {
+          "type": "string",
+          "format": "uuid"
+        },
+        "type": {
           "const": "share.stopped"
         },
         "version": {
@@ -2948,6 +3083,61 @@
       ],
       "additionalProperties": false,
       "description": "A pending settlement was cancelled or rejected; screens reload their payment lists."
+    },
+    {
+      "type": "object",
+      "properties": {
+        "id": {
+          "type": "string",
+          "format": "uuid"
+        },
+        "type": {
+          "const": "chat.changed"
+        },
+        "version": {
+          "const": 1
+        },
+        "source": {
+          "const": "groups"
+        },
+        "occurredAt": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "subject": {
+          "type": "string",
+          "format": "uuid"
+        },
+        "requestId": {
+          "type": "string",
+          "minLength": 1
+        },
+        "data": {
+          "type": "object",
+          "properties": {
+            "groupId": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          "required": [
+            "groupId"
+          ],
+          "additionalProperties": false
+        }
+      },
+      "required": [
+        "id",
+        "type",
+        "version",
+        "source",
+        "occurredAt",
+        "subject",
+        "requestId",
+        "data"
+      ],
+      "additionalProperties": false,
+      "description": "A message was sent or deleted. It carries no text and no sender; open chats read the new page."
     }
   ],
   "examples": [
@@ -3484,6 +3674,18 @@
         "groupId": "00000000-0000-4000-8000-000000000001",
         "settlementId": "00000000-0000-4000-8000-000000000001",
         "actorId": "00000000-0000-4000-8000-000000000001"
+      }
+    },
+    {
+      "id": "00000000-0000-4000-8000-000000000130",
+      "type": "chat.changed",
+      "version": 1,
+      "source": "groups",
+      "occurredAt": "2027-01-15T12:00:00Z",
+      "subject": "00000000-0000-4000-8000-000000000003",
+      "requestId": "demo-123",
+      "data": {
+        "groupId": "00000000-0000-4000-8000-000000000003"
       }
     }
   ]

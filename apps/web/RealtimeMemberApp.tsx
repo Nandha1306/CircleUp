@@ -5,7 +5,9 @@ import { MemberProfile } from './features/MemberProfile';
 import { Inbox } from './features/notifications/Inbox';
 import { stopBrowserPush } from './features/notifications/browserPush';
 import { Park } from './Park';
+import { CircleLayout } from './features/CircleLayout';
 import { browserLocationBridge } from './location-bridge';
+import { GroupChat } from './features/GroupChat';
 import { GroupEvents } from './features/GroupEvents';
 import { GroupPolls } from './features/GroupPolls';
 import { GroupCalls } from './features/GroupCalls';
@@ -20,15 +22,19 @@ import { Classes } from '../../packages/groups-ui/Classes';
 import { TeacherSplit } from '../../packages/expenses-ui/TeacherSplit';
 import './groups.css';
 import './member.css';
+import './theme.css';
 import { Workspace, WorkspacePollTarget, takeInvite } from '../../packages/browser/Workspace';
+import { useUnread } from '../../packages/browser/useUnread';
 import { MemberSignIn, type SignInControls } from '../../packages/member-ui/SignIn';
 
 /** The web versions of the text, input and button that the shared screens expect. */
 const controls: SignInControls = {
   Line: ({ text }) => <p aria-live="polite">{text}</p>,
-  Field: ({ label, value, change }) => <label>
+  Field: ({ label, value, change, multiline }) => <label>
     {label}
-    <input value={value} onChange={event => change(event.target.value)} />
+    {multiline
+      ? <textarea rows={6} value={value} onChange={event => change(event.target.value)} />
+      : <input value={value} onChange={event => change(event.target.value)} />}
   </label>,
   Button: ({ label, press, disabled }) => <button disabled={disabled} onClick={press}>
     {label}
@@ -162,6 +168,7 @@ function MemberGroups({ session, token }: { session: MemberSession; token: strin
 
   return <Groups
     {...controls}
+    Layout={CircleLayout}
     MapView={Park}
     locationBridge={browserLocationBridge}
     arrivalAlerts
@@ -170,6 +177,7 @@ function MemberGroups({ session, token }: { session: MemberSession; token: strin
     session={session}
     Calls={GroupCalls}
     Expenses={GroupExpenses}
+    Chat={GroupChat}
     Events={GroupEvents}
     Polls={GroupPolls}
     openGroup={openGroup}
@@ -194,6 +202,8 @@ function MemberWorkspace({ session, token }: { session: MemberSession; token: st
     return release;
   }, [session]);
 
+  const { unread, refresh } = useUnread(ready);
+
   // The next person on this browser must not get this member's notices.
   useEffect(() => session.onBeforeLogout(stopBrowserPush), [session]);
 
@@ -204,25 +214,20 @@ function MemberWorkspace({ session, token }: { session: MemberSession; token: st
   return <div className="member-workspace">
     <CallRingingProvider session={session} feed={liveFeed()}>
       <Workspace
-        actions={<RingingBar />}
-        initial={token ? 'Groups' : 'Home'}
+        actions={<><div id="circle-list-slot" /><RingingBar /></>}
+        initial="Groups"
         labels={{
           Groups: 'My circles',
           Location: 'Live location',
           Albums: 'Memories',
           Inbox: 'Notifications',
         }}
+        unread={{ Inbox: unread }}
         // One circles screen for both, so a call or share is never running twice.
         sameAs={{ Location: 'Groups' }}
         pages={{
           Home: <Home />,
-          Groups: <>
-            <div className="member-hero">
-              <h2>My circles</h2>
-              <p>Every connection starts here.</p>
-            </div>
-            {groups}
-          </>,
+          Groups: groups,
           Location: <>
             <div className="member-hero">
               <h2>Live location</h2>
@@ -264,7 +269,7 @@ function MemberWorkspace({ session, token }: { session: MemberSession; token: st
             />
           </>,
           Albums: <MemberAlbums />,
-          Inbox: <Inbox />,
+          Inbox: <Inbox changed={refresh} />,
           Profile: <MemberProfile session={session} />,
         }}
       />
@@ -280,8 +285,7 @@ export function RealtimeMemberApp() {
 
   return <main className="cu-shell member-app">
     <header>
-      <strong>circleup.</strong>
-      <span>Your private space</span>
+      <strong>CircleUp</strong>
     </header>
     <MemberSignIn
       {...controls}

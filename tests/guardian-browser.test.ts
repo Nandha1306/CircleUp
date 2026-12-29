@@ -10,11 +10,12 @@ async function signup(page: Page, origin: string, fixture: Awaited<ReturnType<ty
   email: string, name: string, birth: string, open = true) {
   if (open) await page.goto(origin);
   await page.getByLabel('Email', { exact: true }).fill(email);
+  await page.getByRole('button', { name: 'Request code', exact: true }).click();
+  await page.getByText('Code requested. Check your configured mailbox.', { exact: true }).waitFor();
   await page.getByLabel('Display name', { exact: true }).fill(name);
   await page.getByLabel('Date of birth (YYYY-MM-DD)', { exact: true }).fill(birth);
   await page.getByLabel('Country code', { exact: true }).fill('QT');
-  await page.getByRole('button', { name: 'Request code', exact: true }).click();
-  await page.getByText('Code requested. Check your configured mailbox.', { exact: true }).waitFor();
+  await page.getByRole('button', { name: 'I accept the terms and privacy policy' }).click();
   await page.getByLabel('Verification code', { exact: true }).fill(fixture.code(email));
   const response = page.waitForResponse(value => value.url().endsWith('/v1/auth/otp/verify'));
   await page.getByRole('button', { name: 'Verify and sign in', exact: true }).click();
@@ -90,7 +91,7 @@ describe.skipIf(!database || process.env.CU113_BROWSER_TEST !== '1')('CU-113 wit
       await parent.getByRole('button', { name: 'Confirm end parent link', exact: true }).click();
       await parent.getByText('No open parent requests or links.', { exact: true }).waitFor();
       await teen.getByRole('button', { name: 'Refresh parent links', exact: true }).click();
-      await teen.getByRole('button', { name: 'Verify and sign in', exact: true }).waitFor();
+      await teen.getByRole('button', { name: 'Request code', exact: true }).waitFor();
       await expect(fixture.sessions.authenticate(activated.accessToken)).rejects.toThrow();
       expect((await fixture.pool.query("SELECT action FROM identity.guardian_consents WHERE action='WITHDRAWN'")).rows).toHaveLength(1);
       // Shorten only this fixture's consumed OTP cooldown to test a new login on the same mounted owner.

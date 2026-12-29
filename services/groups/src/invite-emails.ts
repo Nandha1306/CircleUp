@@ -1,8 +1,7 @@
-import { randomUUID } from 'node:crypto';
 import type { PoolClient } from 'pg';
-import { validateEventEnvelope } from '../../../packages/events/contract.js';
 import { producerEnabled } from '../../../packages/events/producer.js';
 import { getPool } from './db.js';
+import { queueGroupNotice } from './activity-events.js';
 
 /** At most this many invitation emails leave one circle in any 24 hours. */
 export const INVITE_EMAILS_PER_CIRCLE_PER_DAY = 20;
@@ -14,8 +13,6 @@ export type InviteEmailStatus = 'queued' | 'limit_reached' | 'off';
 
 /** Can this environment email this address? The local app without a provider reaches only @example.test. */
 function canEmail(recipient: string): boolean {
-  if (!producerEnabled()) return false;
-
   const setting = process.env.GROUPS_INVITE_EMAILS;
 
   return setting === '1' || (setting === 'local' && recipient.endsWith('@example.test'));
@@ -31,6 +28,11 @@ export async function queueInviteEmail(
   inviteId: string,
   recipient: string,
 ): Promise<InviteEmailStatus> {
+  if (!producerEnabled()) return 'off';
+
+  // Inbox delivery is independent from the optional mail provider and its rate limits.
+  await queueGroupNotice(db, { type: 'invite.created', groupId, inviteId, channel: 'email' });
+
   if (!canEmail(recipient)) return 'off';
 
   // The caller holds the circle. This also stops two circles from passing the address limit together.
@@ -56,20 +58,6 @@ export async function queueInviteEmail(
 
   await db.query('UPDATE group_invites SET email_queued_at=clock_timestamp() WHERE id=$1', [inviteId]);
 
-  const event = {
-    id: randomUUID(),
-    type: 'invite.created',
-    version: 1,
-    source: 'groups',
-    occurredAt: new Date().toISOString(),
-    subject: groupId,
-    requestId: randomUUID(),
-    data: { groupId, inviteId, channel: 'email' },
-  };
-
-  validateEventEnvelope(event);
-  await db.query('INSERT INTO group_event_outbox(id,payload) VALUES($1,$2)', [event.id, event]);
-
   return 'queued';
 }
 
@@ -88,4 +76,19 @@ export async function inviteEmail(
   );
 
   return invite && { ...invite, expiresAt: invite.expiresAt.toISOString() };
+}
+
+/** Address for an open email invite, whether or not email delivery is enabled. */
+export async function inviteRecipient(inviteId: string): Promise<string | undefined> {
+  const {
+    rows: [invite],
+  } = await getPool().query<{ recipient: string }>(
+    `SELECT i.recipient
+     FROM group_invites i JOIN groups g ON g.id=i.group_id
+     WHERE i.id=$1 AND i.channel='email' AND i.decision IS NULL
+       AND i.expires_at>clock_timestamp() AND NOT g.is_disabled`,
+    [inviteId],
+  );
+
+  return invite?.recipient;
 }

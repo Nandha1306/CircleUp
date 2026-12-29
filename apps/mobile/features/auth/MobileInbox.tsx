@@ -2,12 +2,14 @@ import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { Pressable, Text, View } from 'react-native';
 import {
   filterInbox,
+  markAllRead,
   mergeInbox,
   type InboxFilter,
   type InboxItem,
 } from '../../../../packages/notifications/inbox';
 import { createMobileApi } from './api';
 import type { LoginController } from './controller';
+import { StateView } from '../shell/phoneUi';
 
 type Props = {
   controller: LoginController;
@@ -70,6 +72,31 @@ export function MobileInbox({ controller, baseUrl, close, openSettings, openPoll
     }
   }
 
+  /** Mark every loaded notification as read, one request at a time. */
+  async function readAll() {
+    setBusy(true);
+    setError('');
+
+    const current = () => mounted.current && controller.sessionEpoch === epoch;
+
+    try {
+      await markAllRead(
+        rows ?? [],
+        async id => {
+          if (!current()) throw new Error('Session changed');
+          await api.markRead(await controller.accessToken(), id);
+        },
+        id => {
+          if (current()) setRows(old => (old ?? []).map(row => row.id === id ? { ...row, read: true } : row));
+        },
+      );
+    } catch {
+      if (current()) setError('Cannot update these notifications. Check your connection, then retry.');
+    } finally {
+      if (current()) setBusy(false);
+    }
+  }
+
   /** A button drawn in this screen's style. */
   function action(label: string, press: () => void, selected = false) {
     return <Pressable
@@ -78,9 +105,9 @@ export function MobileInbox({ controller, baseUrl, close, openSettings, openPoll
       accessibilityState={{ disabled: busy, selected }}
       disabled={busy}
       onPress={press}
-      style={{ padding: 14, backgroundColor: selected ? '#51402b' : '#181818', borderRadius: 14 }}
+      style={{ padding: 14, backgroundColor: selected ? '#51402b' : '#17192f', borderRadius: 14 }}
     >
-      <Text style={{ color: '#fffaf2', fontWeight: '600' }}>
+      <Text style={{ color: '#f7f8fb', fontWeight: '600' }}>
         {label}
         {selected ? ' (selected)' : ''}
       </Text>
@@ -97,6 +124,7 @@ export function MobileInbox({ controller, baseUrl, close, openSettings, openPoll
     {action('Back to my circles', close)}
     {action('Notification settings', openSettings)}
     {action(rows ? 'Refresh inbox' : 'Load inbox', () => void load())}
+    {unreadCount > 0 && action('Mark all as read', () => void readAll())}
     {rows && <View style={{ gap: 8 }}>
       {(['all', 'read', 'unread'] as const).map(value => <React.Fragment key={value}>
         {action(
@@ -115,10 +143,17 @@ export function MobileInbox({ controller, baseUrl, close, openSettings, openPoll
         ? 'Updating inbox'
         : error || (rows ? `${unreadCount} unread on loaded pages` : 'Load your recent updates.')}
     </Text>
-    {rows && visible.length === 0 && <Text>
-      {rows.length === 0 ? 'No notifications yet.' : `No ${filter} notifications on loaded pages.`}
+    {!rows && busy && <StateView state="loading" />}
+    {!rows && !busy && error !== '' && <StateView state="error" onAction={() => void load()} />}
+    {rows && rows.length === 0 && <StateView
+      state="empty"
+      title="You’re all caught up"
+      text="New messages, payments and requests show up here."
+    />}
+    {rows && rows.length > 0 && visible.length === 0 && <Text>
+      {`No ${filter} notifications on loaded pages.`}
     </Text>}
-    {visible.map(item => <View key={item.id} style={{ backgroundColor: '#fffaf2', padding: 16, borderRadius: 18, gap: 10 }}>
+    {visible.map(item => <View key={item.id} style={{ backgroundColor: '#f7f8fb', padding: 16, borderRadius: 18, gap: 10 }}>
       <Text>{item.read ? 'Read' : 'Unread'}</Text>
       <Text style={{ fontSize: 18, fontWeight: '600' }}>{item.title}</Text>
       <Text>{new Date(item.createdAt).toLocaleString()}</Text>

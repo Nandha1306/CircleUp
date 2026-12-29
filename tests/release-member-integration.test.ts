@@ -649,6 +649,7 @@ describe.skipIf(process.env.RELEASE_MEMBER_TEST !== '1')('release member integra
       await page.getByLabel('Verification code').fill(env.mailbox.read(email)[0].code);
       await page.getByLabel('Display name').fill('Integrated browser');
       await page.getByLabel('Date of birth (YYYY-MM-DD)').fill('2000-01-01');
+      await page.getByRole('button', { name: 'I accept the terms and privacy policy' }).click();
       await page.getByRole('button', { name: 'Verify and sign in' }).click();
       await page.getByRole('button', { name: 'My circles', exact: true }).click();
       await page.getByLabel('Group name').fill('Browser circle');
@@ -664,6 +665,7 @@ describe.skipIf(process.env.RELEASE_MEMBER_TEST !== '1')('release member integra
       const groupResponse = await createdGroup;
       expect(groupResponse.status()).toBe(201);
       const groupId: string = (await groupResponse.json()).id;
+      await page.getByRole('tab', { name: 'Members', exact: true }).click();
       await page.getByRole('button', { name: 'Create invitation', exact: true }).waitFor();
       await page.screenshot({ path: '.tmp/release-connected-web.png', fullPage: true });
       await page.getByRole('button', { name: 'Memories', exact: true }).click();
@@ -738,8 +740,55 @@ describe.skipIf(process.env.RELEASE_MEMBER_TEST !== '1')('release member integra
 
       await page.getByRole('button', { name: 'Open my circles', exact: true }).click();
       await page.locator('section[aria-label=Groups]').waitFor();
-      await page.getByRole('button', { name: 'Open circle', exact: true }).click();
+      await page.getByRole('button', { name: 'Browser circle', exact: true }).click();
+      await page.getByRole('tab', { name: 'Members', exact: true }).click();
       await page.getByRole('button', { name: 'Create invitation', exact: true }).waitFor();
+
+      // Chat between the browser and a second member who uses the phone's API.
+      const friend = await env.nativeLogin();
+      const asFriend = async (path: string, method = 'GET', body?: object) => env.trustedFetch(
+        gateway!.origin + '/v1/groups' + path,
+        {
+          method,
+          headers: {
+            Authorization: 'Bearer ' + (await friend.access()),
+            'X-CircleUp-Client': 'mobile',
+            'Idempotency-Key': randomUUID(),
+            ...(body ? { 'Content-Type': 'application/json' } : {}),
+          },
+          body: body && JSON.stringify(body),
+        },
+      );
+
+      await page.getByLabel('Email or phone with country code (blank for link)').fill(friend.identity!.email);
+      await page.getByRole('button', { name: 'Create invitation', exact: true }).click();
+      const [invite] = await vi.waitFor(async () => {
+        const { items } = await (await asFriend('/invites/mine')).json();
+        expect(items).toHaveLength(1);
+        return items;
+      });
+      expect((await asFriend(`/invites/${invite.id}/response`, 'POST', { decision: 'accept' })).ok).toBe(true);
+
+      await page.getByRole('tab', { name: 'Chat', exact: true }).click();
+      const chat = page.getByRole('region', { name: 'Browser circle chat' });
+      await chat.getByText('No messages yet').waitFor();
+      await page.getByText('Live updates connected').waitFor();
+      await chat.getByRole('textbox', { name: 'Message' }).fill('Hello from the browser');
+      await chat.getByRole('textbox', { name: 'Message' }).press('Enter');
+      // Look in the message list only; the text box holds the same words until the send finishes.
+      await chat.getByRole('log').getByText('Hello from the browser', { exact: true }).waitFor();
+      expect((await (await asFriend(`/${groupId}/messages`)).json()).items).toMatchObject([
+        { body: 'Hello from the browser', senderId: userId },
+      ]);
+
+      // Nobody refreshes the page: the reply must arrive over the live connection.
+      expect((await asFriend(`/${groupId}/messages`, 'POST', { body: 'Hello from the phone' })).status).toBe(201);
+      await chat.getByText('Hello from the phone', { exact: true }).waitFor({ timeout: 10_000 });
+      await page.screenshot({ path: '.tmp/release-chat-web.png', fullPage: true });
+      await chat.getByRole('button', { name: /^Delete message from .*: Hello from the phone$/ }).click();
+      await chat.getByRole('button', { name: 'Delete', exact: true }).click();
+      await chat.getByRole('log').getByText('Hello from the phone', { exact: true }).waitFor({ state: 'detached' });
+      expect((await (await asFriend(`/${groupId}/messages`)).json()).items).toHaveLength(1);
 
       await page.getByRole('button', { name: 'Profile', exact: true }).click();
       await page.getByLabel('Display name', { exact: true }).fill('Updated browser member');

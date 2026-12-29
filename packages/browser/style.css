@@ -54,3 +54,4 @@
 }
 .cu-shell button:disabled { opacity: .55; cursor: wait }
 .cu-shell [role=status] { color: #80391c; font-weight: 600 }
+.workspace-unread { margin-left: .4rem; padding: .1rem .45rem; border-radius: 1rem; background: #8d2922; color: white; font-size: .8em }

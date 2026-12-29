@@ -14,6 +14,7 @@ import { startErasure } from '../../../packages/member-auth/erasure.js';
 import { eraseMember } from './erasure.js';
 import {
   listNotifications,
+  unreadCount,
   readPrefs,
   type NotificationCursor,
 } from './repositories/notification.repository.js';
@@ -93,6 +94,19 @@ export function register(app: FastifyInstance) {
   });
 
   startErasure(app, 'notifications', member => eraseMember(getPool(), member.userId));
+
+  app.get('/v1/notifications/unread-count', async (request, reply) => {
+    reply.header('Cache-Control', 'private, no-store');
+    const userId = await authenticate(request);
+
+    if (!userId) return reply.code(401).send({ status: 401, code: 'HTTP_401' });
+
+    try {
+      return { count: await unreadCount(userId) };
+    } catch {
+      return reply.code(503).send({ status: 503, code: 'HTTP_503' });
+    }
+  });
 
   // Download everything Notifications stores about this signed-in member.
   app.get('/v1/notifications/export', async (request, reply) => {

@@ -3,19 +3,32 @@ import { validateEventEnvelope } from '../../../packages/events/contract.js';
 import { EventStream } from '../../../packages/events/stream.js';
 import { getPool } from './db.js';
 
-export type ActivitySource = 'expenses' | 'media';
+export type ActivitySource = 'expenses' | 'media' | 'groups';
 export type CurrentActivityMembers = (groupId: string, causedBy: string) => Promise<string[]>;
+export type ActivityLookups = {
+  isOwner?: (groupId: string, userId: string) => Promise<boolean>;
+  parents?: (childId: string) => Promise<string[]>;
+  inviteRecipient?: (inviteId: string) => Promise<string | undefined>;
+};
 
 // No amount, name or photo: a notice only says that something happened.
 const titles = {
   'expense.created': 'New expense in your circle',
   'settlement.confirmed': 'Your payment was confirmed',
   'photo.ready': 'New photos in your circle',
+  'membership.changed': 'Someone joined your circle',
+  'join.requested': 'A person is waiting to join your circle',
+  'parent.requested': 'A child is waiting for your approval',
+  'invite.created': 'You have a new circle invitation',
 } as const;
-const producers: Record<keyof typeof titles, ActivitySource> = {
+const producers: Partial<Record<keyof typeof titles, ActivitySource>> = {
   'expense.created': 'expenses',
   'settlement.confirmed': 'expenses',
   'photo.ready': 'media',
+  'membership.changed': 'groups',
+  'join.requested': 'groups',
+  'parent.requested': 'groups',
+  'invite.created': 'groups',
 };
 
 type ActivityEvent = {
@@ -23,7 +36,18 @@ type ActivityEvent = {
   type: keyof typeof titles;
   source: string;
   subject: string;
-  data: { groupId: string; actorId?: string; payerId?: string };
+  data: {
+    groupId: string;
+    actorId?: string;
+    payerId?: string;
+    userId?: string;
+    action?: string;
+    ownerId?: string;
+    joinRequestId?: string;
+    approvalId?: string;
+    inviteId?: string;
+    channel?: string;
+  };
 };
 
 /** Turn one expense, payment or photo event into inbox rows; returns how many were added. */
@@ -31,6 +55,7 @@ export async function receiveActivity(
   value: unknown,
   source: ActivitySource,
   currentMembers: CurrentActivityMembers,
+  lookups: ActivityLookups = {},
 ): Promise<number> {
   validateEventEnvelope(value);
   const event = value as ActivityEvent;
@@ -42,12 +67,45 @@ export async function receiveActivity(
 
   const { groupId, actorId, payerId } = event.data;
   const payment = event.type === 'settlement.confirmed';
-  // Events written before these fields existed get no notice and are not retried.
-  if (!actorId || (payment && !payerId)) return 0;
+  let audience: string[];
 
-  // Groups already leaves out anyone who blocked the actor or has left the circle.
-  const members = await currentMembers(groupId, actorId);
-  const audience = [...new Set(members)].filter(id => (payment ? id === payerId : id !== actorId));
+  if (source === 'groups') {
+    if (event.type === 'membership.changed') {
+      const { userId, action } = event.data;
+      if (!userId || (action !== 'joined' && action !== 'removed')) return 0;
+      if (action === 'removed') {
+        audience = [userId];
+      } else {
+        const members = await currentMembers(groupId, userId);
+        audience = members.filter(id => id !== userId);
+      }
+    } else if (event.type === 'join.requested') {
+      const { ownerId } = event.data;
+      if (!ownerId) return 0;
+      if (!lookups.isOwner) throw Error('Owner lookup unavailable');
+      audience = await lookups.isOwner(groupId, ownerId) ? [ownerId] : [];
+    } else if (event.type === 'parent.requested') {
+      if (!event.data.userId) return 0;
+      if (!lookups.parents) throw Error('Parent lookup unavailable');
+      audience = await lookups.parents(event.data.userId);
+    } else if (event.type === 'invite.created') {
+      if (event.data.channel !== 'email' || !event.data.inviteId) return 0;
+      if (!lookups.inviteRecipient) throw Error('Invite account lookup unavailable');
+      const recipient = await lookups.inviteRecipient(event.data.inviteId);
+      audience = recipient ? [recipient] : [];
+    } else {
+      return 0;
+    }
+  } else {
+    // Events written before these fields existed get no notice and are not retried.
+    if (!actorId || (payment && !payerId)) return 0;
+
+    // Groups leaves out anyone who blocked the actor or has left the circle.
+    const members = await currentMembers(groupId, actorId);
+    audience = members.filter(id => (payment ? id === payerId : id !== actorId));
+  }
+
+  audience = [...new Set(audience)];
 
   // One unread photo notice per circle is enough, so twenty uploads make one.
   // shortcut: two workers handling the same circle at once could add two; lock per circle if scaled out.
@@ -61,7 +119,15 @@ export async function receiveActivity(
          SELECT 1 FROM notifications n
          WHERE n.user_id=a.user_id AND n.group_id=$4::uuid AND n.kind=$2::text AND NOT n.is_read))
      ON CONFLICT (event_id,user_id) WHERE event_id IS NOT NULL DO NOTHING`,
-    [event.id, event.type, titles[event.type], groupId, audience],
+    [
+      event.id,
+      event.type,
+      event.type === 'membership.changed' && event.data.action === 'removed'
+        ? 'You were removed from your circle'
+        : titles[event.type],
+      groupId,
+      audience,
+    ],
   );
   return result.rowCount ?? 0;
 }
@@ -76,6 +142,7 @@ export class ActivityConsumer {
     url: string,
     private readonly source: ActivitySource,
     private readonly currentMembers: CurrentActivityMembers,
+    private readonly lookups: ActivityLookups = {},
     private readonly idleMs = 60_000,
   ) {
     this.stream = new EventStream(url, `${source}.events`, 'notifications-activity-v1');
@@ -91,7 +158,12 @@ export class ActivityConsumer {
     let added = 0;
     for (const entry of [...stale.entries, ...await this.stream.read(this.name)]) {
       try {
-        added += await receiveActivity(JSON.parse(entry.body), this.source, this.currentMembers);
+        added += await receiveActivity(
+          JSON.parse(entry.body),
+          this.source,
+          this.currentMembers,
+          this.lookups,
+        );
         await this.stream.ack(entry.id);
       } catch {
         failed = true;

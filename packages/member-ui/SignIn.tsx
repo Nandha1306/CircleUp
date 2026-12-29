@@ -2,11 +2,17 @@ import React, { useEffect, useMemo, useRef, useState, type ReactNode } from 'rea
 import { MemberSession } from './session';
 import { createGuardianApi, ParentLinking } from './guardians';
 import { createDeletionApi, DeleteAccount } from './deletion';
+import { useResend } from './resend';
 
 /** The visual controls each platform passes in, so one sign-in form works on web and mobile. */
 export interface SignInControls {
   Line: React.ComponentType<{ text: string }>;
-  Field: React.ComponentType<{ label: string; value: string; change(value: string): void }>;
+  Field: React.ComponentType<{
+    label: string;
+    value: string;
+    change(value: string): void;
+    multiline?: boolean;
+  }>;
   Button: React.ComponentType<{ label: string; disabled: boolean; press(): void }>;
 }
 
@@ -67,6 +73,9 @@ export function MemberSignIn({
   const [region, setRegion] = useState('IN');
   const [message, say] = useState('');
   const [busy, working] = useState(false);
+  const [step, setStep] = useState<'email' | 'code'>('email');
+  const [accepted, setAccepted] = useState(false);
+  const resend = useResend();
 
   /** Run one button action, blocking the buttons and showing any error message. */
   const run = async (action: () => Promise<void>) => {
@@ -148,48 +157,83 @@ export function MemberSignIn({
 
   if (restoring) return <Line text="Opening your account…" />;
 
+  /** Ask for a code and show the code step. */
+  const requestCode = () =>
+    void run(async () => {
+      await session.request(email);
+      setStep('code');
+      setCode('');
+      resend.start();
+      say('Code requested. Check your configured mailbox.');
+    });
+
+  const creating = Boolean(name || dob);
+
   return <>
     {session.reconnecting && <Line text="Reconnecting to restore your sign-in…" />}
     <Line text="Member sign-in · use your delivered email code" />
     {sessionMessage && <Line text={sessionMessage} />}
     {session.endedNotice && <Line text={session.endedNotice} />}
-    <Field label="Email" value={email} change={setEmail} />
-    <Button
-      label="Request code"
-      disabled={busy}
-      press={() =>
-        void run(async () => {
-          await session.request(email);
-          say('Code requested. Check your configured mailbox.');
-        })
-      }
-    />
-    <Field label="Verification code" value={code} change={setCode} />
-    <Line text="New account only: complete the following profile fields." />
-    <Field label="Display name" value={name} change={setName} />
-    <Field label="Date of birth (YYYY-MM-DD)" value={dob} change={setDob} />
-    <Field label="Country code" value={region} change={setRegion} />
-    <Button
-      label="Verify and sign in"
-      disabled={busy}
-      press={() =>
-        void run(async () => {
-          await session.verify(
-            email,
-            code,
-            name || dob
-              ? { displayName: name, dateOfBirth: dob, region, consentVersion: 'v1' }
-              : undefined,
-          );
+    {step === 'email' ? (
+      <>
+        <Field label="Email" value={email} change={setEmail} />
+        <Button label="Request code" disabled={busy} press={requestCode} />
+      </>
+    ) : (
+      <>
+        <Line text={'Code sent to ' + email} />
+        <Field label="Verification code" value={code} change={setCode} />
+        <Line text="New account only: complete the following profile fields." />
+        <Field label="Display name" value={name} change={setName} />
+        <Field label="Date of birth (YYYY-MM-DD)" value={dob} change={setDob} />
+        <Field label="Country code" value={region} change={setRegion} />
+        {creating && (
+          <Button
+            label={accepted ? 'Terms and privacy policy accepted' : 'I accept the terms and privacy policy'}
+            disabled={busy}
+            press={() => setAccepted(!accepted)}
+          />
+        )}
+        <Button
+          label="Verify and sign in"
+          disabled={busy || (creating && !accepted)}
+          press={() =>
+            void run(async () => {
+              await session.verify(
+                email,
+                code,
+                creating
+                  ? { displayName: name, dateOfBirth: dob, region, consentVersion: 'v1' }
+                  : undefined,
+              );
 
-          // Do not leave the previous member's code or profile in the form after logout.
-          setCode('');
-          setName('');
-          setDob('');
-          setEmail('');
-        })
-      }
-    />
+              // Do not leave the previous member's code or profile in the form after logout.
+              setCode('');
+              setName('');
+              setDob('');
+              setEmail('');
+              setAccepted(false);
+              setStep('email');
+            })
+          }
+        />
+        <Button
+          label={resend.seconds ? `New code in ${resend.seconds} s` : 'Resend code'}
+          disabled={busy || resend.seconds > 0}
+          press={requestCode}
+        />
+        <Button
+          label="Use a different email"
+          disabled={busy}
+          press={() => {
+            setStep('email');
+            setCode('');
+            setAccepted(false);
+            say('');
+          }}
+        />
+      </>
+    )}
     {message && <Line text={message} />}
   </>;
 }

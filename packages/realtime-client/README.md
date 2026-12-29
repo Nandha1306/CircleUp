@@ -36,6 +36,6 @@ React hosts may memoize the client by verified user/session and call useRealtime
 
 Only replay-safe invalidations are supported. The helper validates incoming cursor continuity, coalesces contiguous invalidations, reloads snapshots, and advances bookmarks after successful application. It does not apply arbitrary historical deltas. Bookmarks remain in memory; tickets never appear in URLs or persistent storage. Denial clears state; ordinary network failure retries with capped jittered backoff and a fresh ticket.
 
-Operational configuration/tests: [Realtime service](../../services/realtime/README.md). Local code/logic walkthroughs: [client recovery](../../learning/services/realtime/07-reconnect-client-code-and-logic.md), [platform integration](../../learning/services/realtime/08-web-mobile-integration.md). Learning remains under the existing ignore rule.
+Operational configuration/tests: [Realtime service](../../services/realtime/README.md). Local code/logic walkthroughs: client recovery, platform integration. Learning remains under the existing ignore rule.
 
 Subscription admission is serialized: the next group starts after the previous ready boundary, preventing a burst from overflowing the server input queue. Subscription progress is bounded at 30 seconds. Server heartbeat frames arrive every ten seconds; 25 seconds without a validated frame triggers reconnect for a silent half-open socket. Authorization denials cancel in-flight snapshot work immediately.

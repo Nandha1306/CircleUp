@@ -32,6 +32,7 @@ export function GroupCalls({
       selfId={session.identity?.userId ?? ''}
       version={version}
       answering={calls?.answering?.groupId === groupId ? calls.answering.callId : undefined}
+      answeringAudioOnly={calls?.answering?.audioOnly}
       answered={calls?.answered}
       handled={calls?.handled}
     />

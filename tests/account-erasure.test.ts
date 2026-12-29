@@ -214,6 +214,8 @@ describe('Delete my account control', () => {
 
     expect(view.find('Delete my account in 7 days').disabled).toBe(true);
     view.find('Deletion code').change('123456');
+    expect(view.find('Delete my account in 7 days').disabled).toBe(true);
+    view.find('I understand').press();
     expect(view.find('Delete my account in 7 days').disabled).toBe(false);
 
     view.find('Delete my account in 7 days').press();
@@ -231,6 +233,7 @@ describe('Delete my account control', () => {
     view.find('Delete my account').press();
     await settle();
     view.find('Deletion code').change('123456');
+    view.find('I understand').press();
     view.find('Delete my account in 7 days').press();
     view.unmount();
 

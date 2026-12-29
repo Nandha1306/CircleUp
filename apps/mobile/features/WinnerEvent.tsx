@@ -41,9 +41,9 @@ export function WinnerEvent({ props, poll, close, completed, denied }: {
 }
 
 const styles = StyleSheet.create({
-  panel: { gap: 12, padding: 12, borderWidth: 1, borderColor: '#d8c7ad', borderRadius: 12 },
-  field: { gap: 6 }, label: { color: '#181818', fontWeight: '600' },
-  input: { minHeight: 48, padding: 12, borderWidth: 1, borderColor: '#b3a38b', color: '#181818', borderRadius: 10 },
+  panel: { gap: 12, padding: 12, borderWidth: 1, borderColor: '#ffcc2f', borderRadius: 12 },
+  field: { gap: 6 }, label: { color: '#17192f', fontWeight: '600' },
+  input: { minHeight: 48, padding: 12, borderWidth: 1, borderColor: '#8b8fa3', color: '#17192f', borderRadius: 10 },
   button: { minHeight: 44, justifyContent: 'center', paddingHorizontal: 14, borderWidth: 1,
-    borderColor: '#b3a38b', borderRadius: 10, backgroundColor: '#fff' },
+    borderColor: '#8b8fa3', borderRadius: 10, backgroundColor: '#fff' },
 });

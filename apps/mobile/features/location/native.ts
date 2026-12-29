@@ -472,6 +472,28 @@ export function createNativeSharing(source: LocationSessionSource) {
 
     arrivalAlertActive: () => activeArrivalAlert,
 
+    /** Read the position once and post it as a pin; no live share is started. */
+    async sendSpot(group: string) {
+      if (!transport || Platform.OS !== 'android') {
+        throw new Error('Verified Location integration is required.');
+      }
+
+      const granted =
+        (await Location.getForegroundPermissionsAsync()).granted ||
+        (await Location.requestForegroundPermissionsAsync()).granted;
+      if (!granted) throw new Error('Location permission is required.');
+
+      const { coords, timestamp } = await Location.getCurrentPositionAsync({
+        accuracy: Location.Accuracy.Balanced,
+      });
+
+      await transport.pin(
+        group,
+        { latitude: coords.latitude, longitude: coords.longitude, timestamp },
+        await source.locationCredential(),
+      );
+    },
+
     /** Revoke the alert on the server while leaving location sharing active. */
     async revokeArrivalAlert() {
       if (!current || !activeArrivalAlert) throw new Error('No active arrival alert consent.');

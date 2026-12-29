@@ -118,6 +118,10 @@ export function Places() {
         </form>
       )}
 
+      {places && !places.length && (
+        <p>No places yet. Places you add are suggested when members plan events.</p>
+      )}
+
       {places?.map(place => (
         <article key={place.id}>
           <strong>{place.name}</strong> {!place.active && '· hidden'}

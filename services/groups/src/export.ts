@@ -18,13 +18,21 @@ export interface ExportedJoinRequest {
   decidedAt: string | null;
 }
 
+/** One chat message the member wrote. */
+export interface ExportedMessage {
+  circleName: string;
+  body: string;
+  createdAt: string;
+}
+
 /** Everything Groups stores about one signed-in member for download. */
 export interface GroupsExport {
   circles: ExportedCircle[];
   joinRequests: ExportedJoinRequest[];
+  messages: ExportedMessage[];
 }
 
-/** Read one member's circle memberships (including left/removed) and own join requests. */
+/** Read one member's circle memberships (including left/removed), own join requests and own chat messages. */
 export async function memberExport(db: Pool, userId: string): Promise<GroupsExport> {
   const circlesResult = await db.query<{
     id: string;
@@ -73,6 +81,14 @@ export async function memberExport(db: Pool, userId: string): Promise<GroupsExpo
     [userId],
   );
 
+  const messagesResult = await db.query<{ circleName: string; body: string; createdAt: Date }>(
+    `SELECT g.name AS "circleName", c.body, c.created_at AS "createdAt"
+     FROM group_messages c JOIN groups g ON g.id = c.group_id
+     WHERE c.sender_id = $1
+     ORDER BY c.seq DESC`,
+    [userId],
+  );
+
   return {
     circles: circlesResult.rows.map(row => ({
       id: row.id,
@@ -87,6 +103,11 @@ export async function memberExport(db: Pool, userId: string): Promise<GroupsExpo
       createdAt: row.createdAt.toISOString(),
       expiresAt: row.expiresAt.toISOString(),
       decidedAt: row.decidedAt ? row.decidedAt.toISOString() : null,
+    })),
+    messages: messagesResult.rows.map(row => ({
+      circleName: row.circleName,
+      body: row.body,
+      createdAt: row.createdAt.toISOString(),
     })),
   };
 }

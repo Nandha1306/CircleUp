@@ -198,6 +198,7 @@ describe.skipIf(process.env.REAL_MAP_BROWSER_TEST !== '1')('real map through API
     await page.getByLabel('Verification code').fill(env.mailbox.read(email).at(-1)!.code);
     await page.getByLabel('Display name').fill(name);
     await page.getByLabel('Date of birth (YYYY-MM-DD)').fill('2000-01-01');
+    await page.getByRole('button', { name: 'I accept the terms and privacy policy' }).click();
     await page.getByRole('button', { name: 'Verify and sign in', exact: true }).click();
     await page.getByRole('button', { name: 'My circles', exact: true }).click();
   }

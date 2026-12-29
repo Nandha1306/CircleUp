@@ -19,6 +19,7 @@ import type { FolderStore } from './folders.js';
 import { memberExport } from './export.js';
 import { startErasure } from '../../../packages/member-auth/erasure.js';
 import { eraseMember } from './erasure.js';
+import { transaction } from './transaction.js';
 
 export interface MediaDependencies {
   store: ReservationStore;
@@ -83,6 +84,27 @@ export function register(app: FastifyInstance, dependencies?: MediaDependencies)
   if (memberMode()) installMembers(app, 'onRequest');
 
   const pool = dependencies?.pool;
+
+  app.get<{ Params: { groupId: string } }>(
+    '/v1/groups/:groupId/media/availability',
+    async (request, reply) => {
+      reply.header('Cache-Control', 'private, no-store');
+
+      try {
+        if (!dependencies || !pool) throw Error('Media unavailable');
+        const groupId = request.params.groupId.toLowerCase();
+        if (!uuidPattern.test(groupId)) throw new MediaError(400, 'INVALID_GROUP', 'Invalid group');
+        const userId = await dependencies.access.authenticate(request.headers.authorization, request);
+        const member = await peerCall(() => dependencies.access.membership(userId, groupId));
+        const context = membershipContext(member, true);
+        const policy = await transaction(pool, client => dependencies.policies.effective(client, context));
+
+        return { enabled: member.groupFeaturesAvailable && policy.enabled };
+      } catch (error) {
+        return fail(error, request, reply);
+      }
+    },
+  );
   if (pool) startErasure(app, 'media', member => eraseMember(pool, member.userId));
 
   app.addHook('onRequest', async (request, reply) => {

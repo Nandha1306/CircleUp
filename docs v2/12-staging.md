@@ -1,0 +1,148 @@
+# Staging: every process and setting
+
+For whoever deploys CircleUp: what must run so that **every** feature works. Read from the code on 29 December 2026. Nothing here has been checked in a real staging environment yet, and the newest Docker images have not been built.
+
+## Rules
+
+1. Deploy **all services together**, from one commit. Chat adds a new event and a new live signal that older versions reject.
+2. For each service: run the migration, then start the API, then its workers.
+3. Never set `CIRCLEUP_LOCAL`, `CIRCLEUP_LOCAL_MTLS`, `IDENTITY_DEMO_MODE`, `MEDIA_DEMO_MODE` or `REALTIME_LOCAL_FIXTURE`.
+4. Build and install a new phone app after this deployment. Older ones do not know the chat signal.
+
+## Processes
+
+Each service has one image. A worker is the same image with another command. The API command is `node server.mjs`.
+
+| Image | Migration | Workers to run beside the API |
+| --- | --- | --- |
+| identity | `node migrate.mjs` | `publisher.mjs`, `turning-18-worker.mjs` |
+| groups | `node migrate.mjs groups` | `publisher.mjs groups` |
+| realtime | `node migrate.mjs` | `consumer.mjs` (sign-outs), `group-feed.mjs` (live updates) |
+| location | `node migrate.mjs location` | `publisher.mjs location` |
+| media | `node migrate.mjs` | `worker.mjs` (photos) |
+| notifications | `node migrate.mjs notifications` | All nine in the next table |
+| expenses | `node migrate.mjs` | `producer-worker.mjs expenses` |
+| calls | `node migrate.mjs calls` | `publisher.mjs calls` |
+| events | `node migrate.mjs events` | `announcement-publisher.mjs`, `closure-worker.mjs` |
+| admin | `node migrate.mjs admin` | `photo-removal-worker.mjs` |
+
+In Events, do **not** also run `producer-worker.mjs`. `announcement-publisher.mjs` already publishes everything, and only it drops reminders for events that were moved or cancelled.
+
+**Databases that already have tables.** Events, Notifications and Admin had no migration command before. If their SQL files were run by hand, name the last one that was applied, once. The command then records the older files and runs only the newer ones:
+
+```sh
+node migrate.mjs events 008_example.sql
+```
+
+Use the real name of the last applied file. Naming a file that was **not** applied skips it silently.
+
+### Notifications workers
+
+| Worker | Without it |
+| --- | --- |
+| `activity-worker.mjs` | No notices for expenses, photos, join requests or invitations |
+| `announcement-worker.mjs` | No event announcements or reminders |
+| `poll-inbox-worker.mjs` | No "poll closed" notices |
+| `payment-reminder-worker.mjs` | No payment reminders |
+| `arrival-worker.mjs` | No arrival alerts |
+| `adult-notice-worker.mjs` | No "you are now 18" notice |
+| `invite-email-worker.mjs` | No invitation emails |
+| `browser-push-worker.mjs` | No browser notices |
+| `phone-push-worker.mjs` | No Android notices |
+
+## Settings
+
+### Every API that members use
+
+| Setting | Value |
+| --- | --- |
+| `NODE_ENV` | `production` |
+| `MEMBER_JWT_PUBLIC_KEY_FILE`, `MEMBER_JWT_ISSUER`, `MEMBER_JWT_AUDIENCE`, `MEMBER_JWT_KEY_ID` | Must match Identity's signing key and names |
+| `MEMBER_IDENTITY_TARGET`, `MEMBER_IDENTITY_TLS_DIR` | Defaults: `identity:9101`, `/run/tls` |
+| `/run/tls/key.pem`, `cert.pem`, `ca.pem` | The service's own certificate. The gateway must present a client certificate too |
+
+Realtime uses its own `REALTIME_*` names. The key file setting is what turns on real member login.
+
+### Databases and Valkey
+
+| Service | Database setting |
+| --- | --- |
+| Groups, Notifications | `DATABASE_URL` |
+| Identity, Realtime, Location, Expenses, Calls, Events, Admin | `<NAME>_DATABASE_URL`, for example `EVENTS_DATABASE_URL` |
+| Media | `PGHOST`, `PGPORT`, `PGDATABASE`, `PGUSER`, `PGPASSWORD` |
+
+- Name each database `circleup_<service>`, for example `circleup_events`. The migration commands stop if the name is different.
+- `EVENTS_VALKEY_URL` is needed by every publisher and by every worker that reads streams. For TLS, add `EVENTS_CA_FILE`, and `EVENTS_VALKEY_CERT_FILE` with `EVENTS_VALKEY_KEY_FILE` if Valkey asks for a client certificate.
+- `MEDIA_VALKEY_URL` is where Media publishes. If it differs from `EVENTS_VALKEY_URL`, also set it for `group-feed.mjs`, `activity-worker.mjs` and `photo-removal-worker.mjs`.
+
+### Per service
+
+| Service | Also needs |
+| --- | --- |
+| Identity | `IDENTITY_OTP_SECRET`, `IDENTITY_JWT_*`, `IDENTITY_WEB_ORIGIN`, `IDENTITY_ADMIN_WEB_ORIGIN`, `IDENTITY_ADMIN_GRANTS_FILE`, `IDENTITY_GRPC_TLS_DIR`, `IDENTITY_GRPC_BIND_ADDRESS`, `BREVO_*` |
+| Groups | `GROUPS_IDENTITY_TARGET`, `GROUPS_IDENTITY_TLS_DIR`, `GROUPS_MEMBERSHIP_TLS_DIR`, `GROUPS_ADMIN_ORGANIZATION_TARGET`, `GROUPS_ADMIN_ORGANIZATION_TLS_DIR`, `GROUPS_INVITE_EMAILS`, `MEMBER_WEB_ORIGIN`, `ADMIN_JWT_*` |
+| Realtime | `REALTIME_WEB_ORIGIN` (https), `REALTIME_PUBLIC_KEY_FILE`, `REALTIME_TOKEN_*`, `REALTIME_TICKETS_URL`, `REALTIME_REPLAY_URL`, `REALTIME_MEMBERSHIP_TARGET`, `REALTIME_RPC_*_FILE` |
+| Location | `LOCATION_GROUPS_TARGET`, `LOCATION_GROUPS_TLS_DIR`, `LOCATION_ARRIVAL_TLS_DIR` |
+| Media (API and worker) | `MEDIA_S3_ENDPOINT`, `MEDIA_S3_BUCKET`, `AWS_REGION`, `MEDIA_GROUPS_GRPC_ADDRESS` and its `_CA/_CERT/_KEY_FILE`, `MEDIA_ADMIN_GRPC_ADDRESS` and its files |
+| Notifications | `GROUPS_MEMBERSHIP_ADDRESS`, `GROUPS_MEMBERSHIP_TLS_DIR`, `NOTIFICATIONS_GROUPS_TARGET`, `NOTIFICATIONS_GROUPS_TLS_DIR`, `NOTIFICATIONS_LOCATION_TARGET`, `IDENTITY_NOTIFICATION_TLS_DIR`, `MEMBER_WEB_ORIGIN`, `BREVO_*`, `WEB_PUSH_PRIVATE_KEY`, `WEB_PUSH_SUBJECT` |
+| Expenses | `EXPENSES_GROUPS_TARGET`, `EXPENSES_IDENTITY_TARGET` and their `_TLS_DIR` |
+| Calls | `CALLS_GROUPS_TARGET`, `CALLS_CONTROL_TLS_DIR`, `LIVEKIT_API_URL`, `LIVEKIT_API_KEY`, `LIVEKIT_API_SECRET`, `CALLS_SIGNALING_URL` |
+| Events | `EVENTS_GROUPS_GRPC_ADDRESS`, `EVENTS_CALLS_GRPC_ADDRESS` and their `_CA/_CERT/_KEY_FILE` |
+| Admin | `ADMIN_ORGANIZATION_RPC_ENABLED=1`, `ADMIN_ORGANIZATION_RPC_TLS_DIR`, `ADMIN_PHOTO_PREVIEW_TLS_DIR` |
+
+### Features that stay off, without an error, until you set them
+
+| Setting | Feature |
+| --- | --- |
+| `PHONE_PUSH_ENABLED=1` and `FIREBASE_SERVICE_ACCOUNT_FILE` | Android notices |
+| `ADMIN_ORGANIZATION_RPC_ENABLED=1` | Assigning a circle to an organization |
+| `ADMIN_PHOTO_PREVIEW_CLIENT_FINGERPRINTS` (Admin) and `MEDIA_ADMIN_GRPC_ADDRESS` (Media) | Admin sees a reported photo |
+| `EVENTS_CALLS_GRPC_ADDRESS` | Start a call from an event |
+
+## Which certificate may call which service
+
+Private calls also check **who** is calling, by certificate fingerprint. Use one client certificate per service and separate several fingerprints with commas.
+
+| Set on | Setting | Put here the certificate of |
+| --- | --- | --- |
+| Identity | `IDENTITY_GROUPS_CERT_FINGERPRINT` | Groups |
+| Identity | `IDENTITY_SESSION_CLIENT_FINGERPRINTS` | Groups, Location, Media, Expenses, Calls, Events, Admin and Notifications |
+| Identity | `IDENTITY_GUARDIAN_CLIENT_FINGERPRINTS` | Expenses and Notifications |
+| Identity | `IDENTITY_NOTIFICATION_PROFILE_CLIENT_FINGERPRINTS` | Notifications |
+| Groups | `GROUPS_MEMBERSHIP_CHECK_CLIENT_FINGERPRINTS` | Realtime, Location, Media, Expenses, Calls, Events and Notifications |
+| Groups | `GROUPS_MEMBERSHIP_MEMBER_LIST_CLIENT_FINGERPRINTS` | Notifications |
+| Groups | `GROUPS_INVITE_EMAIL_CLIENT_FINGERPRINTS` | Notifications |
+| Groups | `GROUPS_SCHOOL_EXPENSE_CLIENT_FINGERPRINTS` | Expenses |
+| Location | `LOCATION_ARRIVAL_CHECK_CURRENT_CLIENT_FINGERPRINTS` | Notifications |
+| Calls | `CALLS_CONTROL_EVENTS_FINGERPRINT` | Events |
+| Admin | `ADMIN_PHOTO_PREVIEW_CLIENT_FINGERPRINTS` | Media |
+| Admin | `ADMIN_ORGANIZATION_GROUPS_CLIENT_FINGERPRINTS` | Groups |
+
+A missing fingerprint looks like a "permission denied" error in the caller's log and a 503 in the app.
+
+## Outside services
+
+| Service | Needed for |
+| --- | --- |
+| Private S3-compatible bucket | Photos |
+| LiveKit with TURN, and its webhook pointed at Calls through the gateway | Calls, also on mobile networks |
+| Brevo key and a verified sender | Sign-in codes and invitations |
+| Firebase project | Android notices |
+| Public HTTPS address | Camera, location and browser notices only work over HTTPS |
+
+[publish-images.yml](../.github/workflows/publish-images.yml) builds and pushes all ten images. The registry needs a repository for each one, including `circleup/admin`.
+
+## Check after deploying
+
+1. `/readyz` answers 200 on every service.
+2. Sign in with a real email address on two devices.
+3. Create a circle, invite the second person and accept.
+4. Send a chat message. It appears on the other device without a refresh.
+5. Upload a photo and wait for its preview.
+6. Add an expense and look for the notice in the other person's inbox.
+7. Create an event with a reminder, and close a poll. Both notices arrive.
+8. Share location with an arrival alert.
+9. Call each other, once on a mobile network.
+10. In the admin site: report and preview a photo, change a rule, assign an organization to a circle.
+
+If a step works except for its notice or live update, a worker, a Valkey address or a fingerprint is missing.

@@ -68,6 +68,24 @@ function userFromRow(row: { id: string; display_name: string; suspended: boolean
 export class AdminUsers {
   constructor(private readonly pool: Pool) {}
 
+  /** Resolve report target labels without copying names into the reports database. */
+  async reportNames(actor: AdminActor, value: unknown) {
+    if (!permits(actor, 'reports', { type: 'global' })) throw denied();
+    const body = value as { ids?: unknown } | null;
+
+    if (
+      !body || Object.keys(body).length !== 1 || !Array.isArray(body.ids) ||
+      body.ids.length > 100 || body.ids.some(id => typeof id !== 'string' || !uuid.test(id))
+    ) throw invalid();
+
+    const { rows } = await this.pool.query<{ id: string; displayName: string }>(
+      'SELECT id,display_name AS "displayName" FROM identity.accounts WHERE id=ANY($1::uuid[])',
+      [body.ids],
+    );
+
+    return { items: rows };
+  }
+
   async list(actor: AdminActor, query: unknown): Promise<{ items: AdminUser[]; nextCursor?: string }> {
     const parsed = parseQuery(query);
     const global = permits(actor, 'users.read', { type: 'global' });

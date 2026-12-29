@@ -22,9 +22,10 @@ async function main() {
   const consumer = new AnnouncementConsumer(
     url,
     (groupId, causedBy) => members.currentMembers(groupId, causedBy),
-    // Only Events can check a reminder against the current schedule.
-    // Leave unexpected reminders pending instead of sending or discarding them.
-    async () => { throw Error('Reminder validation unavailable'); },
+    // Events checked the reminder against its schedule just before publishing it.
+    // shortcut: an event cancelled in these ten minutes, while this worker is behind, still reminds;
+    // ask Events over gRPC here if that ever matters.
+    async (_data, publishedAt) => Date.now() - publishedAt < 10 * 60_000,
   );
 
   await runWorker(

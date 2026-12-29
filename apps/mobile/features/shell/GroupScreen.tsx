@@ -5,11 +5,11 @@ import { backAction, subscribeBack } from '../auth/backPolicy';
 
 // Shared navigation slots let Groups, Media and Location owners supply screens
 // without replacing the login shell. These defaults contain no protected data.
-export type GroupSlot = 'overview' | 'photos' | 'location' | 'events' | 'polls';
+export type GroupSlot = 'overview' | 'photos' | 'location' | 'chat' | 'events' | 'polls';
 export type GroupPollTarget = { groupId: string; pollId: string; requestId: number };
 export type GroupSlots = Partial<Record<GroupSlot, (group: Group, openPoll?: GroupPollTarget) => ReactNode>>;
 
-/** One circle's screen with tabs for overview, photos, map and events. */
+/** One circle's screen with tabs for overview, photos, map, chat, events and polls. */
 export function GroupScreen({
   group,
   onBack,
@@ -47,6 +47,7 @@ export function GroupScreen({
 
   const tabs: GroupSlot[] = ['overview', 'photos', 'location'];
 
+  if (slots.chat && group.status === 'active') tabs.push('chat');
   if (slots.events && group.status === 'active') tabs.push('events');
   if (slots.polls && (group.status === 'active' || openPoll?.groupId === group.id)) tabs.push('polls');
   const visible = tabs.includes(slot) ? slot : 'overview';
@@ -94,27 +95,27 @@ export function GroupScreen({
 const styles = StyleSheet.create({
   stack: { gap: 18 },
   back: { alignSelf: 'flex-start', paddingVertical: 10 },
-  link: { color: '#181818', fontWeight: '600' },
-  title: { color: '#181818', fontSize: 28, fontWeight: '700' },
-  muted: { color: '#756F66', fontSize: 15, lineHeight: 23 },
+  link: { color: '#17192f', fontWeight: '600' },
+  title: { color: '#17192f', fontSize: 28, fontWeight: '700' },
+  muted: { color: '#5a5e72', fontSize: 15, lineHeight: 23 },
   tabs: {
     flexDirection: 'row',
     flexWrap: 'wrap',
-    backgroundColor: '#EAE0D2',
+    backgroundColor: '#f2f3f7',
     borderRadius: 16,
     padding: 4,
   },
   tab: { flexGrow: 1, minWidth: 68, paddingVertical: 12, alignItems: 'center', borderRadius: 12 },
   selected: { backgroundColor: '#FFFFFF' },
-  tabText: { color: '#756F66', fontWeight: '600' },
-  selectedText: { color: '#181818' },
+  tabText: { color: '#5a5e72', fontWeight: '600' },
+  selectedText: { color: '#17192f' },
   card: {
     backgroundColor: '#FFFFFF',
     padding: 24,
     borderRadius: 20,
     gap: 12,
     borderWidth: 1,
-    borderColor: '#D8C7AD',
+    borderColor: '#ffcc2f',
   },
-  heading: { fontSize: 20, fontWeight: '600', color: '#181818' },
+  heading: { fontSize: 20, fontWeight: '600', color: '#17192f' },
 });

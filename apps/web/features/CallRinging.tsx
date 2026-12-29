@@ -21,8 +21,8 @@ interface Ringing {
   ringing: RingingCall[];
   inCall: boolean;
   /** The call the person chose to answer; its circle opens and joins it. */
-  answering?: { groupId: string; callId: string };
-  answer(call: RingingCall): void;
+  answering?: { groupId: string; callId: string; audioOnly?: boolean };
+  answer(call: RingingCall, audioOnly?: boolean): void;
   joinStarted(groupId: string, callId: string): void;
   decline(call: RingingCall): void;
   /** Stop ringing for a call handled inside its circle. */
@@ -107,9 +107,9 @@ export function CallRingingProvider({
         ringer.current?.handle(callId);
         setAnswering({ groupId, callId });
       },
-      answer: ({ circle, call }) => {
+      answer: ({ circle, call }, audioOnly) => {
         ringer.current?.handle(call.id);
-        setAnswering({ groupId: circle.id, callId: call.id });
+        setAnswering({ groupId: circle.id, callId: call.id, audioOnly });
       },
       decline: ({ circle, call }) => {
         ringer.current?.handle(call.id);
@@ -141,8 +141,8 @@ export function RingingBar() {
       ringing={calls.ringing}
       inCall={calls.inCall}
       decline={calls.decline}
-      answer={call => {
-        calls.answer(call);
+      answer={(call, audioOnly) => {
+        calls.answer(call, audioOnly);
         navigate?.('Groups');
       }}
     />,

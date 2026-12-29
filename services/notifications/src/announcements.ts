@@ -97,7 +97,7 @@ export class AnnouncementConsumer {
   constructor(
     url: string,
     private readonly currentMembers: CurrentMembers,
-    private readonly canDeliverReminder: (data: Announcement['data']) => Promise<boolean>,
+    private readonly canDeliverReminder: (data: Announcement['data'], publishedAt: number) => Promise<boolean>,
   ) {
     this.stream = new EventStream(url, 'events.events', 'notifications-announcements-v1');
   }
@@ -121,7 +121,8 @@ export class AnnouncementConsumer {
           await receiveReminder(value, async groupId => {
             const members = await this.currentMembers(groupId);
             // Record a receipt with no recipients for expired or superseded work.
-            return await this.canDeliverReminder(value.data) ? members : [];
+            // A stream entry id starts with the time Valkey received it.
+            return await this.canDeliverReminder(value.data, parseInt(entry.id, 10)) ? members : [];
           });
         }
         await this.stream.ack(entry.id);

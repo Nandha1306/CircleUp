@@ -105,6 +105,9 @@ export function Organizations() {
           </form>
 
           <h3>Organizations</h3>
+          {!organizations.length && (
+            <p>No organizations yet. Add a school or club to give it its own rules.</p>
+          )}
           <ul>
             {organizations.map(item => (
               <li key={item.id}>

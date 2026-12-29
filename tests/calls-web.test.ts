@@ -73,7 +73,8 @@ describe.skipIf(process.env.CALLS_WEB_TEST !== '1')('Calls web screen with real 
     const page = await context.newPage();
     await signIn(page, email);
     await page.getByRole('button', { name: 'My circles', exact: true }).click();
-    await page.getByRole('button', { name: 'Open circle' }).click();
+    await page.getByRole('button', { name: 'Call circle', exact: true }).click();
+    await page.getByRole('button', { name: 'Start call', exact: true }).click();
     await page.getByText('Live updates connected', { exact: true }).waitFor();
 
     return page;

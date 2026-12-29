@@ -42,8 +42,9 @@ export class GroupFeed {
           // Notifications owns arrivals; the point that caused one already refreshed the map.
           validateEventEnvelope(event);
           unrelated = true;
-        } else if (this.source === 'groups' && event.type === 'invite.created') {
-          // Notifications emails invitations; nobody in the circle changed.
+        } else if (this.source === 'groups' &&
+          ['invite.created', 'join.requested', 'parent.requested'].includes(event.type)) {
+          // Notifications handles these private inbox events; they do not refresh the circle feed.
           validateEventEnvelope(event);
           unrelated = true;
         } else if (this.source === 'expenses' && event.type === 'policy.changed') {

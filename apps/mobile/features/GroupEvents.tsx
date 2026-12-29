@@ -67,7 +67,11 @@ export function GroupEvents(props: EventProps) {
         : !denied && !editing && ui.notice ? <Line text={ui.notice} /> : null}
     {!denied &&
       (editing ? <>
-        {(['title', 'place', 'date', 'time'] as const).map(key => <View key={key}>
+        <View style={styles.formRow}>
+        {(['title', 'place', 'date', 'time'] as const).map(key => <View
+          key={key}
+          style={key === 'date' || key === 'time' ? styles.half : styles.full}
+        >
           <Text style={styles.label}>{captions[key]}</Text>
           <TextInput
             accessibilityLabel={captions[key]}
@@ -83,6 +87,7 @@ export function GroupEvents(props: EventProps) {
             }
           />
         </View>)}
+        </View>
         <PlacePicker
           session={props.session}
           origin={props.origin}
@@ -109,6 +114,7 @@ export function GroupEvents(props: EventProps) {
         <Text>{detail.details.place}</Text>
         {!detail.cancelledAt && <Text style={styles.label}>Can you make it?</Text>}
         <Line text={counts(detail)} />
+        {ui.answers.map(line => <Text key={line}>{line}</Text>)}
         {!detail.cancelledAt && choices.map(choice => <Button
           key={choice}
           label={'RSVP ' + labels[choice]}
@@ -165,20 +171,23 @@ export function GroupEvents(props: EventProps) {
 }
 
 const styles = StyleSheet.create({
-  panel: { padding: 16, borderRadius: 18, backgroundColor: '#fffaf2', gap: 12 },
-  circle: { color: '#38533f', fontWeight: '600' },
-  heading: { color: '#181818', fontSize: 24, fontWeight: '700' },
-  label: { color: '#181818', fontSize: 16, fontWeight: '600' },
-  row: { borderTopWidth: 1, borderColor: '#ded1bf', paddingTop: 12, gap: 8 },
+  panel: { padding: 16, borderRadius: 18, backgroundColor: '#f7f8fb', gap: 12 },
+  circle: { color: '#2348d6', fontWeight: '600' },
+  heading: { color: '#17192f', fontSize: 24, fontWeight: '700' },
+  label: { color: '#17192f', fontSize: 16, fontWeight: '600' },
+  row: { borderTopWidth: 1, borderColor: '#e2e3ea', paddingTop: 12, gap: 8 },
   error: { color: '#8d2922' },
   cancelled: { color: '#8d2922', fontWeight: '700' },
-  confirmation: { padding: 12, borderWidth: 1, borderColor: '#b3a38b', borderRadius: 12, gap: 8 },
+  confirmation: { padding: 12, borderWidth: 1, borderColor: '#8b8fa3', borderRadius: 12, gap: 8 },
+  formRow: { flexDirection: 'row', flexWrap: 'wrap', gap: 10 },
+  full: { width: '100%' },
+  half: { flexGrow: 1, flexBasis: '45%' },
   input: {
     minHeight: 48,
     padding: 12,
     borderWidth: 1,
-    borderColor: '#b3a38b',
-    color: '#181818',
-    borderRadius: 10,
+    borderColor: '#8b8fa3',
+    color: '#17192f',
+    borderRadius: 14,
   },
 });

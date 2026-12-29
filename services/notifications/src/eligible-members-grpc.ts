@@ -8,12 +8,24 @@ import {
 import { loadSync } from '@grpc/proto-loader';
 import { readFileSync } from 'node:fs';
 
+const uuidPattern = /^[0-9a-f]{8}-(?:[0-9a-f]{4}-){3}[0-9a-f]{12}$/i;
+
 type Page = { user_ids: string[]; next_page_token: string };
 type MemberListClient = Client & {
   listEligibleGroupMembers(
     input: { group_id: string; page_size: number; page_token: string; include_forming: boolean; caused_by: string },
     options: { deadline: Date },
     callback: (error: ServiceError | null, result?: Page) => void,
+  ): unknown;
+  checkMembership(
+    input: { group_id: string; user_id: string },
+    options: { deadline: Date },
+    callback: (error: ServiceError | null, result?: { active?: boolean; role?: string | number }) => void,
+  ): unknown;
+  getInviteRecipient(
+    input: { invite_id: string },
+    options: { deadline: Date },
+    callback: (error: ServiceError | null, result?: { recipient?: string }) => void,
   ): unknown;
 };
 
@@ -73,6 +85,41 @@ export class EligibleMembersGrpc {
       pageToken = page.next_page_token;
     }
     throw Error('Groups member page limit exceeded');
+  }
+
+  /** Confirm that an event's owner ID is still the active owner before inbox delivery. */
+  async isOwner(groupId: string, userId: string): Promise<boolean> {
+    if (!uuidPattern.test(groupId) || !uuidPattern.test(userId)) throw Error('Invalid owner context');
+
+    const result = await new Promise<{ active?: boolean; role?: string | number }>((resolve, reject) => {
+      this.client.checkMembership(
+        { group_id: groupId, user_id: userId },
+        { deadline: new Date(Date.now() + 1200) },
+        (error, response) => error || !response
+          ? reject(Error('Owner lookup unavailable'))
+          : resolve(response),
+      );
+    });
+
+    return result.active === true && (result.role === 'ROLE_OWNER' || result.role === 2);
+  }
+
+  /** Read the invite address privately; delivery setting is intentionally not consulted. */
+  async inviteRecipient(inviteId: string): Promise<string | undefined> {
+    if (!uuidPattern.test(inviteId)) throw Error('Invalid invite ID');
+
+    return new Promise<string | undefined>((resolve, reject) => {
+      this.client.getInviteRecipient(
+        { invite_id: inviteId },
+        { deadline: new Date(Date.now() + 1200) },
+        (error, response) => {
+          if (error?.code === 5) return resolve(undefined);
+          if (error || !response) return reject(Error('Invite lookup unavailable'));
+          if (!response.recipient) return resolve(undefined);
+          resolve(response.recipient);
+        },
+      );
+    });
   }
 
   close() { this.client.close(); }

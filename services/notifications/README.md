@@ -152,7 +152,7 @@ push and muted-circle choices, in the shape that PUT accepts, with
 Cache-Control: no-store. A member without a saved row gets email off, push on
 and nothing muted, because the senders apply those values. PUT replaces the
 whole row, so clients must load the current choices before saving. See the
-[settings lesson](../../learning/notifications/11-settings.md).
+settings lesson.
 
 ## Notification Retrieval
 
@@ -672,7 +672,7 @@ upstream without logging the payload. Only the test harness uses plaintext loopb
   The Notifications identityEmail helper remains test-only. No second stream
   send or OTP RPC is needed. The custom delivery key provides correlation
   only. Groups invitation content still needs a separate approved contract.
-  See [the Brevo guide](../../learning/notifications/08-brevo-email.md).
+  See the Brevo guide.
 - Current local policy for Nandha and Pavi to confirm uses the database
   default of email off for members. An unmuted invite creates an inbox item
   even with email disabled. A muted group suppresses both. Optional member
@@ -680,7 +680,7 @@ upstream without logging the payload. Only the test harness uses plaintext loopb
   explicit email channel. Required authentication email bypasses preferences.
   Browser push is sent by src/browser-push-worker.ts and respects the push
   preference. Phone push has no sender yet. See
-  [the browser push guide](../../learning/notifications/09-browser-push.md).
+  the browser push guide.
 
 src/delivery.ts claims due work with a 60-second lease. Use shorter provider
 deadlines. Transient errors back off for 5 then 10 seconds. Inspect failed
@@ -693,7 +693,7 @@ and retention before deployment.
 The local PostgreSQL 17 migration preserved four existing inbox rows.
 Chrome exercised all four Swagger operations with rollback-only records.
 The Docker development probe returned 200 for health, readiness and listing.
-See the [worker lesson](../../learning/notifications/02-delivery.md).
+See the worker lesson.
 
 ## Maintenance and Extension
 
@@ -735,7 +735,7 @@ No deployed gateway or external provider is involved.
 
 ## Connected member sessions
 
-With MEMBER_JWT_PUBLIC_KEY_FILE configured, Notifications uses the shared member verifier and live Identity session-status RPC before resolving the current user. Configure the same public JWT labels and authorized private status peer as Groups. Legacy standalone/local configuration remains separate. The integrated gateway/browser tests verify inbox access and denial after logout; they do not prove external email delivery. See the [integration lesson](../../learning/tasks/05-integration.md).
+With MEMBER_JWT_PUBLIC_KEY_FILE configured, Notifications uses the shared member verifier and live Identity session-status RPC before resolving the current user. Configure the same public JWT labels and authorized private status peer as Groups. Legacy standalone/local configuration remains separate. The integrated gateway/browser tests verify inbox access and denial after logout; they do not prove external email delivery. See the integration lesson.
 
 The mailbox requires explicit NODE_ENV=test or both NODE_ENV=development and CIRCLEUP_LOCAL=1. An unset mode is denied. Browser registrations require absolute HTTPS endpoints without embedded credentials and nonblank subscription keys. Delivery stays disconnected pending provider approval.
 
@@ -766,7 +766,7 @@ The mailbox requires explicit NODE_ENV=test or both NODE_ENV=development and CIR
    filter the list, mark read, then return and reopen. Check TalkBack or
    VoiceOver and larger text. The HTTP browser proxy is for local tests.
 
-See [the walkthrough](../../learning/notifications/03-inbox-clients.md).
+See the walkthrough.
 No provider subscription or outgoing message is needed for inbox checks.
 
 ## Standalone poll inbox worker
@@ -792,7 +792,7 @@ The worker uses mutual TLS to call `MembershipService.ListEligibleGroupMembers`
 with `include_forming: true`, so the Notifications client certificate SHA-256
 fingerprint must be allowlisted in Groups via
 `GROUPS_MEMBERSHIP_MEMBER_LIST_CLIENT_FINGERPRINTS`. See
-[lesson 05](../../learning/notifications/05-poll-inbox.md).
+lesson 05.
 
 ## Invitation email worker
 
@@ -852,72 +852,11 @@ Recipient addresses are resolved just in time through the allowlisted Groups RPC
 expired/answered invitations and disabled circles are suppressed. Duplicate events
 and logical invitation IDs share a database receipt. Provider receipt is not
 exactly-once: `X-CircleUp-Delivery-Key` is a correlation header, and lost-response
-Brevo deduplication remains unverified. See [lesson 11](../../learning/notifications/11-invitation-email-delivery.md)
+Brevo deduplication remains unverified. See lesson 11
 for retry, binding and expiry details.
 ## Standalone "you are now 18" worker
 
 `pnpm notifications:turning-18` (Docker: `node adult-notice-worker.mjs`) reads
 `member.became_adult` from `identity.events` and adds one inbox row for the member.
 It needs only `DATABASE_URL` and `EVENTS_VALKEY_URL`, and no new migration. See
-[Identity lesson 19](../../learning/services/identity/19-turning-18.md).
-
-## Staging event announcements
-
-HTTP 202 means Events saved the request. Two long-running processes move it
-from PostgreSQL through Valkey to eligible inboxes. Keep both HTTP deployments
-and the existing poll publisher. No new schema, public port, email or push
-provider is needed. Do not run these jobs alongside the local launcher.
-
-| Role | Repository root with injected environment | Container command from /app | Required secrets and settings |
-|---|---|---|---|
-| Events publisher | `pnpm events:announcements` | `node announcement-publisher.mjs` | `EVENTS_DATABASE_URL` for Events and `EVENTS_VALKEY_URL` |
-| Notifications consumer | `pnpm notifications:announcements` | `node announcement-worker.mjs` | `DATABASE_URL` for Notifications, `EVENTS_VALKEY_URL`, `GROUPS_MEMBERSHIP_ADDRESS` and `GROUPS_MEMBERSHIP_TLS_DIR` |
-
-1. Build each image from the repository root using its service Dockerfile at
-   the same approved revision. Create one replica per role using that service's
-   image and override only the command. Keep the default server command for HTTP.
-   Use the existing staging secret references and private network. Never share
-   database accounts between services. Verify existing migrations, including
-   Events 003_announce and 005_reminders and Notifications 001 through 004.
-2. Use the same Valkey endpoint and database on both sides with `rediss://`.
-   Mount `EVENTS_CA_FILE` for a private CA. If Valkey uses client authentication,
-   set both `EVENTS_VALKEY_CERT_FILE` and `EVENTS_VALKEY_KEY_FILE`. Do not enable
-   local fixtures. Permit XADD for Events and XGROUP CREATE, XAUTOCLAIM,
-   XREADGROUP and XACK for Notifications on `events.events`. Allow connection
-   health commands required by the existing Valkey client.
-3. Set the Groups address to its private DNS name and port (host:port).
-   Mount the Notifications client identity as ca.pem, cert.pem and key.pem
-   under `GROUPS_MEMBERSHIP_TLS_DIR`, readable by the node user. Groups must
-   trust that certificate and include its fingerprint in
-   `GROUPS_MEMBERSHIP_MEMBER_LIST_CLIENT_FINGERPRINTS` for ListEligibleGroupMembers.
-4. Review retained stream history and pending outbox counts before rollout.
-   A new consumer group starts at retained history, so old requests can deliver.
-   Start Notifications first, verify healthy logs, then start Events. Use a
-   process restart policy, SIGTERM and time for the current bounded batch to
-   finish. The workers expose no HTTP endpoint. Alert on persistent
-   EVENT_WORKER_UNAVAILABLE, growing lag, stale pending entries or a growing
-   unpublished queue. Acknowledgement counts include ignored and duplicate
-   stream entries. They are not inbox counts.
-5. Send one authorized synthetic announcement in a test circle. Confirm the
-   original outbox ID gets published_at, the same envelope_id appears once in
-   announcement_receipts, and the eligible peer sees one Group event announcement.
-   Check sender, muted and blocked exclusions. Use XINFO GROUPS events.events
-   and XPENDING events.events notifications-announcements-v1 on the trusted
-   console. Look for settled lag and no stuck work. Never paste credentials,
-   payloads or membership lists into logs.
-
-The generic `node producer-worker.mjs events` reads event_event_outbox for polls.
-The dedicated publisher claims only event.announce_requested from
-event_announce_outbox. Edits, cancellations and scheduled reminders are outside
-this publisher's scope. The shared consumer can handle published edits and
-cancellations. Never attach this deployment to an active reminder publisher
-without an Events-owned schedule validation path. Unexpected unprocessed
-reminders remain pending, protecting against stale delivery. The local launcher
-retains its scheduler and full validation.
-
-If delivery stalls, check the Events lease and next_attempt_at first, then TLS,
-Groups authorization, pending age and announcement_sender_quarantine. Failed
-publishes retry after five seconds. Abandoned claims and stream entries are
-recoverable after 60 seconds. Stop the publisher first for rollback, then the
-consumer. Preserve outbox rows, stream group, receipts and volumes. Never reset
-the cursor or manually acknowledge failed work.
+Identity lesson 19.

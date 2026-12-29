@@ -74,7 +74,7 @@ try {
   await page.getByLabel('Display name').fill('Browser fixture');
   await page.getByLabel('Date of birth').fill('2000-01-01');
   await page.getByLabel('Region').fill('IN');
-  await page.getByLabel('Consent').fill('v1');
+  await page.getByLabel('I accept the terms').check();
   await submit('Verify','otp/verify',200);
   const cookies = async () => (await page.context().cookies()).filter(c => c.name.startsWith('circleup_'));
   const before = await cookies();

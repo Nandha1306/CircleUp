@@ -68,8 +68,10 @@ try {
     const click = name => page.getByRole('button', { name, exact: true }).click();
     const field = label => page.getByLabel(label, { exact: true });
     const text = value => page.getByText(value, { exact: false }).first().waitFor();
+    // Open polls are listed first, so the fixture's second poll is the first row.
+    const row = n => page.locator('.poll-row button').nth([1, 0, 2, 3, 4, 5, 6][n]);
     const open = async n => {
-      await page.locator('.poll-row').nth(n).click();
+      await row(n).click();
       await text('Results');
     };
     await page.goto('http://127.0.0.1:' + server.address().port);
@@ -115,7 +117,7 @@ try {
     assert.equal(await page.getByRole('button', { name: 'Create event from winner' }).count(), 0);
     for (const n of [1, 2, 3, 4]) {
       await click('Back to polls');
-      await page.locator('.poll-row').nth(n).click();
+      await row(n).click();
       await page.locator('.poll-detail').waitFor();
       assert.equal(await page.getByRole('button', { name: 'Create event from winner' }).count(), 0);
     }

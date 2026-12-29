@@ -1,0 +1,26 @@
+/* Shared by the member web app and the admin portal so states, dialogs and avatars look the same. */
+:root {
+  --cu-navy: #17192f; --cu-yellow: #ffcc2f; --cu-grey: #f2f3f7; --cu-blue: #2348d6; --cu-red: #c62f26;
+  --cu-green: #1d6b45; --cu-muted: #5a5e72; --cu-border: #e2e3ea; --cu-input: #8b8fa3;
+}
+.cu-state { display: flex; flex-direction: column; align-items: center; justify-content: center; text-align: center; gap: 10px; padding: 64px 24px; min-height: 320px; color: var(--cu-navy); }
+.cu-state strong { font: 700 1.15rem Outfit, system-ui, sans-serif; }
+.cu-state p { margin: 0; color: var(--cu-muted); max-width: 36ch; }
+.cu-state-art { width: 64px; height: 64px; border-radius: 50%; display: grid; place-items: center; position: relative; margin-bottom: 10px; box-sizing: border-box; }
+.cu-state-loading .cu-state-art { border: 5px solid var(--cu-border); border-top-color: var(--cu-yellow); animation: cu-spin 1s linear infinite; }
+.cu-state-empty .cu-state-art { border: 2px dashed var(--cu-input); background: var(--cu-grey); font-size: 1.8rem; }
+.cu-state-error .cu-state-art { background: var(--cu-yellow); }
+/* The white zigzag is the break in the circle. */
+.cu-state-error .cu-state-art::after { content: ''; position: absolute; inset: 0; background: #fff; clip-path: polygon(46% 0, 58% 0, 46% 38%, 60% 58%, 50% 100%, 40% 100%, 48% 62%, 34% 42%); }
+.cu-state-removed .cu-state-art { background: var(--cu-yellow); }
+.cu-state-removed .cu-state-art::after { content: ''; position: absolute; top: 0; right: -6px; width: 18px; height: 18px; border-radius: 50%; background: var(--cu-navy); }
+.cu-state-off .cu-state-art { background: var(--cu-grey); }
+.cu-state-off .cu-state-art::before { content: ''; width: 34px; height: 18px; border-radius: 9px; border: 2px solid var(--cu-muted); }
+.cu-state-off .cu-state-art::after { content: ''; position: absolute; left: 18px; width: 12px; height: 12px; border-radius: 50%; background: var(--cu-muted); }
+@keyframes cu-spin { to { transform: rotate(1turn); } }
+@media (prefers-reduced-motion: reduce) { .cu-state-loading .cu-state-art { animation: none; } }
+
+.cu-dialog { border: 0; border-radius: 28px; padding: 28px 32px; width: min(420px, 90vw); color: var(--cu-navy); box-sizing: border-box; }
+.cu-dialog::backdrop { background: rgb(23 25 47 / .5); }
+.cu-dialog h2 { margin-top: 0; font: 700 1.3rem Outfit, system-ui, sans-serif; }
+.cu-avatar { display: inline-grid; place-items: center; border-radius: 50%; font-weight: 700; color: var(--cu-navy); flex: none; }

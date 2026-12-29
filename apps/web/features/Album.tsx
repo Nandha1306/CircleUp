@@ -103,6 +103,8 @@ export function Album({
     actionScope.current = new AbortController();
     setFilter(undefined);
     setAction(undefined);
+    setOpenId(undefined);
+    setDeleteFailed(undefined);
     return () => actionScope.current.abort();
   }, [group, client]);
 
@@ -114,6 +116,7 @@ export function Album({
         setConfirming(undefined);
         report.close();
         closePreview();
+        setOpenId(undefined);
         downloads.current.abort();
         actionScope.current.abort();
         folders.clear();
@@ -153,6 +156,8 @@ export function Album({
     setDownloading(undefined);
     report.close();
     closePreview();
+    setOpenId(undefined);
+    setDeleteFailed(undefined);
     setFilter(value);
   }
 
@@ -224,9 +229,11 @@ export function Album({
   const [deleting, setDeleting] = useState<string>();
   const alive = useRef(true);
   const [preview, setPreview] = useState<{ id: string; url: string; caption: string }>();
+  const [openId, setOpenId] = useState<string>();
+  const [viewFailed, setViewFailed] = useState<'gone' | 'failed'>();
+  const [deleteFailed, setDeleteFailed] = useState<{ id: string; gone: boolean }>();
 
-  const previewUrl = useRef<string | undefined>(undefined),
-    dialog = useRef<HTMLDialogElement>(null);
+  const previewUrl = useRef<string | undefined>(undefined);
 
   /** Close the preview and free the memory its image used. */
   function closePreview() {
@@ -236,16 +243,12 @@ export function Album({
   }
 
   useEffect(() => {
-    if (preview) dialog.current?.showModal();
-  }, [preview]);
-
-  useEffect(() => {
-    if (album.error) {
+    if (album.lost || (album.error && !album.items.length)) {
       if (previewUrl.current) URL.revokeObjectURL(previewUrl.current);
       previewUrl.current = undefined;
       setPreview(undefined);
     }
-  }, [album.error]);
+  }, [album.error, album.lost, album.items.length]);
 
   useEffect(
     () => () => {
@@ -294,9 +297,12 @@ export function Album({
     return () => window.removeEventListener('focus', visible);
   }, [album.refresh, folders.refresh]);
 
-  /** Load the full approved photo into the preview. */
+  /** Open one photo on its own view and load the full approved image. */
   async function viewPhoto(photo: Photo) {
     const signal = downloads.current.signal;
+    closePreview();
+    setViewFailed(undefined);
+    setOpenId(photo.id);
 
     try {
       const blob = await client.content(group, photo.id, 'download', signal);
@@ -310,8 +316,45 @@ export function Album({
         caption: photo.caption || 'Shared photo',
       });
     } catch (e) {
-      if (!signal.aborted) album.fail(e);
+      if (signal.aborted) return;
+      const status = (e as { status?: number })?.status;
+      if (status === 401) return album.fail(e);
+      setViewFailed(status === 404 ? 'gone' : 'failed');
     }
+  }
+
+  /** Go back from one photo to its folder. */
+  function back() {
+    closePreview();
+    setOpenId(undefined);
+    setConfirming(undefined);
+    report.close();
+    // The photo may have changed while it was open.
+    void album.refresh();
+  }
+
+  /** Delete after the member agreed, and keep a way to try again if it fails. */
+  function remove(id: string) {
+    if (document.visibilityState !== 'visible') return;
+    setConfirming(undefined);
+    setDeleteFailed(undefined);
+    setDeleting(id);
+    downloads.current.abort();
+    downloads.current = new AbortController();
+    const operation = downloads.current.signal;
+
+    void album.remove(id).then(result => {
+      if (operation.aborted) return;
+      if (result === 'done' && openId === id) {
+        closePreview();
+        setOpenId(undefined);
+      }
+      if (result === 'failed' || result === 'gone') {
+        setDeleteFailed({ id, gone: result === 'gone' });
+      }
+      void folders.refresh();
+      if (alive.current) setDeleting(undefined);
+    });
   }
 
   /** Save the approved photo to the member's computer. */
@@ -329,10 +372,170 @@ export function Album({
       link.click();
       setTimeout(() => URL.revokeObjectURL(url), 1000);
     } catch (e) {
-      if (!signal.aborted) album.fail(e);
+      if (!signal.aborted) album.photoFail(e);
     } finally {
       if (!signal.aborted) setDownloading(undefined);
     }
+  }
+
+  const opened = album.items.find(photo => photo.id === openId);
+  const folderName =
+    folders.items.find(folder => folder.id === filter)?.name ??
+    (filter === 'unfiled' ? 'Unfiled' : 'your album');
+
+  /** Ask before deleting, because it cannot be undone. */
+  function confirmPanel(photo: Photo) {
+    const from = folders.items.find(folder => folder.id === photo.folderId)?.name ?? 'the album';
+
+    return (
+      confirming === photo.id && (
+        <div role="group" aria-label="Confirm photo deletion">
+          <h4>Delete this photo?</h4>
+          <p>It goes from {from} for everyone. You can’t undo this.</p>
+          <button disabled={!!deleting} onClick={() => remove(photo.id)}>
+            Delete photo
+          </button>
+          <button className="secondary" onClick={() => setConfirming(undefined)}>
+            Keep it
+          </button>
+        </div>
+      )
+    );
+  }
+
+  /** The reason box for reporting one photo. */
+  function reportPanel(photo: Photo) {
+    return (
+      report.photoId === photo.id && (
+        <div role="group" aria-label="Report photo">
+          <label>
+            Why are you reporting this photo?
+            <textarea
+              maxLength={1000}
+              value={report.reason}
+              disabled={report.busy}
+              onChange={e => report.setReason(e.target.value)}
+            />
+          </label>
+          {report.message && <p role="alert">{report.message}</p>}
+          <button
+            disabled={report.busy || !report.reason.trim()}
+            onClick={() => void report.send()}
+          >
+            {report.busy ? 'Sending…' : 'Send report'}
+          </button>
+          <button className="secondary" onClick={report.close}>
+            Cancel
+          </button>
+        </div>
+      )
+    );
+  }
+
+  /** The result of a delete that did not go through. */
+  const deleteNotice = deleteFailed && (
+    <div role="alert" className="error">
+      <h3>
+        {deleteFailed.gone ? 'This photo is already gone' : 'We couldn’t delete the photo'}
+      </h3>
+      <p>
+        {deleteFailed.gone
+          ? 'Someone deleted it before you did.'
+          : 'Check your connection. Nothing you did is lost.'}
+      </p>
+      {!deleteFailed.gone && (
+        <button disabled={!!deleting} onClick={() => remove(deleteFailed.id)}>
+          Try again
+        </button>
+      )}
+    </div>
+  );
+
+  if (album.lost) {
+    return (
+      <section aria-label="Shared album">
+        <div className="empty" role="alert">
+          <h3>
+            {album.lost === 'member' ? 'You are no longer a member' : 'This feature is turned off'}
+          </h3>
+          <p>
+            {album.lost === 'member'
+              ? 'You left this circle or the owner removed you.'
+              : 'Photos are off for this circle.'}
+          </p>
+          <button className="secondary" onClick={() => void album.refresh()}>
+            Try again
+          </button>
+        </div>
+      </section>
+    );
+  }
+
+  if (openId) {
+    return (
+      <section aria-label="Shared album">
+        <button className="secondary" onClick={back}>
+          Back to {folderName}
+        </button>
+        {!opened || viewFailed === 'gone' ? (
+          <div className="empty">
+            <h3>{viewFailed === 'gone' ? 'This photo is gone' : 'This photo is no longer in the list'}</h3>
+            <p>{viewFailed === 'gone' ? 'The person who added it deleted it.' : 'The list changed. Go back to find it.'}</p>
+          </div>
+        ) : (
+          <>
+            <figure className="photo-viewer">
+              {preview?.id === openId ? (
+                <>
+                  <img src={preview.url} alt={preview.caption} />
+                  <figcaption>{preview.caption}</figcaption>
+                </>
+              ) : viewFailed ? (
+                <div role="alert">
+                  <h3>We couldn’t load the photo</h3>
+                  <p>Check your connection. Nothing you did is lost.</p>
+                  <button onClick={() => void viewPhoto(opened)}>Try again</button>
+                </div>
+              ) : (
+                <p role="status">Loading the photo</p>
+              )}
+            </figure>
+            {canManage && opened.folderId && (
+              <button
+                className="secondary"
+                disabled={folders.busy}
+                onClick={() => void cover(opened.folderId!, opened.id)}
+              >
+                Set as folder cover
+              </button>
+            )}
+            <button
+              className="secondary"
+              disabled={downloading === opened.id || !!deleting}
+              onClick={() => void download(opened)}
+            >
+              Download photo
+            </button>
+            <button className="secondary" onClick={() => report.open(opened.id)}>
+              Report photo
+            </button>
+            <button
+              className="secondary"
+              disabled={!!deleting}
+              onClick={() => setConfirming(opened.id)}
+            >
+              Delete photo
+            </button>
+            {deleting === opened.id && <p role="status">Deleting the photo…</p>}
+            {!report.photoId && report.message && <p role="status">{report.message}</p>}
+            {folders.error && <p role="alert">{folders.error}</p>}
+            {reportPanel(opened)}
+            {confirmPanel(opened)}
+            {deleteNotice}
+          </>
+        )}
+      </section>
+    );
   }
 
   return (
@@ -445,6 +648,9 @@ export function Album({
                 <input value={name} maxLength={80} onChange={e => setName(e.target.value)} />
               </label>
             )}
+            {(action.kind === 'create' || action.kind === 'rename') && !name.trim() && (
+              <p role="status">Give the folder a name so people can find it.</p>
+            )}
             {action.kind === 'delete' && (
               <p>Delete this folder? Its photos will be unfiled, not deleted.</p>
             )}
@@ -495,24 +701,57 @@ export function Album({
       <div className="upload-card">
         <div>
           <h3>Add a moment</h3>
-          <p>JPEG, PNG or WebP · up to 12 MiB</p>
+          <p>JPEG, PNG or WebP · up to 12 MiB each</p>
         </div>
         <label className="file-picker">
           Choose photo
           <input
             aria-label="Choose photo"
             type="file"
+            multiple
             accept="image/jpeg,image/png,image/webp"
             disabled={album.busy}
             onChange={e => {
-              album.select(e.target.files?.[0]);
+              album.select([...(e.target.files ?? [])]);
               e.target.value = '';
             }}
           />
         </label>
-        {album.source && (
+        {album.queue.length > 0 && (
           <>
-            <p>{(album.source.size / 1_000_000).toFixed(1)} MB selected</p>
+            <ul aria-label="Photos to upload">
+              {album.queue.map((item, index) => (
+                <li key={item.id}>
+                  Photo {index + 1} · {(item.blob.size / 1_000_000).toFixed(1)} MB ·{' '}
+                  {item.state === 'uploading' ? (
+                    <>
+                      Uploading {album.progress}%{' '}
+                      <progress
+                        aria-label="Photo upload progress"
+                        value={album.progress}
+                        max={100}
+                      />
+                    </>
+                  ) : item.state === 'failed' ? (
+                    <span role="alert">Didn’t upload. {item.message}</span>
+                  ) : (
+                    'Waiting'
+                  )}
+                  {item.state === 'failed' && (
+                    <button disabled={album.busy} onClick={() => void album.upload(item.id)}>
+                      Try again
+                    </button>
+                  )}
+                  <button
+                    className="secondary"
+                    disabled={album.busy}
+                    onClick={() => album.unselect(item.id)}
+                  >
+                    Remove
+                  </button>
+                </li>
+              ))}
+            </ul>
             <label>
               Caption
               <input
@@ -524,31 +763,38 @@ export function Album({
               />
             </label>
             <button disabled={album.busy} onClick={() => void album.upload()}>
-              {album.busy ? 'Uploading…' : album.error ? 'Retry upload' : 'Upload photo'}
-            </button>
-            <button className="secondary" disabled={album.busy} onClick={() => album.select()}>
-              Remove selection
+              {album.busy
+                ? 'Uploading…'
+                : album.queue.length > 1
+                  ? `Upload ${album.queue.length} photos`
+                  : 'Upload photo'}
             </button>
           </>
         )}
-        {album.busy && (
-          <label>
-            Uploading {album.progress}%
-            <progress aria-label="Photo upload progress" value={album.progress} max={100} />
-          </label>
-        )}
       </div>
-      {album.error && (
+      {album.error && !deleteFailed && (
         <p role="alert" className="error">
           {album.error}
         </p>
       )}
       {!report.photoId && report.message && <p role="status">{report.message}</p>}
+      {deleteNotice}
       {album.loading && <p role="status">Loading album…</p>}
+      {album.error && !album.items.length && !album.loading && (
+        <div className="empty">
+          <h3>We couldn’t load {filter ? 'this folder' : 'the photos'}</h3>
+          <p>Check your connection. Nothing you did is lost.</p>
+          <button onClick={() => void album.refresh()}>Try again</button>
+        </div>
+      )}
       {!album.items.length && !album.loading && !album.error && (
         <div className="empty">
-          <h3>Your story starts here</h3>
-          <p>Add your first photo to this shared space.</p>
+          <h3>{filter ? 'This folder is empty' : 'No photos yet'}</h3>
+          <p>
+            {filter
+              ? 'Add photos and everyone in the circle can see them.'
+              : 'Add the first ones and they’ll show up here for everyone.'}
+          </p>
         </div>
       )}
       <div className="photo-grid">
@@ -618,79 +864,12 @@ export function Album({
                   Report photo
                 </button>
               )}
-              {report.photoId === photo.id && (
-                <div role="group" aria-label="Report photo">
-                  <label>
-                    Why are you reporting this photo?
-                    <textarea
-                      maxLength={1000}
-                      value={report.reason}
-                      disabled={report.busy}
-                      onChange={e => report.setReason(e.target.value)}
-                    />
-                  </label>
-                  {report.message && <p role="alert">{report.message}</p>}
-                  <button
-                    disabled={report.busy || !report.reason.trim()}
-                    onClick={() => void report.send()}
-                  >
-                    {report.busy ? 'Sending…' : 'Send report'}
-                  </button>
-                  <button className="secondary" onClick={report.close}>
-                    Cancel
-                  </button>
-                </div>
-              )}
-              {confirming === photo.id && (
-                <div role="group" aria-label="Confirm photo deletion">
-                  <p>Delete this photo from the shared album? You can’t undo this.</p>
-                  <button className="secondary" onClick={() => setConfirming(undefined)}>
-                    Cancel
-                  </button>
-                  <button
-                    disabled={!!deleting}
-                    onClick={() => {
-                      if (document.visibilityState !== 'visible') return;
-                      setConfirming(undefined);
-                      setDeleting(photo.id);
-                      if (preview?.id === photo.id) closePreview();
-                      downloads.current.abort();
-                      downloads.current = new AbortController();
-                      const operation = downloads.current.signal;
-
-                      void album.remove(photo.id).finally(() => {
-                        if (!operation.aborted) void folders.refresh();
-                        if (alive.current && !operation.aborted) setDeleting(undefined);
-                      });
-                    }}
-                  >
-                    Delete photo
-                  </button>
-                </div>
-              )}
+              {reportPanel(photo)}
+              {confirmPanel(photo)}
             </div>
           </article>
         ))}
       </div>
-      {preview && (
-        <dialog ref={dialog} aria-label="Photo preview" onClose={closePreview}>
-          <button className="secondary" onClick={() => dialog.current?.close()}>
-            Close preview
-          </button>
-          <img
-            src={preview.url}
-            alt={preview.caption}
-            style={{
-              display: 'block',
-              maxWidth: '80vw',
-              maxHeight: '75vh',
-              objectFit: 'contain',
-              marginTop: 16,
-            }}
-          />
-          <p>{preview.caption}</p>
-        </dialog>
-      )}
       {album.next && (
         <button
           className="secondary"

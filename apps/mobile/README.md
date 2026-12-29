@@ -1,9 +1,9 @@
 # Mobile shell and email login — MO-A01
 
-For the current native build/setup continuation, use [Android APK build and phone setup](../../learning/mobile/08-android-device-build.md). Historical build results below are not current device acceptance.
+For the current native build/setup continuation, use Android APK build and phone setup. Historical build results below are not current device acceptance.
 
 App icon and launch screen artwork are configured through [Expo app config](app.json).
-See [the icon and splash lesson](../../learning/mobile/07-app-icon-splash.md) for
+See the icon and splash lesson for
 asset roles, SDK 58 plugin settings and verification limits. Niviya's visual review
 and physical phone/release-build checks are still pending.
 
@@ -175,7 +175,7 @@ URL. If configuration is rejected, supply a valid `/v1` URL and restart Expo to
 replace bundled settings. Expired OTPs need a fresh code. Server sign-out failure
 still clears local tokens and reports that revocation was not confirmed.
 
-MO-A06 adds the normal Map-slot sharing controls. See [the run guide](features/location/README.md) and [learning lesson](../../learning/mobile/02-android-location-sharing.md). Default-off real GPS, native/deployed acceptance pending.
+MO-A06 adds the normal Map-slot sharing controls. See [the run guide](features/location/README.md) and learning lesson. Default-off real GPS, native/deployed acceptance pending.
 
 MO-A05 adds the Photos slot: see [the album guide](../../services/media/album/README.md). Native picker/share/device evidence remains pending.
 
@@ -186,5 +186,5 @@ After a valid code, Identity may request a registration profile or reject the
 birth date under the current age policy. Complete the profile and consent to
 retry the unconsumed challenge. Expired codes can be resent after cooldown.
 Identity owns eligibility and the locked birth date. The current registration
-contract has no student/teacher type. See the [onboarding lesson](../../learning/mobile/05-mobile-onboarding.md)
+contract has no student/teacher type. See the onboarding lesson
 for the flow and verification limits.

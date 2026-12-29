@@ -1,4 +1,5 @@
 import { ConnectedPolls } from './features/shell/ConnectedPolls';
+import { ConnectedChat } from './features/shell/ConnectedChat';
 import { ConnectedEvents } from './features/shell/ConnectedEvents';
 import { ConnectedGroups } from './features/shell/ConnectedGroups';
 import { createNativeSharing } from './features/location/native';
@@ -135,6 +136,18 @@ export default function App() {
                 controller={setup.controller}
                 baseUrl={setup.config.baseUrl}
                 openGroup={openGroup}
+                photos={group => (
+                  <GroupAlbum
+                    key={group.id}
+                    group={group.id}
+                    ownerId={group.ownerId}
+                    client={setup.media}
+                    controller={setup.controller}
+                  />
+                )}
+                location={group => (
+                  <LocationScreen key={group.id} sharing={setup.sharing} group={group.id} name={group.name} />
+                )}
               />
             )
           : undefined
@@ -149,6 +162,14 @@ export default function App() {
             initialPollId={openPoll?.groupId === group.id ? openPoll.pollId : undefined}
             initialPollRequest={openPoll?.groupId === group.id ? openPoll.requestId : undefined}
             readOnly={group.status !== 'active'}
+          />
+        ) : undefined,
+        chat: setup.config.mode === 'gateway' ? group => (
+          <ConnectedChat
+            key={group.id}
+            controller={setup.controller}
+            origin={new URL(setup.config.baseUrl).origin}
+            group={group}
           />
         ) : undefined,
         events:

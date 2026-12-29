@@ -2,14 +2,14 @@ import { useEffect, useRef, useState } from 'react';
 import { api, feedback, HttpError } from '../../../../packages/browser/api';
 
 /** A policy as the server returns it, with the version used for safe saving. */
-type View = {
+export type View = {
   scope: { type: string; id?: string };
   version: string;
   values: Record<string, number | boolean>;
 };
 
 /** The services that own editable policies. */
-type Domain = 'identity' | 'groups' | 'media' | 'location' | 'expenses' | 'events' | 'calls';
+export type Domain = 'identity' | 'groups' | 'media' | 'location' | 'expenses' | 'events' | 'calls';
 
 /** One past change of a policy. */
 type PolicyHistory = {
@@ -20,6 +20,13 @@ type PolicyHistory = {
   before: View;
   after: View;
 };
+
+/** The rules that restoring would change, as name, live value and restored value. */
+export function differences(live: View['values'], restored: View['values']) {
+  return Object.keys({ ...live, ...restored })
+    .filter(name => live[name] !== restored[name])
+    .map(name => [name, live[name], restored[name]] as const);
+}
 
 // Keep a separate draft per owner. Changing the scope invalidates its version.
 /** Form to load, edit, save and roll back one service's policy. */
@@ -34,6 +41,7 @@ export function Editor({ domain }: { domain: Domain }) {
   const cached = useRef<{ path: string; etag: string; value: View } | undefined>(undefined);
   const [history, setHistory] = useState<PolicyHistory[]>([]);
   const [cursor, setCursor] = useState<string>();
+  const [restoring, setRestoring] = useState<PolicyHistory>();
   const path = '/admin/policies/' + domain;
   const [names, setNames] = useState<{ id: string; name: string }[]>([]);
 
@@ -64,6 +72,7 @@ export function Editor({ domain }: { domain: Domain }) {
     report('');
     setHistory([]);
     setCursor(undefined);
+    setRestoring(undefined);
   }
 
   /** Check the reply is for the scope that was asked for. */
@@ -88,6 +97,9 @@ export function Editor({ domain }: { domain: Domain }) {
 
       setHistory(old => before ? old.concat(result.items) : result.items);
       setCursor(result.nextCursor);
+      report(before || result.items.length
+        ? ''
+        : 'Nothing here yet. Each time you make rules live, a version is saved here.');
     } catch (error) {
       if (error instanceof HttpError && [401, 403].includes(error.status)) reset();
       report(feedback(error));
@@ -129,7 +141,7 @@ export function Editor({ domain }: { domain: Domain }) {
     } catch (error) {
       if (error instanceof HttpError && [401, 403].includes(error.status)) reset();
       block(true);
-      report(feedback(error) + ' Reload before saving again.');
+      report('We couldn’t restore version ' + version + '. ' + feedback(error) + ' Reload before saving again.');
     } finally {
       wait(false);
     }
@@ -187,6 +199,10 @@ export function Editor({ domain }: { domain: Domain }) {
       wait(false);
     }
   }
+
+  // The history entry of the loaded version holds what is live, without unsaved edits.
+  const live = history.find(entry => 'v' + entry.version === view?.version)?.after.values ?? view?.values;
+  const changes = restoring && live ? differences(live, restoring.after.values) : [];
 
   return <>
     <form
@@ -281,9 +297,26 @@ export function Editor({ domain }: { domain: Domain }) {
         <p>
           Before {JSON.stringify(entry.before.values)} · After {JSON.stringify(entry.after.values)}
         </p>
-        <button disabled={busy || blocked || !reason.trim()} onClick={() => restore(entry.version)}>
+        <button disabled={busy || blocked || !reason.trim()} onClick={() => setRestoring(entry)}>
           Restore version
         </button>
+        {restoring?.version === entry.version && <div role="group" aria-label="Confirm restore">
+          {changes.length ? <>
+            <p>Restore version {entry.version}? It goes live right away.</p>
+            <ul>
+              {changes.map(([name, from, to]) => <li key={name}>
+                {name.replace(/([A-Z])/g, ' $1')}: {String(from)} to {String(to)}
+              </li>)}
+            </ul>
+            <button disabled={busy || blocked || !reason.trim()} onClick={() => {
+              setRestoring(undefined);
+              void restore(entry.version);
+            }}>
+              Restore
+            </button>
+          </> : <p>Nothing to restore. Version {entry.version} already matches the live rules.</p>}
+          <button disabled={busy} onClick={() => setRestoring(undefined)}>Cancel</button>
+        </div>}
       </article>)}
       {cursor && <button disabled={busy} onClick={() => loadHistory(cursor)}>
         More history
@@ -322,7 +355,7 @@ export function Audit() {
 
       show(after ? entries.concat(page.items) : page.items);
       next(page.nextCursor);
-      report(page.items.length ? '' : 'No entries returned.');
+      report(page.items.length ? '' : 'No changes yet. Every admin action is saved here.');
     } catch (error) {
       show([]);
       next(undefined);

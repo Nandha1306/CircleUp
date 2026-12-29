@@ -1,4 +1,5 @@
-import { useEffect, useState } from 'react';
+import { useContext, useEffect, useState } from 'react';
+import { WorkspaceNavigation } from '../../../../packages/browser/Workspace';
 import { api, feedback, HttpError } from '../../../../packages/browser/api';
 
 type Total = { count: number } | { fewerThan: number };
@@ -124,13 +125,88 @@ function Card({ title, path, labels, note }: CardInfo) {
   );
 }
 
-/** The first admin page: totals from four services, without names or ids. */
+type Line = { id: string; text: string };
+
+/** The fields read from a report or an audit entry. */
+type Item = {
+  id: string;
+  status?: string;
+  target?: { targetType: string; reason: string };
+  action?: string;
+  occurredAt?: string;
+};
+
+/** A short list read from one service, with a button to the page that handles it. */
+function Latest({ title, path, page, empty, read }: {
+  title: string;
+  path: string;
+  page: string;
+  empty: string;
+  read: (items: Item[]) => Line[];
+}) {
+  const [lines, setLines] = useState<Line[]>();
+  const [message, setMessage] = useState('Loading…');
+  const go = useContext(WorkspaceNavigation);
+
+  /** Ask for the newest entries. */
+  async function load() {
+    setLines(undefined);
+    setMessage('Loading…');
+
+    try {
+      const result = await api<{ items: Item[] }>(path);
+      const found = read(result.items);
+      setLines(found);
+      setMessage(found.length ? '' : empty);
+    } catch (error) {
+      setMessage(problem(error));
+    }
+  }
+
+  useEffect(() => {
+    void load();
+  }, []);
+
+  return (
+    <article>
+      <h2>{title}</h2>
+      <p role="status">{message}</p>
+      {lines && lines.length > 0 && <ul>{lines.map(line => <li key={line.id}>{line.text}</li>)}</ul>}
+      {go && <button type="button" onClick={() => go(page)}>See all</button>}
+      <button type="button" className="admin-soft" onClick={() => void load()}>Refresh</button>
+    </article>
+  );
+}
+
+/** The first admin page: totals from four services, then what is waiting and what changed. */
 export function Dashboard() {
   return (
     <>
       {cards.map(card => (
         <Card key={card.path} {...card} />
       ))}
+      <Latest
+        title="Needs an answer"
+        path="/admin/reports"
+        page="Reports"
+        empty="No open reports."
+        read={items => items
+          .filter(report => report.status === 'open')
+          .slice(0, 3)
+          .map(report => ({ id: report.id, text: report.target!.targetType + ': ' + report.target!.reason }))}
+      />
+      <Latest
+        title="Changed lately"
+        path="/admin/audit"
+        page="Audit"
+        empty="No changes yet."
+        read={items => items
+          .slice(0, 3)
+          .map(entry => ({
+            id: entry.id,
+            text: entry.action + ' · ' + new Date(entry.occurredAt!).toLocaleString(),
+          }))}
+      />
     </>
   );
 }

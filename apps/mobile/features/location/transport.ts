@@ -127,6 +127,7 @@ export interface ShareTransport {
   ): Promise<{ id: string; endsAt: string }>;
   point(share: StoredShare, point: Position, signal: AbortSignal): Promise<void>;
   stop(share: StoredShare): Promise<void>;
+  pin(group: string, point: Position, credential: Credential): Promise<void>;
   revokeArrivalAlert(share: StoredShare): Promise<void>;
 }
 
@@ -298,6 +299,19 @@ export function createShareTransport(
     async stop(share) {
       if (share.gateway !== endpoint) throw new Error('Location gateway changed. Stop sharing.');
       await request(path(share.group, share.id), 'DELETE', share.token);
+    },
+
+    /** Drop one pin where the member is now. */
+    async pin(group, point, credential) {
+      checkCredential(credential);
+
+      await request(
+        locationPath(group) + '/pins',
+        'POST',
+        credential.token,
+        { latitude: point.latitude, longitude: point.longitude, label: 'Shared position pin' },
+        `pin-${Date.now()}-${Math.random().toString(36).slice(2)}`,
+      );
     },
 
     /** Withdraw only the optional alert while leaving the timed share active. */

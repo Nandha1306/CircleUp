@@ -66,6 +66,7 @@ export async function eraseMember(pool: Pool, userId: string, email?: string): P
       `SELECT group_id FROM memberships WHERE user_id=$1
        UNION SELECT group_id FROM group_join_approvals WHERE user_id=$1
        UNION SELECT group_id FROM group_join_requests WHERE user_id=$1
+       UNION SELECT group_id FROM group_messages WHERE sender_id=$1
        ORDER BY group_id`,
       [userId],
     );
@@ -75,6 +76,8 @@ export async function eraseMember(pool: Pool, userId: string, email?: string): P
     await db.query('DELETE FROM memberships WHERE user_id=$1', [userId]);
     await db.query('DELETE FROM group_join_approvals WHERE user_id=$1', [userId]);
     await db.query('DELETE FROM group_join_requests WHERE user_id=$1', [userId]);
+
+    await db.query('DELETE FROM group_messages WHERE sender_id=$1', [userId]);
 
     await db.query('DELETE FROM member_blocks WHERE blocker_id=$1 OR blocked_id=$1', [userId]);
 

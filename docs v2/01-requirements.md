@@ -1,8 +1,12 @@
 # CircleUp requirements and acceptance
 
-The original problem statement remains the product scope. Stage A delivers email signup/login, age enforcement, link/email/phone invites, accept/decline, transfer/remove/leave, timed live location, pins, group album, thumbnails/downloads and admin changes to domain policies.
+The original problem statement remains the product scope. All of the features below are built; [status and next steps](13-status-and-next-steps.md) says what is still unproven. The stages show the original build order.
+
+Stage A delivers email signup/login, age enforcement, link/email/phone invites, accept/decline, transfer/remove/leave, timed live location, pins, group album, thumbnails/downloads and admin changes to domain policies.
 
 Stage B delivers exact equal/fixed/percentage expense splits, balances, debt simplification, confirmed settlement, web/mobile audio/video calls, ringing/mute/leave, events, RSVP, reminders, group announcements, scoped policies and full user/group/report moderation.
+
+Added on 29 December 2026: text chat inside each circle, on web and mobile.
 
 ## Server-owned rules
 

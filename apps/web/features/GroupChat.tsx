@@ -1,0 +1,103 @@
+import React, { useLayoutEffect, useRef } from 'react';
+import { Dialog, StateView } from '../../../packages/browser/ui';
+import { maxMessageLength, useChat, type ChatProps } from '../../../packages/chat-ui/useChat';
+import './group-chat.css';
+
+/** A new random key per message, so a retried send is not posted twice. */
+const makeKey = () => crypto.randomUUID();
+
+/** Web chat of one circle. */
+export function GroupChat(props: ChatProps) {
+  const chat = useChat(props, makeKey);
+  const thread = useRef<HTMLDivElement>(null);
+  const input = useRef<HTMLTextAreaElement>(null);
+  const newest = chat.messages?.at(-1)?.id;
+  const target = chat.messages?.find(message => message.id === chat.confirming);
+
+  // Follow the conversation only when a new message arrives, not when older ones are loaded on top.
+  useLayoutEffect(() => {
+    thread.current?.scrollTo({ top: thread.current.scrollHeight });
+  }, [newest]);
+
+  return <section className="circle-chat" aria-label={props.groupName + ' chat'}>
+    <h2>Chat</h2>
+    {chat.removed ? <StateView state="removed" text={`You left ${props.groupName} or the owner removed you.`} />
+      : chat.error && !chat.denied && !chat.messages
+        ? <StateView state="error" title="We couldn’t load the chat" onAction={chat.retry} />
+        : chat.error && <p role="alert">{chat.error}</p>}
+    {!chat.denied && <>
+      {/* Focusable, so a keyboard can scroll it. */}
+      <div ref={thread} className="cc-thread" role="log" aria-label="Messages" tabIndex={0}>
+        {chat.hasOlder && <button type="button" className="cc-quiet" disabled={chat.busy} onClick={() => void chat.older()}>
+          Older messages
+        </button>}
+        {!chat.messages && !chat.error && <StateView state="loading" title="Loading messages" />}
+        {chat.messages?.length === 0 && <StateView
+          state="empty"
+          title="No messages yet"
+          text={`Say hello. Everyone in ${props.groupName} will see it.`}
+          action="Write a message"
+          onAction={() => input.current?.focus()}
+        />}
+        {chat.messages?.map(message => <article key={message.id} className={message.mine ? 'cc-mine' : undefined}>
+          <header>
+            <strong>{message.author}</strong> <time dateTime={message.createdAt}>{message.time}</time>
+          </header>
+          <p>{message.body}</p>
+          {message.canDelete && <button
+            type="button"
+            className="cc-quiet"
+            disabled={chat.busy}
+            aria-label={`Delete message from ${message.author}: ${message.body.slice(0, 40)}`}
+            onClick={() => chat.setConfirming(message.id)}
+          >
+            Delete
+          </button>}
+        </article>)}
+      </div>
+      <form
+        onSubmit={event => {
+          event.preventDefault();
+          void chat.send();
+        }}
+      >
+        <label>
+          Message
+          <textarea
+            ref={input}
+            rows={2}
+            maxLength={maxMessageLength}
+            value={chat.draft}
+            onChange={event => chat.setDraft(event.target.value)}
+            onKeyDown={event => {
+              // Enter sends and Shift+Enter starts a new line; while composing, Enter only picks a word.
+              if (event.key !== 'Enter' || event.shiftKey || event.nativeEvent.isComposing) return;
+              event.preventDefault();
+              void chat.send();
+            }}
+          />
+        </label>
+        <button type="submit" disabled={chat.busy || !chat.draft.trim()}>Send</button>
+      </form>
+      <small>{chat.draft.length.toLocaleString('en-US')} of {maxMessageLength.toLocaleString('en-US')}</small>
+      {chat.confirming && chat.messages && <Dialog
+        title={!target ? 'This message is already gone'
+          : chat.removeFailed ? 'We couldn’t delete the message' : 'Delete this message?'}
+        onClose={() => chat.setConfirming(undefined)}
+      >
+        {!target ? <p>Someone deleted it before you did.</p> : <>
+          <blockquote>{target.body}</blockquote>
+          <p role="status">{chat.busy ? 'Deleting the message…'
+            : chat.removeFailed ? 'Check your connection. Nothing you did is lost.'
+              : `Everyone in ${props.groupName} will stop seeing it. You can’t undo this.`}</p>
+          <button type="button" disabled={chat.busy} onClick={() => void chat.remove(target.id)}>
+            {chat.removeFailed ? 'Try again' : 'Delete'}
+          </button>
+        </>}
+        <button type="button" disabled={chat.busy} onClick={() => chat.setConfirming(undefined)}>
+          {target ? 'Keep it' : 'Close'}
+        </button>
+      </Dialog>}
+    </>}
+  </section>;
+}

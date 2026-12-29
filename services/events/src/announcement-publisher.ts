@@ -24,12 +24,20 @@ async function main() {
       await stream.ready();
     },
     async () => {
+      await outbox.scheduleReminders();
+
       // The outbox records retry times per row. Surface a partial batch failure too.
       let published = 0;
       const claimed = await outbox.tick(async body => {
-        await stream.publish(body);
+        const event = JSON.parse(body);
+
+        // Notifications cannot read this database, so a reminder for an event that has moved or
+        // been cancelled is dropped here, just before it would leave.
+        if (event.type !== 'event.reminder_due' || await outbox.canDeliverReminder(event.data)) {
+          await stream.publish(body);
+        }
         published++;
-      }, 'announcements');
+      });
       if (published !== claimed) throw Error('Announcement publication pending retry');
       return published;
     },

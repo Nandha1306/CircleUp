@@ -158,6 +158,12 @@ it.skipIf(!process.env.GROUPS_TEST_URL)(
       expect((await app.inject('/readyz')).statusCode).toBe(200);
       expect((await call('GET', '', undefined, '4')).statusCode).toBe(403);
 
+      expect((await call('GET', '/availability')).json()).toEqual({ enabled: true });
+      await db.query("UPDATE location_policy SET settings=jsonb_set(settings,'{enabled}','false') WHERE scope='global'");
+      expect((await call('GET', '/availability')).json()).toEqual({ enabled: false });
+      expect((await call('GET', '/availability', undefined, '4')).statusCode).toBe(403);
+      await db.query("UPDATE location_policy SET settings=jsonb_set(settings,'{enabled}','true') WHERE scope='global'");
+
       const start = (
         seconds = 90,
         key: string = randomUUID(),

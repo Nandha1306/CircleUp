@@ -119,6 +119,14 @@ export function register(app: FastifyInstance, dependencies?: IdentityDependenci
     return dependencies.admin.listUsers(adminToken(request), request.query);
   });
 
+  app.post('/v1/admin/users/names', async request => {
+    if (!dependencies?.admin) {
+      throw new IdentityError(503, 'DEPENDENCY_UNAVAILABLE', 'Admin access unavailable');
+    }
+
+    return dependencies.admin.reportNames(adminToken(request), request.body);
+  });
+
   // Numbers for the admin dashboard.
   app.get('/v1/admin/totals/accounts', async request => {
     if (!dependencies?.admin) {

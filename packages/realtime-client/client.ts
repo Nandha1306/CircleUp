@@ -32,6 +32,8 @@ export interface ClientOptions {
   snapshot(groupId: string, signal: AbortSignal): Promise<unknown>;
   apply(groupId: string, snapshot: unknown): void;
   clear(groupId: string): void;
+  /** Only the chat changed. Without this, a chat message reloads the whole snapshot. */
+  chat?(groupId: string): void;
   state?(state: ClientState): void;
   retryMs?: number;
 }
@@ -215,7 +217,11 @@ export class RealtimeClient {
       group.received = message.cursor;
       const tail = this.queue.at(-1);
 
-      if (tail?.type === 'event' && tail.groupId === message.groupId) this.queue.pop();
+      if (tail?.type === 'event' && tail.groupId === message.groupId) {
+        this.queue.pop();
+        // A chat message must not hide a change that still needs the full reload.
+        if (message.kind === 'chat.changed') message = { ...message, kind: tail.kind };
+      }
     } else if (message.type === 'resync_required') {
       const group = this.groups.get(message.groupId);
       if (group) group.received = message.cursor;
@@ -267,6 +273,12 @@ export class RealtimeClient {
           if (!group) continue;
 
           if (message.type === 'event' || message.type === 'resync_required') {
+            if (message.type === 'event' && message.kind === 'chat.changed' && this.options.chat) {
+              this.options.chat(message.groupId);
+              group.cursor = message.cursor;
+              continue;
+            }
+
             if (message.type === 'resync_required') group.ready = false;
             this.options.state?.(message.type === 'event' ? 'replaying' : 'resyncing');
             const data = await this.load(message.groupId, epoch);

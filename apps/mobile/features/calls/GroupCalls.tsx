@@ -7,6 +7,7 @@ import { useRinging } from '../../../../packages/calls-ui/useRinging';
 import { memberName, type NamedMember } from '../../../../packages/member-ui/names';
 import type { MemberSessionAccess } from '../../../../packages/member-ui/session';
 import { memberControls } from '../../MemberControls';
+import { Pill } from '../shell/phoneUi';
 import { AnsweringCall } from './answering';
 import { CallTile } from './CallTile';
 import { createNativeRoom } from './native-room';
@@ -51,7 +52,7 @@ export function GroupCalls({ groupId, members, version, session, origin = '' }: 
     if (!controller || !callId) return;
 
     joined();
-    void controller.answer(callId);
+    void controller.answer(callId, answering?.audioOnly);
   }, [controller, callId]);
 
   // The version rises with every live update, including call start and end.
@@ -89,13 +90,13 @@ function CallPanel({
   const direct = Boolean(call?.calleeId);
 
   return (
-    <View style={styles.panel}>
-      <Text accessibilityRole="header" style={styles.heading}>
+    <View style={[styles.panel, joined && styles.inCall]}>
+      <Text accessibilityRole="header" style={[styles.heading, joined && styles.light]}>
         Calls
       </Text>
 
       {/* An empty string outside <Text> can crash React Native, so compare it. */}
-      {notice !== '' && <Text accessibilityRole="alert">{messages[notice]}</Text>}
+      {notice !== '' && <Text accessibilityRole="alert" style={joined && styles.light}>{messages[notice]}</Text>}
 
       {notice === 'unavailable' && !joined && (
         <Button label="Try again" disabled={busy} press={() => void controller.refresh()} />
@@ -183,21 +184,19 @@ function CallPanel({
 
       {joined && (
         <>
-          {phase === 'reconnecting' && <Line text="Reconnecting…" />}
+          {phase === 'reconnecting' && <Text style={styles.light}>Reconnecting…</Text>}
           {call?.status === 'ringing' && (
-            <Line
-              text={
-                call.calleeId ? `Ringing ${memberName(members, call.calleeId)}…` : 'Ringing your circle…'
-              }
-            />
+            <Text style={styles.light}>
+              {call.calleeId ? `Ringing ${memberName(members, call.calleeId)}…` : 'Ringing your circle…'}
+            </Text>
           )}
 
           {state.micBlocked && (
-            <Line text="Microphone blocked. Allow it in Settings. You can still listen." />
+            <Text style={styles.light}>Microphone blocked. Allow it in Settings. You can still listen.</Text>
           )}
 
           {state.cameraBlocked && (
-            <Line text="Camera blocked. Allow it in Settings." />
+            <Text style={styles.light}>Camera blocked. Allow it in Settings.</Text>
           )}
 
           {state.participants.map(person => (
@@ -208,28 +207,30 @@ function CallPanel({
             />
           ))}
 
-          <Button
-            label={state.micOn ? 'Mute microphone' : 'Unmute microphone'}
-            disabled={false}
-            press={() => void controller.toggleMicrophone()}
-          />
-
-          {call?.mode === 'video' && (
-            <Button
-              label={state.cameraOn ? 'Turn camera off' : 'Turn camera on'}
-              disabled={false}
-              press={() => void controller.toggleCamera()}
+          <View style={styles.controls}>
+            <Pill
+              tone="grey"
+              label={state.micOn ? 'Mute microphone' : 'Unmute microphone'}
+              press={() => void controller.toggleMicrophone()}
             />
-          )}
 
-          <Button
-            label={direct ? 'Hang up' : 'Leave call'}
-            disabled={false}
-            press={() => void controller.leave()}
-          />
+            {call?.mode === 'video' && (
+              <Pill
+                tone="grey"
+                label={state.cameraOn ? 'Turn camera off' : 'Turn camera on'}
+                press={() => void controller.toggleCamera()}
+              />
+            )}
+
+            <Pill
+              tone="red"
+              label={direct ? 'Hang up' : 'Leave call'}
+              press={() => void controller.leave()}
+            />
+          </View>
 
           {!direct && (
-            <Button label="End for everyone" disabled={busy} press={() => void controller.end()} />
+            <Pill tone="red" label="End for everyone" disabled={busy} press={() => void controller.end()} />
           )}
         </>
       )}
@@ -242,7 +243,10 @@ const styles = StyleSheet.create({
     padding: 16,
     gap: 12,
     borderRadius: 18,
-    backgroundColor: '#fffaf2',
+    backgroundColor: '#f7f8fb',
   },
   heading: { fontSize: 24, fontWeight: '700' },
+  inCall: { backgroundColor: '#17192f' },
+  light: { color: '#ffffff' },
+  controls: { gap: 10 },
 });

@@ -48,6 +48,7 @@ function setup(snapshot = vi.fn(async () => ({ value: 1 }))) {
   const sockets: (SocketTransport & { sent: object[] })[] = [];
   const apply = vi.fn();
   const clear = vi.fn();
+  const chat = vi.fn();
   const state = vi.fn();
   const ticket = vi.fn(async () => 'a'.repeat(43));
 
@@ -58,6 +59,7 @@ function setup(snapshot = vi.fn(async () => ({ value: 1 }))) {
     snapshot,
     apply,
     clear,
+    chat,
     state,
     retryMs: 20,
     socket: () => {
@@ -82,7 +84,7 @@ function setup(snapshot = vi.fn(async () => ({ value: 1 }))) {
   const generation = randomUUID();
   const cursor = (n: number) => `${group}/${generation}/${n}`;
   const receive = (value: object) => sockets.at(-1)!.onmessage!({ data: JSON.stringify(value) });
-  return { client, sockets, apply, clear, state, snapshot, ticket, group, cursor, receive };
+  return { client, sockets, apply, clear, chat, state, snapshot, ticket, group, cursor, receive };
 }
 
 afterEach(() => vi.useRealTimers());
@@ -165,6 +167,43 @@ describe('shared reconnect client', () => {
     f.sockets[1].onopen!();
     f.receive({ type: 'authenticated' });
     expect(f.sockets[1].sent[1]).toMatchObject({ cursor: f.cursor(1) });
+    f.client.close();
+  });
+
+  it('reports a chat message without a snapshot, unless another change is waiting too', async () => {
+    vi.useFakeTimers();
+    const f = setup();
+    f.client.subscribe(f.group);
+    f.client.connect();
+    await vi.advanceTimersByTimeAsync(0);
+    f.sockets[0].onopen!();
+    f.receive({ type: 'authenticated' });
+    f.receive({ type: 'resync_required', groupId: f.group, cursor: f.cursor(0), code: 'SNAPSHOT_REQUIRED' });
+    f.receive({ type: 'ready', groupId: f.group, cursor: f.cursor(0) });
+    await vi.advanceTimersByTimeAsync(0);
+
+    const event = (sequence: number, kind: string) =>
+      f.receive({ type: 'event', groupId: f.group, cursor: f.cursor(sequence), id: randomUUID(), kind });
+
+    event(1, 'chat.changed');
+    await vi.advanceTimersByTimeAsync(0);
+    expect(f.chat).toHaveBeenCalledExactlyOnceWith(f.group);
+    expect(f.snapshot).toHaveBeenCalledTimes(1);
+
+    // The first event is being loaded, so the next two wait together as one.
+    event(2, 'snapshot.changed');
+    event(3, 'membership.changed');
+    event(4, 'chat.changed');
+    await vi.advanceTimersByTimeAsync(0);
+    expect(f.snapshot).toHaveBeenCalledTimes(3);
+    expect(f.chat).toHaveBeenCalledTimes(1);
+
+    // The chat message moved the bookmark, so a reconnect continues after it.
+    f.sockets[0].onclose!();
+    await vi.advanceTimersByTimeAsync(30);
+    f.sockets[1].onopen!();
+    f.receive({ type: 'authenticated' });
+    expect(f.sockets[1].sent[1]).toMatchObject({ cursor: f.cursor(4) });
     f.client.close();
   });
 

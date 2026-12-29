@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react';
+import { memberName, type NamedMember } from '../member-ui/names';
 import type { MemberSessionAccess } from '../member-ui/session';
-import { buildInput, defaultReminderMinutes, type EventItem, type EventUpdate } from './api';
+import { buildInput, defaultReminderMinutes, type EventItem, type EventUpdate, type Rsvp } from './api';
 import { useEvents } from './useEvents';
 import { deviceTimeZone, zonedFields } from './winner';
 
@@ -9,6 +10,8 @@ export type EventProps = {
   session: MemberSessionAccess;
   groupId: string;
   groupName: string;
+  /** Used to show who answered; without it names read "Member". */
+  members?: NamedMember[];
   version: number;
   origin: string;
 };
@@ -77,6 +80,17 @@ export function when(event: EventItem) {
 /** One-line summary of the RSVP counts, such as "Yes 2 · No 0 · Maybe 1". */
 export function counts(event: EventItem) {
   return choices.map(choice => labels[choice] + ' ' + event.rsvpCounts[choice]).join(' · ');
+}
+
+/** Who gave each answer, such as "Yes: You, Asha"; answers nobody gave are left out. */
+export function answerNames(rsvps: Rsvp[], members: NamedMember[] = [], me?: string) {
+  return choices.flatMap(choice => {
+    const names = rsvps
+      .filter(rsvp => rsvp.choice === choice)
+      .map(rsvp => rsvp.userId === me ? 'You' : memberName(members, rsvp.userId));
+
+    return names.length ? [labels[choice] + ': ' + names.join(', ')] : [];
+  });
 }
 
 // The draft stays on this keyed screen. Switching circle or session discards it.
@@ -203,6 +217,7 @@ export function useEventScreen(props: EventProps, makeKey: () => string) {
 
   return {
     ...events,
+    answers: answerNames(events.rsvps, props.members, props.session.identity?.userId),
     editing,
     edit,
     editEvent,

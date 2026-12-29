@@ -30,6 +30,7 @@ import { eraseMember } from './erasure.js';
 import { parsePaymentReminder, requestPaymentReminder } from './payment-reminders.js';
 import { createGuardianClient, type Parent } from './guardians.js';
 import { parentPaymentRoutes } from './parent-payment-routes.js';
+import { resolvePolicy } from './policies.js';
 
 /** Parts that tests may replace; production builds its own. */
 type Dependencies = {
@@ -60,10 +61,10 @@ function failure(reply: FastifyReply, error: unknown) {
 }
 
 /** Allow only active members of a usable group with valid currency and policy details. */
-function requireMember(member: ExpenseMember) {
+function requireMember(member: ExpenseMember, requireFeature = true) {
   if (
     !member.active ||
-    !member.groupFeaturesAvailable ||
+    (requireFeature && !member.groupFeaturesAvailable) ||
     (member.role !== 1 && member.role !== 2)
   ) {
     throw new ExpenseError(403, 'GROUP_ACCESS_DENIED');
@@ -467,6 +468,43 @@ export function register(app: FastifyInstance, dependencies: Dependencies = {}) 
   }
 
   const path = '/v1/groups/:groupId/expenses';
+
+  app.get<{ Params: { groupId: string } }>(
+    path + '/availability',
+    async (request, reply) => {
+      try {
+        const actorId = await caller(request);
+        const groupId = normalizedId(request.params.groupId);
+        noQuery(request);
+
+        const member = await membership(groupId, actorId);
+        requireMember(member, false);
+        if (!pool) throw new ExpenseError(503, 'EXPENSES_UNAVAILABLE');
+
+        const client = await pool.connect();
+
+        try {
+          await client.query('BEGIN');
+          const policy = await resolvePolicy(client, {
+            region: member.region,
+            organizationId: member.organizationId?.toLowerCase(),
+          });
+          await client.query('COMMIT');
+
+          return reply.header('Cache-Control', 'no-store').send({
+            enabled: policy.enabled && member.groupFeaturesAvailable,
+          });
+        } catch (error) {
+          await client.query('ROLLBACK');
+          throw error;
+        } finally {
+          client.release();
+        }
+      } catch (error) {
+        return failure(reply, error);
+      }
+    },
+  );
 
   /** Require both the current group membership and Groups' current teacher decision. */
   async function schoolContext(groupId: string, actorId: string) {
