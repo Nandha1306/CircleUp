@@ -245,6 +245,8 @@ function Panel({
     links: { label: string; url: string }[];
   }>();
   const [token, setToken] = useState(initial ?? '');
+  /** The invitation just created, so a layout can show it beside the button that made it. */
+  const [created, setCreated] = useState<{ groupId: string; link: string }>();
   const [message, say] = useState('');
   const [busy, setBusy] = useState(false);
   /** Name of a circle that was taken away while it was open. */
@@ -319,6 +321,7 @@ function Panel({
   async function refresh(next = id) {
     if (next !== id) {
       setInviteShare(undefined);
+      setCreated(undefined);
       setBlocking('');
     }
     const list: Group[] = (await api()).items;
@@ -796,7 +799,9 @@ function Panel({
                         : { channel: 'phone', phone: target },
                   );
 
-                  setToken(inviteLink(invite.link, webOrigin));
+                  const demoLink = inviteLink(invite.link, webOrigin);
+                  setToken(demoLink);
+                  setCreated({ groupId: id, link: demoLink });
                   say(
                     'Copy the invitation below before switching users. ' +
                       (target.includes('@') ? inviteEmailNote(target, invite.emailStatus) : 'No message sent.'),
@@ -815,6 +820,7 @@ function Panel({
                 const link = inviteLink(invite.link, webOrigin);
 
                 setToken(link);
+                setCreated({ groupId: id, link });
 
                 if (target.channel === 'link') {
                   say('Copy the invitation below before switching users. No message sent.');
@@ -834,6 +840,10 @@ function Panel({
                     : 'Invitation ready. Choose an app below to send it. CircleUp sends nothing itself.',
                 );
               })}
+              {/* The join field is on another panel in a layout, so repeat the new link here. */}
+              {Layout && created?.groupId === id && (
+                <Field label="Invitation link or token" value={created.link} change={() => {}} />
+              )}
               {openUrl &&
                 inviteShare?.groupId === id &&
                 inviteShare.links.map(share => (
