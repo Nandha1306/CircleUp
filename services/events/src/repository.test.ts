@@ -293,7 +293,18 @@ describe.skipIf(process.env.EVENTS_DB_TEST !== '1')('Events PostgreSQL repositor
     expect(first).toBe(1);
     await pool.query('UPDATE event_announce_outbox SET next_attempt_at=now() WHERE published_at IS NULL');
     const bodies: string[] = [];
-    expect(await outbox.tick(async body => { bodies.push(body); })).toBe(1);
+    const reminderId = randomUUID();
+    await pool.query(
+      'INSERT INTO event_announce_outbox(id,payload) VALUES ($1,$2)',
+      [reminderId, { type: 'event.reminder_due' }],
+    );
+    expect(await outbox.tick(async body => { bodies.push(body); }, 'announcements')).toBe(1);
+    const reminder = await pool.query(
+      'SELECT attempts, published_at FROM event_announce_outbox WHERE id=$1',
+      [reminderId],
+    );
+    expect(reminder.rows).toEqual([{ attempts: 0, published_at: null }]);
+    await pool.query('DELETE FROM event_announce_outbox WHERE id=$1', [reminderId]);
     expect(JSON.parse(bodies[0])).toMatchObject({ type: 'event.announce_requested', data: { eventId: event.id } });
   });
 

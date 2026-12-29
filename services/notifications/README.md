@@ -860,3 +860,64 @@ for retry, binding and expiry details.
 `member.became_adult` from `identity.events` and adds one inbox row for the member.
 It needs only `DATABASE_URL` and `EVENTS_VALKEY_URL`, and no new migration. See
 [Identity lesson 19](../../learning/services/identity/19-turning-18.md).
+
+## Staging event announcements
+
+HTTP 202 means Events saved the request. Two long-running processes move it
+from PostgreSQL through Valkey to eligible inboxes. Keep both HTTP deployments
+and the existing poll publisher. No new schema, public port, email or push
+provider is needed. Do not run these jobs alongside the local launcher.
+
+| Role | Repository root with injected environment | Container command from /app | Required secrets and settings |
+|---|---|---|---|
+| Events publisher | `pnpm events:announcements` | `node announcement-publisher.mjs` | `EVENTS_DATABASE_URL` for Events and `EVENTS_VALKEY_URL` |
+| Notifications consumer | `pnpm notifications:announcements` | `node announcement-worker.mjs` | `DATABASE_URL` for Notifications, `EVENTS_VALKEY_URL`, `GROUPS_MEMBERSHIP_ADDRESS` and `GROUPS_MEMBERSHIP_TLS_DIR` |
+
+1. Build each image from the repository root using its service Dockerfile at
+   the same approved revision. Create one replica per role using that service's
+   image and override only the command. Keep the default server command for HTTP.
+   Use the existing staging secret references and private network. Never share
+   database accounts between services. Verify existing migrations, including
+   Events 003_announce and 005_reminders and Notifications 001 through 004.
+2. Use the same Valkey endpoint and database on both sides with `rediss://`.
+   Mount `EVENTS_CA_FILE` for a private CA. If Valkey uses client authentication,
+   set both `EVENTS_VALKEY_CERT_FILE` and `EVENTS_VALKEY_KEY_FILE`. Do not enable
+   local fixtures. Permit XADD for Events and XGROUP CREATE, XAUTOCLAIM,
+   XREADGROUP and XACK for Notifications on `events.events`. Allow connection
+   health commands required by the existing Valkey client.
+3. Set the Groups address to its private DNS name and port (host:port).
+   Mount the Notifications client identity as ca.pem, cert.pem and key.pem
+   under `GROUPS_MEMBERSHIP_TLS_DIR`, readable by the node user. Groups must
+   trust that certificate and include its fingerprint in
+   `GROUPS_MEMBERSHIP_MEMBER_LIST_CLIENT_FINGERPRINTS` for ListEligibleGroupMembers.
+4. Review retained stream history and pending outbox counts before rollout.
+   A new consumer group starts at retained history, so old requests can deliver.
+   Start Notifications first, verify healthy logs, then start Events. Use a
+   process restart policy, SIGTERM and time for the current bounded batch to
+   finish. The workers expose no HTTP endpoint. Alert on persistent
+   EVENT_WORKER_UNAVAILABLE, growing lag, stale pending entries or a growing
+   unpublished queue. Acknowledgement counts include ignored and duplicate
+   stream entries. They are not inbox counts.
+5. Send one authorized synthetic announcement in a test circle. Confirm the
+   original outbox ID gets published_at, the same envelope_id appears once in
+   announcement_receipts, and the eligible peer sees one Group event announcement.
+   Check sender, muted and blocked exclusions. Use XINFO GROUPS events.events
+   and XPENDING events.events notifications-announcements-v1 on the trusted
+   console. Look for settled lag and no stuck work. Never paste credentials,
+   payloads or membership lists into logs.
+
+The generic `node producer-worker.mjs events` reads event_event_outbox for polls.
+The dedicated publisher claims only event.announce_requested from
+event_announce_outbox. Edits, cancellations and scheduled reminders are outside
+this publisher's scope. The shared consumer can handle published edits and
+cancellations. Never attach this deployment to an active reminder publisher
+without an Events-owned schedule validation path. Unexpected unprocessed
+reminders remain pending, protecting against stale delivery. The local launcher
+retains its scheduler and full validation.
+
+If delivery stalls, check the Events lease and next_attempt_at first, then TLS,
+Groups authorization, pending age and announcement_sender_quarantine. Failed
+publishes retry after five seconds. Abandoned claims and stream entries are
+recoverable after 60 seconds. Stop the publisher first for rollback, then the
+consumer. Preserve outbox rows, stream group, receipts and volumes. Never reset
+the cursor or manually acknowledge failed work.

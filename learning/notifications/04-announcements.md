@@ -101,3 +101,45 @@ If the roster cannot be read, the worker leaves the message pending. Check
 the Valkey pending count and the Notifications receipt before sending again.
 One successful receipt can create several inbox rows, one per eligible
 recipient. A second deliberate send creates its own receipt.
+
+## Staging workers
+
+Before this change the local launcher did both jobs. Starting only the
+deployed HTTP servers left saved announcements waiting. Now run the
+[two worker commands](../../services/notifications/README.md#staging-event-announcements).
+The normal poll publisher reads a separate table.
+
+In [the Events publisher](../../services/events/src/announcement-publisher.ts):
+
+```ts
+const claimed = await outbox.tick(async body => {
+  await stream.publish(body);
+  published++;
+}, 'announcements');
+```
+
+The arrow function is passed to the existing outbox. It runs once per claimed
+message. `await` waits for Valkey before counting a successful publication.
+The outbox saves the retry time on failure. A mismatch between claimed and
+published counts tells the common worker loop to log a retry. The optional
+scope defaults to all rows for local development. Staging selects only
+explicit announcement requests. No reminder scheduler is started.
+
+In [Notifications](../../services/notifications/src/announcement-worker.ts):
+
+```ts
+(groupId, causedBy) => members.currentMembers(groupId, causedBy)
+```
+
+This passes the actor to Groups so a block can affect eligibility. For example,
+a sender and one eligible peer can yield one inbox row. A failed roster lookup
+leaves the entry pending. A lost acknowledgement can cause another read after
+the database write. The existing receipt prevents a second inbox row. The
+worker counts acknowledged entries, including duplicates. The consumer has no
+Events database credentials and cannot validate stale reminders, so unexpected
+reminders stay pending until an authorized validator is available.
+
+Use the [worker tests](../../tests/announcement-workers.test.ts) and
+[inbox tests](../../tests/announcement-inbox.test.ts). A disposable PostgreSQL
+`CU059_TEST_URL` and loopback `ANNOUNCEMENT_TEST_VALKEY_URL` enable the recovery
+case. The roster is simulated. Production certificate trust needs a staging check.
