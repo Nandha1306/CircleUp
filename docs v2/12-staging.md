@@ -90,6 +90,10 @@ Realtime uses its own `REALTIME_*` names. The key file setting is what turns on 
 | Events | `EVENTS_GROUPS_GRPC_ADDRESS`, `EVENTS_CALLS_GRPC_ADDRESS` and their `_CA/_CERT/_KEY_FILE` |
 | Admin | `ADMIN_ORGANIZATION_RPC_ENABLED=1`, `ADMIN_ORGANIZATION_RPC_TLS_DIR`, `ADMIN_PHOTO_PREVIEW_TLS_DIR` |
 
+Notifications runs migration `009_parent_notification_locks.sql` before starting the API. The API uses `MEMBER_IDENTITY_TARGET` and the client certificate files in `IDENTITY_NOTIFICATION_TLS_DIR` for `CheckGuardian`; Identity must include that certificate in `IDENTITY_GUARDIAN_CLIENT_FINGERPRINTS`. Without that RPC path, parent-lock changes return 503. Preference reads also return 503 when stored lock rows cannot be checked, and those rows are left intact.
+
+The OpenAPI contract adds GET, PUT and DELETE routes under `/notifications/children/{childId}/parent-lock`. Regenerate the gateway route catalog from the updated OpenAPI file and deploy those routes with the Notifications API.
+
 ### Features that stay off, without an error, until you set them
 
 | Setting | Feature |

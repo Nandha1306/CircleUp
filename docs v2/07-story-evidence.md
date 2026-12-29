@@ -2,6 +2,7 @@
 
 For team members and demo reviewers: where each of the 58 stories lives, what tests it, and whether a person has tried it. Story numbers come from the original project plan. Checked against the code on 27 December 2026; chat added on 29 December. The detailed test records were removed from this folder and remain in Git history at `b9e206e`.
 
+Current remaining-work implementation record: [V3 parent notification lock](evidence/niviya/v3-parent-notification-lock.md). This records local automated verification; independent hand review, deployment and merge are still pending.
 ## How to read it
 
 | Column | Meaning |

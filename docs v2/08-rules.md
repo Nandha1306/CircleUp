@@ -33,6 +33,7 @@ Scope order: organization, then region, then global. "Admin page" is the [policy
 | Access token / refresh session | 15 minutes / 30 days | Identity | [tokens](../services/identity/src/sessions/tokens.ts), [service](../services/identity/src/sessions/service.ts) |
 | Admin sign-in | Authenticator code (MFA); elevation lasts 5 minutes | Identity, then each admin API | [admin](../services/identity/src/admin.ts), [test](../tests/a06-admin.test.ts) |
 | Adult age | 18 (under 18 needs a parent) | Identity | [guardian rules](../services/identity/src/guardians/rules.ts) |
+| Parent notice lock | A current approved guardian may keep a linked under-18 member's email and push preferences on. Each guardian owns a separate lock; a teen can still mute circles. | Notifications, checked against Identity on every lock decision | [migration 009](../services/notifications/migrations/009_parent_notification_locks.sql), [lock enforcement](../services/notifications/src/parent-locks.ts), [routes](../services/notifications/src/writes.ts) |
 | Parent request | Lasts 7 days; at most 2 open, 5 per day | Identity | [service](../services/identity/src/guardians/service.ts) |
 | Account deletion | 7 day wait, can be cancelled | Identity | [deletions](../services/identity/src/deletions.ts) |
 | Circle invitation | Lasts 24 hours | Groups | [migration](../services/groups/migrations/002_invites.sql) |
