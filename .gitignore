@@ -17,7 +17,9 @@ outputs/
 
 __pycache__/
 
-docs v2\archive
+# Lessons and old documents stay on each computer. The team shares the ones in docs v2.
+/docs/
+/learning/
 
 # Firebase configuration is supplied privately by the build/deployment owner.
 **/google-services.json
