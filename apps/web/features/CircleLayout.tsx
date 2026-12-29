@@ -6,7 +6,7 @@ import { MemberAlbums } from './MemberAlbums';
 import { CircleSummary } from './CircleSummary';
 import { useCallRinging } from './CallRinging';
 
-const tabs = ['Circle', 'Chat', 'Map', 'Money', 'Photos', 'Events', 'Members'] as const;
+const tabs = ['Circle', 'Chat', 'Map', 'Money', 'Photos', 'Polls', 'Events', 'Members'] as const;
 type Tab = (typeof tabs)[number] | 'Call';
 
 /** Members placed around the yellow circle, as in the design. */
@@ -123,7 +123,8 @@ export function CircleLayout(parts: CircleParts) {
       {panel('Money', parts.money)}
       {/* The album loads photos, so it is only mounted while it is on screen. */}
       {panel('Photos', tab === 'Photos' && <MemberAlbums groupId={active.id} />)}
-      {panel('Events', <>{parts.events}{parts.polls}</>)}
+      {panel('Polls', parts.polls)}
+      {panel('Events', parts.events)}
       {panel('Members', <div className="circle-members">
         <Ring people={people} title={`${active.memberCount}`} note="members" />
         <div>{parts.members}</div>
