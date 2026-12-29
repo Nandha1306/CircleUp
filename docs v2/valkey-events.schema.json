@@ -1073,6 +1073,18 @@
             "callId": {
               "type": "string",
               "format": "uuid"
+            },
+            "callerId": {
+              "type": "string",
+              "format": "uuid"
+            },
+            "calleeId": {
+              "type": "string",
+              "format": "uuid"
+            },
+            "ringsUntil": {
+              "type": "string",
+              "format": "date-time"
             }
           },
           "required": [

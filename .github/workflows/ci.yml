@@ -230,6 +230,13 @@ jobs:
         env:
           CU059_TEST_URL: postgres://event_test:local-events-only@127.0.0.1:5432/circleup_inbox
         run: pnpm exec vitest run tests/notification-preferences-db.test.ts --maxWorkers=1
+      - name: Phone and call push batches with fake Firebase
+        env:
+          PHONE_PUSH_TEST_URL: postgres://event_test:local-events-only@127.0.0.1:5432/pavi_phone_push_test_ci
+          CALL_PUSH_TEST_VALKEY_URL: redis://127.0.0.1:6379/15
+        run: |
+          node -e "const {Pool}=require('pg');const p=new Pool({connectionString:process.env.IDENTITY_DATABASE_URL});p.query('CREATE DATABASE pavi_phone_push_test_ci').finally(()=>p.end())"
+          pnpm exec vitest run tests/phone-push.test.ts tests/phone-push-batch.test.ts tests/call-push.test.ts tests/call-push-stream.test.ts --maxWorkers=1
       - name: Expense, payment and photo notices
         env:
           CU059_TEST_URL: postgres://event_test:local-events-only@127.0.0.1:5432/circleup_inbox

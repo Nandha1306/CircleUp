@@ -1,6 +1,6 @@
 import { describe, expect, it, vi } from 'vitest';
 import { generateKeyPairSync } from 'node:crypto';
-import { phonePush, PhonePush } from '../services/notifications/src/phone-push';
+import { phonePush, PhonePush, phonePushFailure } from '../services/notifications/src/phone-push';
 
 describe('phone push configuration and privacy', () => {
   it('stays disabled without both the opt-in and credential path', () => {
@@ -30,5 +30,21 @@ describe('phone push configuration and privacy', () => {
       data: { kind: 'inbox' },
     } });
     expect(JSON.stringify(bodies)).not.toMatch(/groupId|latitude|longitude|inviteId|memberId/);
+  });
+});
+
+
+describe('F6 rejected-device isolation', () => {
+  it('keeps ambiguous invalid tokens without retrying other devices', () => {
+    expect(phonePushFailure(400, [{ errorCode: 'INVALID_ARGUMENT' }])).toBe('rejected');
+    expect(phonePushFailure(403, [{ errorCode: 'SENDER_ID_MISMATCH' }])).toBe('rejected');
+    expect(phonePushFailure(404, [{ errorCode: 'UNREGISTERED' }])).toBe('gone');
+    expect(phonePushFailure(400, [{ errorCode: 'UNREGISTERED' }])).toBe('retry');
+  });
+  it('retries service authorization, throttling and outages', () => {
+    for (const status of [401, 403, 429, 500, 503]) {
+      expect(phonePushFailure(status, [])).toBe('retry');
+    }
+    expect(phonePushFailure(503, [{ errorCode: 'UNREGISTERED' }])).toBe('retry');
   });
 });

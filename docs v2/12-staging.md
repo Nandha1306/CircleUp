@@ -20,7 +20,7 @@ Each service has one image. A worker is the same image with another command. The
 | realtime | `node migrate.mjs` | `consumer.mjs` (sign-outs), `group-feed.mjs` (live updates) |
 | location | `node migrate.mjs location` | `publisher.mjs location` |
 | media | `node migrate.mjs` | `worker.mjs` (photos) |
-| notifications | `node migrate.mjs notifications` | All nine in the next table |
+| notifications | `node migrate.mjs notifications` | All ten in the next table |
 | expenses | `node migrate.mjs` | `producer-worker.mjs expenses` |
 | calls | `node migrate.mjs calls` | `publisher.mjs calls` |
 | events | `node migrate.mjs events` | `announcement-publisher.mjs`, `closure-worker.mjs` |
@@ -48,7 +48,8 @@ Use the real name of the last applied file. Naming a file that was **not** appli
 | `adult-notice-worker.mjs` | No "you are now 18" notice |
 | `invite-email-worker.mjs` | No invitation emails |
 | `browser-push-worker.mjs` | No browser notices |
-| `phone-push-worker.mjs` | No Android notices |
+| `phone-push-worker.mjs` | No Android inbox notices |
+| `call-push-worker.mjs` | No closed/locked Android call notices |
 
 ## Settings
 
@@ -146,3 +147,47 @@ A missing fingerprint looks like a "permission denied" error in the caller's log
 10. In the admin site: report and preview a photo, change a rule, assign an organization to a circle.
 
 If a step works except for its notice or live update, a worker, a Valkey address or a fingerprint is missing.
+
+
+## P1 Android call push
+
+Apply Notifications migration `010_call_push.sql` through the migration command
+before starting `node call-push-worker.mjs`. The reserved number is needed for
+separate durable logical-call and per-device receipts; the existing email and
+inbox receipt formats cannot represent them. No other reservation is consumed.
+
+The worker requires `DATABASE_URL` for Notifications, `EVENTS_VALKEY_URL`,
+`GROUPS_MEMBERSHIP_ADDRESS` and `GROUPS_MEMBERSHIP_TLS_DIR` containing `ca.pem`,
+`cert.pem` and `key.pem`. Allowlist that workload in Groups' eligible-member RPC.
+Broker TLS and certificates follow the existing worker settings; never disable
+transport verification outside explicit local fixtures.
+
+`PHONE_PUSH_ENABLED=1` and server-only `FIREBASE_SERVICE_ACCOUNT_FILE` explicitly
+enable Firebase delivery. Without them, the local launcher starts no call-push
+consumer and the standalone worker fails closed. This preparation does not enable
+an existing deployment. Local app startup automatically includes the opted-in
+worker, independent of the inbox stream cursors.
+
+Calls now adds optional `callerId`, `calleeId` and `ringsUntil` to `call.ringing`.
+Deploy the new producer before expecting notifications; older caller-less events
+are ignored. No new Realtime signal is added. The call consumer owns
+`notifications-call-push-v1` on `calls.events`. It checks current active-circle
+eligibility/blocking and preferences, targets only the callee for direct calls,
+excludes the caller, rejects stale events and retains retryable service failures.
+
+Push content contains only generic text, `kind=call` and the expiry. There are no
+names, circle IDs, coordinates or invitation tokens. Android uses high priority,
+channel `circleup-calls`, default sound and maximum importance, subject to OS/user
+notification and silent-mode settings. A tap reloads authenticated call state;
+it does not accept/join a call or authorize access. Provision the Android client
+JSON through `CIRCLEUP_FIREBASE_ANDROID_CONFIG` for Mohan's next authorized build.
+
+Receipts prevent replay of completed call/device deliveries. A network timeout
+following provider acceptance can still cause a retry; no exactly-once external
+push guarantee is claimed. A notification already dispatched cannot be recalled
+when a call ends. End events cancel queued work; TTL never exceeds the remaining
+ring window (at most 60 seconds). Physical locked-phone audibility and taps still
+require device acceptance; fake Firebase tests are not that acceptance.
+
+Implementation and synthetic verification:
+[Pavi P1/F6 evidence](evidence/pavi/p1-f6-2026-12-29.md).
