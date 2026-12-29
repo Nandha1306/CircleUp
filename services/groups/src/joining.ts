@@ -8,6 +8,7 @@ export interface LockedGroup {
   name: string;
   region: string;
   organization_id: string | null;
+  is_school: boolean;
 }
 
 /** The age and size limits applied to a join. */
