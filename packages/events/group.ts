@@ -13,7 +13,7 @@ const valid = validator.compile(
 export const snapshotTypes: Record<string, readonly string[]> = {
   expenses: [
     'expense.created', 'expense.updated', 'expense.deleted',
-    'settlement.created', 'settlement.confirmed',
+    'settlement.created', 'settlement.confirmed', 'settlement.cancelled',
   ],
   events: ['event.changed'],
   media: ['photo.ready', 'photo.deleted', 'photo.removed_by_admin', 'media.folder.changed'],

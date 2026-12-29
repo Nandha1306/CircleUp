@@ -88,6 +88,8 @@ describe.skipIf(!url)('expenses PostgreSQL and HTTP', () => {
     expect(response.statusCode).toBe(201);
     const expense = response.json();
     expect(expense).toMatchObject({ description: 'Lunch', payerId: payer, totalMinor: '1001', currency: 'USD' });
+    expect(expense.split.mode).toBe('equal');
+    expect(new Set(expense.split.userIds)).toEqual(new Set(body.split.userIds));
     expect(expense.shares).toEqual([
       { userId: actor, amountMinor: '501' }, { userId: third, amountMinor: '500' },
     ]);
@@ -248,6 +250,62 @@ describe.skipIf(!url)('expenses PostgreSQL and HTTP', () => {
     expect(rows[0].payload.data).toEqual({ groupId: group, expenseId: created.id, actorId: actor });
   });
 
+  it('preserves the selected split type through edits', async () => {
+    const created = (await post()).json();
+    const edit = (key: string, split: unknown) =>
+      app.inject({
+        method: 'PUT',
+        url: `/v1/groups/${group}/expenses/${created.id}`,
+        headers: { authorization: 'Bearer test', 'idempotency-key': key },
+        payload: { description: 'Lunch again', payerId: payer, totalMinor: '1001', split },
+      });
+
+    const fixed = { mode: 'fixed', shares: [
+      { userId: actor, amountMinor: '601' }, { userId: third, amountMinor: '400' },
+    ] };
+    expect((await edit('split-edit-fixed-001', fixed)).json().split).toEqual(fixed);
+
+    const percent = { mode: 'percent', shares: [
+      { userId: actor, basisPoints: 2500 }, { userId: third, basisPoints: 7500 },
+    ] };
+    expect((await edit('split-edit-percent-01', percent)).json().split).toEqual(percent);
+  });
+
+  it('keeps departed shares from increasing and refuses a departed payer', async () => {
+    const created = (await post()).json();
+    members.set(group + ':' + third, { ...baseMember, active: false });
+    const edit = (key: string, payerId: string, firstShare: string, pastShare: string) =>
+      app.inject({
+        method: 'PUT',
+        url: `/v1/groups/${group}/expenses/${created.id}`,
+        headers: { authorization: 'Bearer test', 'idempotency-key': key },
+        payload: {
+          description: 'Lunch updated', payerId, totalMinor: '1001',
+          split: { mode: 'fixed', shares: [
+            { userId: actor, amountMinor: firstShare },
+            { userId: third, amountMinor: pastShare },
+          ] },
+        },
+      });
+
+    const kept = await edit('past-member-keep-001', payer, '601', '400');
+    expect(kept.statusCode).toBe(200);
+    expect(kept.json().shares.find((share: { userId: string }) => share.userId === third).amountMinor)
+      .toBe('400');
+    const eventsBefore = await count('expense_event_outbox');
+
+    const raised = await edit('past-member-raise-001', payer, '600', '401');
+    expect(raised.statusCode).toBe(409);
+    expect(raised.json().code).toBe('PAST_MEMBER_SHARE');
+    expect((await edit('past-member-payer-01', third, '601', '400')).json().code)
+      .toBe('PAST_MEMBER_SHARE');
+    expect(await count('expense_event_outbox')).toBe(eventsBefore);
+
+    // Keeping the original payer is safe even if that payer has since left.
+    members.set(group + ':' + payer, { ...baseMember, active: false });
+    expect((await edit('past-member-original-payer', payer, '601', '400')).statusCode).toBe(200);
+  });
+
   it('soft-deletes while keeping history and excluding deleted expenses from balances', async () => {
     const created = (await post()).json();
     const del = (key: string) =>
@@ -332,5 +390,28 @@ describe.skipIf(!url)('expenses PostgreSQL and HTTP', () => {
       headers: { authorization: 'Bearer test', 'idempotency-key': 'del-newer-00000001' },
     });
     expect(newerDel.statusCode).toBe(200);
+  });
+
+  it('unlocks an expense after its only pending settlement is cancelled', async () => {
+    const created = (await post()).json();
+    const pending = await app.inject({
+      method: 'POST',
+      url: `/v1/groups/${group}/settlements`,
+      headers: { authorization: 'Bearer test', 'idempotency-key': 'settlement-cancel-lock-01' },
+      payload: { toUserId: payer, amountMinor: '100' },
+    });
+    const settlement = pending.json();
+
+    expect((await app.inject({
+      method: 'POST',
+      url: `/v1/groups/${group}/settlements/${settlement.id}/cancel`,
+      headers: { authorization: 'Bearer test' },
+    })).statusCode).toBe(204);
+    expect((await app.inject({
+      method: 'PUT',
+      url: `/v1/groups/${group}/expenses/${created.id}`,
+      headers: { authorization: 'Bearer test', 'idempotency-key': 'edit-after-cancel-001' },
+      payload: { ...body, description: 'Corrected after cancellation' },
+    })).json()).toMatchObject({ description: 'Corrected after cancellation', locked: false });
   });
 });

@@ -43,6 +43,7 @@ it.each([
   ['expenses', 'expense.updated', { expenseId: id(), actorId: id() }],
   ['expenses', 'expense.deleted', { expenseId: id(), actorId: id() }],
   ['expenses', 'settlement.created', { settlementId: id(), actorId: id() }],
+  ['expenses', 'settlement.cancelled', { settlementId: id(), actorId: id() }],
   ['expenses', 'settlement.confirmed', { settlementId: id(), actorId: id(), payerId: id() }],
   ['events', 'event.changed', { eventId: id(), action: 'rsvp' }],
   ['media', 'photo.ready', { photoId: id(), actorId: id() }],

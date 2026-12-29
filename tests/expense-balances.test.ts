@@ -75,6 +75,10 @@ describe('calculateBalances', () => {
     const expenses = [expense(10, 1, [[2, '100']], '100')];
     const pending = settlement(20, 4, 5, '10', 'pending');
     expect(calculateBalances('INR', expenses, [pending])).toEqual(calculateBalances('INR', expenses));
+    expect(calculateBalances('INR', expenses, [
+      settlement(22, 4, 5, '10', 'cancelled'),
+      settlement(23, 5, 4, '10', 'rejected'),
+    ])).toEqual(calculateBalances('INR', expenses));
     const result = calculateBalances('INR', expenses, [pending, settlement(21, 2, 1, '130', 'confirmed')]);
     expect(result.balances).toEqual([
       { userId: id(1), netMinor: '-30' },
