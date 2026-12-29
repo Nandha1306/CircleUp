@@ -10,6 +10,8 @@ service MembershipService {
   rpc GetSchoolExpenseContext(SchoolExpenseContextRequest) returns (SchoolExpenseContext);
   // Notifications only. NOT_FOUND when the invitation expired, was answered or its circle is closed.
   rpc GetInviteEmail(InviteEmailRequest) returns (InviteEmail);
+  // Notifications only. Returns the address for an open email invite even when delivery is off.
+  rpc GetInviteRecipient(InviteEmailRequest) returns (InviteRecipient);
 }
 
 message InviteEmailRequest {
@@ -22,6 +24,11 @@ message InviteEmail {
   string group_name = 2;
   // ISO 8601 time. Never the private link, which Groups cannot rebuild.
   string expires_at = 3;
+}
+
+// Private account matching input. Notifications must not store or log this address.
+message InviteRecipient {
+  string recipient = 1;
 }
 
 message SchoolExpenseContextRequest {
@@ -93,7 +100,12 @@ service ProfileService {
   rpc ListDisplayNames(ListDisplayNamesRequest) returns (DisplayNames);
   rpc CheckTeacher(CheckTeacherRequest) returns (TeacherStatus);
   rpc CheckAccountStatus(CheckAccountStatusRequest) returns (AccountStatus);
+  // Notifications only. Returns an ID for an active account matching this email.
+  rpc FindAccountByEmail(FindAccountByEmailRequest) returns (AccountId);
 }
+
+message FindAccountByEmailRequest { string email = 1; }
+message AccountId { string user_id = 1; }
 
 message CheckAccountStatusRequest {
   string user_id = 1;

@@ -1,40 +1,100 @@
-# CircleUp architecture and delivery baseline
+# CircleUp architecture
 
-## Service ownership and ports
+Checked against the code on 29 December 2026.
 
-APISIX exposes HTTPS/WSS on 443 and forwards to private feature listeners using mTLS. Each deployable service owns its database, policy validation, policy history and outbox. Each feature owner builds backend, web/mobile screens, migrations, Docker image and tests.
+## The big picture
 
-| Service | Owner | HTTPS | Private gRPC | Owned policy |
+```text
+Web app    Admin site    Android app
+     \          |          /
+      HTTPS and WebSocket
+               |
+        APISIX gateway                 one public address, rate limit
+               |  HTTPS with client certificates (mTLS)
+   +-----------+-----------+
+   |     ten services      |  <-- private gRPC calls, also mTLS
+   +-----------+-----------+
+      |                 |
+ PostgreSQL        Valkey streams      background workers read these
+ one database      one per producer    and write inbox rows, emails,
+ per service                           push notices and live signals
+
+Also: private object storage (photos), LiveKit (call audio and video),
+Brevo (email), Firebase (Android push)
+```
+
+## Services
+
+| Service | Owner | HTTP | Private gRPC | What it owns |
 | --- | --- | --- | --- | --- |
-| Identity | Nandha | 8101 | 9101 | Registration ages and account eligibility |
-| Groups | Pavi | 8102 | 9102 | Size limits, join ages and group availability |
-| Realtime | Nandha | 8104 | — | Ticket lifetime, subscriptions and replay |
-| Location | Pavi | 8105 | — | Consent, enabled flag, share duration and pin expiry |
-| Media and worker | Mohan | 8106 | — | Image size, format, pixel bounds and group quota |
-| Notifications | Niviya | 8107 | — | Delivery retries and recipient preferences |
-| Expenses | Mohan | 8108 | — | Currency, exact allocations and feature availability |
-| Calls | Nandha | 8109 | 9109 | Participant cap, duration and feature availability |
-| Events | Niviya | 8110 | — | Reminder scheduling and feature availability |
-| Admin | Niviya | 8111 | 9111 | Moderation scope and audit retention |
+| Identity | Nandha | 8101 | 9101 | Sign-in, sessions, profiles, age rules, parents, teachers, account deletion |
+| Groups | Pavi | 8102 | 9102 | Circles, invites, members, classes, blocks, **chat** |
+| Realtime | Nandha | 8104 | none | WebSocket tickets, live signals, replay after a lost connection |
+| Location | Pavi | 8105 | 9105 | Live shares, pins, arrival alerts |
+| Media | Mohan | 8106 | none | Photos, folders, storage limits, image worker |
+| Notifications | Niviya | 8107 | none | Inbox, unread count, preferences, browser push, phone push, invitation email |
+| Expenses | Mohan | 8108 | none | Expenses, balances, settlements, reminders, parent payments |
+| Calls | Nandha | 8109 | 9109 | Call state, ringing, limits, LiveKit join tokens |
+| Events | Niviya | 8110 | none | Events, answers, reminders, polls |
+| Admin | Niviya | 8111 | 9111 photo previews, 9112 organizations | Reports, places, regions, organizations, audit |
 
-Ports 8103 and 9103 are retired from the design. Six APIs plus the Media worker deliver Stage A. Expenses, Calls, Events and full Admin moderation complete Stage B. The starter inventory, gateway mapping and CI matrix now exclude the retired Rules runtime. The owner-specific business policy endpoints are contracts to implement in each service.
+Ports 8103 and 9103 are not used. The list lives in [service-inventory.json](../packages/service-inventory.json).
 
-## Communication and policy edits
+## Rules every service follows
 
-The admin UI calls GET/PUT /v1/admin/policies/{domain} on APISIX. APISIX routes each explicit domain path to its owner. Identity, Groups, Location and Media implement these endpoints in Stage A. Their policies and audits live in their own databases. Region and organization overrides resolve per key before the global fallback. Each owner validates effective ranges, admin scope and expectedVersion before committing policy, audit and outbox in one transaction. Unrelated service policies can be edited independently.
+- **Own data only.** A service never reads another service's database. It asks over gRPC or listens to events.
+- **Check on the server.** Each request checks the login token, asks Identity whether the session is still active, and checks circle membership. Hiding a button is not a check.
+- **Fail closed.** If a needed service does not answer, the request is refused (503), not allowed.
+- **Safe to repeat.** Writes take an `Idempotency-Key` where a repeat would do harm, so a second tap does not apply twice.
+- **Own policy.** Each service stores, checks and audits its own admin rules. The order is organization, then region, then global.
 
-For example, changing maximum image bytes reaches Media directly. Media validates the limit, stores it and enforces it at reservation and upload completion. Lowering quota blocks new reservations until usage fits. An already approved photo remains readable to authorized members. Location stops affected shares when its enabled flag turns off. A failed edit stays visible on the corresponding domain panel and can be retried without repeating successful edits elsewhere.
+## How an event travels
 
-Groups owns join-age policy and sends age bounds to Identity's CheckJoinEligibility over private mTLS. Identity reads DOB locally and returns a decision tagged with the requested policy version. Groups checks capacity inside its own locked transaction. Media and Location call Groups' CheckMembership before protected actions. Media asks Admin's RecordPhotoPreview before it shows a reported photo to an admin. Feature owners validate authorization at each request. Suspension and membership events revoke active sockets and shares. gRPC deadlines return an unavailable response if a required decision cannot be obtained.
+1. The service saves its change **and** an event row (the "outbox") in one database transaction.
+2. Its publisher process sends the row to a Valkey stream such as `groups.events`.
+3. Workers read the stream. An event can arrive twice, so each worker remembers what it already handled.
 
-Each producer uses its own Valkey stream. policy.changed includes the producer identity and revision. Consumers invalidate affected views and reload the owner when authorized. Avoid cross-service database access. Durable PostgreSQL writes include an outbox. Consumers commit deduplication before ACK, reclaim pending messages and dead-letter exhausted retries. Valkey also holds disposable latest points, single-use tickets and replay buffers. Persist durable events separately from evictable cache when deploying.
+Events carry ids, not names, messages or coordinates.
 
-## Technology and Docker
+## How a screen updates live
 
-Node.js 24, strict TypeScript, Fastify, pnpm, PostgreSQL and SQL migrations support the backend. OpenAPI and protobuf define client and private contracts. React powers web/admin and React Native with Expo powers mobile. Valkey Streams handles asynchronous events. Private object storage holds photos. LiveKit and TURN carry encrypted call media. CI uses GitHub Actions, lint, type checks, contracts, tests and image builds.
+1. Realtime's group feed reads the streams and saves a small signal per circle, for example `chat.changed`.
+2. The WebSocket sends that signal to members who have the circle open.
+3. The app then **asks the API again** for the data. The signal itself never contains the content.
+4. After a lost connection, the app sends its last position and receives what it missed. If that is too old, it is told to reload.
 
-Each feature folder has one Dockerfile built from the root context and a non-root runtime. Mount the workload key, certificate and CA read-only. Expose its private listener only. Run Media's worker as a separate process/container using the Media image and its own worker command. Add domain-aware readiness, migrations as one-off jobs, graceful shutdown and environment configuration as features are implemented. APISIX management 9180, PostgreSQL 5432, TLS Valkey 6379 and object storage 9000 stay private. Local web/admin use 5173/5174 and fixtures use 17880. DevOps owns infrastructure, certificates, APISIX configuration, deployments and restore drills. The team owns Dockerfiles and CI.
+Signals: `membership.changed`, `share.stopped`, `chat.changed`, and `snapshot.changed` for everything else. See [group.ts](../packages/events/group.ts) and [protocol.ts](../packages/realtime-client/protocol.ts). Older phone apps reject a signal they do not know, so a new signal needs a new phone build.
 
-## Security, data and failures
+## How chat works
 
-Use email OTP for sign-in and verified phone binding for phone invites. Admin requires MFA and scoped authorization. Store code and token secrets hashed, bound attempts and redact personal information. Keep live coordinates out of audit events and durable history. Strip photo metadata and bound decoded pixels. Ledger amounts use integer minor units with exact sum and net-zero invariants. Design backward-compatible event/schema migrations and record rollback prerequisites.
+Chat is part of Groups, because Groups already knows the members, the owner and the blocks.
+
+| Step | Where |
+| --- | --- |
+| Table `group_messages`, ordered by a sequence number | [016_chat.sql](../services/groups/migrations/016_chat.sql) |
+| Read a page of 50, send, delete | [messages.ts](../services/groups/src/messages.ts) |
+| Shared web and phone logic | [chat-ui](../packages/chat-ui) |
+| Screens | [web](../apps/web/features/GroupChat.tsx), [phone](../apps/mobile/features/GroupChat.tsx) |
+
+- A new member can read the older messages.
+- The sender or the circle owner can delete a message. It is really deleted, not hidden.
+- If you block someone, you stop seeing their messages. They are not told and still see yours.
+- "Download my data" includes your messages, and deleting the account removes them.
+- Not built: photos in chat, editing, typing and read marks, a push notice for each message, an admin switch, reporting a single message.
+
+## Clients
+
+The web app, the admin site (React and Vite) and the phone app (React Native with Expo) share their logic through `packages/*-ui`. Each app has its own screens. The phone app is tested on Android only.
+
+## Technology
+
+Node.js 24, strict TypeScript, Fastify, pnpm workspaces, PostgreSQL with plain SQL migrations, Valkey, APISIX, LiveKit, Vitest, Docker and GitHub Actions. Each service has one Docker image; its workers use the same image with a different command. See [Staging](12-staging.md).
+
+## Security in short
+
+- Sign-in is a code sent by email. Codes and refresh tokens are stored only as hashes.
+- Admins need an authenticator code and a permission per area.
+- Photos are re-encoded, which removes location and camera data. Every view checks membership again.
+- Money is whole minor units (cents, paise), so totals are exact. The app records payments and never moves money.
+
+Open risks are in [Threats](10-threats.md).

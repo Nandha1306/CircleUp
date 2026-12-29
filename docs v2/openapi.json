@@ -2553,7 +2553,7 @@
           "Groups"
         ],
         "x-upstream-port": 8102,
-        "description": "Returns only this member's circle memberships (including left and removed) and own join-approval requests without other people's ids or invitation tokens. Responses are no-store.",
+        "description": "Returns only this member's circle memberships (including left and removed) and own join-approval requests and own chat messages without other people's ids or invitation tokens. Responses are no-store.",
         "responses": {
           "200": {
             "description": "Own Groups data export; Cache-Control: no-store",
@@ -2564,7 +2564,8 @@
                   "additionalProperties": false,
                   "required": [
                     "circles",
-                    "joinRequests"
+                    "joinRequests",
+                    "messages"
                   ],
                   "properties": {
                     "circles": {
@@ -2651,6 +2652,30 @@
                           }
                         }
                       }
+                    },
+                    "messages": {
+                      "type": "array",
+                      "items": {
+                        "type": "object",
+                        "additionalProperties": false,
+                        "required": [
+                          "circleName",
+                          "body",
+                          "createdAt"
+                        ],
+                        "properties": {
+                          "circleName": {
+                            "type": "string"
+                          },
+                          "body": {
+                            "type": "string"
+                          },
+                          "createdAt": {
+                            "type": "string",
+                            "format": "date-time"
+                          }
+                        }
+                      }
                     }
                   }
                 },
@@ -2664,7 +2689,14 @@
                       "joinedAt": "2026-12-20T10:00:00.000Z"
                     }
                   ],
-                  "joinRequests": []
+                  "joinRequests": [],
+                  "messages": [
+                    {
+                      "circleName": "Weekend crew",
+                      "body": "See you at noon!",
+                      "createdAt": "2026-12-20T10:05:00.000Z"
+                    }
+                  ]
                 }
               }
             }
@@ -15103,6 +15135,645 @@
         }
       }
     },
+    "/groups/{groupId}/calls/availability": {
+      "get": {
+        "operationId": "callsAvailability",
+        "summary": "Current members read feature availability; disabled returns false",
+        "tags": [
+          "Member support"
+        ],
+        "x-upstream-port": 8109,
+        "parameters": [
+          {
+            "name": "groupId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Success",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "enabled": {
+                      "type": "boolean"
+                    }
+                  },
+                  "required": [
+                    "enabled"
+                  ]
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid, unauthorized, conflicting or unavailable request"
+          },
+          "401": {
+            "description": "Invalid, unauthorized, conflicting or unavailable request"
+          },
+          "403": {
+            "description": "Invalid, unauthorized, conflicting or unavailable request"
+          },
+          "404": {
+            "description": "Invalid, unauthorized, conflicting or unavailable request"
+          },
+          "409": {
+            "description": "Invalid, unauthorized, conflicting or unavailable request"
+          },
+          "429": {
+            "description": "Invalid, unauthorized, conflicting or unavailable request"
+          },
+          "503": {
+            "description": "Invalid, unauthorized, conflicting or unavailable request"
+          }
+        }
+      }
+    },
+    "/groups/{groupId}/media/availability": {
+      "get": {
+        "operationId": "mediaAvailability",
+        "summary": "Current members read feature availability; disabled returns false",
+        "tags": [
+          "Member support"
+        ],
+        "x-upstream-port": 8106,
+        "parameters": [
+          {
+            "name": "groupId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Success",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "enabled": {
+                      "type": "boolean"
+                    }
+                  },
+                  "required": [
+                    "enabled"
+                  ]
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid, unauthorized, conflicting or unavailable request"
+          },
+          "401": {
+            "description": "Invalid, unauthorized, conflicting or unavailable request"
+          },
+          "403": {
+            "description": "Invalid, unauthorized, conflicting or unavailable request"
+          },
+          "404": {
+            "description": "Invalid, unauthorized, conflicting or unavailable request"
+          },
+          "409": {
+            "description": "Invalid, unauthorized, conflicting or unavailable request"
+          },
+          "429": {
+            "description": "Invalid, unauthorized, conflicting or unavailable request"
+          },
+          "503": {
+            "description": "Invalid, unauthorized, conflicting or unavailable request"
+          }
+        }
+      }
+    },
+    "/groups/{groupId}/expenses/availability": {
+      "get": {
+        "operationId": "expensesAvailability",
+        "summary": "Current members read feature availability; disabled returns false",
+        "tags": [
+          "Member support"
+        ],
+        "x-upstream-port": 8108,
+        "parameters": [
+          {
+            "name": "groupId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Success",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "enabled": {
+                      "type": "boolean"
+                    }
+                  },
+                  "required": [
+                    "enabled"
+                  ]
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid, unauthorized, conflicting or unavailable request"
+          },
+          "401": {
+            "description": "Invalid, unauthorized, conflicting or unavailable request"
+          },
+          "403": {
+            "description": "Invalid, unauthorized, conflicting or unavailable request"
+          },
+          "404": {
+            "description": "Invalid, unauthorized, conflicting or unavailable request"
+          },
+          "409": {
+            "description": "Invalid, unauthorized, conflicting or unavailable request"
+          },
+          "429": {
+            "description": "Invalid, unauthorized, conflicting or unavailable request"
+          },
+          "503": {
+            "description": "Invalid, unauthorized, conflicting or unavailable request"
+          }
+        }
+      }
+    },
+    "/groups/{groupId}/events/availability": {
+      "get": {
+        "operationId": "eventsAvailability",
+        "summary": "Current members read feature availability; disabled returns false",
+        "tags": [
+          "Member support"
+        ],
+        "x-upstream-port": 8110,
+        "parameters": [
+          {
+            "name": "groupId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Success",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "enabled": {
+                      "type": "boolean"
+                    }
+                  },
+                  "required": [
+                    "enabled"
+                  ]
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid, unauthorized, conflicting or unavailable request"
+          },
+          "401": {
+            "description": "Invalid, unauthorized, conflicting or unavailable request"
+          },
+          "403": {
+            "description": "Invalid, unauthorized, conflicting or unavailable request"
+          },
+          "404": {
+            "description": "Invalid, unauthorized, conflicting or unavailable request"
+          },
+          "409": {
+            "description": "Invalid, unauthorized, conflicting or unavailable request"
+          },
+          "429": {
+            "description": "Invalid, unauthorized, conflicting or unavailable request"
+          },
+          "503": {
+            "description": "Invalid, unauthorized, conflicting or unavailable request"
+          }
+        }
+      }
+    },
+    "/groups/{groupId}/location/availability": {
+      "get": {
+        "operationId": "locationAvailability",
+        "summary": "Current members read feature availability; disabled returns false",
+        "tags": [
+          "Member support"
+        ],
+        "x-upstream-port": 8105,
+        "parameters": [
+          {
+            "name": "groupId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Success",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "enabled": {
+                      "type": "boolean"
+                    }
+                  },
+                  "required": [
+                    "enabled"
+                  ]
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid, unauthorized, conflicting or unavailable request"
+          },
+          "401": {
+            "description": "Invalid, unauthorized, conflicting or unavailable request"
+          },
+          "403": {
+            "description": "Invalid, unauthorized, conflicting or unavailable request"
+          },
+          "404": {
+            "description": "Invalid, unauthorized, conflicting or unavailable request"
+          },
+          "409": {
+            "description": "Invalid, unauthorized, conflicting or unavailable request"
+          },
+          "429": {
+            "description": "Invalid, unauthorized, conflicting or unavailable request"
+          },
+          "503": {
+            "description": "Invalid, unauthorized, conflicting or unavailable request"
+          }
+        }
+      }
+    },
+    "/notifications/unread-count": {
+      "get": {
+        "operationId": "notificationUnreadCount",
+        "summary": "Count unread notifications of the authenticated account",
+        "tags": [
+          "Member support"
+        ],
+        "x-upstream-port": 8107,
+        "parameters": [],
+        "responses": {
+          "200": {
+            "description": "Success",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "count": {
+                      "type": "integer",
+                      "minimum": 0
+                    }
+                  },
+                  "required": [
+                    "count"
+                  ]
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid, unauthorized, conflicting or unavailable request"
+          },
+          "401": {
+            "description": "Invalid, unauthorized, conflicting or unavailable request"
+          },
+          "403": {
+            "description": "Invalid, unauthorized, conflicting or unavailable request"
+          },
+          "404": {
+            "description": "Invalid, unauthorized, conflicting or unavailable request"
+          },
+          "409": {
+            "description": "Invalid, unauthorized, conflicting or unavailable request"
+          },
+          "429": {
+            "description": "Invalid, unauthorized, conflicting or unavailable request"
+          },
+          "503": {
+            "description": "Invalid, unauthorized, conflicting or unavailable request"
+          }
+        }
+      }
+    },
+    "/groups/{groupId}/events/{eventId}/rsvps": {
+      "get": {
+        "operationId": "listEventRsvps",
+        "summary": "Members read RSVP identities and choices for an event in this circle",
+        "tags": [
+          "Member support"
+        ],
+        "x-upstream-port": 8110,
+        "parameters": [
+          {
+            "name": "groupId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          {
+            "name": "eventId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Success",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "items": {
+                      "type": "array",
+                      "items": {
+                        "type": "object",
+                        "properties": {
+                          "userId": {
+                            "type": "string",
+                            "format": "uuid"
+                          },
+                          "choice": {
+                            "type": "string",
+                            "enum": [
+                              "yes",
+                              "no",
+                              "maybe"
+                            ]
+                          }
+                        },
+                        "required": [
+                          "userId",
+                          "choice"
+                        ]
+                      }
+                    }
+                  },
+                  "required": [
+                    "items"
+                  ]
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid, unauthorized, conflicting or unavailable request"
+          },
+          "401": {
+            "description": "Invalid, unauthorized, conflicting or unavailable request"
+          },
+          "403": {
+            "description": "Invalid, unauthorized, conflicting or unavailable request"
+          },
+          "404": {
+            "description": "Invalid, unauthorized, conflicting or unavailable request"
+          },
+          "409": {
+            "description": "Invalid, unauthorized, conflicting or unavailable request"
+          },
+          "429": {
+            "description": "Invalid, unauthorized, conflicting or unavailable request"
+          },
+          "503": {
+            "description": "Invalid, unauthorized, conflicting or unavailable request"
+          }
+        }
+      }
+    },
+    "/admin/users/names": {
+      "post": {
+        "operationId": "reportUserNames",
+        "summary": "Global report readers resolve current public names without persisting them in reports",
+        "tags": [
+          "Identity"
+        ],
+        "x-upstream-port": 8101,
+        "parameters": [],
+        "responses": {
+          "200": {
+            "description": "Success",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "items": {
+                      "type": "array",
+                      "items": {
+                        "type": "object",
+                        "properties": {
+                          "id": {
+                            "type": "string",
+                            "format": "uuid"
+                          },
+                          "displayName": {
+                            "type": "string"
+                          }
+                        },
+                        "required": [
+                          "id",
+                          "displayName"
+                        ]
+                      }
+                    }
+                  },
+                  "required": [
+                    "items"
+                  ]
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid, unauthorized, conflicting or unavailable request"
+          },
+          "401": {
+            "description": "Invalid, unauthorized, conflicting or unavailable request"
+          },
+          "403": {
+            "description": "Invalid, unauthorized, conflicting or unavailable request"
+          },
+          "404": {
+            "description": "Invalid, unauthorized, conflicting or unavailable request"
+          },
+          "409": {
+            "description": "Invalid, unauthorized, conflicting or unavailable request"
+          },
+          "429": {
+            "description": "Invalid, unauthorized, conflicting or unavailable request"
+          },
+          "503": {
+            "description": "Invalid, unauthorized, conflicting or unavailable request"
+          }
+        },
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "ids": {
+                    "type": "array",
+                    "items": {
+                      "type": "string",
+                      "format": "uuid"
+                    },
+                    "maxItems": 100
+                  }
+                },
+                "required": [
+                  "ids"
+                ],
+                "additionalProperties": false
+              }
+            }
+          }
+        }
+      }
+    },
+    "/admin/groups/names": {
+      "post": {
+        "operationId": "reportGroupNames",
+        "summary": "Global report readers resolve current public names without persisting them in reports",
+        "tags": [
+          "Groups"
+        ],
+        "x-upstream-port": 8102,
+        "parameters": [],
+        "responses": {
+          "200": {
+            "description": "Success",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "items": {
+                      "type": "array",
+                      "items": {
+                        "type": "object",
+                        "properties": {
+                          "id": {
+                            "type": "string",
+                            "format": "uuid"
+                          },
+                          "name": {
+                            "type": "string"
+                          }
+                        },
+                        "required": [
+                          "id",
+                          "name"
+                        ]
+                      }
+                    }
+                  },
+                  "required": [
+                    "items"
+                  ]
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid, unauthorized, conflicting or unavailable request"
+          },
+          "401": {
+            "description": "Invalid, unauthorized, conflicting or unavailable request"
+          },
+          "403": {
+            "description": "Invalid, unauthorized, conflicting or unavailable request"
+          },
+          "404": {
+            "description": "Invalid, unauthorized, conflicting or unavailable request"
+          },
+          "409": {
+            "description": "Invalid, unauthorized, conflicting or unavailable request"
+          },
+          "429": {
+            "description": "Invalid, unauthorized, conflicting or unavailable request"
+          },
+          "503": {
+            "description": "Invalid, unauthorized, conflicting or unavailable request"
+          }
+        },
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "ids": {
+                    "type": "array",
+                    "items": {
+                      "type": "string",
+                      "format": "uuid"
+                    },
+                    "maxItems": 100
+                  }
+                },
+                "required": [
+                  "ids"
+                ],
+                "additionalProperties": false
+              }
+            }
+          }
+        }
+      }
+    },
     "/groups/{groupId}/settlements/received": {
       "post": {
         "operationId": "recordReceivedSettlement",
@@ -15300,6 +15971,233 @@
           },
           "503": {
             "description": "Invalid, unauthorized, conflicting or unavailable request"
+          }
+        }
+      }
+    },
+    "/groups/{groupId}/messages": {
+      "get": {
+        "operationId": "listChatMessages",
+        "summary": "Read a circle's chat, newest first",
+        "tags": [
+          "Groups"
+        ],
+        "x-upstream-port": 8102,
+        "description": "Active members only. Messages from people the caller blocked are left out. Responses are no-store.",
+        "parameters": [
+          {
+            "name": "groupId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            },
+            "example": "00000000-0000-4000-8000-000000000003"
+          },
+          {
+            "name": "cursor",
+            "in": "query",
+            "required": false,
+            "description": "nextCursor of the previous page",
+            "schema": {
+              "type": "string",
+              "pattern": "^\\d{1,18}$"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Up to 50 messages; nextCursor is present when older ones exist",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "additionalProperties": false,
+                  "required": [
+                    "items"
+                  ],
+                  "properties": {
+                    "items": {
+                      "type": "array",
+                      "maxItems": 50,
+                      "items": {
+                        "$ref": "#/components/schemas/ChatMessage"
+                      }
+                    },
+                    "nextCursor": {
+                      "type": "string"
+                    }
+                  }
+                },
+                "example": {
+                  "items": [
+                    {
+                      "id": "00000000-0000-4000-8000-000000000009",
+                      "senderId": "00000000-0000-4000-8000-000000000001",
+                      "body": "See you at noon!",
+                      "createdAt": "2027-01-15T12:00:00Z"
+                    }
+                  ],
+                  "nextCursor": "41"
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/Error400"
+          },
+          "401": {
+            "$ref": "#/components/responses/Error401"
+          },
+          "404": {
+            "$ref": "#/components/responses/Error404"
+          },
+          "429": {
+            "$ref": "#/components/responses/Error429"
+          },
+          "503": {
+            "$ref": "#/components/responses/Error503"
+          }
+        }
+      },
+      "post": {
+        "operationId": "sendChatMessage",
+        "summary": "Send a message to a circle's chat",
+        "tags": [
+          "Groups"
+        ],
+        "x-upstream-port": 8102,
+        "description": "Active members only, at most 20 messages a minute. Repeating a key with the same text returns the first message; with different text it is refused.",
+        "parameters": [
+          {
+            "name": "groupId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            },
+            "example": "00000000-0000-4000-8000-000000000003"
+          },
+          {
+            "$ref": "#/components/parameters/IdempotencyKey"
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "additionalProperties": false,
+                "required": [
+                  "body"
+                ],
+                "properties": {
+                  "body": {
+                    "type": "string",
+                    "minLength": 1,
+                    "maxLength": 2000
+                  }
+                }
+              },
+              "example": {
+                "body": "See you at noon!"
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": "Sent",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ChatMessage"
+                },
+                "example": {
+                  "id": "00000000-0000-4000-8000-000000000009",
+                  "senderId": "00000000-0000-4000-8000-000000000001",
+                  "body": "See you at noon!",
+                  "createdAt": "2027-01-15T12:00:00Z"
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/Error400"
+          },
+          "401": {
+            "$ref": "#/components/responses/Error401"
+          },
+          "404": {
+            "$ref": "#/components/responses/Error404"
+          },
+          "409": {
+            "$ref": "#/components/responses/Error409"
+          },
+          "429": {
+            "$ref": "#/components/responses/Error429"
+          },
+          "503": {
+            "$ref": "#/components/responses/Error503"
+          }
+        }
+      }
+    },
+    "/groups/{groupId}/messages/{messageId}": {
+      "delete": {
+        "operationId": "deleteChatMessage",
+        "summary": "Delete a chat message",
+        "tags": [
+          "Groups"
+        ],
+        "x-upstream-port": 8102,
+        "description": "The sender deletes their own message; the circle owner may delete anyone's. Repeating it is harmless.",
+        "parameters": [
+          {
+            "name": "groupId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            },
+            "example": "00000000-0000-4000-8000-000000000003"
+          },
+          {
+            "name": "messageId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            },
+            "example": "00000000-0000-4000-8000-000000000009"
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "Deleted"
+          },
+          "400": {
+            "$ref": "#/components/responses/Error400"
+          },
+          "401": {
+            "$ref": "#/components/responses/Error401"
+          },
+          "403": {
+            "$ref": "#/components/responses/Error403"
+          },
+          "404": {
+            "$ref": "#/components/responses/Error404"
+          },
+          "429": {
+            "$ref": "#/components/responses/Error429"
+          },
+          "503": {
+            "$ref": "#/components/responses/Error503"
           }
         }
       }
@@ -19224,6 +20122,35 @@
                 }
               }
             }
+          }
+        }
+      },
+      "ChatMessage": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "id",
+          "senderId",
+          "body",
+          "createdAt"
+        ],
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "senderId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "body": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 2000
+          },
+          "createdAt": {
+            "type": "string",
+            "format": "date-time"
           }
         }
       }

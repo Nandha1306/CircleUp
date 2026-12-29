@@ -16,6 +16,8 @@ For team members and demo reviewers: the main choices, why, and what they cost. 
 | Photos are re-encoded to WebP by a worker | Removes location and camera metadata and unsafe file content | Upload shows only after processing | [image-processing](../services/media/src/image-processing.ts) |
 | Photos stored privately, served through the API | Every view rechecks membership | All image traffic passes the service | [media](../services/media/README.md) |
 | Money is recorded, never moved | No payment provider or card data | Members pay outside the app | [settlements](../services/expenses/src/settlements.ts) |
+| Chat lives in the Groups service, text only | Groups already knows members, owners and blocks; no new service to run | Groups carries more load; move chat out if it slows circles down | [messages](../services/groups/src/messages.ts) |
+| Live signals say "something changed", and the app loads the data again | Private content never enters the replay store | One extra request per change | [group](../packages/events/group.ts) |
 | Poll ties have no winner | Nobody can pick a result | A new poll is needed | [decisions](team-tasks/approved-demo-decisions.md) |
 | Web and Android share API clients and logic packages | Less duplicate code | Screens still differ; iOS not tested | [packages](../packages/README.md) |
-| Demo runs locally with local storage; S3 and DevOps on hold | Zero cost, fixed demo date | Deployed behaviour is not verified | [decisions](team-tasks/approved-demo-decisions.md), [DevOps handoff](../gateway/DEVOPS.md) |
+| Build everything first, then deploy all services together | A new live signal or event needs every service on the same version | Deployed behaviour is still not verified | [staging](12-staging.md) |

@@ -1,5 +1,7 @@
 # Single DevOps member handoff
 
+> Written for the first six services in December. For the current list of processes, settings and certificates, use [Staging](../docs%20v2/12-staging.md).
+
 Ishwarya owns this operational handoff. Her eight dated assignments IS-A01
 through IS-A08 are in the current Stage A Team and DevOps workbook, with 23
 estimated hours and Nandha as reviewer. Daily checkpoints are staging inputs
