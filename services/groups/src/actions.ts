@@ -7,6 +7,7 @@ import { classRoutes } from './classes.js';
 import { queueInviteEmail } from './invite-emails.js';
 import { answerInvite, lockInvite, myInviteRoutes } from './invites.js';
 import { joinLinkRoutes } from './join-links.js';
+import { messageRoutes } from './messages.js';
 import { bump, fail, lock, transaction } from './joining.js';
 import type { FastifyInstance, FastifyRequest } from 'fastify';
 import { randomBytes, createHash } from 'node:crypto';
@@ -91,6 +92,7 @@ export function registerActions(
   approvalRoutes(app, { userId, children, eligible });
   childRoutes(app, { userId, children });
   blockRoutes(app, { userId });
+  messageRoutes(app, { userId });
   myInviteRoutes(app, { actor: request => actor(request as FastifyRequest)!, eligible });
   classRoutes(app, { actor: request => actor(request)!, teacher, names, region: clients.region });
   joinLinkRoutes(app, { actor: request => actor(request as FastifyRequest)!, eligible, names });

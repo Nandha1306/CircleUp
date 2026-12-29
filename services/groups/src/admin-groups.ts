@@ -567,6 +567,27 @@ async function organizationStudents(
   return { items: [...groups.values()], truncated };
 }
 
+/** Read public circle labels for the authorized report page, without persisting them in Admin. */
+export async function reportGroupNames(pool: pg.Pool, actor: AdminActor, value: unknown) {
+  if (!permits(actor, 'reports', { type: 'global' })) {
+    throw new AdminGroupError(403, 'ADMIN_SCOPE_DENIED', 'Reports permission required');
+  }
+
+  const body = value as { ids?: unknown } | null;
+
+  if (
+    !body || Object.keys(body).length !== 1 || !Array.isArray(body.ids) ||
+    body.ids.length > 100 || body.ids.some(id => typeof id !== 'string' || !uuid.test(id))
+  ) throw new AdminGroupError(400, 'INVALID_IDS', 'Use up to 100 circle ids');
+
+  const { rows } = await pool.query<{ id: string; name: string }>(
+    'SELECT id,name FROM groups WHERE id=ANY($1::uuid[])',
+    [body.ids],
+  );
+
+  return { items: rows };
+}
+
 /** Register group moderation and organization management routes. */
 export function registerAdminGroupRoutes(
   app: FastifyInstance,
@@ -579,6 +600,16 @@ export function registerAdminGroupRoutes(
   } = {},
 ) {
   const organizations = groupOrganizationCatalog(app, deps.organizations);
+
+  app.post('/v1/admin/groups/names', async (request, reply) => {
+    try {
+      const actor = await authenticateAdmin(request, deps.verifier);
+
+      return await reportGroupNames(deps.pool ?? getPool(), actor, request.body);
+    } catch (error) {
+      return sendAdminError(reply, error);
+    }
+  });
 
   app.get('/v1/admin/groups/organizations', async (request, reply) => {
     try {

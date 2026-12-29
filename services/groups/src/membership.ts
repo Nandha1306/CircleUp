@@ -3,7 +3,7 @@ import { loadSync } from '@grpc/proto-loader';
 import { X509Certificate } from 'node:crypto';
 import { readFileSync } from 'node:fs';
 import { getPool } from './db.js';
-import { inviteEmail } from './invite-emails.js';
+import { inviteEmail, inviteRecipient } from './invite-emails.js';
 import { schoolExpenseContext } from './school-expense.js';
 
 const uuidPattern = /^[0-9a-f]{8}-(?:[0-9a-f]{4}-){3}[0-9a-f]{12}$/i;
@@ -139,6 +139,30 @@ export async function startMembership(port = 9102) {
         // Unknown, expired, answered and closed all look the same to the caller.
         if (!email) return done({ code: grpc.status.NOT_FOUND, message: 'Invitation is not open' });
         done(null, email);
+      } catch {
+        done({ code: grpc.status.UNAVAILABLE, message: 'Invitation unavailable' });
+      }
+    },
+    GetInviteRecipient: async (
+      call: grpc.ServerUnaryCall<{ inviteId: string }, unknown>,
+      done: grpc.sendUnaryData<unknown>,
+    ) => {
+      const fingerprint = peerFingerprint(call);
+      if (!fingerprint) {
+        return done({ code: grpc.status.UNAUTHENTICATED, message: 'Client certificate required' });
+      }
+      if (!inviteEmailFingerprints.has(fingerprint)) {
+        return done({ code: grpc.status.PERMISSION_DENIED, message: 'Workload is not authorized' });
+      }
+      const { inviteId } = call.request;
+      if (typeof inviteId !== 'string' || !uuidPattern.test(inviteId)) {
+        return done({ code: grpc.status.INVALID_ARGUMENT, message: 'Invalid invitation' });
+      }
+
+      try {
+        const recipient = await inviteRecipient(inviteId);
+        if (!recipient) return done({ code: grpc.status.NOT_FOUND, message: 'Invitation is not open' });
+        done(null, { recipient });
       } catch {
         done({ code: grpc.status.UNAVAILABLE, message: 'Invitation unavailable' });
       }

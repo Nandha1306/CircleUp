@@ -18,7 +18,7 @@ to all callers; malformed entries prevent the RPC server from starting.
 need membership rechecks. Existing callers include Events, Expenses, Calls,
 Realtime and Location; authorize only callers that are enabled in the deployment.
 A certificate authorized for one method is not implicitly authorized for the other. See the
-[member-list RPC lesson](../../learning/groups/09-eligible-member-list-rpc.md)
+member-list RPC lesson
 for its input validation, group eligibility and pagination contract.
 
 For real member mode copy config.example.env into ignored .env.groups.local and replace
@@ -38,8 +38,8 @@ Do not give Realtime that role: it consumes the stream and its own replay cache.
 
 Local fixture mode without MEMBER_JWT_PUBLIC_KEY_FILE remains available only with
 CIRCLEUP_LOCAL=1 outside production. The member UI requires HTTPS for Identity's secure cookie.
-See [producer logic](../../learning/services/realtime/09-producers-and-member-access.md)
-and [screen setup](../../learning/services/realtime/10-member-screens-and-verification.md).
+See producer logic
+and screen setup.
 
 ## Roster invitation groups (APP-US-019 foundation)
 
@@ -51,7 +51,7 @@ email and rosters exceeding policy capacity are rejected. Recipients must accept
 Returned links require manual private sharing. This does not send mail, import
 CSV columns, authorize teachers or implement guardian consent. After an interrupted
 creation request, inspect the group list before retrying.
-See [the roster guide](../../learning/groups/01-roster-groups.md).
+See the roster guide.
 
 For direct invitation email delivery, set GROUPS_INVITE_EMAIL_CLIENT_FINGERPRINTS to the Notifications client certificate fingerprint. The method allowlist is separate from GROUPS_MEMBERSHIP_MEMBER_LIST_CLIENT_FINGERPRINTS.
 ## Organization assignment

@@ -11,6 +11,7 @@ import {
   transaction,
   type JoinPolicy,
 } from './joining.js';
+import { queueGroupNotice } from './activity-events.js';
 
 /** Ask the parent instead of joining. An old unanswered request makes room for the new one. */
 export async function askParent(db: PoolClient, groupId: string, userId: string): Promise<void> {
@@ -20,12 +21,20 @@ export async function askParent(db: PoolClient, groupId: string, userId: string)
     [groupId, userId],
   );
 
-  const added = await db.query(
-    'INSERT INTO group_join_approvals(group_id,user_id) VALUES($1,$2) ON CONFLICT DO NOTHING',
+  const added = await db.query<{ id: string }>(
+    `INSERT INTO group_join_approvals(group_id,user_id)
+     VALUES($1,$2) ON CONFLICT DO NOTHING RETURNING id`,
     [groupId, userId],
   );
 
   if (!added.rowCount) fail(409);
+
+  await queueGroupNotice(db, {
+    type: 'parent.requested',
+    groupId,
+    userId,
+    approvalId: added.rows[0].id,
+  });
 }
 
 /** Tell a repeated accept whether the answer is still with the parent. */

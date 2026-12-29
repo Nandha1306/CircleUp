@@ -603,6 +603,7 @@ describe.skipIf(process.env.A05_FULL_TEST !== '1')(
         await page.getByRole('button', { name: 'My circles', exact: true }).click();
         await page.getByLabel('Group name').fill('Browser integration');
         await page.getByRole('button', { name: 'Create group', exact: true }).click();
+        await page.getByRole('tab', { name: 'Members', exact: true }).click();
         await page.getByRole('button', { name: 'Create invitation', exact: true }).click();
 
         await vi.waitFor(
