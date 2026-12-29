@@ -306,6 +306,30 @@ describe.skipIf(!url)('expenses PostgreSQL and HTTP', () => {
     expect((await edit('past-member-original-payer', payer, '601', '400')).statusCode).toBe(200);
   });
 
+  it('reports expense availability to active members while the feature is off', async () => {
+    const availability = (groupId = group, auth = 'Bearer test') =>
+      app.inject({
+        method: 'GET',
+        url: `/v1/groups/${groupId}/expenses/availability`,
+        headers: { authorization: auth },
+      });
+
+    expect((await availability()).json()).toEqual({ enabled: true });
+    await pool.query(
+      `INSERT INTO expense_policy_overrides(scope_type,scope_id,enabled,revision)
+       VALUES('region','US',false,2)`,
+    );
+    expect((await availability()).json()).toEqual({ enabled: false });
+    await pool.query("DELETE FROM expense_policy_overrides WHERE scope_type='region' AND scope_id='US'");
+    await pool.query('UPDATE expense_policy SET enabled=false');
+    expect((await availability()).json()).toEqual({ enabled: false });
+    await pool.query('UPDATE expense_policy SET enabled=true');
+    members.set(group + ':' + actor, { ...baseMember, groupFeaturesAvailable: false });
+    expect((await availability()).json()).toEqual({ enabled: false });
+    members.set(group + ':' + actor, { ...baseMember, active: false });
+    expect((await availability()).statusCode).toBe(403);
+  });
+
   it('soft-deletes while keeping history and excluding deleted expenses from balances', async () => {
     const created = (await post()).json();
     const del = (key: string) =>

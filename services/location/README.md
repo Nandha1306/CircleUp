@@ -13,8 +13,8 @@ older setup is the explicitly separate local identity fixture.
 For a fresh local database on the existing development Postgres container, run once.
 Skip createdb if the database exists. Apply migrations 001 through 005 in order.
 For an existing database, stop Location and apply only migrations not already installed;
-resolve any organization-policy conflicts before applying 002. See the [organization
-policy guide](../../learning/PA-A05-location-policy.md) for conflict handling.
+resolve any organization-policy conflicts before applying 002. See the organization
+policy guide for conflict handling.
 
 ```powershell
 docker start circleup-groups-db
@@ -111,7 +111,7 @@ An empty allowlist denies every caller; malformed entries prevent startup.
 Configure separate service certificates and rotate by temporarily allowing both
 old and replacement fingerprints before removing the retired fingerprint.
 Direct local browser calls can use CIRCLEUP_LOCAL_TLS_DIR and MEMBER_WEB_ORIGIN matching
-the HTTPS member UI. See the [integration learning guide](../../learning/services/realtime/10-member-screens-and-verification.md).
+the HTTPS member UI. See the integration learning guide.
 
 ## A06 authorization
 

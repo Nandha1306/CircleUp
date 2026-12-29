@@ -170,6 +170,22 @@ describe.skipIf(!process.env.CALLS_TEST_URL)('Calls on PostgreSQL', () => {
     vi.unstubAllEnvs();
   });
 
+  it('reports availability without bypassing membership or hiding a disabled policy', async () => {
+    const path = `groups/${randomUUID()}/calls/availability`;
+
+    expect((await call(1, 'GET', path)).body).toEqual({ enabled: true });
+    await db.query("UPDATE call_scoped_policy SET settings=jsonb_set(settings,'{enabled}','false') WHERE scope='global'");
+
+    try {
+      expect((await call(1, 'GET', path)).body).toEqual({ enabled: false });
+      expect((await call(9, 'GET', path)).status).toBe(403);
+      groupsDown = true;
+      expect((await call(1, 'GET', path)).status).toBe(503);
+    } finally {
+      await db.query("UPDATE call_scoped_policy SET settings=jsonb_set(settings,'{enabled}','true') WHERE scope='global'");
+    }
+  });
+
   it('runs start, join, leave and end', async () => {
     const { groupId, id, path } = await started(2);
 

@@ -366,6 +366,7 @@ export function register(app: FastifyInstance) {
   });
 
   const routes = [
+    ['GET', base + '/availability'],
     ['POST', base + '/shares', 'ShareInput'],
     ['PUT', base + '/shares/:shareId/point', 'Point'],
     ['DELETE', base + '/shares/:shareId'],
@@ -378,6 +379,7 @@ export function register(app: FastifyInstance) {
 
   for (const [method, path, model] of routes) {
     const policyRoute = path === admin;
+    const availability = path === base + '/availability';
 
     const body =
       model === 'LocationPolicyUpdate'
@@ -485,7 +487,7 @@ export function register(app: FastifyInstance) {
               await queueGroupChange(db, 'location', gid);
             }
           } else if (member) {
-            if (!member.active || !member.groupFeaturesAvailable) {
+            if (!member.active || (!member.groupFeaturesAvailable && !availability)) {
               await revoke(db, gid, uid);
               await db.query('COMMIT');
               throw new Failure(403, 'Membership required');
@@ -502,6 +504,14 @@ export function register(app: FastifyInstance) {
             ).rows;
 
             const config = Object.assign({}, ...settings.map(r => r.settings)) as Policy;
+
+            // A disabled feature is a successful availability answer, not a failed operation.
+            if (availability) {
+              await db.query('COMMIT');
+
+              return { enabled: member.groupFeaturesAvailable && config.enabled };
+            }
+
             if (!config.enabled) throw new Failure(403, 'Sharing disabled');
 
             // In a class, a student under 18 needs a parent's yes before any position is accepted.

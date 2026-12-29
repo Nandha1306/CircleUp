@@ -41,7 +41,7 @@ uses port 19000 and fresh test credentials, never the persistent bucket on 19001
 
 ## Switch to deployed S3
 
-The 23 December handoff supplies the private bucket and workload role settings. See the [staging guide](../../../learning/media/03-s3-staging-iam.md) for permissions and verification.
+The 23 December handoff supplies the private bucket and workload role settings. See the staging guide for permissions and verification.
 `MEDIA_S3_CA_FILE` is only needed for a custom CA. AWS uses system trust.
 No API or database migration is required to change providers.
 
