@@ -5,7 +5,7 @@ import { permits, validGrant } from '../packages/member-auth/admin.js';
 import { testTokens } from './helpers/identity-fixtures.js';
 
 describe('Identity user administration', () => {
-  it('routes only the two user operations to Identity among moderation endpoints', () => {
+  it('routes user administration and public report names to Identity', () => {
     const spec = JSON.parse(readFileSync('docs v2/openapi.json', 'utf8'));
     const routed = [];
     for (const [path, operations] of Object.entries(spec.paths)) {
@@ -21,7 +21,7 @@ describe('Identity user administration', () => {
         }
       }
     }
-    expect(routed.sort()).toEqual(['listAdminUsers', 'moderateUser']);
+    expect(routed.sort()).toEqual(['listAdminUsers', 'moderateUser', 'reportUserNames']);
   });
 
   it.each(['users.read', 'users.moderate'] as const)('validates %s independently of policy grants', async domain => {

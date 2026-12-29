@@ -1,6 +1,6 @@
 import { useMemo, useState } from 'react';
+import { useFirstVisit } from '../useFirstVisit';
 import { api, feedback, HttpError } from '../../../../packages/browser/api';
-import './groups.css';
 
 type Group = {
   id: string;
@@ -81,6 +81,25 @@ export function Groups() {
   const [organizationStudents, setOrganizationStudents] = useState<{ name: string; value: OrganizationStudents }>();
   const [busy, setBusy] = useState(false);
   const [message, setMessage] = useState('');
+  const [openId, setOpenId] = useState('');
+  // Names only decorate the table; ids are shown when this admin may not read them.
+  const [owners, setOwners] = useState<Record<string, string>>({});
+  const [organizations, setOrganizations] = useState<Record<string, string>>({});
+
+  useFirstVisit(() => void load());
+
+  /** Look up owner and organization names for the loaded rows. */
+  function decorate(items: Group[]) {
+    if (!items.length) return;
+    void api<{ items: { id: string; displayName: string }[] }>('/admin/users/names', 'POST', { ids: [...new Set(items.map(group => group.ownerId))] })
+      .then(result => setOwners(old => ({ ...old, ...Object.fromEntries(result.items.map(item => [item.id, item.displayName])) })))
+      .catch(() => {});
+
+    if (!items.some(group => group.organizationId)) return;
+    void api<{ items: Organization[] }>('/admin/groups/organizations')
+      .then(result => setOrganizations(Object.fromEntries(result.items.map(item => [item.id, item.name]))))
+      .catch(() => {});
+  }
 
   function clearProtected(text: string) {
     setGroups(undefined);
@@ -113,6 +132,7 @@ export function Groups() {
       }
       setGroups(prev => (after && prev ? [...prev, ...raw.items] : raw.items));
       setCursor(raw.nextCursor);
+      decorate(raw.items);
     } catch (error) {
       if (!authDenied(error)) {
         setMessage(feedback(error));
@@ -245,42 +265,32 @@ export function Groups() {
     });
   }, [groups, search, status]);
 
+  const opened = groups?.find(group => group.id === openId);
+
   return (
     <section className="admin-groups">
-      <header className="admin-groups-header">
-        <div>
-          <h2>Group Moderation</h2>
-          <p className="muted">
-            List scoped groups, inspect status, and disable or restore groups with an audit reason.
-          </p>
-        </div>
-        <button type="button" onClick={() => load()} disabled={busy}>
+      <div className="admin-tools">
+        {groups && (
+          <>
+            <label className="admin-find">Find a group
+              <input type="search" value={search} onChange={e => setSearch(e.target.value)} />
+            </label>
+            <label className="admin-find">Status
+              <select value={status} onChange={e => setStatus(e.target.value as 'all' | Group['status'])}>
+                <option value="all">All</option>
+                <option value="active">Active</option>
+                <option value="forming">Forming</option>
+                <option value="disabled">Disabled</option>
+              </select>
+            </label>
+          </>
+        )}
+        <button type="button" className="admin-soft" onClick={() => load()} disabled={busy}>
           {busy ? 'Loading…' : groups ? 'Refresh' : 'Load groups'}
         </button>
-      </header>
+      </div>
 
-      {message && (
-        <p role="status" className="admin-groups-status">
-          {message}
-        </p>
-      )}
-
-      {groups && (
-        <div className="admin-groups-filters">
-          <input
-            type="search"
-            placeholder="Filter by group name or ID"
-            value={search}
-            onChange={e => setSearch(e.target.value)}
-          />
-          <select value={status} onChange={e => setStatus(e.target.value as 'all' | Group['status'])}>
-            <option value="all">All statuses</option>
-            <option value="active">Active</option>
-            <option value="forming">Forming</option>
-            <option value="disabled">Disabled</option>
-          </select>
-        </div>
-      )}
+      {message && <p role="status">{message}</p>}
 
       {pending && (
         <div className="admin-groups-confirm" role="dialog" aria-label="Confirm group moderation">
@@ -364,54 +374,57 @@ export function Groups() {
         </section>
       )}
 
-      {groups && visible.length === 0 && <p className="muted">No groups match the current filter.</p>}
+      {groups && visible.length === 0 && <p>No groups match the current filter.</p>}
 
       {visible.length > 0 && (
-        <ul className="admin-groups-list">
-          {visible.map(group => (
-            <li key={group.id} className="admin-groups-item">
-              <div>
-                <strong>{group.name}</strong>{' '}
-                <span className={`badge badge-${group.status}`}>{group.status}</span>
-                <div className="muted">
-                  ID: <code>{group.id}</code> · Members: {group.memberCount} · Currency:{' '}
-                  {group.currency}
-                </div>
-              </div>
-              <div>
-                <button type="button" onClick={() => void openOrganization(group)} disabled={busy}>
-                  Change organization
-                </button>
-                {group.organizationId && (
-                  <button type="button" onClick={() => void showStudents(group)} disabled={busy}>
-                    View school students
-                  </button>
-                )}
-                {group.status === 'disabled' ? (
-                  <button
-                    type="button"
-                    onClick={() => openConfirmation(group, 'restore')}
-                    disabled={busy}
-                  >
-                    Restore
-                  </button>
-                ) : (
-                  <button
-                    type="button"
-                    onClick={() => openConfirmation(group, 'disable')}
-                    disabled={busy}
-                  >
-                    Disable
-                  </button>
-                )}
-              </div>
-            </li>
-          ))}
-        </ul>
+        <table>
+          <thead>
+            <tr><th>Group</th><th>Owner</th><th>Region or organization</th><th>People</th><th>Status</th><th><span className="admin-hidden">Action</span></th></tr>
+          </thead>
+          <tbody>
+            {visible.map(group => (
+              <tr key={group.id}>
+                <th scope="row">{group.name}</th>
+                <td>{owners[group.ownerId] ?? <code>{group.ownerId.slice(0, 8)}</code>}</td>
+                <td>{group.organizationId ? organizations[group.organizationId] ?? group.organizationId.slice(0, 8) : group.region}</td>
+                <td>{group.memberCount}</td>
+                <td><span className={'admin-pill admin-pill-' + group.status}>{group.status}</span></td>
+                <td>
+                  <button type="button" className="admin-soft" aria-expanded={openId === group.id} aria-label={'Open ' + group.name}
+                    onClick={() => setOpenId(openId === group.id ? '' : group.id)}>Open</button>
+                </td>
+              </tr>
+            ))}
+          </tbody>
+        </table>
+      )}
+
+      {opened && (
+        <article aria-label="Group details">
+          <h3>{opened.name}</h3>
+          <p><code>{opened.id}</code> · {opened.memberCount} members · {opened.currency} · {opened.region}</p>
+          <button type="button" className="admin-outline" onClick={() => void openOrganization(opened)} disabled={busy}>
+            Change organization
+          </button>
+          {opened.organizationId && (
+            <button type="button" className="admin-outline" onClick={() => void showStudents(opened)} disabled={busy}>
+              View school students
+            </button>
+          )}
+          {opened.status === 'disabled' ? (
+            <button type="button" onClick={() => openConfirmation(opened, 'restore')} disabled={busy}>
+              Restore
+            </button>
+          ) : (
+            <button type="button" className="admin-danger" onClick={() => openConfirmation(opened, 'disable')} disabled={busy}>
+              Disable
+            </button>
+          )}
+        </article>
       )}
 
       {cursor && (
-        <button type="button" onClick={() => load(cursor)} disabled={busy}>
+        <button type="button" className="admin-soft" onClick={() => load(cursor)} disabled={busy}>
           {busy ? 'Loading…' : 'Load more'}
         </button>
       )}

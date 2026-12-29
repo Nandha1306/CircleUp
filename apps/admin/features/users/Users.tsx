@@ -1,6 +1,6 @@
 import { useMemo, useState } from 'react';
 import { api, feedback, HttpError } from '../../../../packages/browser/api';
-import './users.css';
+import { useFirstVisit } from '../useFirstVisit';
 
 type User = { id: string; displayName: string; status: 'active' | 'suspended' };
 type Page = { items: User[]; nextCursor?: string };
@@ -32,6 +32,8 @@ export function Users() {
   const [pending, setPending] = useState<Confirmation>();
   const [busy, setBusy] = useState(false);
   const [message, setMessage] = useState('');
+
+  useFirstVisit(() => void load());
 
   function clearProtected(text: string) {
     setUsers(undefined);
@@ -140,42 +142,40 @@ export function Users() {
   const target = pending && users?.find(user => user.id === pending.userId);
   const actionName = pending?.action === 'suspend' ? 'suspension' : 'reinstatement';
 
-  return <section className="admin-users" aria-labelledby="admin-users-title">
-    <h2 id="admin-users-title">Account access</h2>
-    <p>Only users in your assigned scope are listed. Search and filters apply to loaded pages.</p>
-    <button type="button" disabled={busy || !!pending} onClick={() => void load()}>
-      {users ? 'Reload users' : 'Load users'}
-    </button>
-    {users && <div className="admin-users__filters">
-      <label>Search loaded users by display name
-        <input type="search" value={search} disabled={busy} onChange={event => setSearch(event.currentTarget.value)} />
-      </label>
-      <label>Filter by status
-        <select value={status} disabled={busy} onChange={event => setStatus(event.currentTarget.value as typeof status)}>
-          <option value="all">All statuses</option>
-          <option value="active">Active</option>
-          <option value="suspended">Suspended</option>
-        </select>
-      </label>
-    </div>}
+  return <section className="admin-users">
+    <div className="admin-tools">
+      {users && <>
+        <label className="admin-find">Find a user
+          <input type="search" value={search} disabled={busy} onChange={event => setSearch(event.currentTarget.value)} />
+        </label>
+        <label className="admin-find">Status
+          <select value={status} disabled={busy} onChange={event => setStatus(event.currentTarget.value as typeof status)}>
+            <option value="all">All</option>
+            <option value="active">Active</option>
+            <option value="suspended">Suspended</option>
+          </select>
+        </label>
+      </>}
+      <button type="button" className="admin-soft" disabled={busy || !!pending} onClick={() => void load()}>
+        {users ? 'Reload users' : 'Load users'}
+      </button>
+    </div>
     <p role="status" aria-live="polite">{busy ? 'Working…' : message || (users ? `${visible.length} users shown from loaded pages.` : 'User data has not been loaded.')}</p>
     {users && <>
-      <div className="admin-users__table-wrap">
-        <table>
-          <caption>Loaded users</caption>
-          <thead><tr><th scope="col">Display name</th><th scope="col">User ID</th><th scope="col">Status</th><th scope="col">Action</th></tr></thead>
-          <tbody>{visible.map(user => <tr key={user.id}>
-            <th scope="row">{user.displayName}</th>
-            <td className="admin-users__id">{user.id}</td>
-            <td>{user.status}</td>
-            <td><button type="button" disabled={busy || !!pending} onClick={() => begin(user)}>
-              {user.status === 'active' ? 'Suspend' : 'Reinstate'} {user.displayName}
-            </button></td>
-          </tr>)}</tbody>
-        </table>
-      </div>
+      <table>
+        <thead><tr><th scope="col">Name</th><th scope="col">User ID</th><th scope="col">Status</th><th scope="col"><span className="admin-hidden">Action</span></th></tr></thead>
+        <tbody>{visible.map(user => <tr key={user.id}>
+          <th scope="row">{user.displayName}</th>
+          <td><code>{user.id}</code></td>
+          <td><span className={'admin-pill admin-pill-' + user.status}>{user.status}</span></td>
+          <td><button type="button" className="admin-soft" disabled={busy || !!pending} onClick={() => begin(user)}
+            aria-label={(user.status === 'active' ? 'Suspend ' : 'Restore ') + user.displayName}>
+            {user.status === 'active' ? 'Suspend' : 'Restore'}
+          </button></td>
+        </tr>)}</tbody>
+      </table>
       {visible.length === 0 && <p>No users match the loaded-page search and status filter.</p>}
-      {cursor && <button type="button" disabled={busy || !!pending} onClick={() => void load(cursor)}>More users</button>}
+      {cursor && <button type="button" className="admin-soft" disabled={busy || !!pending} onClick={() => void load(cursor)}>More users</button>}
     </>}
     {pending && target && <form className="admin-users__confirm" onSubmit={event => {
       event.preventDefault();

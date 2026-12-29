@@ -2,14 +2,14 @@ import { useEffect, useRef, useState } from 'react';
 import { api, feedback, HttpError } from '../../../../packages/browser/api';
 
 /** A policy as the server returns it, with the version used for safe saving. */
-type View = {
+export type View = {
   scope: { type: string; id?: string };
   version: string;
   values: Record<string, number | boolean>;
 };
 
 /** The services that own editable policies. */
-type Domain = 'identity' | 'groups' | 'media' | 'location' | 'expenses' | 'events' | 'calls';
+export type Domain = 'identity' | 'groups' | 'media' | 'location' | 'expenses' | 'events' | 'calls';
 
 /** One past change of a policy. */
 type PolicyHistory = {
