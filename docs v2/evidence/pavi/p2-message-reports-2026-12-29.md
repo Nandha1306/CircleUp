@@ -86,6 +86,13 @@ used. Database fixture: new RAM-backed `circleup-pavi-p2-test-20261229`, owner l
 volume. Groups and Admin each used a random schema and removed it after tests.
 No existing environment, database, pending stream or container was used or reset.
 
+Implementation commit: `2f463aa`. Separately reviewed launcher commit: `93ea56f`.
+Pavi's explicit approval covered saving that exact diff only, not starting or
+deploying it. Cleanup subsequently verified the fixture's exact ID, owner label,
+name and absence of persistent volumes, then removed only that fixture. All
+**eight** other running container IDs remained running afterwards; no volumes
+were removed.
+
 Before deployment: N1 merge, reconcile source/contracts, independent Nandha review,
 green hosted checks, apply Admin 004 through the migration runner, provision the
 Groups-to-Admin mTLS allowlist/address, then authorize deployment and acceptance.
