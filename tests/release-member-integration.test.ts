@@ -775,7 +775,8 @@ describe.skipIf(process.env.RELEASE_MEMBER_TEST !== '1')('release member integra
       await page.getByText('Live updates connected').waitFor();
       await chat.getByRole('textbox', { name: 'Message' }).fill('Hello from the browser');
       await chat.getByRole('textbox', { name: 'Message' }).press('Enter');
-      await chat.getByText('Hello from the browser', { exact: true }).waitFor();
+      // Look in the message list only; the text box holds the same words until the send finishes.
+      await chat.getByRole('log').getByText('Hello from the browser', { exact: true }).waitFor();
       expect((await (await asFriend(`/${groupId}/messages`)).json()).items).toMatchObject([
         { body: 'Hello from the browser', senderId: userId },
       ]);
