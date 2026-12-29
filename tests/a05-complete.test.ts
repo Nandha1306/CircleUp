@@ -706,7 +706,8 @@ describe.skipIf(process.env.A05_FULL_TEST !== '1')(
           ).toBe(201);
 
           await page.getByText('Pin · Recovered real snapshot', { exact: true }).waitFor();
-          expect(tickets).toBeGreaterThan(before);
+          // The pin can arrive before the reconnect asks for its ticket, so wait for it.
+          await vi.waitFor(() => expect(tickets).toBeGreaterThan(before), { timeout: 15_000 });
           expect(errors).toEqual([]);
 
           expect(
