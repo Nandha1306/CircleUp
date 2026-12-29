@@ -91,6 +91,12 @@ cannot supply those fields. Old rows without a saved scope cannot be confirmed
 after departure; the API returns unavailable instead of guessing. See
 [settlements.ts](../../services/expenses/src/settlements.ts).
 
+The route passes `departedReceiver: !member.active` explicitly. The `!` operator
+means “not”, so an active member sends `false`. Current-member policy is checked
+before looking up even an unknown payment id, preserving the existing 403
+disabled-policy boundary. Internal global-only callers keep their prior default;
+that default is never used to authorize a departed receiver's public request.
+
 ## Balances, history and exports
 
 - `getBalances` in [settlements.ts](../../services/expenses/src/settlements.ts)

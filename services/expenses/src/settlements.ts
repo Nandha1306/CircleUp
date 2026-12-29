@@ -487,6 +487,7 @@ export async function confirmSettlement(
     currency?: string;
     requestId: string;
     policyContext?: PolicyContext;
+    departedReceiver?: boolean;
   },
 ): Promise<Settlement> {
   const { groupId, actorId, settlementId, key, requestId } = args;
@@ -494,6 +495,9 @@ export async function confirmSettlement(
 
   try {
     await client.query('BEGIN');
+
+    // Current members are checked before resource lookup, including unknown payment ids.
+    if (!args.departedReceiver) await assertEnabled(client, args.policyContext ?? {});
 
     // Do not create a ledger for a nonexistent settlement.
     const {
@@ -517,12 +521,15 @@ export async function confirmSettlement(
     // Only the person being paid can confirm.
     if (row.to_user_id !== actorId) throw new ExpenseError(403, 'SETTLEMENT_ACCESS_DENIED');
 
-    // Active members use today's circle rules; only a departed receiver needs the saved scope.
-    const context = args.policyContext ?? (row.region
-      ? { region: row.region, organizationId: row.organization_id ?? undefined }
-      : undefined);
-    if (!context) throw new ExpenseError(503, 'GROUP_POLICY_CONTEXT_UNAVAILABLE');
-    await assertEnabled(client, context);
+    // A departed receiver has no current membership scope, so use the payment's saved one.
+    if (args.departedReceiver) {
+      if (!row.region) throw new ExpenseError(503, 'GROUP_POLICY_CONTEXT_UNAVAILABLE');
+
+      await assertEnabled(client, {
+        region: row.region,
+        organizationId: row.organization_id ?? undefined,
+      });
+    }
     if (args.currency && ledger.currency !== args.currency) {
       throw new ExpenseError(409, 'GROUP_CURRENCY_CHANGED');
     }

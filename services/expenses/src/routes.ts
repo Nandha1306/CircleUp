@@ -424,6 +424,7 @@ export function register(app: FastifyInstance, dependencies: Dependencies = {}) 
           ...(actor ? { currency: actor.currency } : {}),
           requestId: request.id,
           ...(actor ? { policyContext: actor } : {}),
+          departedReceiver: !member.active,
         });
 
         return reply.header('Cache-Control', 'no-store').send(result);
