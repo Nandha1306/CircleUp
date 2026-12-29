@@ -1,5 +1,5 @@
 import Redis from 'ioredis';
-import { readFileSync } from 'node:fs';
+import { valkeyTlsOptions } from './valkey-tls.js';
 
 export const identityStream = 'identity.events';
 export const revocationGroup = 'realtime-revocations-v1';
@@ -34,6 +34,12 @@ export class EventStream {
       );
     }
 
+    const tls = valkeyTlsOptions(address.protocol, address.hostname, {
+      caFile: process.env.EVENTS_CA_FILE,
+      certFile: process.env.EVENTS_VALKEY_CERT_FILE,
+      keyFile: process.env.EVENTS_VALKEY_KEY_FILE,
+    });
+
     this.client = new Redis(url, {
       lazyConnect: true,
       enableOfflineQueue: false,
@@ -41,17 +47,7 @@ export class EventStream {
       retryStrategy: () => null,
       connectTimeout: 2000,
       commandTimeout: 2000,
-      ...(address.protocol === 'rediss:'
-        ? {
-            tls: {
-              servername: address.hostname,
-              rejectUnauthorized: true,
-              ...(process.env.EVENTS_CA_FILE
-                ? { ca: readFileSync(process.env.EVENTS_CA_FILE) }
-                : {}),
-            }
-          }
-        : {}),
+      ...(tls ? { tls } : {}),
     });
 
     // Workers report a safe category, never raw connection errors containing credential context.

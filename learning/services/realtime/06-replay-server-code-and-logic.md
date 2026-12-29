@@ -73,17 +73,22 @@ Interfaces and unions describe shapes for TypeScript. They disappear at runtime;
     if (address.protocol !== 'rediss:' && !(local && address.protocol === 'redis:')) throw new Error('Replay requires TLS');
     if (!Number.isSafeInteger(ttlMs) || ttlMs < 50 || ttlMs > 3_600_000 ||
         !Number.isSafeInteger(limit) || limit < 1 || limit > 1000) throw new Error('Invalid replay bounds');
+    const tls = valkeyTlsOptions(address.protocol, address.hostname, {
+      caFile: process.env.REALTIME_VALKEY_CA_FILE,
+      certFile: process.env.REALTIME_VALKEY_CERT_FILE,
+      keyFile: process.env.REALTIME_VALKEY_KEY_FILE,
+    });
+
     this.client = new Redis(url, {
       lazyConnect: true, enableOfflineQueue: false, retryStrategy: () => null,
       maxRetriesPerRequest: 0, connectTimeout: 2000, commandTimeout: 2000,
-      ...(address.protocol === 'rediss:' ? { tls: {
-        servername: address.hostname, rejectUnauthorized: true,
-        ...(process.env.REALTIME_VALKEY_CA_FILE ? { ca: readFileSync(process.env.REALTIME_VALKEY_CA_FILE) } : {}),
-      } } : {}),
+      ...(tls ? { tls } : {}),
     });
     this.client.on('error', () => {});
   }
 ```
+
+`valkeyTlsOptions` ([valkey-tls.ts](../../../packages/events/valkey-tls.ts)) builds the TLS settings. A CA file lets us verify the server. Mutual TLS (mTLS) also makes us prove who we are, using `REALTIME_VALKEY_CERT_FILE` and `REALTIME_VALKEY_KEY_FILE`. Set both or neither: half an identity, or a certificate on a non-TLS address, stops startup. It returns `undefined` for the local `redis://` fixture.
 
 Receive URL and bounded retention policy. Defaults are 15 minutes and 1000 entries; tests may use short TTLs. TLS is required except explicit non-production loopback fixtures. The Redis client has bounded connect/command time, no offline write queue and no hidden retry loop. Its error listener avoids printing raw connection credentials. Constructor parameter properties store ttlMs/limit automatically; readonly prevents replacing those settings.
 
