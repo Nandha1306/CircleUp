@@ -1,3 +1,4 @@
+import { CallPushConsumer, sendCallPushes } from '../../services/notifications/src/call-push';
 import { EventAnnouncementOutbox } from '../../services/events/src/outbox';
 import { AnnouncementConsumer } from '../../services/notifications/src/announcements';
 import { PollInboxConsumer } from '../../services/notifications/src/poll-inbox';
@@ -513,6 +514,8 @@ const inbox = new AnnouncementConsumer(
   data => announcementOutbox.canDeliverReminder(data),
 );
 const pollInbox = new PollInboxConsumer(process.env.EVENTS_VALKEY_URL!, (groupId, causedBy) => eligibleMembers.currentMembers(groupId, causedBy));
+const callMembers = (groupId: string, callerId: string) => eligibleMembers.currentMembers(groupId, callerId, false);
+const callPush = phoneSender ? new CallPushConsumer(process.env.EVENTS_VALKEY_URL!, callMembers) : undefined;
 // Media publishes to database 3 in the local app; Expenses publishes to database 0.
 const activity = (['expenses', 'media', 'groups'] as const).map(source => new ActivityConsumer(
   source === 'media' ? `${process.env.EVENTS_VALKEY_URL}/3` : process.env.EVENTS_VALKEY_URL!,
@@ -612,6 +615,15 @@ const phonePushes = (async () => {
   while (phoneSender && !stopped) {
     await sendPhonePushes(phoneSender).catch(() => {});
     await new Promise(resolve => setTimeout(resolve, 1000));
+  }
+})();
+
+// Inbox batches can wait on many devices; they must not consume the call's ring window.
+const callPushes = (async () => {
+  while (phoneSender && callPush && !stopped) {
+    await callPush.tick().catch(() => {});
+    await sendCallPushes(phoneSender, callMembers).catch(() => {});
+    await new Promise(resolve => setTimeout(resolve, 500));
   }
 })();
 
@@ -954,6 +966,8 @@ async function close() {
   await worker;
   await browserPush;
   await phonePushes;
+  await callPushes;
+  callPush?.close();
   inviteStop.abort();
   await inviteEmails;
   inviteAddresses.close();
