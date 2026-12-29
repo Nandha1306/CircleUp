@@ -87,18 +87,22 @@ export class EventAnnouncementOutbox {
   }
 
   /** Claim a small batch, release database locks before network I/O, and retry failed publishes. */
-  async tick(publish: (body: string) => Promise<unknown>): Promise<number> {
+  async tick(
+    publish: (body: string) => Promise<unknown>,
+    scope: 'all' | 'announcements' = 'all',
+  ): Promise<number> {
     const token = randomUUID();
     const rows = (await this.pool.query<{ id: string; payload: unknown }>(
       `WITH due AS (
          SELECT id FROM event_announce_outbox
          WHERE published_at IS NULL AND next_attempt_at <= now()
            AND (lease_until IS NULL OR lease_until <= now())
+           AND ($2::boolean OR payload->>'type' = 'event.announce_requested')
          ORDER BY created_at,id LIMIT 10 FOR UPDATE SKIP LOCKED
        )
        UPDATE event_announce_outbox o
        SET lease_token=$1,lease_until=now()+interval '60 seconds',attempts=attempts+1
-       FROM due WHERE o.id=due.id RETURNING o.id,o.payload`, [token],
+       FROM due WHERE o.id=due.id RETURNING o.id,o.payload`, [token, scope === 'all'],
     )).rows;
 
     for (const row of rows) {

@@ -107,6 +107,7 @@ export class AnnouncementConsumer {
     await this.stream.group();
     const stale = await this.stream.recover(this.name, this.cursor, 60000);
     this.cursor = stale.cursor;
+    let acknowledged = 0;
     let failed = false;
     for (const entry of [...stale.entries, ...await this.stream.read(this.name)]) {
       try {
@@ -124,12 +125,14 @@ export class AnnouncementConsumer {
           });
         }
         await this.stream.ack(entry.id);
+        acknowledged++;
       } catch {
         // Leave failed entries pending without blocking other circles.
         failed = true;
       }
     }
     if (failed) throw Error('Announcement pending retry');
+    return acknowledged;
   }
 
   close() { this.stream.close(); }

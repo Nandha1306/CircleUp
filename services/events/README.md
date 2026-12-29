@@ -129,8 +129,10 @@ in the focused Vitest command above.
 
 The local launcher runs the announcement and reminder pipeline. It uses the
 same authenticated Groups eligible-member RPC as Polls for every circle.
-Standalone Events persists requests. Deployment still requires worker hosting
-and private Notifications certificate and Groups endpoint configuration.
+Standalone Events persists requests. Run `node announcement-publisher.mjs` in
+the Events image alongside the separate Notifications consumer. The existing
+poll publisher reads a different table. Follow the [announcement deployment
+runbook](../notifications/README.md#staging-event-announcements) for both roles.
 Apply Notifications
 migrations 003 and 004 after 001 and 002 in its own database. Upgrade all
 consumers before enabling updated writers. Review sender-less legacy IDs in
