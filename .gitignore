@@ -23,3 +23,6 @@ docs v2\archive
 **/google-services.json
 **/GoogleService-Info.plist
 **/*firebase-adminsdk*.json
+
+# Local assistant settings can contain provider credentials.
+/.claude/settings.json
