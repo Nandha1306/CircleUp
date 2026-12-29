@@ -1,14 +1,14 @@
 import React from 'react';
-import { Text } from 'react-native';
 import { GroupChat } from '../GroupChat';
+import { StateView } from './phoneUi';
 import { useCircleFeed, type CircleTab } from './useCircleFeed';
 
 /** Chat tab of one circle with its own live feed. */
 export function ConnectedChat(tab: CircleTab) {
   const { session, members, denied, version, chats } = useCircleFeed(tab);
 
-  if (denied) return <Text accessibilityRole="alert">Circle access changed. Return to your circles.</Text>;
-  if (!session) return <Text accessibilityLiveRegion="polite">Opening chat…</Text>;
+  if (denied) return <StateView state="removed" text={`You left ${tab.group.name} or the owner removed you.`} />;
+  if (!session) return <StateView state="loading" title="Loading messages" />;
 
   return <GroupChat
     groupName={tab.group.name}
