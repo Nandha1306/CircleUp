@@ -17,6 +17,7 @@ import {
 
 import {
   listNotifications,
+  unreadCount,
 } from '../services/notifications/src/repositories/notification.repository.js';
 
 // Replace database operations with controlled test functions.
@@ -30,6 +31,7 @@ vi.mock(
   '../services/notifications/src/repositories/notification.repository.js',
   () => ({
     listNotifications: vi.fn(),
+    unreadCount: vi.fn(),
   })
 );
 const USER_ID =
@@ -95,6 +97,24 @@ describe('Notifications Service', () => {
       25,
       undefined
     );
+  });
+
+  it('returns only the signed-in user unread count and never caches it', async () => {
+    vi.mocked(unreadCount).mockResolvedValue(7);
+    const response = await app.inject('/v1/notifications/unread-count');
+
+    expect(response.statusCode).toBe(200);
+    expect(response.json()).toEqual({ count: 7 });
+    expect(response.headers['cache-control']).toBe('private, no-store');
+    expect(unreadCount).toHaveBeenCalledWith(USER_ID);
+  });
+
+  it('returns unavailable when unread count cannot be read', async () => {
+    vi.mocked(unreadCount).mockRejectedValue(new Error('private database error'));
+    const response = await app.inject('/v1/notifications/unread-count');
+
+    expect(response.statusCode).toBe(503);
+    expect(response.body).not.toContain('private database error');
   });
 
   it('accepts a valid limit', async () => {

@@ -10,6 +10,7 @@ import { startEligibility } from '../services/identity/src/eligibility/server';
 import { EligibilityService } from '../services/identity/src/eligibility/service';
 import { createGuardianClient } from '../services/expenses/src/guardians';
 import { GuardianService } from '../services/identity/src/guardians/service';
+import { IdentityActivityGrpc } from '../services/notifications/src/identity-activity-grpc';
 import type { GuardianRepository, NamedLink } from '../services/identity/src/guardians/repository';
 
 it('lists only active parents of this underage child without exposing private account data', async () => {
@@ -46,6 +47,7 @@ it('authorizes the Expenses workload for guardian lookups without granting profi
   const clients: grpc.Client[] = [];
   let server: grpc.Server | undefined;
   let adapter: ReturnType<typeof createGuardianClient> | undefined;
+  let activityIdentity: IdentityActivityGrpc | undefined;
   const childId = randomUUID();
   const parentId = randomUUID();
   const parents = vi.fn(async () => [{ id: parentId, displayName: 'Synthetic parent' }]);
@@ -59,11 +61,17 @@ it('authorizes the Expenses workload for guardian lookups without granting profi
       allowedClientFingerprint: cert.groupsFingerprint,
       // A distinct service certificate exercises the additional Expenses permission.
       guardianClientFingerprints: [cert.notificationsFingerprint],
+      notificationProfileFingerprints: [cert.notificationsFingerprint],
       credentials: grpc.ServerCredentials.createSsl(cert.read('ca.pem'), [{
         private_key: cert.read('server-key.pem'), cert_chain: cert.read('server.pem'),
       }], true),
       guardians: { parents, isGuardian, children: async () => [] },
-      profiles: { displayNames, isTeacher: async () => true },
+      profiles: {
+        displayNames,
+        isTeacher: async () => true,
+        findAccountByEmail: async (email: string) =>
+          email.toLowerCase() === 'known@example.test' ? parentId : undefined,
+      },
       sessions: { active: async () => true },
     };
     const eligibility = new EligibilityService({ findBirthDate: async () => '2000-01-01', findRegion: async () => 'IN' });
@@ -99,6 +107,8 @@ it('authorizes the Expenses workload for guardian lookups without granting profi
     const before = parents.mock.calls.length;
     await expect(rpc(outsider, 'GuardianshipService', 'ListParents', { childId }))
       .rejects.toMatchObject({ code: grpc.status.PERMISSION_DENIED });
+    await expect(rpc(outsider, 'ProfileService', 'FindAccountByEmail', { email: 'known@example.test' }))
+      .rejects.toMatchObject({ code: grpc.status.PERMISSION_DENIED });
     await expect(rpc(expenses, 'GuardianshipService', 'ListParents', { childId: 'bad' }))
       .rejects.toMatchObject({ code: grpc.status.INVALID_ARGUMENT });
     await expect(rpc(expenses, 'GuardianshipService', 'ListParents', { childId: childId + '\n' }))
@@ -128,9 +138,25 @@ it('authorizes the Expenses workload for guardian lookups without granting profi
     await expect(adapter.parents(childId)).resolves.toEqual([{ id: parentId, displayName: 'Synthetic parent' }]);
     await expect(adapter.active(parentId, childId)).resolves.toBe(true);
     await expect(adapter.active(randomUUID(), childId)).resolves.toBe(false);
+    const activityTlsDirectory = join(directory, 'activity-identity');
+    mkdirSync(activityTlsDirectory);
+    writeFileSync(join(activityTlsDirectory, 'ca.pem'), cert.read('ca.pem'));
+    writeFileSync(join(activityTlsDirectory, 'cert.pem'), cert.read('notifications.pem'));
+    writeFileSync(join(activityTlsDirectory, 'key.pem'), cert.read('notifications-key.pem'));
+    activityIdentity = new IdentityActivityGrpc({
+      address: 'localhost:' + listener.port,
+      caPath: join(activityTlsDirectory, 'ca.pem'),
+      certPath: join(activityTlsDirectory, 'cert.pem'),
+      keyPath: join(activityTlsDirectory, 'key.pem'),
+    });
+    await activityIdentity.ready();
+    await expect(activityIdentity.parents(childId)).resolves.toEqual([parentId]);
+    await expect(activityIdentity.accountForEmail('known@example.test')).resolves.toBe(parentId);
+    await expect(activityIdentity.accountForEmail('unknown@example.test')).resolves.toBeUndefined();
     parents.mockRejectedValueOnce(Error('fixture unavailable'));
     await expect(adapter.parents(childId)).rejects.toMatchObject({ status: 503 });
   } finally {
+    activityIdentity?.close();
     adapter?.close();
     clients.forEach(connection => connection.close());
     server?.forceShutdown();

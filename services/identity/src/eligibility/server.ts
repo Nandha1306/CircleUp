@@ -24,6 +24,7 @@ export interface EligibilityListenerOptions {
   sessions?: { active(userId: string, sessionId: string): Promise<boolean> };
   sessionClientFingerprints?: string[];
   guardianClientFingerprints?: string[];
+  notificationProfileFingerprints?: string[];
   guardians?: {
     isGuardian(guardianId: string, childId: string): Promise<boolean>;
     children(guardianId: string): Promise<{ id: string; displayName: string }[]>;
@@ -35,6 +36,7 @@ export interface EligibilityListenerOptions {
     accountStatus?(
       userId: string,
     ): Promise<{ active: boolean; adult: boolean; teacher: boolean }>;
+    findAccountByEmail?(email: string): Promise<string | undefined>;
   };
   erasures?: {
     due(service: string): Promise<{ userId: string; email: string }[]>;
@@ -73,6 +75,13 @@ export async function startEligibility(
     )
   ) {
     throw new Error('Invalid guardian workload fingerprint');
+  }
+  if (
+    options.notificationProfileFingerprints?.some(
+      value => !/^([0-9A-F]{2}:){31}[0-9A-F]{2}$/i.test(value),
+    )
+  ) {
+    throw new Error('Invalid notification profile fingerprint');
   }
 
   /** Allow only the owner services that were given permission to ask about accounts. */
@@ -123,6 +132,19 @@ export async function startEligibility(
     const auth = call.getAuthContext();
     return auth.transportSecurityType === 'ssl' &&
       (options.guardianClientFingerprints ?? []).some(
+        value => value.toUpperCase() === auth.sslPeerCertificate?.fingerprint256,
+      );
+  }
+
+  /** The account-match RPC is restricted to the Notifications workload alone. */
+  function notificationProfileAuthorized(
+    call: Pick<grpc.ServerUnaryCall<unknown, unknown>, 'getAuthContext'>,
+  ) {
+    if (options.localTest) return true;
+    const auth = call.getAuthContext();
+
+    return auth.transportSecurityType === 'ssl' &&
+      (options.notificationProfileFingerprints ?? []).some(
         value => value.toUpperCase() === auth.sslPeerCertificate?.fingerprint256,
       );
   }
@@ -218,6 +240,21 @@ export async function startEligibility(
           return profiles.accountStatus(request.userId);
         },
         'Account status unavailable',
+      ),
+
+      FindAccountByEmail: guarded<{ email: string }>(
+        request =>
+          typeof request.email === 'string' &&
+          request.email.length <= 320 &&
+          /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(request.email),
+        async request => {
+          if (!profiles.findAccountByEmail) throw new Error('Account lookup unavailable');
+          const userId = await profiles.findAccountByEmail(request.email.trim());
+
+          return userId ? { userId } : {};
+        },
+        'Account lookup unavailable',
+        notificationProfileAuthorized,
       ),
     });
   }

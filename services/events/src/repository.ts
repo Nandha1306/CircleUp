@@ -207,6 +207,19 @@ async function recentlyNotified(client: PoolClient, groupId: string, eventId: st
 export class EventRepository {
   constructor(private readonly pool: Pool) {}
 
+  /** Read only identities and choices; an event from another circle must not reveal its attendees. */
+  async rsvps(groupId: string, eventId: string) {
+    await this.get(groupId, eventId);
+    const { rows } = await this.pool.query<{ userId: string; choice: 'yes' | 'no' | 'maybe' }>(
+      `SELECT r.user_id AS "userId",r.choice
+       FROM event_rsvps r JOIN events e ON e.id=r.event_id
+       WHERE e.group_id=$1 AND e.id=$2 ORDER BY r.user_id`,
+      [groupId, eventId],
+    );
+
+    return rows;
+  }
+
   /** Create an event once per idempotency key; a retry returns the first result. */
   async create(
     groupId: string,

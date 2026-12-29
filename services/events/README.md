@@ -66,11 +66,11 @@ the Groups client. Mount server ca.pem, cert.pem and key.pem under /run/tls.
 Run `node --import tsx services/events/src/server.ts` from the root.
 The gateway compose file covers transport. Use local:up for provisioned peers
 and real login. A 503 warrants checking migration state and private RPC health.
-See the [learning guide](../../learning/events/README.md).
+See the learning guide.
 
 Admins read, change, list and restore the events switch at `/v1/admin/policies/events`,
 `/history` and `/rollback`. A restore saves the old value as a new version. See
-[lesson 09](../../learning/events/09-event-settings.md).
+lesson 09.
 
 ## CU-059 event calls
 
@@ -91,7 +91,7 @@ The local launcher supplies the address and generated Events certificate.
 Without a usable Calls configuration, only this new route returns 503;
 ordinary Events features and readiness remain available. An existing call
 returns 409 `CALL_ALREADY_ACTIVE`; changed retry input returns 409
-`IDEMPOTENCY_CONFLICT`. See [lesson 02](../../learning/events/02-event-calls.md)
+`IDEMPOTENCY_CONFLICT`. See lesson 02
 for all replies, shutdown behavior and acceptance commands. Calls require no
 additional migration. Announcements use the separate outbox described below.
 
@@ -164,7 +164,7 @@ and, once cancelled, `cancelledAt`. Other current members get one inbox row, **G
 event updated** or **Group event cancelled**. One event sends at most one update
 notice per minute; every edit is still saved. The existing announcement worker sends
 them; upgrade Notifications before Events so it knows the two new types. See
-[lesson 10](../../learning/events/10-edit-cancel.md) for the flow, limits and tests.
+lesson 10 for the flow, limits and tests.
 
 ## CU-074 group polls
 
@@ -196,7 +196,7 @@ EVENTS_DATABASE_URL and EVENTS_VALKEY_URL. Run `pnpm events:publish` with
 group-feed worker projects validated poll messages into snapshot invalidations.
 The browser can refetch data after receiving an invalidation.
 
-See [lesson 05](../../learning/events/05-polls.md) for the flow and tests.
+See lesson 05 for the flow and tests.
 
 Set CU074_ACCEPTANCE=1 and NODE_ENV=test before `pnpm local:up` to run the
 opt-in synthetic poll journey through local APISIX, Identity, Groups and Events.
@@ -224,7 +224,7 @@ current authorization is checked again.
 
 The poll.closed event triggers live snapshot invalidation. Inbox delivery waits
 for Pavi's member-list RPC. No inbox, email or push delivery is implemented
-here. See [lesson 06](../../learning/events/06-poll-closing.md).
+here. See lesson 06.
 
 
 ## CU-060 event from a poll winner
@@ -240,7 +240,7 @@ returns 409 `POLL_EVENT_EXISTS`. An unfinished, tied or no-vote poll returns
 Migration 006 adds the nullable link and its unique index. Ordinary events retain
 their previous defaults. For a linked event, an omitted reminder defaults to
 60 minutes. An explicit empty array disables the reminder. See
-[lesson 08](../../learning/events/08-event-from-winner.md) for verification.
+lesson 08 for verification.
 ## CU-142 personal check
 
 Use two browser profiles with the [member app](http://localhost:5173).
@@ -266,4 +266,4 @@ The PostgreSQL restart tests also exercise missed starts, already queued
 messages and concurrent recovery. A restart after start must yield no catch-up.
 The CU-059 automated command above checks Valkey retry, APISIX and Chrome.
 The current roster guard and inbox-only scope apply to reminders.
-See [the walkthrough](../../learning/events/02-reminders.md).
+See the walkthrough.

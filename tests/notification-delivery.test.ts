@@ -29,7 +29,7 @@ it('serves local Swagger assets and only notification operations', async () => {
   expect((await app.inject('/docs/swagger-ui-bundle.js')).statusCode).toBe(200);
   const spec = (await app.inject('/docs/openapi.json')).json();
   expect(Object.keys(spec.paths).sort()).toEqual(['/notifications','/notifications/devices/{deviceId}','/notifications/export',
-    '/notifications/preferences','/notifications/push-key','/notifications/{notificationId}/read']);
+    '/notifications/preferences','/notifications/push-key','/notifications/unread-count','/notifications/{notificationId}/read']);
   expect(spec.servers[0].url).toBe('/v1');
 });
 

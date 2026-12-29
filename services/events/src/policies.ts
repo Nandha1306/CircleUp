@@ -57,7 +57,7 @@ async function read(db: Pool | PoolClient, scope: Scope, name: string): Promise<
 
 /** Is creating and announcing events on here? The most specific scope wins. */
 export async function eventsEnabled(
-  db: PoolClient,
+  db: Pool | PoolClient,
   region: string,
   organizationId?: string,
 ): Promise<boolean> {

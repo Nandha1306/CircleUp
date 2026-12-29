@@ -50,6 +50,21 @@ describe.skipIf(process.env.EVENTS_DB_TEST !== '1')('Events PostgreSQL repositor
     return id;
   }
 
+  it('lists only ids and choices for the requested circle event', async () => {
+    const groupId = group();
+    const organizer = user();
+    const attendee = user();
+    const event = await repository.create(groupId, organizer, randomUUID(), input);
+    await repository.rsvp(groupId, event.id, attendee, 'yes');
+    await repository.rsvp(groupId, event.id, organizer, 'maybe');
+
+    expect(await repository.rsvps(groupId, event.id)).toEqual([
+      { userId: attendee, choice: 'yes' }, { userId: organizer, choice: 'maybe' },
+    ].sort((left, right) => left.userId.localeCompare(right.userId)));
+    await expect(repository.rsvps(group(), event.id)).rejects.toThrow('not_found');
+    await expect(repository.rsvps(groupId, randomUUID())).rejects.toThrow('not_found');
+  });
+
   it('links only a closed winner and replays normalized sources with ordinary defaults unchanged', async () => {
     const groupId = group();
     const organizer = user();

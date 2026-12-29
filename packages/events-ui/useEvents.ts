@@ -5,6 +5,7 @@ import {
   type EventInput,
   type EventItem,
   type EventUpdate,
+  type Rsvp,
 } from './api';
 import type { MemberSessionAccess } from '../member-ui/session';
 import type { CallMode } from '../calls-ui/model';
@@ -64,6 +65,7 @@ export function useEvents({ groupId, session, origin, version, makeKey }: Option
   const api = useMemo(() => createEventApi({ groupId, session, origin }), [groupId, session, origin]);
   const [items, setItems] = useState<EventItem[]>([]);
   const [detail, setDetail] = useState<EventItem>();
+  const [rsvps, setRsvps] = useState<Rsvp[]>([]);
   const [cursor, setCursor] = useState<string>();
   const [busy, setBusy] = useState(true);
   const [error, setError] = useState('');
@@ -269,6 +271,26 @@ export function useEvents({ groupId, session, origin, version, makeKey }: Option
     };
   }, [api, version, denied, busy, detail?.id, items.length]);
 
+  const answered = detail && JSON.stringify([detail.id, detail.rsvpCounts]);
+
+  // Read the names again only when another event opens or its counts change.
+  useEffect(() => {
+    if (!detail || denied) return setRsvps([]);
+    const reading = new AbortController();
+
+    // The counts are already on screen, so a failure here only leaves the names out.
+    void api.rsvps(detail.id, reading.signal).then(
+      page => {
+        if (!reading.signal.aborted) setRsvps(page.items);
+      },
+      () => {
+        if (!reading.signal.aborted) setRsvps([]);
+      },
+    );
+
+    return () => reading.abort();
+  }, [api, answered, denied]);
+
   /** Create an event, reusing the same key if the same input is submitted again. */
   async function create(input: EventInput) {
     const fingerprint = JSON.stringify(input);
@@ -427,6 +449,7 @@ export function useEvents({ groupId, session, origin, version, makeKey }: Option
   return {
     items,
     detail,
+    rsvps,
     busy,
     error,
     denied,

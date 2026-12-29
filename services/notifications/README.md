@@ -152,7 +152,7 @@ push and muted-circle choices, in the shape that PUT accepts, with
 Cache-Control: no-store. A member without a saved row gets email off, push on
 and nothing muted, because the senders apply those values. PUT replaces the
 whole row, so clients must load the current choices before saving. See the
-[settings lesson](../../learning/notifications/11-settings.md).
+settings lesson.
 
 ## Notification Retrieval
 
@@ -672,7 +672,7 @@ upstream without logging the payload. Only the test harness uses plaintext loopb
   The Notifications identityEmail helper remains test-only. No second stream
   send or OTP RPC is needed. The custom delivery key provides correlation
   only. Groups invitation content still needs a separate approved contract.
-  See [the Brevo guide](../../learning/notifications/08-brevo-email.md).
+  See the Brevo guide.
 - Current local policy for Nandha and Pavi to confirm uses the database
   default of email off for members. An unmuted invite creates an inbox item
   even with email disabled. A muted group suppresses both. Optional member
@@ -680,7 +680,7 @@ upstream without logging the payload. Only the test harness uses plaintext loopb
   explicit email channel. Required authentication email bypasses preferences.
   Browser push is sent by src/browser-push-worker.ts and respects the push
   preference. Phone push has no sender yet. See
-  [the browser push guide](../../learning/notifications/09-browser-push.md).
+  the browser push guide.
 
 src/delivery.ts claims due work with a 60-second lease. Use shorter provider
 deadlines. Transient errors back off for 5 then 10 seconds. Inspect failed
@@ -693,7 +693,7 @@ and retention before deployment.
 The local PostgreSQL 17 migration preserved four existing inbox rows.
 Chrome exercised all four Swagger operations with rollback-only records.
 The Docker development probe returned 200 for health, readiness and listing.
-See the [worker lesson](../../learning/notifications/02-delivery.md).
+See the worker lesson.
 
 ## Maintenance and Extension
 
@@ -735,7 +735,7 @@ No deployed gateway or external provider is involved.
 
 ## Connected member sessions
 
-With MEMBER_JWT_PUBLIC_KEY_FILE configured, Notifications uses the shared member verifier and live Identity session-status RPC before resolving the current user. Configure the same public JWT labels and authorized private status peer as Groups. Legacy standalone/local configuration remains separate. The integrated gateway/browser tests verify inbox access and denial after logout; they do not prove external email delivery. See the [integration lesson](../../learning/tasks/05-integration.md).
+With MEMBER_JWT_PUBLIC_KEY_FILE configured, Notifications uses the shared member verifier and live Identity session-status RPC before resolving the current user. Configure the same public JWT labels and authorized private status peer as Groups. Legacy standalone/local configuration remains separate. The integrated gateway/browser tests verify inbox access and denial after logout; they do not prove external email delivery. See the integration lesson.
 
 The mailbox requires explicit NODE_ENV=test or both NODE_ENV=development and CIRCLEUP_LOCAL=1. An unset mode is denied. Browser registrations require absolute HTTPS endpoints without embedded credentials and nonblank subscription keys. Delivery stays disconnected pending provider approval.
 
@@ -766,7 +766,7 @@ The mailbox requires explicit NODE_ENV=test or both NODE_ENV=development and CIR
    filter the list, mark read, then return and reopen. Check TalkBack or
    VoiceOver and larger text. The HTTP browser proxy is for local tests.
 
-See [the walkthrough](../../learning/notifications/03-inbox-clients.md).
+See the walkthrough.
 No provider subscription or outgoing message is needed for inbox checks.
 
 ## Standalone poll inbox worker
@@ -792,7 +792,7 @@ The worker uses mutual TLS to call `MembershipService.ListEligibleGroupMembers`
 with `include_forming: true`, so the Notifications client certificate SHA-256
 fingerprint must be allowlisted in Groups via
 `GROUPS_MEMBERSHIP_MEMBER_LIST_CLIENT_FINGERPRINTS`. See
-[lesson 05](../../learning/notifications/05-poll-inbox.md).
+lesson 05.
 
 ## Invitation email worker
 
@@ -852,11 +852,11 @@ Recipient addresses are resolved just in time through the allowlisted Groups RPC
 expired/answered invitations and disabled circles are suppressed. Duplicate events
 and logical invitation IDs share a database receipt. Provider receipt is not
 exactly-once: `X-CircleUp-Delivery-Key` is a correlation header, and lost-response
-Brevo deduplication remains unverified. See [lesson 11](../../learning/notifications/11-invitation-email-delivery.md)
+Brevo deduplication remains unverified. See lesson 11
 for retry, binding and expiry details.
 ## Standalone "you are now 18" worker
 
 `pnpm notifications:turning-18` (Docker: `node adult-notice-worker.mjs`) reads
 `member.became_adult` from `identity.events` and adds one inbox row for the member.
 It needs only `DATABASE_URL` and `EVENTS_VALKEY_URL`, and no new migration. See
-[Identity lesson 19](../../learning/services/identity/19-turning-18.md).
+Identity lesson 19.

@@ -7,6 +7,9 @@ export type EventAnnouncement = { action: 'notify' };
 
 export type Choice = 'yes' | 'no' | 'maybe';
 
+/** One member's answer to an event. */
+export type Rsvp = { userId: string; choice: Choice };
+
 /** One event as the Events service returns it. */
 export interface EventItem {
   id: string;
@@ -239,6 +242,10 @@ export function createEventApi({ origin, groupId, session, fetch: send }: {
     /** Read one event with its answer counts. */
     detail: (id: string, signal?: AbortSignal) =>
       request<EventItem>(`/${id}`, 'GET', undefined, undefined, signal),
+
+    /** Read who answered what. */
+    rsvps: (id: string, signal?: AbortSignal) =>
+      request<{ items: Rsvp[] }>(`/${encodeURIComponent(id)}/rsvps`, 'GET', undefined, undefined, signal),
 
     /** Create an event; the same key makes a retry safe. */
     create: (input: EventInput, key: string, signal?: AbortSignal) =>

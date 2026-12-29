@@ -116,6 +116,12 @@ export class AdminService {
     return new AdminUsers(this.pool).list(actor, query);
   }
 
+  async reportNames(token: string, body: unknown) {
+    const { actor } = await this.userAccess(token);
+
+    return new AdminUsers(this.pool).reportNames(actor, body);
+  }
+
   /** Count the accounts visible to the authenticated admin's users.read scope. */
   async accountTotals(token: string) {
     const { actor } = await this.userAccess(token);
