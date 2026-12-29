@@ -140,3 +140,7 @@ For team members and demo reviewers: where each of the 58 stories lives, what te
 | Hand test not run | 49 |
 
 Not verified for any story: deployed (cloud) environment, iOS, production signing. S3 storage is on hold ([decisions](team-tasks/approved-demo-decisions.md)).
+
+## Remaining-work implementation records
+
+[V1 scoped chat switch](evidence/niviya/v1-chat-switch.md) records local automated verification. Independent hand review, deployment and merge remain pending.

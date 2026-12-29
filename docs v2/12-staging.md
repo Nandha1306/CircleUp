@@ -4,10 +4,12 @@ For whoever deploys CircleUp: what must run so that **every** feature works. Rea
 
 ## Rules
 
-1. Deploy **all services together**, from one commit. Chat adds a new event and a new live signal that older versions reject.
-2. For each service: run the migration, then start the API, then its workers.
+1. Deploy **all services together**, from one commit. Basic chat adds a live signal that phone builds from before chat reject. V1 uses the existing message and snapshot signals and adds no further signal.
+2. For each service: run the migration, then start the API, then its workers. Groups migration 017 adds `chatEnabled` to all existing policy scopes with chat enabled by default; do not start the new Groups API before it succeeds.
 3. Never set `CIRCLEUP_LOCAL`, `CIRCLEUP_LOCAL_MTLS`, `IDENTITY_DEMO_MODE`, `MEDIA_DEMO_MODE` or `REALTIME_LOCAL_FIXTURE`.
-4. Build and install a new phone app after this deployment. Older ones do not know the chat signal.
+4. Build and install the matching phone app after deployment; builds from before chat do not know its signal. Ship the matching web/admin clients for the switch and disabled-chat feedback.
+
+After updating [OpenAPI](openapi.json), regenerate and redeploy the gateway route configuration so the new chat availability endpoint is forwarded to Groups. The Groups API checks membership before returning its enabled state, including when chat is off.
 
 ## Processes
 

@@ -20,7 +20,7 @@ export function GroupChat(props: ChatProps) {
     {chat.error && !chat.denied && !chat.messages
       ? <Button label="Try again" disabled={false} press={chat.retry} />
       : null}
-    {!chat.denied && <>
+    {!chat.denied && !chat.chatDisabled && <>
       {!chat.messages && !chat.error && <Line text="Loading messages…" />}
       {chat.messages?.length === 0 && <Line text="No messages yet. Say hello!" />}
       <ScrollView

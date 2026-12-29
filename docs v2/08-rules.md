@@ -11,6 +11,7 @@ Scope order: organization, then region, then global. "Admin page" is the [policy
 | Registration age | 18 to 90 | Whole numbers, min at least 1 | Identity | Yes | [migration](../services/identity/migrations/001_identity_registration.sql), [policy](../services/identity/src/policies.ts) |
 | Circle size | 2 to 20 (below 2 the circle is "forming") | Min at least 1 | Groups | Yes | [migration](../services/groups/migrations/014_min_size.sql), [policy](../services/groups/src/policies.ts) |
 | Join age | 18 to 120 | 13 to 120 | Groups | Yes | [policy](../services/groups/src/policies.ts) |
+| Chat on/off | On | On, off; organization overrides region, which overrides global | Groups | Yes | [migration](../services/groups/migrations/017_chat_policy.sql), [policy](../services/groups/src/chat-policy.ts) |
 | Photos on/off | **Off** (the local launcher turns it on) | On, off | Media | Yes | [migration](../services/media/migrations/002-policies.sql), [launcher](../scripts/local/app.mts) |
 | Image size limit | 10,000,000 bytes | Above 0 (the API also caps a request at 12 MiB) | Media | Yes | [migration](../services/media/migrations/002-policies.sql), [objects](../services/media/src/objects.ts) |
 | Storage per circle | 100,000,000 bytes | Above 0 | Media | Yes | [migration](../services/media/migrations/002-policies.sql) |
@@ -38,7 +39,7 @@ Scope order: organization, then region, then global. "Admin page" is the [policy
 | Circle invitation | Lasts 24 hours | Groups | [migration](../services/groups/migrations/002_invites.sql) |
 | Parent approval to join | Lasts 7 days | Groups | [migration](../services/groups/migrations/006_join_approvals.sql) |
 | Remove a member | Circle owner only; owner cannot just leave | Groups | [actions](../services/groups/src/actions.ts) |
-| Chat message | 1 to 2,000 characters; 20 per person per minute | Groups | [messages](../services/groups/src/messages.ts) |
+| Chat message | 1 to 2,000 characters; 20 per person per minute; effective policy must enable chat | Groups | [messages](../services/groups/src/messages.ts), [policy](../services/groups/src/chat-policy.ts) |
 | Delete a chat message | The sender or the circle owner | Groups | [messages](../services/groups/src/messages.ts) |
 | Class location share | 3,600 seconds | Location | [classes](../services/location/src/classes.ts) |
 | Arrival | Fix at most 60 s old, accuracy 50 m or better, distance plus accuracy within 100 m | Location | [arrival-alert](../services/location/src/arrival-alert.ts) |

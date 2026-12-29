@@ -22,7 +22,7 @@ export function GroupChat(props: ChatProps) {
       {chat.error}{' '}
       {!chat.denied && !chat.messages && <button type="button" onClick={chat.retry}>Try again</button>}
     </p>}
-    {!chat.denied && <>
+    {!chat.denied && !chat.chatDisabled && <>
       {/* Focusable, so a keyboard can scroll it. */}
       <div ref={thread} className="cc-thread" role="log" aria-label="Messages" tabIndex={0}>
         {chat.hasOlder && <button type="button" className="cc-quiet" disabled={chat.busy} onClick={() => void chat.older()}>
