@@ -2,6 +2,7 @@ import React, { useEffect, useRef, useState } from 'react';
 import type { MemberSessionAccess } from '../member-ui/session';
 import { memberName, type NamedMember } from '../member-ui/names';
 import type { SignInControls } from '../member-ui/SignIn';
+import { sendMemberReport } from './report-client';
 
 /** Something a member can report from the circle screen. */
 type Target = { targetType: 'group' | 'user'; targetId: string; label: string };
@@ -83,20 +84,11 @@ export function Report({
     key.current ||= `report-${Date.now().toString(36)}-${Math.random().toString(36).slice(2)}`;
 
     try {
-      const response = await fetch(origin + '/v1/reports', {
-        method: 'POST',
-        credentials: 'omit',
-        headers: {
-          Authorization: 'Bearer ' + (await session.access()),
-          'Content-Type': 'application/json',
-          'Idempotency-Key': key.current,
-        },
-        body: JSON.stringify({
-          targetType: target.targetType,
-          targetId: target.targetId,
-          reason: reportText(choice, reason),
-        }),
-      });
+      const response = await sendMemberReport(origin, session, {
+        targetType: target.targetType,
+        targetId: target.targetId,
+        reason: reportText(choice, reason),
+      }, key.current);
       const problem = response.ok
         ? undefined
         : ((await response.json().catch(() => ({}))) as { code?: string });

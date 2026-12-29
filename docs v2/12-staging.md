@@ -116,11 +116,37 @@ Private calls also check **who** is calling, by certificate fingerprint. Use one
 | Location | `LOCATION_ARRIVAL_CHECK_CURRENT_CLIENT_FINGERPRINTS` | Notifications |
 | Calls | `CALLS_CONTROL_EVENTS_FINGERPRINT` | Events |
 | Admin | `ADMIN_PHOTO_PREVIEW_CLIENT_FINGERPRINTS` | Media |
+| Admin | `ADMIN_MESSAGE_REPORT_CLIENT_FINGERPRINTS` | Groups |
 | Admin | `ADMIN_ORGANIZATION_GROUPS_CLIENT_FINGERPRINTS` | Groups |
 
 A missing fingerprint looks like a "permission denied" error in the caller's log and a 503 in the app.
 
 ## Outside services
+
+### P2 reported messages
+
+Apply Admin migration `004_message_reports.sql` before starting the updated
+Admin report listener. Existing migrations and the photo RPC remain compatible.
+Set `ADMIN_MESSAGE_REPORT_CLIENT_FINGERPRINTS` on Admin to the Groups workload's
+client certificate fingerprint. This is separate from the Media photo allowlist.
+The existing `ADMIN_PHOTO_PREVIEW_TLS_DIR`/`ADMIN_PHOTO_PREVIEW_PORT` configure
+the shared private listener (default 9111). Groups uses
+`GROUPS_ADMIN_REPORT_ADDRESS` and `GROUPS_ADMIN_REPORT_TLS_DIR` (`ca.pem`,
+`cert.pem`, `key.pem`). An absent/unreachable gate denies content access.
+
+Both new HTTP paths, `/v1/admin/messages/{messageId}/preview` and `/remove`,
+route to Groups (8102) through the OpenAPI gateway inventory. They require a live
+admin session and the global reports grant. Admin confirms an open message report
+and persists each access receipt before Groups releases content. Removal requires
+a reason and uses the existing `chat.changed` outbox signal. The UI then closes
+the selected report through the existing Admin decision endpoint. A receipt named
+`message.removal_requested` audits authorization, not a claim that a cross-service
+deletion has already succeeded. Retrying an already removed message is harmless.
+
+No reporter identity or sender ID is returned in message previews. Cached older
+chat pages are invalidated on live refresh so moderated messages do not remain
+visible. Local launcher wiring is prepared separately for review; no existing
+runtime or database is changed by deploying source changes alone.
 
 | Service | Needed for |
 | --- | --- |

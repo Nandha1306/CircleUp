@@ -4,7 +4,7 @@ import { totalsView, type Totals } from '../../../packages/member-auth/totals.js
 
 const REPORTS_PER_DAY = 20;
 const uuid = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
-const targets = ['group', 'user', 'photo', 'call'];
+const targets = ['group', 'user', 'photo', 'call', 'message'];
 
 /** A refusal with its public code. */
 export class AdminError extends Error {

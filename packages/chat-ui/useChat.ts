@@ -22,12 +22,13 @@ type Loaded = { items: ChatMessage[]; cursor?: string };
  * Put a fresh newest page over what is on screen, oldest first.
  * Older pages stay only when the new page still touches them; otherwise messages would be missing between.
  */
-export function mergeNewest(previous: Loaded, page: ChatPage): Loaded {
+export function mergeNewest(previous: Loaded, page: ChatPage, authoritative = false): Loaded {
   const newest = [...page.items].reverse();
+  // A chat.changed refresh cannot retain older, potentially moderated messages.
+  if (authoritative) return { items: newest, cursor: page.nextCursor };
   const join = newest.length ? previous.items.findIndex(item => item.id === newest[0].id) : -1;
 
-  // shortcut: a message someone else deleted in an older page stays until the chat is reopened;
-  // re-read the older pages here too if members complain.
+  // Legacy merge callers may keep overlapping pages; live refreshes use authoritative mode.
   return join > 0
     ? { items: [...previous.items.slice(0, join), ...newest], cursor: previous.cursor }
     : { items: newest, cursor: page.nextCursor };
@@ -57,6 +58,7 @@ export function useChat({ origin, groupId, session, members, version }: ChatProp
   const [attempt, setAttempt] = useState(0);
   const closed = useRef(new AbortController());
   const acting = useRef(false);
+  const pageGeneration = useRef(0);
   // The key stays with its text until the send succeeds, so a retry cannot post it twice.
   const unsent = useRef<{ text: string; key: string } | undefined>(undefined);
 
@@ -84,12 +86,13 @@ export function useChat({ origin, groupId, session, members, version }: ChatProp
   // Read the newest page now and after every change; a newer change replaces an unfinished read.
   useEffect(() => {
     if (denied) return;
+    pageGeneration.current++;
     const reading = new AbortController();
 
     void api.list(reading.signal).then(
       page => {
         if (reading.signal.aborted) return;
-        setLoaded(previous => mergeNewest(previous ?? { items: [] }, page));
+        setLoaded(previous => mergeNewest(previous ?? { items: [] }, page, true));
         setError('');
       },
       reason => {
@@ -170,11 +173,12 @@ export function useChat({ origin, groupId, session, members, version }: ChatProp
   /** Put the page before the oldest loaded message on top. */
   function older() {
     const cursor = loaded?.cursor;
+    const generation = pageGeneration.current;
     if (!cursor) return;
 
     return run(async signal => {
       const page = await api.list(signal, cursor);
-      if (signal.aborted) return;
+      if (signal.aborted || generation !== pageGeneration.current) return;
 
       setLoaded(previous => {
         // A refresh replaced the pages meanwhile, so this older page no longer fits on top.
