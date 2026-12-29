@@ -59,6 +59,12 @@ Default constructor values retain identity.events and realtime-revocations-v1 fo
     if (address.protocol !== 'rediss:' && !(fixture && address.protocol === 'redis:')) {
       throw new Error('Event transport requires TLS or an explicit non-production loopback fixture');
     }
+    const tls = valkeyTlsOptions(address.protocol, address.hostname, {
+      caFile: process.env.EVENTS_CA_FILE,
+      certFile: process.env.EVENTS_VALKEY_CERT_FILE,
+      keyFile: process.env.EVENTS_VALKEY_KEY_FILE,
+    });
+
     this.client = new Redis(url, {
       lazyConnect: true,
       enableOfflineQueue: false,
@@ -66,16 +72,20 @@ Default constructor values retain identity.events and realtime-revocations-v1 fo
       retryStrategy: () => null,
       connectTimeout: 2000,
       commandTimeout: 2000,
-      ...(address.protocol === 'rediss:' ? { tls: {
-        servername: address.hostname,
-        rejectUnauthorized: true,
-        ...(process.env.EVENTS_CA_FILE ? { ca: readFileSync(process.env.EVENTS_CA_FILE) } : {}),
-      } } : {}),
+      ...(tls ? { tls } : {}),
     });
     // Workers report a safe category, never raw connection errors containing credential context.
     this.client.on('error', () => {});
   }
 ```
+
+`valkeyTlsOptions` ([valkey-tls.ts](../../packages/events/valkey-tls.ts)) builds the TLS settings. A CA file lets us verify the server. Mutual TLS (mTLS) also makes us prove who we are, using `EVENTS_VALKEY_CERT_FILE` and `EVENTS_VALKEY_KEY_FILE`. Set both or neither: half an identity, or a certificate on a non-TLS address, stops startup. It returns `undefined` for the local `redis://` fixture.
+
+[The TLS configuration tests](../../tests/valkey-tls.test.ts) check CA-only TLS,
+a complete client identity, incomplete pairs and rejection of an identity on a
+plaintext address. They read fixture bytes and inspect the returned options;
+they do not establish a connection or prove that a deployment's PEM files are
+valid. Verify the handshake against your configured Valkey before deployment.
 
 Parse the configured URL. Require rediss TLS except for explicitly enabled non-production loopback fixtures. enableOfflineQueue=false prevents hidden accumulation; zero automatic retries and two-second connection/command bounds leave retry scheduling under worker control. Custom CA settings retain hostname/certificate validation. The error listener suppresses raw connection errors; the worker logs only a safe category. URL credentials must remain in ignored configuration.
 

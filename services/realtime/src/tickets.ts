@@ -1,8 +1,8 @@
 import { createHash, randomBytes } from 'node:crypto';
 import { Redis } from 'ioredis';
-import { readFileSync } from 'node:fs';
 import type { Pool } from 'pg';
 import { RealtimeError, uuid, type Actor } from './auth.js';
+import { valkeyTlsOptions } from '../../../packages/events/valkey-tls.js';
 
 /** Where single-use tickets are kept. */
 export interface TicketStorage {
@@ -34,6 +34,12 @@ export class ValkeyTickets implements TicketStorage {
       throw new Error('Ticket storage requires TLS');
     }
 
+    const tls = valkeyTlsOptions(address.protocol, address.hostname, {
+      caFile: process.env.REALTIME_VALKEY_CA_FILE,
+      certFile: process.env.REALTIME_VALKEY_CERT_FILE,
+      keyFile: process.env.REALTIME_VALKEY_KEY_FILE,
+    });
+
     this.client = new Redis(url, {
       lazyConnect: true,
       enableOfflineQueue: false,
@@ -41,17 +47,7 @@ export class ValkeyTickets implements TicketStorage {
       retryStrategy: () => null,
       connectTimeout: 2000,
       commandTimeout: 2000,
-      ...(address.protocol === 'rediss:'
-        ? {
-            tls: {
-              servername: address.hostname,
-              rejectUnauthorized: true,
-              ...(process.env.REALTIME_VALKEY_CA_FILE
-                ? { ca: readFileSync(process.env.REALTIME_VALKEY_CA_FILE) }
-                : {}),
-            }
-          }
-        : {}),
+      ...(tls ? { tls } : {}),
     });
 
     this.client.on('error', () => {});

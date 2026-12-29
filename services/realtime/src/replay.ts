@@ -1,7 +1,7 @@
 import { randomUUID } from 'node:crypto';
 import { Redis } from 'ioredis';
-import { readFileSync } from 'node:fs';
 import { uuid } from './auth.js';
+import { valkeyTlsOptions } from '../../../packages/events/valkey-tls.js';
 import { parseCursor } from '../../../packages/realtime-client/protocol.js';
 import {
   domainPolicyEvent,
@@ -110,6 +110,12 @@ export class ValkeyReplay implements ReplayStore {
       throw new Error('Invalid replay bounds');
     }
 
+    const tls = valkeyTlsOptions(address.protocol, address.hostname, {
+      caFile: process.env.REALTIME_VALKEY_CA_FILE,
+      certFile: process.env.REALTIME_VALKEY_CERT_FILE,
+      keyFile: process.env.REALTIME_VALKEY_KEY_FILE,
+    });
+
     this.client = new Redis(url, {
       lazyConnect: true,
       enableOfflineQueue: false,
@@ -117,17 +123,7 @@ export class ValkeyReplay implements ReplayStore {
       maxRetriesPerRequest: 0,
       connectTimeout: 2000,
       commandTimeout: 2000,
-      ...(address.protocol === 'rediss:'
-        ? {
-            tls: {
-              servername: address.hostname,
-              rejectUnauthorized: true,
-              ...(process.env.REALTIME_VALKEY_CA_FILE
-                ? { ca: readFileSync(process.env.REALTIME_VALKEY_CA_FILE) }
-                : {}),
-            }
-          }
-        : {}),
+      ...(tls ? { tls } : {}),
     });
 
     this.client.on('error', () => {});

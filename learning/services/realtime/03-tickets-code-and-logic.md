@@ -137,6 +137,12 @@ An interface describes required properties during TypeScript checking. It does n
     if (address.protocol !== 'rediss:' && !(local && address.protocol === 'redis:')) {
       throw new Error('Ticket storage requires TLS');
     }
+    const tls = valkeyTlsOptions(address.protocol, address.hostname, {
+      caFile: process.env.REALTIME_VALKEY_CA_FILE,
+      certFile: process.env.REALTIME_VALKEY_CERT_FILE,
+      keyFile: process.env.REALTIME_VALKEY_KEY_FILE,
+    });
+
     this.client = new Redis(url, {
       lazyConnect: true,
       enableOfflineQueue: false,
@@ -144,15 +150,13 @@ An interface describes required properties during TypeScript checking. It does n
       retryStrategy: () => null,
       connectTimeout: 2000,
       commandTimeout: 2000,
-      ...(address.protocol === 'rediss:' ? { tls: {
-        servername: address.hostname,
-        rejectUnauthorized: true,
-        ...(process.env.REALTIME_VALKEY_CA_FILE ? { ca: readFileSync(process.env.REALTIME_VALKEY_CA_FILE) } : {}),
-      } } : {}),
+      ...(tls ? { tls } : {}),
     });
     this.client.on('error', () => {});
   }
 ```
+
+`valkeyTlsOptions` ([valkey-tls.ts](../../../packages/events/valkey-tls.ts)) builds the TLS settings. A CA file lets us verify the server. Mutual TLS (mTLS) also makes us prove who we are, using `REALTIME_VALKEY_CERT_FILE` and `REALTIME_VALKEY_KEY_FILE`. Set both or neither: half an identity, or a certificate on a non-TLS address, stops startup. It returns `undefined` for the local `redis://` fixture.
 
 ValkeyTickets validates rediss TLS, except an explicitly opted-in non-production loopback fixture. TLS certificate verification remains enabled; optional CA bytes extend trust. Lazy connection, disabled offline buffering, zero automatic retry and two-second command/connect bounds make failure visible to the application. Its error listener avoids leaking raw URLs. TicketService stores its injected storage/revocation checker and validates the proposed lifetime: default 30 seconds, permitted 1–60 seconds. The constructors open no database migration.
 
