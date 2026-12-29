@@ -34,6 +34,7 @@ export function classRoutes(
     actor(request: FastifyRequest): { id: string; email: string };
     teacher(userId: string): Promise<boolean>;
     names(userIds: string[]): Promise<Account[]>;
+    region(userId: string): Promise<string>;
   },
 ): void {
   app.post<{ Body: { name: string; roster: string } }>(
@@ -59,7 +60,8 @@ export function classRoutes(
       const user = options.actor(request);
       // Ask Identity on every request so a teacher grant or removal takes effect immediately.
       const school = await options.teacher(user.id);
-      const result = await createRosterGroup(request.body.name, request.body.roster, user, school);
+      const region = await options.region(user.id);
+      const result = await createRosterGroup(request.body.name, request.body.roster, user, region, school);
 
       return reply.header('Cache-Control', 'no-store').code(201).send(result);
     },

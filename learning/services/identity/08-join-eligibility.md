@@ -22,6 +22,49 @@ Groups locks membership/capacity transaction
 
 Read [lesson 00](00-reading-typescript.md) for callbacks/types and [lesson 05](05-registration-age-policy.md) for the shared calendar calculation.
 
+## Account region for a new circle
+
+Before this extension, Groups saved every new circle with region `IN`. It now calls
+`GetAccountRegion` on the same private Eligibility service before saving a normal or
+roster-created circle. Existing circles keep their saved region. Deploy Identity before
+Groups so the new method exists when Groups starts calling it.
+
+The implementation is in [server.ts](../../../services/identity/src/eligibility/server.ts),
+[service.ts](../../../services/identity/src/eligibility/service.ts) and
+[repository.ts](../../../services/identity/src/eligibility/repository.ts).
+
+```ts
+async region(userId: string): Promise<string | undefined> {
+  if (!this.accounts.findRegion) throw new Error('Region lookup unavailable');
+
+  return this.accounts.findRegion(userId);
+}
+```
+
+`async` makes the function return a promise: a value that arrives after the database
+operation finishes. `string | undefined` means the result is either region text or no
+account. `findRegion?` on the repository interface is optional so older age-only test
+adapters remain usable; a region request refuses an adapter without that lookup.
+
+The repository runs `SELECT region FROM identity.accounts WHERE id=$1`, passing the
+account id separately as `$1`. The RPC validates that id and checks the calling Groups
+certificate before accessing the repository. It returns only `{ region: 'GB' }`, never
+the full account. Missing accounts return `NOT_FOUND`; database failures return the safe
+message `Region unavailable` with `UNAVAILABLE`.
+
+Groups validates the reply with `/^[A-Z]{2}$/` and maps missing, malformed or failed
+answers to HTTP 503. For example, account region `GB` becomes the new circle's region
+`GB`; an offline Identity creates no circle. There is no fallback to a guessed country.
+The client has a 1.2-second deadline. This is an account registration region, not a GPS
+location or a timezone; it does not change the age calculation described below.
+
+Verification: the region client tests cover valid, missing, malformed and unavailable
+answers. The TLS RPC test covers Groups access, refusal of another workload, invalid
+ids, unknown accounts and safe dependency errors. These use an in-memory account
+adapter; they do not verify the PostgreSQL query or migration deployment.
+
+Run `node node_modules/vitest/vitest.mjs run services/groups/src/eligibility.test.ts tests/identity-eligibility-rpc.test.ts`.
+
 ## eligibility/service.ts
 
 Separate input validation, timezone selection and age rules from SQL and RPC transport.

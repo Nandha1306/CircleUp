@@ -7,7 +7,11 @@
 Expense creation saved the expense and its shares. The balance engine could
 calculate nets from supplied values. The API now reads a consistent group
 ledger, records a pending payment, and lets its recipient confirm receipt.
-Only a confirmed payment changes the balance. See
+Only a confirmed payment changes the balance. Pending payments can also be
+cancelled by their payer or rejected by their recipient. A current creditor
+can record money already received from a departed debtor, and a departed
+named recipient can confirm a payment using the group and policy snapshot
+saved when it was created. See
 [settlements.ts](../../services/expenses/src/settlements.ts) and
 [the migration](../../services/expenses/migrations/002_settlements.sql).
 
@@ -89,6 +93,39 @@ Suppose A pays 1000 minor units for A and B equally. A has +500 and B has
 balances unchanged. A confirms receipt and both nets become zero. A
 confirmed payment of 600 would instead leave B +100 and A -100.
 
+## Departed members and payment closure
+
+The current-member check still protects new payments. When the other person
+has left, the active creditor can record a payment they already received.
+`receiveSettlement` checks the amount while holding the group ledger lock,
+then stores the row as confirmed. This path does not claim the departed
+person made a new request. It records the active member's report of money
+already received and includes that fact in the audit event.
+
+```ts
+const row = await receiveSettlement(pool, {
+  groupId,
+  actorId,
+  key,
+  input,
+  currency: actor.currency,
+  policyContext: actor,
+  requestId: request.id,
+});
+```
+
+For a normal pending payment, the payer can cancel and the named recipient
+can reject. Both routes require the caller to be a current member. The
+transaction updates status and writes `settlement.cancelled` to the outbox
+together, so a failed event insert cannot leave a half-closed payment.
+Repeating the same close action returns success without another event;
+trying the opposite action after closure returns conflict.
+
+The ledger counts only confirmed payments. A cancelled or rejected row stays
+in payment history but no longer affects the net balance or locks an older
+expense. Expense edit/delete checks therefore treat only pending and
+confirmed settlements as active locks.
+
 ## Verify and extend
 
 The database tests use isolated schemas in a disposable PostgreSQL database.
@@ -107,7 +144,7 @@ and live gateway/phone acceptance remain separate checkpoints. Local publication
 is covered in [lesson 07](07-event-publisher.md). The migration adds tables without rewriting
 existing expenses. Run migrations before deploying this version.
 
-## Verified results and handoff
+## Historical verification and current handoff
 
 Verified locally on 23 December 2026 in
 `feat/expense-apis-and-settlements`, based on release commit `826c12c`.
@@ -145,7 +182,8 @@ Its bundled `node migrate.mjs` command completed against disposable PostgreSQL,
 proving that both migrations were included and could run in the image.
 The diff review found no outstanding issue in this increment.
 Mohan authorized committing and publishing this combined backend. Teammate
-review, hosted CI, merge and live currency acceptance remain separate gates.
+review, hosted CI, merge and live currency acceptance were separate gates at
+that checkpoint. The current increment's verification is recorded below.
 The ten PR metadata cases also passed, including current CU tracker IDs,
 legacy IDs and malformed-ID rejection. The latest full check log is saved
 locally under `.tmp/expense-final-check.log`.
@@ -158,5 +196,15 @@ O Completed work: Expense persistence and APIs, balances, pending settlements, r
 P Remaining work: Deployed currency and gateway acceptance, screens, policy administration, outbox publication, teammate review, CI and merge.
 Q Evidence: 23 Dec 2026; 31 focused tests; pnpm check passed (363 passed, 112 skipped); Docker build and bundled migration passed; git diff --check passed. Base 826c12c; branch feat/expense-apis-and-settlements; implementation SHA is recorded in the PR.
 ```
+
+The split, departed-member and close-payment increment was verified on
+28–29 December 2026. After focused review corrections, all 28 final PostgreSQL
+behavior tests passed, and 45 UI/balance/live-feed checks passed. The isolated
+full suite passed 897 tests with 438 opt-in integration cases skipped.
+TypeScript, lint, contracts and both builds passed. Pavi/Mohan browser contexts
+and real local HTTP calls verified editing, closing payments, race behavior,
+departed debtors/creditors and receiver-only confirmation. See
+[lesson 09](09-edit-delete.md) for the precise acceptance scope. Physical-phone
+acceptance remains unverified. Migrations `006` and `007` ran in isolated schemas.
 
 [Previous](03-balance-engine.md) · [Contents](README.md) · [Next](05-group-currency-integration.md)

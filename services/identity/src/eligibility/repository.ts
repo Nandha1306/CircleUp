@@ -1,14 +1,25 @@
 import type { Pool } from 'pg';
 
-/** The one lookup the age check needs. */
+/** Private account fields available to the age and region RPCs. */
 export interface EligibilityAccounts {
   findBirthDate(accountId: string): Promise<string | undefined>;
+  findRegion?(accountId: string): Promise<string | undefined>;
 }
 
 /** Read private account data with a database-side limit shorter than the Groups RPC deadline. */
 export class PostgresEligibilityAccounts implements EligibilityAccounts {
   /** Share Identity's pool; a lookup reserves and releases its own connection. */
   constructor(private readonly pool: Pool) {}
+
+  /** The region chosen at registration. */
+  async findRegion(accountId: string): Promise<string | undefined> {
+    const found = await this.pool.query<{ region: string }>(
+      'SELECT region FROM identity.accounts WHERE id=$1',
+      [accountId],
+    );
+
+    return found.rows[0]?.region;
+  }
 
   /** Read DATE as text so a machine timezone cannot shift the birthday. */
   async findBirthDate(accountId: string): Promise<string | undefined> {

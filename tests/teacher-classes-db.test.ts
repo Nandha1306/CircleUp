@@ -41,12 +41,14 @@ it.skipIf(!process.env.GROUPS_TEST_URL)(
       classRoutes(otherTeacherApp, {
         actor: () => ({ id: teacherTwoId, email: 'teacher2@example.org' }),
         teacher: async () => true,
+        region: async () => 'IN',
         names: async ids => ids.map(id => ({ id, displayName: 'Teacher 2 lookup' })),
       });
 
       classRoutes(failingNamesApp, {
         actor: () => ({ id: teacherOneId, email: 'user1@example.test' }),
         teacher: async () => true,
+        region: async () => 'IN',
         names: async () => {
           throw new Error('Identity offline');
         },

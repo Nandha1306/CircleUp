@@ -1,11 +1,18 @@
 import { describe, expect, it } from 'vitest';
-import { invitationFromUrl } from '../apps/mobile/features/links/invite-links';
+import { circleJoinToken, invitationFromUrl } from '../apps/mobile/features/links/invite-links';
 
 describe('phone invitation URL boundary', () => {
-  const token = 'synthetic_invitation_token_123456789';
+  const token = 'a'.repeat(64);
   it('extracts only the custom-scheme join fragment', () => {
     expect(invitationFromUrl('circleup://join#' + token)).toBe(token);
+    expect(invitationFromUrl('circleup://join#g_' + token)).toBe('g_' + token);
     expect(invitationFromUrl('circleup://join/#' + token)).toBe(token);
+  });
+  it('recognizes a circle link and removes only its routing prefix', () => {
+    expect(circleJoinToken('g_' + token)).toBe(token);
+    expect(circleJoinToken(token)).toBeUndefined();
+    expect(circleJoinToken('g_short')).toBeUndefined();
+    expect(circleJoinToken('g_' + 'A'.repeat(64))).toBeUndefined();
   });
   it.each([
     'https://example.test/join#', 'circleup://other#', 'circleup://join/path#',

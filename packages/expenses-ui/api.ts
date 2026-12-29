@@ -7,6 +7,7 @@ import {
   type ExpenseApi,
   type ExpensePage,
   type ExpenseInput,
+  type ReceivedSettlementInput,
   type Settlement,
   type SettlementPage,
 } from './model';
@@ -89,6 +90,7 @@ export function createExpenseApi({
         } catch { /* Keep only status when error body is not JSON. */ }
         throw new ExpenseRequestError(response.status, code);
       }
+      if (response.status === 204) return undefined as T;
       const result = await response.json() as T;
 
       if (controller.signal.aborted) throw new ExpenseRequestError(503);
@@ -138,6 +140,18 @@ export function createExpenseApi({
     /** Confirm, as the recipient, that a payment arrived. */
     confirm: (id, key, signal) =>
       request<Settlement>('/settlements/' + encodeURIComponent(id) + '/confirm', signal, undefined, key),
+
+    /** Record a payment already received from a departed debtor. */
+    received: (input: ReceivedSettlementInput, key, signal) =>
+      request<Settlement>('/settlements/received', signal, input, key),
+
+    /** Withdraw one of this member's pending payments. */
+    cancel: (id, key, signal) =>
+      request<void>('/settlements/' + encodeURIComponent(id) + '/cancel', signal, undefined, key),
+
+    /** Refuse one pending payment addressed to this member. */
+    reject: (id, key, signal) =>
+      request<void>('/settlements/' + encodeURIComponent(id) + '/reject', signal, undefined, key),
 
     /** Save a new expense. */
     create: (input, key, signal) => request<Expense>('/expenses', signal, input, key, 'POST'),

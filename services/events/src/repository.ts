@@ -161,6 +161,30 @@ async function queueNotice(
   );
 }
 
+/** Tell open screens to reload. Separate from notices: no message is sent and nothing is rate limited. */
+async function queueScreenChange(
+  client: PoolClient,
+  groupId: string,
+  eventId: string,
+  action: 'created' | 'updated' | 'cancelled' | 'rsvp',
+) {
+  const id = randomUUID();
+
+  await client.query('INSERT INTO event_event_outbox(id,payload) VALUES($1,$2)', [
+    id,
+    {
+      id,
+      type: 'event.changed',
+      version: 1,
+      source: 'events',
+      occurredAt: new Date().toISOString(),
+      subject: eventId,
+      requestId: randomUUID(),
+      data: { groupId: groupId.toLowerCase(), eventId, action },
+    },
+  ]);
+}
+
 /** Whether this event already queued an edit notice in the last minute. */
 async function recentlyNotified(client: PoolClient, groupId: string, eventId: string) {
   // The same lock as announcements, so notices for one circle are counted one at a time.
@@ -293,6 +317,7 @@ export class EventRepository {
         [groupId, inserted.rows[0].id],
       );
 
+      await queueScreenChange(client, groupId, inserted.rows[0].id, 'created');
       await client.query('COMMIT');
 
       return encodeEvent(result.rows[0]);
@@ -501,7 +526,12 @@ export class EventRepository {
 
       // A retry skips the checks in apply: its change is already saved, so confirm it.
       if (!prior.rowCount) {
-        const notice = await apply(client, await read());
+        const before = await read();
+        const notice = await apply(client, before);
+
+        if ((await read()).version !== before.version) {
+          await queueScreenChange(client, groupId, eventId, 'action' in request && request.action === 'cancel' ? 'cancelled' : 'updated');
+        }
 
         await client.query(
           `INSERT INTO event_change_idempotency(caller_id,idempotency_key,request_hash,event_id)
@@ -546,11 +576,15 @@ export class EventRepository {
       if (!event.rowCount) throw new Error('not_found');
       if (event.rows[0].cancelled_at) throw new Error('event_cancelled');
 
-      await client.query(
+      const saved = await client.query(
         `INSERT INTO event_rsvps (event_id,user_id,choice) VALUES ($1,$2,$3)
-         ON CONFLICT (event_id,user_id) DO UPDATE SET choice=EXCLUDED.choice,updated_at=now()`,
+         ON CONFLICT (event_id,user_id) DO UPDATE SET choice=EXCLUDED.choice,updated_at=now()
+         WHERE event_rsvps.choice<>EXCLUDED.choice`,
         [eventId, userId, choice],
       );
+
+      // Repeating the same answer changes nothing on anyone's screen.
+      if (saved.rowCount) await queueScreenChange(client, groupId, eventId, 'rsvp');
 
       const result = await client.query<EventRow>(
         `${selection} WHERE e.group_id=$1 AND e.id=$2 GROUP BY e.id`,

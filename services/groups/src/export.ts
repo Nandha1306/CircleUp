@@ -59,7 +59,14 @@ export async function memberExport(db: Pool, userId: string): Promise<GroupsExpo
       a.created_at AS "createdAt",
       a.expires_at AS "expiresAt",
       a.decided_at AS "decidedAt"
-    FROM group_join_approvals a
+    FROM (
+      SELECT id, group_id, user_id, status, created_at, expires_at, decided_at
+      FROM group_join_approvals
+      UNION ALL
+      -- Requests made through a circle's shared link.
+      SELECT r.id, r.group_id, r.user_id, r.status, r.created_at, l.expires_at, r.decided_at
+      FROM group_join_requests r JOIN group_join_links l ON l.id = r.link_id
+    ) a
     JOIN groups g ON g.id = a.group_id
     WHERE a.user_id = $1
     ORDER BY a.created_at DESC, a.id DESC`,

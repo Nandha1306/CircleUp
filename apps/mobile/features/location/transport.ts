@@ -191,10 +191,14 @@ export function createShareTransport(
       });
 
       if (!response.ok) {
-        throw new Error(
-          response.status === 401
-            ? 'Session expired. Sign in again.'
-            : 'Location sharing is unavailable. Collection stopped.',
+        // The status lets sharing tell a refusal (stop) from an outage (carry on).
+        throw Object.assign(
+          new Error(
+            response.status === 401
+              ? 'Session expired. Sign in again.'
+              : 'Location sharing is unavailable. Collection stopped.',
+          ),
+          { status: response.status },
         );
       }
 
@@ -265,7 +269,9 @@ export function createShareTransport(
 
     /** Send the latest position. */
     async point(share, point, signal) {
-      if (share.gateway !== endpoint) throw new Error('Location gateway changed. Stop sharing.');
+      if (share.gateway !== endpoint) {
+        throw Object.assign(new Error('Location gateway changed. Stop sharing.'), { status: 409 });
+      }
 
       await request(
         path(share.group, share.id) + '/point',

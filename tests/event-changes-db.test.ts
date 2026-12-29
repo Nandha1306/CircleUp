@@ -114,6 +114,27 @@ describe.skipIf(!url)('editing and cancelling events on PostgreSQL', () => {
      WHERE payload->'data'->>'eventId'=$1 ORDER BY created_at`, [eventId],
   )).rows.map(row => row.type);
 
+  /** What open screens were told about this event. */
+  const screenChanges = async () => (await db.query<{ action: string }>(
+    `SELECT payload->'data'->>'action' AS action FROM event_event_outbox
+     WHERE payload->>'type'='event.changed' AND payload->'data'->>'eventId'=$1 ORDER BY created_at`, [eventId],
+  )).rows.map(row => row.action);
+
+  it('tells open screens about each real change, and nothing about repeats', async () => {
+    const answer = () => call(member, 'PUT', `/${eventId}/rsvp`, { choice: 'yes' });
+
+    await answer();
+    await answer();
+    await edit(organizer, { reminderMinutes: [15, 60] });
+    await edit(organizer, { title: 'Lunch' });
+    await edit(organizer, { title: 'Brunch' }, 2);
+    await cancel(organizer);
+    await cancel(owner);
+
+    // Both quick edits are sent, although only one notice per minute goes to members.
+    expect(await screenChanges()).toEqual(['created', 'rsvp', 'updated', 'updated', 'cancelled']);
+  });
+
   /** Reminder rows as [minutes before, due time, already sent]. */
   const reminders = async () => (await db.query<{ minutes: number; due: Date; sent: boolean }>(
     `SELECT reminder_minutes AS minutes,due_at AS due,transferred_at IS NOT NULL AS sent

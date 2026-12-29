@@ -4,6 +4,7 @@ import {
   type Expense,
   type ExpenseApi,
   type ExpenseInput,
+  type ReceivedSettlementInput,
   type SettlementInput,
 } from './model';
 
@@ -165,6 +166,67 @@ export class ExpenseController {
     }
   }
 
+  /**
+   * Reload because somebody else changed something. Unlike refresh(), it keeps the message on
+   * screen, keeps older pages already loaded, and keeps the data (and typed forms) if it fails.
+   */
+  async sync() {
+    const signal = this.lifetime.signal;
+    if (signal.aborted) return;
+    // With nothing on screen there is nothing to protect.
+    if (!this.state.balances) return this.refresh();
+    const version = ++this.readVersion;
+
+    try {
+      const [balances, items, settlements] = await Promise.all([
+        this.api.balances(signal),
+        this.reread(this.state.items, cursor => this.api.list(cursor, signal)),
+        this.reread(this.state.settlements, cursor => this.api.settlements(cursor, signal)),
+      ]);
+
+      if (signal.aborted || version !== this.readVersion) return;
+      if (!/^[A-Z]{3}$/.test(balances.currency)) throw new Error('Invalid currency');
+
+      this.update({
+        balances,
+        items: items.items,
+        nextCursor: items.nextCursor,
+        settlements: settlements.items,
+        settlementCursor: settlements.nextCursor,
+        loading: false,
+        loadingMore: false,
+        loadingSettlements: false,
+      });
+    } catch (error) {
+      if (signal.aborted || version !== this.readVersion || this.accessDenied(error)) return;
+      this.update({ loading: false, loadingMore: false, loadingSettlements: false });
+    }
+  }
+
+  /** Read pages from the top until every row already on screen is included again. */
+  private async reread<T extends { id: string }>(
+    shown: T[],
+    read: (cursor?: string) => Promise<{ items: T[]; nextCursor?: string }>,
+  ) {
+    let page = await read(undefined);
+    const items = [...page.items];
+    const missing = new Set(shown.map(item => item.id));
+
+    for (const item of items) missing.delete(item.id);
+
+    // shortcut: at most ten more pages (250 rows); page by time range if a circle outgrows that.
+    for (let extra = 0; missing.size && page.nextCursor && extra < 10; extra++) {
+      page = await read(page.nextCursor);
+
+      for (const item of page.items) {
+        items.push(item);
+        missing.delete(item.id);
+      }
+    }
+
+    return { items, nextCursor: page.nextCursor };
+  }
+
   /** Load the next page of expenses. */
   async more() {
     const { nextCursor, loading, loadingMore } = this.state;
@@ -275,9 +337,26 @@ export class ExpenseController {
     return this.write('settlement', input, (key, signal) => this.api.settle(input, key, signal));
   }
 
+  /** Record money received from a departed debtor. */
+  receive(input: ReceivedSettlementInput) {
+    return this.write('settlement-received', input, (key, signal) =>
+      this.api.received(input, key, signal));
+  }
+
+  /** Cancel one pending payment sent by this member. */
+  cancel(id: string) {
+    return this.write('cancel', { id }, (key, signal) => this.api.cancel(id, key, signal));
+  }
+
+  /** Reject one pending payment addressed to this member. */
+  reject(id: string) {
+    return this.write('reject', { id }, (key, signal) => this.api.reject(id, key, signal));
+  }
+
   /** Do one write at a time, reusing its key on retry so it is never applied twice. */
   private async write(
-    kind: 'expense' | 'edit' | 'delete' | 'settlement' | 'confirmation',
+    kind: 'expense' | 'edit' | 'delete' | 'settlement' | 'settlement-received' |
+      'confirmation' | 'cancel' | 'reject',
     input: object,
     send: (key: string, signal: AbortSignal) => Promise<unknown>,
   ): Promise<boolean> {
@@ -306,7 +385,13 @@ export class ExpenseController {
               ? 'Expense deleted and kept in history.'
               : kind === 'confirmation'
                 ? 'Payment confirmed.'
-                : 'Payment recorded. The recipient must confirm it before balances change.';
+                : kind === 'cancel'
+                  ? 'Payment cancelled.'
+                  : kind === 'reject'
+                    ? 'Payment rejected.'
+                    : kind === 'settlement-received'
+                      ? 'Payment received and recorded.'
+                      : 'Payment recorded. The recipient must confirm it before balances change.';
 
       this.update({
         notice: this.state.balances
@@ -334,7 +419,9 @@ export class ExpenseController {
                 ? 'This expense has already been deleted.'
                 : error.code === 'EXPENSE_ACCESS_DENIED'
                   ? 'Only the expense creator or circle owner can change this expense.'
-                  : 'Request rejected. Refresh and try again.';
+                  : error.code === 'PAST_MEMBER_SHARE'
+                    ? 'A past member’s share cannot increase, and they cannot be the payer.'
+                    : 'Request rejected. Refresh and try again.';
 
           if (error.code === 'EXPENSE_LOCKED' || error.code === 'EXPENSE_DELETED') {
             await this.refresh();

@@ -1,6 +1,7 @@
 import type { EventProps } from '../events-ui/screen';
 import { Roster } from './RosterForm';
 import { JoinApprovals } from './JoinApprovals';
+import { CircleOwner } from './CircleLink';
 import { MyInvites, type MyInvite } from './MyInvites';
 import { Location } from '../location-ui/Location';
 import type { MapProps } from '../location-ui/model';
@@ -23,6 +24,7 @@ type Group = {
   status: string;
   memberCount: number;
   ownerId: string;
+  school?: boolean;
 };
 
 type Member = NamedMember;
@@ -76,6 +78,7 @@ type Controls = {
     members: Member[];
     session: MemberSessionAccess;
     origin: string;
+    version?: number;
     Button: Controls['Button'];
     Field: Controls['Field'];
     Line: Controls['Line'];
@@ -237,7 +240,7 @@ function Panel({
       headers: {
         Authorization: 'Bearer ' + (session ? await session.access(signal) : 'local-' + account),
         ...(body ? { 'Content-Type': 'application/json' } : {}),
-        ...(invite ? { 'Invite-Token': invite.split('#').pop()!.trim() } : {}),
+        ...(invite ? { 'Invite-Token': invite.split('#').pop()!.trim().replace(/^g_/, '') } : {}),
         ...(method === 'GET' ? {} : { 'Idempotency-Key': account + '-' + Date.now() + '-groups' }),
       },
       body: body ? JSON.stringify(body) : undefined,
@@ -248,7 +251,9 @@ function Panel({
         new Error(
           (
             {
-              403: invite
+              403: invite?.includes('g_')
+                ? 'This link cannot add you. Age rules apply, and a removed member needs a personal invitation.'
+                : invite
                 ? session
                   ? 'Sign in with the invited email address. Joining also requires age eligibility.'
                   : 'Check the invited email or phone and switch to the matching demo user. Joining also requires age eligibility.'
@@ -427,6 +432,23 @@ function Panel({
     <Button disabled={busy} label={label} press={() => void run(fn)} />
   );
 
+  // A circle link carries a "g_" mark; a personal invitation does not.
+  const circleLink = token.split('#').pop()!.trim().startsWith('g_');
+
+  /** Join through the shared circle link, or ask the owner. */
+  const join = async () => {
+    const answer = await api('/join-link/join', 'POST', undefined, token);
+    setToken('');
+    await refresh(answer.status === 'joined' ? answer.groupId : undefined);
+    say(
+      answer.status === 'joined'
+        ? 'Joined group'
+        : answer.status === 'waiting_for_parent'
+          ? 'Your parent must approve this circle before you join.'
+          : 'The circle owner must approve before you join.',
+    );
+  };
+
   /** Accept or decline the invitation whose token is entered. */
   const respond = (decision: string) => async () => {
     const answer = await api('/invites/response', 'POST', { decision }, token);
@@ -550,6 +572,7 @@ function Panel({
               groupId={id}
               members={members}
               session={session}
+              version={updates}
               {...{ origin, Button, Field, Line }}
             />
           )}
@@ -607,6 +630,16 @@ function Panel({
               {...{ Button, Field, Line, session, members }}
               origin={reportOrigin}
               circle={active}
+            />
+          )}
+          {owner && session && (
+            <CircleOwner
+              key={'owner/' + id}
+              {...{ api, Button, Field, Line, webOrigin }}
+              groupId={id}
+              school={active.school}
+              version={refreshes + updates}
+              changed={next => refresh(next)}
             />
           )}
           {owner ? (
@@ -697,7 +730,16 @@ function Panel({
         </>
       )}
       <Field label="Invitation link or token" value={token} change={setToken} />
-      {token && (
+      {token && circleLink && (
+        <>
+          {action('Preview circle link', async () => {
+            const found = await api('/join-link/preview', 'POST', undefined, token);
+            say(found.groupName + (found.needsApproval ? ' · the owner approves new people' : ''));
+          })}
+          {action('Join circle', join)}
+        </>
+      )}
+      {token && !circleLink && (
         <>
           {action('Preview invitation', async () =>
             say('Invitation to ' + (await api('/invites/preview', 'GET', undefined, token)).groupName),

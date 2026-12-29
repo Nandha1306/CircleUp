@@ -1,6 +1,7 @@
 import { describe, expect, it, vi } from 'vitest';
 import { createExpenseApi } from '../packages/expenses-ui/api';
 import { ExpenseController } from '../packages/expenses-ui/controller';
+import { draftFromExpense, expenseMemberName } from '../packages/expenses-ui/Expenses';
 import { basisPoints, currencyMinor, expenseInput, formatCurrency, formatInputAmount } from '../packages/expenses-ui/form';
 import { ExpenseRequestError, type ExpenseApi, type ExpenseInput, type ExpensePage } from '../packages/expenses-ui/model';
 import type { MemberSessionAccess } from '../packages/member-ui/session';
@@ -26,6 +27,9 @@ function setup() {
     remove: vi.fn(async () => ({ ...expense, deletedAt: '2026-01-02T00:00:00Z' })),
     settle: vi.fn(async () => settlement),
     confirm: vi.fn(async () => ({ ...settlement, status: 'confirmed' as const })),
+    received: vi.fn(async () => ({ ...settlement, status: 'confirmed' as const })),
+    cancel: vi.fn(async () => undefined),
+    reject: vi.fn(async () => undefined),
   } satisfies ExpenseApi;
   let key = 0;
   return { api, controller: new ExpenseController(api, () => 'key-' + ++key) };
@@ -38,6 +42,41 @@ function deferred<T>() {
 }
 
 describe('expense amounts and splits', () => {
+  it('reopens the saved split type and keeps old expenses fixed', () => {
+    const saved = {
+      ...expense,
+      totalMinor: '1000',
+      shares: [{ userId: 'a', amountMinor: '250' }, { userId: 'b', amountMinor: '750' }],
+    };
+
+    expect(draftFromExpense({
+      ...saved,
+      split: { mode: 'equal', userIds: ['a', 'b'] },
+    }, members, 'GBP')).toMatchObject({
+      mode: 'equal',
+      participants: { a: { selected: true }, b: { selected: true } },
+    });
+    expect(draftFromExpense({
+      ...saved,
+      split: { mode: 'fixed', shares: saved.shares },
+    }, members, 'GBP')).toMatchObject({
+      mode: 'fixed',
+      participants: { a: { selected: true, value: '2.50' }, b: { selected: true, value: '7.50' } },
+    });
+    expect(draftFromExpense({
+      ...saved,
+      split: { mode: 'percent', shares: [
+        { userId: 'a', basisPoints: 2500 }, { userId: 'b', basisPoints: 7500 },
+      ] },
+    }, members, 'GBP')).toMatchObject({
+      mode: 'percent',
+      participants: { a: { selected: true, value: '25' }, b: { selected: true, value: '75' } },
+    });
+    expect(draftFromExpense(saved, members, 'GBP').mode).toBe('fixed');
+    expect(expenseMemberName([...members, { userId: 'past-id', role: 'past' }], 'a', 'past-id'))
+      .toBe('Past member (past)');
+  });
+
   it('converts currency amounts exactly at the currency precision', () => {
     expect(currencyMinor('10.01', 'GBP')).toBe('1001');
     expect(currencyMinor('12', 'JPY')).toBe('12');
@@ -150,6 +189,30 @@ describe('expense transport', () => {
     session.identity = undefined;
     response.resolve(new Response('{}', { status: 200 }));
     await expect(request).rejects.toMatchObject({ status: 401 });
+  });
+
+  it('sends departed-payment and close actions to their dedicated routes', async () => {
+    const identity = { userId: 'a', sessionId: 'session', email: '', expiresAt: 0 };
+    const session: MemberSessionAccess = { identity, access: async () => 'token' };
+    const send = vi.fn(async () => new Response(JSON.stringify(settlement), { status: 201 }));
+    const api = createExpenseApi({ origin: 'http://test/', groupId: 'g', session, fetch: send });
+    const signal = new AbortController().signal;
+    const input = { fromUserId: 'b', amountMinor: '100' };
+
+    await api.received(input, 'received-key-000001', signal);
+    expect((send.mock.calls[0] as unknown as [string])[0])
+      .toBe('http://test/v1/groups/g/settlements/received');
+    expect((send.mock.calls[0] as unknown as [string, RequestInit])[1].body)
+      .toBe(JSON.stringify(input));
+
+    send.mockResolvedValue(new Response(null, { status: 204 }));
+    await api.cancel('s', 'cancel-key-00000001', signal);
+    await api.reject('s', 'reject-key-00000001', signal);
+    expect((send.mock.calls[1] as unknown as [string])[0])
+      .toBe('http://test/v1/groups/g/settlements/s/cancel');
+    expect((send.mock.calls[2] as unknown as [string])[0])
+      .toBe('http://test/v1/groups/g/settlements/s/reject');
+    expect((send.mock.calls[1] as unknown as [string, RequestInit])[1].body).toBeUndefined();
   });
 });
 
@@ -351,4 +414,30 @@ describe('payment reminder screen state', () => {
     expect(controller.getState().balances).toBe(balances);
     expect(controller.getState().notice).toContain('rejected');
   });
+});
+
+it('keeps the message, older pages and data when the circle changes underneath', async () => {
+  const { api } = setup();
+  const controller = new ExpenseController(api, () => 'sync-key-000000001');
+  const row = (name: string) => ({ ...expense, id: name });
+
+  api.list.mockImplementation(async (cursor): Promise<ExpensePage> =>
+    cursor ? { items: [row('old')] } : { items: [row('new')], nextCursor: 'page-2' });
+  await controller.start();
+  await controller.more();
+
+  await controller.sync();
+  expect(controller.getState().items.map(item => item.id)).toEqual(['new', 'old']);
+
+  // The saver's own change comes back as a live update and must not erase the confirmation.
+  await controller.create(input);
+  await controller.sync();
+  expect(controller.getState().notice).toBe('Expense saved.');
+  await controller.more();
+
+  // A failed background reload must not empty the screen.
+  api.balances.mockRejectedValueOnce(new Error('offline'));
+  await controller.sync();
+  expect(controller.getState().balances).toBeDefined();
+  expect(controller.getState().items).toHaveLength(2);
 });

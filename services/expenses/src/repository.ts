@@ -13,6 +13,7 @@ export type Expense = {
   totalMinor: string;
   currency: string;
   shares: Share[];
+  split?: ExpenseInput['split'];
   createdAt: string;
   updatedAt: string;
   deletedAt: string | null;
@@ -26,6 +27,7 @@ type ExpenseRow = {
   description: string;
   payer_id: string;
   total_minor: string;
+  split: ExpenseInput['split'] | null;
   currency: string;
   created_at: Date;
   updated_at: Date;
@@ -81,6 +83,7 @@ async function views(db: pg.Pool | pg.PoolClient, rows: ExpenseRow[]): Promise<E
           SELECT 1
             FROM expense_settlements s
            WHERE s.group_id = e.group_id
+             AND s.status IN ('pending', 'confirmed')
              AND s.created_at >= e.created_at
         )`,
     [expenseIds],
@@ -104,6 +107,7 @@ async function views(db: pg.Pool | pg.PoolClient, rows: ExpenseRow[]): Promise<E
     totalMinor: row.total_minor,
     currency: row.currency,
     shares: byExpense.get(row.id) ?? [],
+    ...(row.split ? { split: row.split } : {}),
     createdAt: row.created_at.toISOString(),
     updatedAt: row.updated_at.toISOString(),
     deletedAt: row.deleted_at ? row.deleted_at.toISOString() : null,
@@ -164,8 +168,8 @@ export async function createExpense(
     const {
       rows: [row],
     } = await client.query<ExpenseRow>(
-      `INSERT INTO expenses(id,group_id,actor_id,payer_id,description,total_minor,currency,idempotency_key,fingerprint)
-        VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9) RETURNING *`,
+      `INSERT INTO expenses(id,group_id,actor_id,payer_id,description,total_minor,currency,split,idempotency_key,fingerprint)
+        VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10) RETURNING *`,
       [
         id,
         groupId,
@@ -174,6 +178,7 @@ export async function createExpense(
         input.description,
         input.totalMinor,
         currency,
+        input.split,
         key,
         fingerprint,
       ],
@@ -217,11 +222,34 @@ export async function createExpense(
   }
 }
 
+/** Read current participants so the route can distinguish a departed share during an edit. */
+export async function expenseParticipantIds(
+  pool: pg.Pool,
+  groupId: string,
+  expenseId: string,
+): Promise<string[]> {
+  const {
+    rows: [expense],
+  } = await pool.query<{ payer_id: string }>(
+    'SELECT payer_id FROM expenses WHERE group_id=$1 AND id=$2',
+    [groupId, expenseId],
+  );
+
+  if (!expense) throw new ExpenseError(404, 'EXPENSE_NOT_FOUND');
+
+  const { rows } = await pool.query<{ user_id: string }>(
+    'SELECT user_id FROM expense_shares WHERE expense_id=$1',
+    [expenseId],
+  );
+
+  return [...new Set([expense.payer_id, ...rows.map(row => row.user_id)])];
+}
+
 /** Reject mutation if any pending or confirmed settlement exists at or after the expense. */
 async function assertUnlocked(client: pg.PoolClient, groupId: string, expenseCreatedAt: Date) {
   const { rowCount } = await client.query(
     `SELECT 1 FROM expense_settlements
-      WHERE group_id=$1 AND created_at >= $2
+      WHERE group_id=$1 AND status IN ('pending','confirmed') AND created_at >= $2
       LIMIT 1`,
     [groupId, expenseCreatedAt],
   );
@@ -281,6 +309,8 @@ export async function editExpense(
     shares: Share[];
     currency: string;
     policyContext?: PolicyContext;
+    requestId?: string;
+    departedUserIds?: string[];
   },
 ): Promise<Expense> {
   const { groupId, expenseId, actorId, role, key, input, shares, currency } = args;
@@ -322,6 +352,25 @@ export async function editExpense(
     if (existing.deleted_at) throw new ExpenseError(409, 'EXPENSE_DELETED');
     await assertUnlocked(client, groupId, existing.created_at);
 
+    if (args.departedUserIds?.length) {
+      const { rows: oldShares } = await client.query<{ user_id: string; amount_minor: string }>(
+        'SELECT user_id,amount_minor FROM expense_shares WHERE expense_id=$1',
+        [expenseId],
+      );
+      const previous = new Map(oldShares.map(share => [share.user_id, BigInt(share.amount_minor)]));
+      const next = new Map(shares.map(share => [share.userId, BigInt(share.amountMinor)]));
+
+      for (const userId of args.departedUserIds) {
+        if (
+          (userId !== existing.payer_id && !previous.has(userId)) ||
+          (input.payerId === userId && existing.payer_id !== userId) ||
+          (next.get(userId) ?? 0n) > (previous.get(userId) ?? 0n)
+        ) {
+          throw new ExpenseError(409, 'PAST_MEMBER_SHARE');
+        }
+      }
+    }
+
     const {
       rows: [updated],
     } = await client.query<ExpenseRow>(
@@ -329,10 +378,11 @@ export async function editExpense(
           SET payer_id=$2,
               description=$3,
               total_minor=$4,
+              split=$5,
               updated_at=clock_timestamp()
         WHERE id=$1
         RETURNING *`,
-      [expenseId, input.payerId, input.description, input.totalMinor],
+      [expenseId, input.payerId, input.description, input.totalMinor, input.split],
     );
 
     await client.query('DELETE FROM expense_shares WHERE expense_id=$1', [expenseId]);
@@ -352,6 +402,7 @@ export async function editExpense(
       [groupId, actorId, key, expenseId, fingerprint, result],
     );
 
+    await queueExpenseEvent(client, 'expense.updated', groupId, { expenseId, actorId }, args.requestId);
     await client.query('COMMIT');
 
     return result;
@@ -361,6 +412,31 @@ export async function editExpense(
   } finally {
     client.release();
   }
+}
+
+/** Queue an ids-only event in the same transaction, so open screens reload after commit. */
+export async function queueExpenseEvent(
+  client: pg.PoolClient,
+  type: 'expense.updated' | 'expense.deleted' | 'settlement.created' | 'settlement.cancelled',
+  groupId: string,
+  data: Record<string, string>,
+  requestId: string = randomUUID(),
+) {
+  const id = randomUUID();
+
+  await client.query('INSERT INTO expense_event_outbox(id,payload) VALUES ($1,$2)', [
+    id,
+    {
+      id,
+      type,
+      version: 1,
+      source: 'expenses',
+      occurredAt: new Date().toISOString(),
+      subject: groupId,
+      requestId,
+      data: { groupId, ...data },
+    },
+  ]);
 }
 
 /** Soft-delete an unlocked expense while retaining it in history. */
@@ -374,6 +450,7 @@ export async function deleteExpense(
     key: string;
     currency: string;
     policyContext?: PolicyContext;
+    requestId?: string;
   },
 ): Promise<Expense> {
   const { groupId, expenseId, actorId, role, key, currency } = args;
@@ -435,6 +512,7 @@ export async function deleteExpense(
       [groupId, actorId, key, expenseId, fingerprint, result],
     );
 
+    await queueExpenseEvent(client, 'expense.deleted', groupId, { expenseId, actorId }, args.requestId);
     await client.query('COMMIT');
 
     return result;

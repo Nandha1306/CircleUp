@@ -16,18 +16,20 @@ import type { Membership } from './membership.js';
 // How many calls are checked at the same time.
 const PARALLEL_CALLS = 4;
 
-/** A call with flags saying whether it has timed out. */
-type LiveCall = CallRow & { expired: boolean; unanswered: boolean };
+/** A call with flags saying why it may have to end. */
+type LiveCall = CallRow & { expired: boolean; unanswered: boolean; disabled: boolean };
 
 /** Apply every time, membership and presence rule to one live call. */
 async function sweepCall(pool: Pool, liveKit: LiveKit, membership: Membership, call: LiveCall) {
   const requestId = randomUUID();
 
-  const reason: EndReason | undefined = call.expired
-    ? 'expired'
-    : call.unanswered
-      ? 'unanswered'
-      : undefined;
+  const reason: EndReason | undefined = call.disabled
+    ? 'disabled'
+    : call.expired
+      ? 'expired'
+      : call.unanswered
+        ? 'unanswered'
+        : undefined;
 
   if (reason) {
     const ended = await onLiveCall(pool, call.id, (db, row) =>
@@ -117,6 +119,8 @@ export async function sweep(pool: Pool, liveKit: LiveKit, membership: Membership
     const calls = (
       await pool.query<LiveCall>(
         `SELECT *, expires_at<=now() AS expired,
+       NOT COALESCE((SELECT (settings->>'enabled')::boolean
+         FROM call_effective_policy(calls.region, calls.organization_id::text)), true) AS disabled,
        status='ringing' AND created_at<=now()-make_interval(secs=>$1) AS unanswered
        FROM calls WHERE status<>'ended' ORDER BY created_at`,
         [RING_SECONDS],

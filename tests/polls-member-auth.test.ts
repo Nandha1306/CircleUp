@@ -48,7 +48,7 @@ describe('Poll routes with verified member sessions', () => {
     for (const [target, source] of [['ca.pem', 'ca.pem'], ['key.pem', 'events-key.pem'], ['cert.pem', 'events.pem']]) {
       writeFileSync(join(directory, target), certificates.read(source));
     }
-    identity = await startEligibility(new EligibilityService({ findBirthDate: async () => '2000-01-01' }), {
+    identity = await startEligibility(new EligibilityService({ findBirthDate: async () => '2000-01-01', findRegion: async () => 'IN' }), {
       host: '127.0.0.1', port: 0, allowedClientFingerprint: certificates.eventsFingerprint,
       credentials: grpc.ServerCredentials.createSsl(certificates.read('ca.pem'), [{
         private_key: certificates.read('server-key.pem'), cert_chain: certificates.read('server.pem'),

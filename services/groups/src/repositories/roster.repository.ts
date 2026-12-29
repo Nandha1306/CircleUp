@@ -14,6 +14,7 @@ export async function createRosterGroup(
   name: string,
   roster: string,
   owner: { id: string; email: string },
+  region: string,
   school = false,
 ) {
   let emails: string[];
@@ -38,9 +39,9 @@ export async function createRosterGroup(
     const {
       rows: [group],
     } = await client.query(
-      `INSERT INTO groups(name,currency,region,is_school) VALUES($1,'INR','IN',$2)
+      `INSERT INTO groups(name,currency,region,is_school) VALUES($1,'INR',$2,$3)
        RETURNING id,name,currency,region,organization_id`,
-      [name.trim(), school],
+      [name.trim(), region, school],
     );
 
     const {

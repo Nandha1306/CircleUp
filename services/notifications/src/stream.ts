@@ -2,6 +2,7 @@ import { Redis } from 'ioredis';
 import { readFileSync } from 'node:fs';
 import { Ajv2020 as Ajv } from 'ajv/dist/2020.js';
 import formats from 'ajv-formats';
+import { valkeyTlsOptions } from '../../../packages/events/valkey-tls.js';
 import { runDeliveryRuntime, type Entry } from './consumer.js';
 
 const defaultGroup = 'notifications-delivery-v1';
@@ -42,20 +43,18 @@ export async function* entries(
 
   if (!fixture && address.protocol !== 'rediss:') throw Error('TLS required');
 
+  const tls = valkeyTlsOptions(address.protocol, address.hostname, {
+    caFile: process.env.EVENTS_CA_FILE,
+    certFile: process.env.EVENTS_VALKEY_CERT_FILE,
+    keyFile: process.env.EVENTS_VALKEY_KEY_FILE,
+  });
+
   const db = new Redis(url, {
     lazyConnect: true,
     maxRetriesPerRequest: 0,
     retryStrategy: () => null,
     commandTimeout: 3000,
-    ...(!fixture && {
-      tls: {
-        servername: address.hostname,
-        rejectUnauthorized: true,
-        ...(process.env.EVENTS_CA_FILE && {
-          ca: readFileSync(process.env.EVENTS_CA_FILE)
-        })
-      }
-    }),
+    ...(tls ? { tls } : {}),
   });
 
   db.on('error', () => {}); // Do not expose credentials in transport errors.

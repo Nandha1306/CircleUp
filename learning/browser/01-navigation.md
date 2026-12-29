@@ -71,3 +71,28 @@ Known limitation: when running locally, `location.origin` is typically
 `http://localhost:5173`. A link like `http://localhost:5173/join#<token>` opens
 only on the same computer where that dev server is running, not on another
 person's phone or computer.
+
+## Keeping a call or a location share running across pages
+
+The menu removes some pages (Groups, Location, Albums) when you leave them. That is
+safe for a list, but it also hung up calls and stopped location sharing.
+
+A busy page now says so, using
+[hold.ts](../../packages/member-ui/hold.ts):
+
+```ts
+useWorkspaceHold(joined, 'You are in a call.');
+```
+
+`useWorkspaceHold` is a hook (a function React runs while drawing a component). While
+the first value is `true` it registers a "hold" with
+[Workspace.tsx](../../packages/browser/Workspace.tsx), and React runs the returned
+cleanup when it turns `false`. The workspace keeps a held page mounted but `hidden`,
+and shows the reason with a "Go to it" button. Mobile has no menu provider, so the
+hook does nothing there.
+
+"My circles" and "Live location" are the same screen. `sameAs={{ Location: 'Groups' }}`
+tells the workspace to keep one copy for both. Two copies would let a member join two
+calls, or let the hidden copy answer a ringing call.
+
+Limit: closing the circle, hiding the tab (location) or reloading still ends them.

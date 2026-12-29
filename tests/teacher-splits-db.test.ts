@@ -79,7 +79,7 @@ describe.skipIf(!database)('teacher splits through Groups mTLS and PostgreSQL', 
     vi.stubEnv('GROUPS_MEMBERSHIP_CHECK_CLIENT_FINGERPRINTS', cert.groupsFingerprint);
     vi.stubEnv('GROUPS_SCHOOL_EXPENSE_CLIENT_FINGERPRINTS', cert.groupsFingerprint);
     vi.stubEnv('EXPENSES_GROUPS_TLS_DIR', clientDir);
-    identity = await startEligibility(new EligibilityService({ findBirthDate: async () => '2000-01-01' }), {
+    identity = await startEligibility(new EligibilityService({ findBirthDate: async () => '2000-01-01', findRegion: async () => 'IN' }), {
       host: '127.0.0.1', port: 0, allowedClientFingerprint: cert.groupsFingerprint,
       credentials: grpc.ServerCredentials.createSsl(cert.read('ca.pem'), [{
         private_key: cert.read('server-key.pem'), cert_chain: cert.read('server.pem'),

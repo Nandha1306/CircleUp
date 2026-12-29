@@ -144,6 +144,25 @@ export class SessionQueries implements SessionWriter {
     ]);
   }
 
+  /** Whether any other token of this login was used at or after the given time. */
+  async rotatedSince(sessionId: string, since: Date, except: string): Promise<boolean> {
+    const found = await this.client.query(
+      `SELECT 1 FROM identity.refresh_credentials
+       WHERE session_id=$1 AND used_at>=$2 AND digest<>$3 LIMIT 1`,
+      [sessionId, since, except],
+    );
+
+    return found.rows.length > 0;
+  }
+
+  /** Mark every unused token of this login as long used, so presenting one is treated as reuse. */
+  async voidUnused(sessionId: string, usedAt: Date): Promise<void> {
+    await this.client.query(
+      'UPDATE identity.refresh_credentials SET used_at=$2 WHERE session_id=$1 AND used_at IS NULL',
+      [sessionId, usedAt],
+    );
+  }
+
   /** Persist revocation for this login only; unrelated device sessions remain active. */
   async revoke(sessionId: string, now: Date, requestId: string = randomUUID()): Promise<void> {
     // Only the first transition queues an event, including when revocations race.

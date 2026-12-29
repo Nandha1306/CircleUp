@@ -1,6 +1,6 @@
 # 1. Replay release integration
 
-[Index](README.md) · Previous: none · Next: none
+[Index](README.md) · Previous: none · Next: [Live updates](02-live-updates.md)
 
 Before: the replay branch replaced both application entry points with its member host. After: release keeps its current login, Inbox and Albums, while explicit member mode opens the realtime Groups/Location host. Both hosts remain separate session lifetimes; a combined navigation/session adapter is future work once the owning auth and Groups interfaces agree. No shared-session integration between these hosts is claimed.
 

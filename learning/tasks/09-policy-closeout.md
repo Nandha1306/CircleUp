@@ -1,6 +1,6 @@
 # 09 · Cross-domain policy and gateway closeout
 
-[Task index](README.md) · [Previous: Delivery decisions](08-delivery-decisions.md)
+[Task index](README.md) · [Previous: Delivery decisions](08-delivery-decisions.md) · [Next: Nandha code walkthrough](10-nandha-code-walkthrough.md)
 
 This increment extends PR #40's Identity policy work across the implemented
 Stage A owners. It does not add a central Rules/Admin backend or implement the

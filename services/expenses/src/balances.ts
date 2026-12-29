@@ -13,7 +13,7 @@ export type LedgerSettlement = Readonly<{
   fromUserId: string;
   toUserId: string;
   amountMinor: string;
-  status: 'pending' | 'confirmed';
+  status: 'pending' | 'confirmed' | 'cancelled' | 'rejected';
 }>;
 
 /** Each person's net position plus a short list of payments that would settle up. */
@@ -132,7 +132,10 @@ export function calculateBalances(
     if (from === to) invalid();
     const paid = amount(settlement.amountMinor);
 
-    if (settlement.status !== 'pending' && settlement.status !== 'confirmed') invalid();
+    if (
+      settlement.status !== 'pending' && settlement.status !== 'confirmed' &&
+      settlement.status !== 'cancelled' && settlement.status !== 'rejected'
+    ) invalid();
 
     if (settlement.status === 'confirmed') {
       add(from, paid);

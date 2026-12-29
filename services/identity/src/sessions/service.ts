@@ -13,6 +13,10 @@ import type {
   SessionWriter,
 } from './types.js';
 
+// A rotation whose reply was lost may be asked for again this long after the first time.
+const RETRY_GRACE_MS = 30_000;
+const DAY_MS = 24 * 60 * 60_000;
+
 /** Keep refresh plaintext out of storage; these credentials contain 256 random bits. */
 function digest(token: string): string {
   return createHash('sha256').update(token).digest('hex');
@@ -130,7 +134,13 @@ export class SessionService implements SessionOperations {
       // Destructuring gives local names to the two records returned by the repository.
       const { session, refresh } = found;
 
-      if (refresh.usedAt) {
+      // A recently used token whose replacement nobody used is a lost reply, not theft.
+      const retry =
+        refresh.usedAt !== null &&
+        now.getTime() - refresh.usedAt.getTime() <= RETRY_GRACE_MS &&
+        !(await queries.rotatedSince(session.id, refresh.usedAt, refresh.digest));
+
+      if (refresh.usedAt && !retry) {
         // Reuse invalidates the whole family, including any newer credential already issued.
         await queries.revoke(session.id, now, requestId);
         return undefined;
@@ -148,7 +158,13 @@ export class SessionService implements SessionOperations {
       );
 
       // Both writes commit together. An error restores the old generation to its prior state.
-      await queries.useRefresh(refresh.digest, now);
+      if (retry) {
+        // Cancel the lost replacement. If anyone holds it and uses it, the login is revoked.
+        await queries.voidUnused(session.id, new Date(now.getTime() - DAY_MS));
+      } else {
+        await queries.useRefresh(refresh.digest, now);
+      }
+
       await queries.addRefresh(next.record);
 
       return response;
