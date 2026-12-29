@@ -2883,6 +2883,71 @@
       ],
       "additionalProperties": false,
       "description": "An event or an answer to it changed; only screens use this, it sends no message."
+    },
+    {
+      "type": "object",
+      "properties": {
+        "id": {
+          "type": "string",
+          "format": "uuid"
+        },
+        "type": {
+          "const": "settlement.cancelled"
+        },
+        "version": {
+          "const": 1
+        },
+        "source": {
+          "const": "expenses"
+        },
+        "occurredAt": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "subject": {
+          "type": "string",
+          "format": "uuid"
+        },
+        "requestId": {
+          "type": "string",
+          "minLength": 1
+        },
+        "data": {
+          "type": "object",
+          "properties": {
+            "groupId": {
+              "type": "string",
+              "format": "uuid"
+            },
+            "settlementId": {
+              "type": "string",
+              "format": "uuid"
+            },
+            "actorId": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          "required": [
+            "groupId",
+            "settlementId",
+            "actorId"
+          ],
+          "additionalProperties": false
+        }
+      },
+      "required": [
+        "id",
+        "type",
+        "version",
+        "source",
+        "occurredAt",
+        "subject",
+        "requestId",
+        "data"
+      ],
+      "additionalProperties": false,
+      "description": "A pending settlement was cancelled or rejected; screens reload their payment lists."
     }
   ],
   "examples": [
@@ -3405,6 +3470,20 @@
         "groupId": "00000000-0000-4000-8000-000000000001",
         "eventId": "00000000-0000-4000-8000-000000000001",
         "action": "rsvp"
+      }
+    },
+    {
+      "id": "00000000-0000-4000-8000-000000000036",
+      "type": "settlement.cancelled",
+      "version": 1,
+      "source": "expenses",
+      "occurredAt": "2027-01-15T12:00:00Z",
+      "subject": "00000000-0000-4000-8000-000000000001",
+      "requestId": "demo-123",
+      "data": {
+        "groupId": "00000000-0000-4000-8000-000000000001",
+        "settlementId": "00000000-0000-4000-8000-000000000001",
+        "actorId": "00000000-0000-4000-8000-000000000001"
       }
     }
   ]

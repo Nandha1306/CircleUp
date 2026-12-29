@@ -15102,6 +15102,207 @@
           }
         }
       }
+    },
+    "/groups/{groupId}/settlements/received": {
+      "post": {
+        "operationId": "recordReceivedSettlement",
+        "summary": "Receiver records a confirmed payment from a departed member within their balance",
+        "tags": [
+          "Member support"
+        ],
+        "x-upstream-port": 8108,
+        "parameters": [
+          {
+            "name": "groupId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          {
+            "name": "Idempotency-Key",
+            "in": "header",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "minLength": 16,
+              "maxLength": 512
+            }
+          }
+        ],
+        "responses": {
+          "201": {
+            "description": "Success",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Settlement"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid, unauthorized, conflicting or unavailable request"
+          },
+          "401": {
+            "description": "Invalid, unauthorized, conflicting or unavailable request"
+          },
+          "403": {
+            "description": "Invalid, unauthorized, conflicting or unavailable request"
+          },
+          "404": {
+            "description": "Invalid, unauthorized, conflicting or unavailable request"
+          },
+          "409": {
+            "description": "Invalid, unauthorized, conflicting or unavailable request"
+          },
+          "429": {
+            "description": "Invalid, unauthorized, conflicting or unavailable request"
+          },
+          "503": {
+            "description": "Invalid, unauthorized, conflicting or unavailable request"
+          }
+        },
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "fromUserId": {
+                    "type": "string",
+                    "format": "uuid"
+                  },
+                  "amountMinor": {
+                    "type": "string",
+                    "pattern": "^[1-9][0-9]{0,17}$"
+                  }
+                },
+                "required": [
+                  "fromUserId",
+                  "amountMinor"
+                ],
+                "additionalProperties": false
+              }
+            }
+          }
+        }
+      }
+    },
+    "/groups/{groupId}/settlements/{settlementId}/cancel": {
+      "post": {
+        "operationId": "cancelSettlement",
+        "summary": "Payer cancels a pending payment; same action replay is safe",
+        "tags": [
+          "Member support"
+        ],
+        "x-upstream-port": 8108,
+        "parameters": [
+          {
+            "name": "groupId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          {
+            "name": "settlementId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "Success"
+          },
+          "400": {
+            "description": "Invalid, unauthorized, conflicting or unavailable request"
+          },
+          "401": {
+            "description": "Invalid, unauthorized, conflicting or unavailable request"
+          },
+          "403": {
+            "description": "Invalid, unauthorized, conflicting or unavailable request"
+          },
+          "404": {
+            "description": "Invalid, unauthorized, conflicting or unavailable request"
+          },
+          "409": {
+            "description": "Invalid, unauthorized, conflicting or unavailable request"
+          },
+          "429": {
+            "description": "Invalid, unauthorized, conflicting or unavailable request"
+          },
+          "503": {
+            "description": "Invalid, unauthorized, conflicting or unavailable request"
+          }
+        }
+      }
+    },
+    "/groups/{groupId}/settlements/{settlementId}/reject": {
+      "post": {
+        "operationId": "rejectSettlement",
+        "summary": "Receiver rejects a pending payment; same action replay is safe",
+        "tags": [
+          "Member support"
+        ],
+        "x-upstream-port": 8108,
+        "parameters": [
+          {
+            "name": "groupId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          {
+            "name": "settlementId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "Success"
+          },
+          "400": {
+            "description": "Invalid, unauthorized, conflicting or unavailable request"
+          },
+          "401": {
+            "description": "Invalid, unauthorized, conflicting or unavailable request"
+          },
+          "403": {
+            "description": "Invalid, unauthorized, conflicting or unavailable request"
+          },
+          "404": {
+            "description": "Invalid, unauthorized, conflicting or unavailable request"
+          },
+          "409": {
+            "description": "Invalid, unauthorized, conflicting or unavailable request"
+          },
+          "429": {
+            "description": "Invalid, unauthorized, conflicting or unavailable request"
+          },
+          "503": {
+            "description": "Invalid, unauthorized, conflicting or unavailable request"
+          }
+        }
+      }
     }
   },
   "components": {
@@ -16087,6 +16288,120 @@
           },
           "locked": {
             "type": "boolean"
+          },
+          "split": {
+            "anyOf": [
+              {
+                "oneOf": [
+                  {
+                    "type": "object",
+                    "properties": {
+                      "mode": {
+                        "type": "string",
+                        "enum": [
+                          "equal"
+                        ]
+                      },
+                      "userIds": {
+                        "type": "array",
+                        "items": {
+                          "type": "string",
+                          "format": "uuid"
+                        },
+                        "minItems": 1,
+                        "uniqueItems": true
+                      }
+                    },
+                    "required": [
+                      "mode",
+                      "userIds"
+                    ],
+                    "additionalProperties": false
+                  },
+                  {
+                    "type": "object",
+                    "properties": {
+                      "mode": {
+                        "type": "string",
+                        "enum": [
+                          "fixed"
+                        ]
+                      },
+                      "shares": {
+                        "type": "array",
+                        "items": {
+                          "type": "object",
+                          "properties": {
+                            "userId": {
+                              "type": "string",
+                              "format": "uuid"
+                            },
+                            "amountMinor": {
+                              "type": "string",
+                              "pattern": "^(0|[1-9][0-9]{0,17})$"
+                            }
+                          },
+                          "required": [
+                            "userId",
+                            "amountMinor"
+                          ],
+                          "additionalProperties": false
+                        },
+                        "minItems": 1
+                      }
+                    },
+                    "required": [
+                      "mode",
+                      "shares"
+                    ],
+                    "additionalProperties": false
+                  },
+                  {
+                    "type": "object",
+                    "properties": {
+                      "mode": {
+                        "type": "string",
+                        "enum": [
+                          "percent"
+                        ]
+                      },
+                      "shares": {
+                        "type": "array",
+                        "items": {
+                          "type": "object",
+                          "properties": {
+                            "userId": {
+                              "type": "string",
+                              "format": "uuid"
+                            },
+                            "basisPoints": {
+                              "type": "integer",
+                              "minimum": 0,
+                              "maximum": 10000
+                            }
+                          },
+                          "required": [
+                            "userId",
+                            "basisPoints"
+                          ],
+                          "additionalProperties": false
+                        },
+                        "minItems": 1
+                      }
+                    },
+                    "required": [
+                      "mode",
+                      "shares"
+                    ],
+                    "additionalProperties": false
+                  }
+                ]
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Original split input; null for expenses recorded before this field was added."
           }
         },
         "required": [
@@ -16141,7 +16456,9 @@
             "type": "string",
             "enum": [
               "pending",
-              "confirmed"
+              "confirmed",
+              "cancelled",
+              "rejected"
             ]
           }
         },
