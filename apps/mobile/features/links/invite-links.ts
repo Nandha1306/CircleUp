@@ -1,10 +1,25 @@
-/** Reject unexpected hosts, paths, credentials, queries and oversized tokens. */
-export function invitationFromUrl(raw: string): string | undefined {
+import { invitationHost } from './invite-host.js';
+export { invitationHost } from './invite-host.js';
+
+/** Preserve custom-scheme invitations; HTTPS trusts only the configured exact host/path. */
+export function invitationFromUrl(
+  raw: string,
+  configuredHost = process.env.EXPO_PUBLIC_CIRCLEUP_INVITE_HOST,
+): string | undefined {
   if (raw.length > 2048) return undefined;
   try {
     const url = new URL(raw);
+    if (url.search || url.username || url.password || url.port) return undefined;
+    if (url.protocol === 'https:') {
+      const host = invitationHost(configuredHost);
+      // Inspect the original path too: URL normalization must not admit /other/../join.
+      const match = /^https:\/\/([^/?#]+)(\/[^?#]*)#([^?#]+)$/.exec(raw);
+      if (!host || !match || match[1].toLowerCase() !== host || match[2] !== '/join' ||
+          url.hostname !== host || /[\u0000-\u0020\u007f]/.test(raw)) return undefined;
+      return /^(?:g_)?[a-f0-9]{64}$/.test(match[3]) ? match[3] : undefined;
+    }
     if (url.protocol !== 'circleup:' || url.hostname !== 'join' ||
-      (url.pathname !== '' && url.pathname !== '/') || url.search || url.username || url.password || url.port) {
+      (url.pathname !== '' && url.pathname !== '/')) {
       return undefined;
     }
     const token = url.hash.slice(1);
