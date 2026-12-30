@@ -116,6 +116,21 @@ describe('EligibleMembersGrpc client validation and pagination', () => {
     }
   });
 
+  it('supports call eligibility without forming circles and binds blocking to the caller', async () => {
+    handler = (_req, done) => done(null, { user_ids: [userA], next_page_token: '' });
+    const client = makeClient();
+    try {
+      expect(await client.currentMembers(groupId, userB, false)).toEqual([userA]);
+      expect(calls[0]).toMatchObject({
+        group_id: groupId,
+        caused_by: userB,
+        include_forming: false,
+      });
+    } finally {
+      client.close();
+    }
+  });
+
   it('rejects invalid group IDs without making an RPC call', async () => {
     const client = makeClient();
     try {

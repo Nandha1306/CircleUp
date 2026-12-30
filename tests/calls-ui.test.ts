@@ -4,7 +4,7 @@ import { renderToStaticMarkup } from 'react-dom/server';
 import { createCallApi } from '../packages/calls-ui/api';
 import { Calls, memberName } from '../packages/calls-ui/Calls';
 import { CallController } from '../packages/calls-ui/controller';
-import { Ringer, circlesChanged, type Circle, type RingerOptions } from '../packages/calls-ui/ringer';
+import { Ringer, circlesChanged, refreshRingingCalls, type Circle, type RingerOptions } from '../packages/calls-ui/ringer';
 import { CallError, isRinging, type Call, type CallApi, type CallRoom, type RoomEvents } from '../packages/calls-ui/model';
 
 const live: Call = {
@@ -439,6 +439,21 @@ describe('Ringing', () => {
     expect([...feeds[1].ids]).toEqual(['b']);
     watcher.close();
     expect(feeds[1].closed).toBe(true);
+  });
+
+  it('rereads an existing circle after a push tap and ignores taps after logout', async () => {
+    const { watcher, calls, ringing } = ringer(['a']);
+    watcher.start();
+    await vi.advanceTimersByTimeAsync(0);
+    calls.set('a', ring('missed-live-update'));
+    refreshRingingCalls();
+    await vi.advanceTimersByTimeAsync(0);
+    expect(ringing()).toEqual(['missed-live-update']);
+    watcher.close();
+    calls.clear();
+    refreshRingingCalls();
+    await vi.advanceTimersByTimeAsync(0);
+    expect(ringing()).toEqual(['missed-live-update']);
   });
 
   it('watches a new circle at once when the app reports a change', async () => {

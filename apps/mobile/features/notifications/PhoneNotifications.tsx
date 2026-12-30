@@ -3,6 +3,8 @@ import { Button, Platform, Text, View } from 'react-native';
 import * as Notifications from 'expo-notifications';
 import * as SecureStore from 'expo-secure-store';
 import type { LoginController } from '../auth/controller';
+import { refreshRingingCalls } from '../../../../packages/calls-ui/ringer';
+import { isFreshCallNotification } from './call-notification';
 import { readMemberIdentity } from '../../../../packages/member-ui/session';
 
 const deviceKey = (token: string) => 'circleup-phone-notification-device.' + readMemberIdentity(token).userId;
@@ -49,7 +51,15 @@ export function PhoneNotifications({ controller, baseUrl, openInbox }: {
   useEffect(() => {
     mounted.current = true;
     const cleanup = controller.onBeforeLogout(unregister);
+    // Channel creation does not ask for permission or register a device.
+    if (Platform.OS === 'android') void Notifications.setNotificationChannelAsync('circleup-calls', {
+      name: 'CircleUp calls', importance: Notifications.AndroidImportance.MAX,
+      sound: 'default', lockscreenVisibility: Notifications.AndroidNotificationVisibility.PRIVATE,
+    }).catch(() => {});
     const responses = Notifications.addNotificationResponseReceivedListener(response => {
+      if (controller.sessionEpoch === epoch && isFreshCallNotification(response.notification.request.content.data)) {
+        refreshRingingCalls();
+      }
       if (response.notification.request.content.data?.kind === 'inbox' && controller.sessionEpoch === epoch) {
         openInbox();
       }
@@ -57,6 +67,10 @@ export function PhoneNotifications({ controller, baseUrl, openInbox }: {
     // Cold-start taps contain no authorization or group routing data. The
     // current account loads its own inbox using its authenticated API.
     void Notifications.getLastNotificationResponseAsync().then(response => {
+      if (mounted.current && controller.sessionEpoch === epoch && isFreshCallNotification(response?.notification.request.content.data)) {
+        refreshRingingCalls();
+        void Notifications.clearLastNotificationResponseAsync();
+      }
       if (mounted.current && controller.sessionEpoch === epoch && response?.notification.request.content.data?.kind === 'inbox') {
         openInbox();
         void Notifications.clearLastNotificationResponseAsync();
@@ -72,6 +86,10 @@ export function PhoneNotifications({ controller, baseUrl, openInbox }: {
       if (Platform.OS === 'android') await Notifications.setNotificationChannelAsync('circleup-inbox', {
         name: 'CircleUp inbox', importance: Notifications.AndroidImportance.DEFAULT,
         lockscreenVisibility: Notifications.AndroidNotificationVisibility.PRIVATE,
+      });
+      await Notifications.setNotificationChannelAsync('circleup-calls', {
+        name: 'CircleUp calls', importance: Notifications.AndroidImportance.MAX,
+        sound: 'default', lockscreenVisibility: Notifications.AndroidNotificationVisibility.PRIVATE,
       });
       const permission = await Notifications.requestPermissionsAsync();
       if (!permission.granted) { say('Notification permission was denied.'); return; }
