@@ -26,7 +26,7 @@ const m = vi.hoisted(() => {
 });
 
 vi.mock('../apps/mobile/node_modules/expo-location', () => ({
-  Accuracy: { Balanced: 3 },
+  Accuracy: { Balanced: 3, High: 4 },
   hasServicesEnabledAsync: async () => true,
   getForegroundPermissionsAsync: m.foreground,
   requestForegroundPermissionsAsync: m.requestForeground,
@@ -404,6 +404,8 @@ describe('A06 Expo native wiring with synthetic SDK adapters', () => {
       arrivalAlert: consent,
     });
     expect(runtime.arrivalAlertActive()).toBe(true);
+    // An arrival needs a more exact position than ordinary sharing.
+    expect(m.watchOptions.accuracy).toBe(4);
 
     m.watch({
       coords: { latitude: 10, longitude: 20, accuracy: 18 },
