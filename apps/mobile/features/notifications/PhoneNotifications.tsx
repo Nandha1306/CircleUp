@@ -35,7 +35,7 @@ export function PhoneNotifications({ controller, baseUrl, openInbox, visible = t
   openInbox(): void;
   visible?: boolean;
 }) {
-  const [message, say] = useState('Phone notification registration is optional.');
+  const [message, say] = useState('Turn on phone notifications to hear calls and news when the app is closed.');
   const [busy, setBusy] = useState(false);
   const mounted = useRef(true);
   const registered = useRef<string | undefined>(undefined);
@@ -123,8 +123,8 @@ export function PhoneNotifications({ controller, baseUrl, openInbox, visible = t
       await request('PUT', id, { platform: 'android', token: String(device.data) });
       registered.current = id;
       await SecureStore.setItemAsync(key, id);
-      if (mounted.current) say('This phone is registered. Delivery requires configured Firebase service.');
-    } catch { if (mounted.current) say('Phone notifications are unavailable. Check app and Firebase setup.'); }
+      if (mounted.current) say('Phone notifications are on.');
+    } catch { if (mounted.current) say('Phone notifications could not be turned on. Check your connection and try again.'); }
     finally { if (mounted.current) setBusy(false); }
   }
 
