@@ -3,14 +3,19 @@ import { Platform, Text, View } from 'react-native';
 import * as Notifications from 'expo-notifications';
 import * as SecureStore from 'expo-secure-store';
 import type { LoginController } from '../auth/controller';
+import { callPageCoversApps, openCallPageSettings } from '../calls/incoming-call';
 import { refreshRingingCalls } from '../../../../packages/calls-ui/ringer';
 import { isFreshCallNotification } from './call-notification';
 import { readMemberIdentity } from '../../../../packages/member-ui/session';
 import { colours, Pill } from '../shell/phoneUi';
 
 const deviceKey = (token: string) => 'circleup-phone-notification-device.' + readMemberIdentity(token).userId;
-/** Holds the sign-in that last answered the question, so each sign-in is asked once. */
-const answerKey = 'circleup-phone-notification-answer';
+/** Each holds the sign-in that last answered its question, so each sign-in is asked once. */
+const answerKeys = {
+  notices: 'circleup-phone-notification-answer',
+  cover: 'circleup-call-page-answer',
+};
+type Question = keyof typeof answerKeys;
 
 /**
  * Rings and vibrates for 60 seconds, as long as the call itself rings, at the phone's ringtone volume.
@@ -30,6 +35,9 @@ async function createCallChannel() {
   await Notifications.deleteNotificationChannelAsync('circleup-calls');
 }
 
+const coverHelp = 'While you use another app, Android shows a call only as a small notice. '
+  + 'Allow CircleUp to "Display over other apps" to get the whole page with Answer and Decline.';
+
 /** This is an ownership-scoped row identifier, never a credential. Sign-in and token uniqueness protect the row. */
 const newDeviceId = () => 'xxxxxxxx-xxxx-4xxx-yxxx-xxxxxxxxxxxx'.replace(/[xy]/g, character => {
   const value = Math.floor(Math.random() * 16);
@@ -47,7 +55,7 @@ export function PhoneNotifications({ controller, baseUrl, openInbox, visible = t
 }) {
   const [message, say] = useState('Turn on phone notifications to hear calls and news when the app is closed.');
   const [busy, setBusy] = useState(false);
-  const [asking, ask] = useState(false);
+  const [asking, ask] = useState<Question>();
   const mounted = useRef(true);
   const registered = useRef<string | undefined>(undefined);
   const epoch = controller.sessionEpoch;
@@ -89,14 +97,21 @@ export function PhoneNotifications({ controller, baseUrl, openInbox, visible = t
   }
 
   /** Do not ask again until the next sign-in. */
-  async function answered() {
-    ask(false);
-    await SecureStore.setItemAsync(answerKey, readMemberIdentity(await controller.accessToken()).sessionId);
+  async function answered(question: Question) {
+    ask(undefined);
+    await SecureStore.setItemAsync(answerKeys[question], readMemberIdentity(await controller.accessToken()).sessionId);
+  }
+
+  /** Ask, unless this sign-in has answered already. */
+  async function askOnce(question: Question) {
+    const answer = await SecureStore.getItemAsync(answerKeys[question]);
+    const { sessionId } = readMemberIdentity(await controller.accessToken());
+    if (mounted.current && controller.sessionEpoch === epoch && answer !== sessionId) ask(question);
   }
 
   /** "Not now" means no notices on this phone, also not those of a member who used it before and never signed out. */
   async function decline() {
-    await answered();
+    await answered('notices');
     await register(await SecureStore.getItemAsync(deviceKey(await controller.accessToken())) ?? newDeviceId());
     await unregister();
   }
@@ -109,12 +124,10 @@ export function PhoneNotifications({ controller, baseUrl, openInbox, visible = t
       // Another member may have used the phone since then, or Android may have changed its address.
       await register(id);
       if (mounted.current) say('Phone notifications are on.');
+      if (!callPageCoversApps()) await askOnce('cover');
       return;
     }
-    const answer = await SecureStore.getItemAsync(answerKey);
-    if (mounted.current && controller.sessionEpoch === epoch) {
-      ask(answer !== readMemberIdentity(token).sessionId);
-    }
+    await askOnce('notices');
   }
 
   useEffect(() => {
@@ -163,14 +176,27 @@ export function PhoneNotifications({ controller, baseUrl, openInbox, visible = t
       const id = await SecureStore.getItemAsync(key) ?? newDeviceId();
       await register(id);
       await SecureStore.setItemAsync(key, id);
-      if (mounted.current) { ask(false); say('Phone notifications are on.'); }
+      if (mounted.current) { ask(callPageCoversApps() ? undefined : 'cover'); say('Phone notifications are on.'); }
     } catch { if (mounted.current) say('Phone notifications could not be turned on. Check your connection and try again.'); }
     finally { if (mounted.current) setBusy(false); }
   }
 
   if (!visible) {
     if (!home || !asking) return null;
-    return <View style={{ gap: 12, padding: 20, borderRadius: 24, borderWidth: 1, borderColor: colours.border }}>
+    const card = { gap: 12, padding: 20, borderRadius: 24, borderWidth: 1, borderColor: colours.border };
+    if (asking === 'cover') return <View style={card}>
+      <Text accessibilityRole="header" style={{ color: colours.navy, fontSize: 20, fontWeight: '700' }}>
+        Show the call page over other apps?
+      </Text>
+      <Text style={{ color: colours.muted }}>{coverHelp}</Text>
+      <Pill label="Open phone settings" press={() => {
+        openCallPageSettings();
+        void answered('cover').catch(() => {});
+      }} />
+      <Pill tone="grey" label="Not now" press={() => void answered('cover').catch(() => {})} />
+    </View>;
+
+    return <View style={card}>
       <Text accessibilityRole="header" style={{ color: colours.navy, fontSize: 20, fontWeight: '700' }}>
         Get calls and notices on this phone?
       </Text>
@@ -185,9 +211,13 @@ export function PhoneNotifications({ controller, baseUrl, openInbox, visible = t
     <Pill label="Turn on phone notifications" disabled={busy} press={() => void enable()} />
     <Pill tone="grey" label="Turn off phone notifications" disabled={busy} press={() => {
       setBusy(true);
-      void unregister().then(answered).then(() => say('Phone notifications are off.'))
+      void unregister().then(() => answered('notices')).then(() => say('Phone notifications are off.'))
         .catch(() => say('Could not confirm removal. Retry before signing out.'))
         .finally(() => setBusy(false));
     }} />
+    {!callPageCoversApps() && <>
+      <Text style={{ color: colours.muted }}>{coverHelp}</Text>
+      <Pill tone="grey" label="Show the call page over other apps" press={openCallPageSettings} />
+    </>}
   </View>;
 }

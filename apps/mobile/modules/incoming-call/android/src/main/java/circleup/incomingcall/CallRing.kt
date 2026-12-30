@@ -15,6 +15,7 @@ import android.os.VibrationAttributes
 import android.os.VibrationEffect
 import android.os.Vibrator
 import android.os.VibratorManager
+import android.provider.Settings
 import androidx.core.app.NotificationCompat
 import androidx.core.app.NotificationManagerCompat
 
@@ -56,6 +57,8 @@ object CallRing {
     expiresAt = until
     choice = null
     notices.notify(TAG, 0, notice(app, left))
+    // On a locked phone Android opens the page. In another app it only shows the notice, unless the member allowed more.
+    if (!isLocked(app) && Settings.canDrawOverlays(app)) app.startActivity(page(app))
     // The member's "Do not disturb" also counts for vibration.
     if (notices.currentInterruptionFilter == NotificationManager.INTERRUPTION_FILTER_ALL) vibrate(app, left)
 
@@ -102,14 +105,19 @@ object CallRing {
 
   /** An app on screen shows its own call page, which also knows who is calling. */
   private fun appIsOpen(app: Context): Boolean {
-    if (app.getSystemService(KeyguardManager::class.java).isKeyguardLocked) return false
+    if (isLocked(app)) return false
     val state = ActivityManager.RunningAppProcessInfo()
     ActivityManager.getMyMemoryState(state)
     return state.importance == ActivityManager.RunningAppProcessInfo.IMPORTANCE_FOREGROUND
   }
 
+  private fun isLocked(app: Context) = app.getSystemService(KeyguardManager::class.java).isKeyguardLocked
+
+  private fun page(app: Context) =
+    Intent(app, IncomingCallActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+
   private fun notice(app: Context, left: Long): Notification {
-    val page = Intent(app, IncomingCallActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+    val page = page(app)
     val flags = PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT
     val open = PendingIntent.getActivity(app, 0, page, flags)
     val answer = PendingIntent.getActivity(

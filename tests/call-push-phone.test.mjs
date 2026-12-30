@@ -35,6 +35,9 @@ vi.mock('../apps/mobile/node_modules/expo-notifications', () => ({
     return { remove: native.remove };
   },
 }));
+vi.mock('../apps/mobile/features/calls/incoming-call', () => ({
+  callPageCoversApps: () => true, openCallPageSettings: vi.fn(),
+}));
 vi.mock('../packages/calls-ui/ringer', () => ({ refreshRingingCalls: native.refresh }));
 
 import { PhoneNotifications } from '../apps/mobile/features/notifications/PhoneNotifications';

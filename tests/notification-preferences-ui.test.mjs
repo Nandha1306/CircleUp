@@ -17,6 +17,7 @@ const phonePush = vi.hoisted(() => ({
   AndroidImportance: { DEFAULT: 3 },
   AndroidNotificationVisibility: { PRIVATE: 0 },
 }));
+const callPage = vi.hoisted(() => ({ covers: true, open: vi.fn() }));
 const secureStore = vi.hoisted(() => ({
   getItemAsync: vi.fn(async () => null),
   setItemAsync: vi.fn(async () => {}),
@@ -75,6 +76,10 @@ vi.mock('../apps/mobile/node_modules/react-native', () => ({
 }));
 vi.mock('../apps/mobile/node_modules/expo-notifications', () => phonePush);
 vi.mock('../apps/mobile/node_modules/expo-secure-store', () => secureStore);
+vi.mock('../apps/mobile/features/calls/incoming-call', () => ({
+  callPageCoversApps: () => callPage.covers,
+  openCallPageSettings: callPage.open,
+}));
 vi.mock('../packages/browser/api', async importOriginal => ({
   ...(await importOriginal()),
   api: web.api,
@@ -744,6 +749,27 @@ describe('the question about notices after signing in', () => {
     await logout();
     expect(calls.at(-1)).toEqual(['DELETE', first]);
     expect((await signIn('one', 's4')).view.text()).toContain(question);
+  });
+
+  it('offers the call page over other apps once, after notices are on', async () => {
+    const cover = 'Show the call page over other apps?';
+    callPage.covers = false;
+    try {
+      const { view, press } = await signIn('one', 's1');
+      expect(view.text()).not.toContain(cover);
+      await press('Turn on');
+      expect(view.text()).toContain(cover);
+      await press('Open phone settings');
+      expect(callPage.open).toHaveBeenCalledOnce();
+      expect(view.text()).not.toContain(cover);
+
+      expect((await signIn('one', 's1')).view.text()).not.toContain(cover);
+      expect((await signIn('one', 's2')).view.text()).toContain(cover);
+      callPage.covers = true;
+      expect((await signIn('one', 's3')).view.text()).not.toContain(cover);
+    } finally {
+      callPage.covers = true;
+    }
   });
 
   it('keeps the question and explains when Android refuses', async () => {
