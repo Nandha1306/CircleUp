@@ -5,7 +5,14 @@ const hooks = vi.hoisted(() => ({ slots: [], cursor: 0 }));
 vi.mock('react', async importOriginal => {
   const actual = await importOriginal();
   const slot = initial => { const index = hooks.cursor++; return hooks.slots[index] ??= { value: initial }; };
+  const memo = (make, deps) => {
+    const held = slot({}).value;
+    if (!held.deps?.every((value, index) => Object.is(value, deps[index]))) Object.assign(held, { deps, value: make() });
+    return held.value;
+  };
   const mocked = { ...actual,
+    useMemo: memo,
+    useCallback: (work, deps) => memo(() => work, deps),
     useState: initial => { const held = slot(initial); return [held.value, next => { held.value = typeof next === 'function' ? next(held.value) : next; }]; },
     useRef: initial => slot({ current: initial }).value,
     useEffect: (work, deps) => {
