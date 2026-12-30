@@ -342,13 +342,15 @@ export class EventRepository {
     }
   }
 
-  /** One page of a group's events in start-time order. */
+  /** One page of upcoming or past events, using the period's matching cursor direction. */
   async list(
     groupId: string,
     limit: number,
     cursor?: string,
+    period: 'upcoming' | 'past' = 'upcoming',
   ): Promise<{ items: Event[]; nextCursor?: string }> {
     if (!Number.isInteger(limit) || limit < 1 || limit > 100) throw new Error('invalid_input');
+    if (period !== 'upcoming' && period !== 'past') throw new Error('invalid_input');
     let cursorTime: string | undefined;
     let cursorId: string | undefined;
 
@@ -359,9 +361,13 @@ export class EventRepository {
       cursorId = match[2];
     }
 
+    const comparison = period === 'upcoming' ? '>' : '<';
+    const ordering = period === 'upcoming' ? 'ASC' : 'DESC';
     const result = await this.pool.query<EventRow>(
-      `${selection} WHERE e.group_id=$1 AND ($2::timestamptz IS NULL OR (e.starts_at,e.id)>($2::timestamptz,$3::uuid))
-       GROUP BY e.id ORDER BY e.starts_at,e.id LIMIT $4`,
+      `${selection} WHERE e.group_id=$1
+         AND ${period === 'upcoming' ? 'e.starts_at >= statement_timestamp()' : 'e.starts_at < statement_timestamp()'}
+         AND ($2::timestamptz IS NULL OR (e.starts_at,e.id)${comparison}($2::timestamptz,$3::uuid))
+       GROUP BY e.id ORDER BY e.starts_at ${ordering},e.id ${ordering} LIMIT $4`,
       [groupId, cursorTime ?? null, cursorId ?? null, limit + 1],
     );
 

@@ -5947,7 +5947,8 @@
       },
       "get": {
         "operationId": "listEvents",
-        "summary": "List group events",
+        "summary": "List upcoming or past group events",
+        "description": "Upcoming events are returned first in ascending start-time and ID order. Pass period=past to view previous events in descending start-time and ID order. Cursors continue within the selected period; changing periods starts a new page sequence.",
         "tags": [
           "Events"
         ],
@@ -6022,6 +6023,20 @@
           },
           {
             "$ref": "#/components/parameters/Limit"
+          },
+          {
+            "name": "period",
+            "in": "query",
+            "description": "Which events to browse. Defaults to upcoming.",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "enum": [
+                "upcoming",
+                "past"
+              ],
+              "default": "upcoming"
+            }
           }
         ]
       }
@@ -13435,6 +13450,7 @@
       "get": {
         "operationId": "listPolls",
         "summary": "List group polls",
+        "description": "Returns the newest polls first, ordered by creation time and ID descending. The cursor continues towards older polls.",
         "tags": [
           "Events"
         ],

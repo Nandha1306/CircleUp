@@ -26,8 +26,13 @@ Run `pnpm local:down` when done. Avoid running another local stack on these port
 
 5. Expect 201 and 06:30 UTC. Repeat with the same key for the same id.
    Changing title with that key gives 409. Use a new key to create a second event.
-6. GET /groups/{groupId}/events with limit 1 and no cursor. Paste nextCursor into
-   cursor to fetch the next page. GET /groups/{groupId}/events/{eventId} with
+6. GET /groups/{groupId}/events with limit 1 and no cursor. The default is
+   upcoming events, ordered by start time then ID ascending. Send
+   `period=past` for previous events, ordered newest first. Each period has its
+   own cursor sequence; changing period starts again without a cursor. Paste
+   nextCursor into cursor to fetch another page of the same period. Polls use
+   newest-first order and their cursor moves toward older polls. GET
+   /groups/{groupId}/events/{eventId} with
    the first id. PUT that path plus /rsvp with `{"choice":"yes"}`, then
    `{"choice":"maybe"}`. Expect 200 each time and one changed answer.
    Log out in Swagger and retry GET for 401. Close private sessions afterward.
