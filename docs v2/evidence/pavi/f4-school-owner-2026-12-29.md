@@ -29,3 +29,12 @@ filter `groups: hands over owned circles`). Focused ESLint and server
 CI explicitly provisions a disposable test database and executes this suite;
 hosted CI/reviewer approval remain pending publication. Local source walkthrough:
 `learning/groups/01-school-ownership.md` (ignored, not committed).
+
+## Release publication, 30 December
+
+N1 has merged as PR #163. The publication branch `fix/pavi-school-owner-release`
+replays original `1086677` onto `03bbf674a87ddc6caa3ac8bcaad70cb439486fd2`
+without conflicts. Release changed none of these Groups implementation files;
+existing four database cases and the account-erasure regression remain applicable
+and were not repeated. No new migration or launcher edit is included. Hosted CI
+and final reviewer approval remain required before merging.
