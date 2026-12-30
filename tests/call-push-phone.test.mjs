@@ -16,7 +16,7 @@ const reactMock = vi.hoisted(() => async importOriginal => {
 vi.mock('react', reactMock);
 vi.mock('../apps/mobile/node_modules/react', reactMock);
 vi.mock('../apps/mobile/node_modules/react-native', () => ({
-  Button: 'Button', Platform: { OS: 'android' }, Text: 'Text', View: 'View',
+  Platform: { OS: 'android' }, StyleSheet: { create: value => value }, Text: 'Text', View: 'View',
 }));
 vi.mock('../apps/mobile/node_modules/expo-secure-store', () => ({
   getItemAsync: vi.fn(), setItemAsync: vi.fn(), deleteItemAsync: vi.fn(),

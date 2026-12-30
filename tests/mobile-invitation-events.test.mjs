@@ -18,12 +18,12 @@ const reactMock = vi.hoisted(() => async importOriginal => {
 vi.mock('react', reactMock);
 vi.mock('../apps/mobile/node_modules/react', reactMock);
 vi.mock('../apps/mobile/node_modules/react-native', () => ({
-  Text: 'Text', View: 'View', Button: 'Button', Linking: {
+  Pressable: 'Pressable', StyleSheet: { create: value => value }, Text: 'Text', View: 'View', Linking: {
     getInitialURL: () => Promise.resolve(linking.initial),
     addEventListener: (_kind, listener) => { linking.receive = listener; return { remove: linking.remove }; },
   },
 }));
-import { useInvitationLink } from '../apps/mobile/features/links/InvitationLink';
+import { InvitationLinkNotice, useInvitationLink } from '../apps/mobile/features/links/InvitationLink';
 const token = 'a'.repeat(64);
 function draw() { hooks.cursor = 0; return useInvitationLink(); }
 afterEach(() => {
@@ -50,4 +50,16 @@ it('ignores a cold URL that resolves after unmount and removes the warm listener
   linking.initial = 'circleup://join#' + token; draw();
   hooks.slots.forEach(slot => slot.value?.cleanup?.()); await Promise.resolve();
   expect(draw().pending).toBeUndefined(); expect(linking.remove).toHaveBeenCalled();
+});
+it('announces an invalid invitation and dismisses it from its button', () => {
+  const dismiss = vi.fn();
+  expect(InvitationLinkNotice({ invalid: false, dismiss })).toBeNull();
+  const [alert, pill] = InvitationLinkNotice({ invalid: true, dismiss }).props.children;
+  expect(alert.props).toMatchObject({
+    accessibilityRole: 'alert', children: 'This invitation link is invalid.',
+  });
+  const button = pill.type(pill.props);
+  expect(button.props.accessibilityLabel).toBe('Dismiss invalid invitation');
+  button.props.onPress();
+  expect(dismiss).toHaveBeenCalledOnce();
 });
