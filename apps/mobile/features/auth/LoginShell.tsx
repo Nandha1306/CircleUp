@@ -303,7 +303,17 @@ export function LoginShell({
                 </View>
               )}
             </View>
-            {state.screen === 'waiting' ? (
+            {state.restoring ? (
+              <View style={{ gap: 16, paddingTop: 48 }}>
+                {state.restoring === 'trying'
+                  ? <ActivityIndicator color="#17192f" accessibilityLabel="Opening CircleUp" />
+                  : <>
+                    <Text accessibilityRole="alert" style={{ textAlign: 'center' }}>{state.error}</Text>
+                    <Button label="Try again" disabled={state.busy} onPress={() => void controller.restore()} />
+                    <Button secondary label="Sign in with email" onPress={() => controller.forgetSavedSession()} />
+                  </>}
+              </View>
+            ) : state.screen === 'waiting' ? (
               <>
                 <ParentLinking key={guardianEpoch} {...memberControls} api={guardianApi} waiting />
                 <Button

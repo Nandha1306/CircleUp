@@ -99,6 +99,7 @@ Node.js 24, strict TypeScript, Fastify, pnpm workspaces, PostgreSQL with plain S
 ## Security in short
 
 - Sign-in is a code sent by email. Codes and refresh tokens are stored only as hashes.
+- The phone app keeps its refresh token in the phone's encrypted store, so closing the app does not sign the member out. Sign out removes it. The access token stays in memory.
 - Admins need an authenticator code and a permission per area.
 - Photos are re-encoded, which removes location and camera data. Every view checks membership again.
 - Money is whole minor units (cents, paise), so totals are exact. The app records payments and never moves money.
