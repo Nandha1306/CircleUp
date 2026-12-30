@@ -34,7 +34,7 @@ let observers;
 let threadRef;
 
 beforeEach(() => {
-  Object.assign(hooks, { slots: [], cursor: 0, pending: [], chat: { messages: [], draft: '' } });
+  Object.assign(hooks, { slots: [], cursor: 0, pending: [], chat: { messages: [], draft: '', photo: {} } });
   observers = [];
   threadRef = undefined;
   vi.stubGlobal('ResizeObserver', class {
@@ -80,12 +80,12 @@ it('scrolls to the end when the hidden thread appears, and on no other size chan
 it('watches the new thread after chat was turned off and on again', () => {
   render(element());
 
-  hooks.chat = { chatDisabled: true, draft: '' };
+  hooks.chat = { chatDisabled: true, draft: '', photo: {} };
   render();
   expect(observers[0].disconnected).toBe(true);
 
   const returned = element();
-  hooks.chat = { messages: [], draft: '' };
+  hooks.chat = { messages: [], draft: '', photo: {} };
   render(returned);
   expect(observers).toHaveLength(2);
   expect(observers[1].target).toBe(returned);
