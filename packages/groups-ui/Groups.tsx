@@ -379,6 +379,8 @@ function Panel({
       const { items } = await api('/blocks').catch(() => ({ items: [] }));
       setBlocked(items.map((item: { userId: string }) => item.userId));
     }
+    // The last circle's positions must not show under the next one while its feed connects.
+    if (next !== id) setLiveSnapshot(undefined);
     select(current ? next : '');
     setRefreshes(count => count + 1);
   }
@@ -774,7 +776,7 @@ function Panel({
           {active.status === 'active' && (
             <Location
               key={'location/' + id}
-              {...{ id, account, members, MapView, Line, Button, session, locationOrigin, locationBridge }}
+              {...{ id, account, members, MapView, Line, Button, session, locationOrigin, locationBridge, openUrl }}
               arrivalAlerts={arrivalAlerts}
               liveMode={Boolean(session && feed)}
               liveSnapshot={liveSnapshot}
