@@ -42,3 +42,7 @@ Chat uses `/messages/availability`; before V1 is merged, a 404 is an unknown ans
 - `tests/feature-availability-ui.test.mjs`
 
 The beginner lesson is kept locally in ignored `learning/groups/01-hide-disabled-features.md`; it is not force-added.
+
+## Forming-to-active integration correction
+
+PR #173 event-delivery exposed an activation delay: a forming circle returned explicit off, then becoming active did not invalidate that answer until the 30-second timer. The hook now keys stored results and rechecks by circle status as well as circle/login/manual refresh. Groups supplies its current status. Eight focused helper/layout tests passed, including same-circle forming-to-active without advancing timers; focused ESLint passed. Replacement full verification and CI are pending. No authorization or migration changed.

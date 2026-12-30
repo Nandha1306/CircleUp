@@ -29,6 +29,7 @@ export function useFeatureAvailability(
   session: MemberSessionAccess | undefined,
   origins: FeatureOrigins,
   refresh: number,
+  status?: string,
 ): FeatureVisibility {
   const requests = useMemo(
     () => (Object.keys(endpoints) as CircleFeature[]).map(feature => ({
@@ -52,7 +53,7 @@ export function useFeatureAvailability(
   const identityKey = session?.identity
     ? session.identity.userId + '/' + session.identity.sessionId
     : '';
-  const scopeKey = groupId + '/' + identityKey;
+  const scopeKey = groupId + '/' + identityKey + '/' + (status ?? '');
 
   useEffect(() => {
     setStored({ key: scopeKey, value: allFeaturesAvailable });

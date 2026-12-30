@@ -162,6 +162,21 @@ describe('feature availability helper', () => {
     expect(fetch.mock.calls.every(([, options]) => options.headers.Authorization === 'Bearer new-member-token')).toBe(true);
   });
 
+  it('rechecks immediately when the same forming circle becomes active', async () => {
+    let status = 'forming';
+    vi.stubGlobal('fetch', vi.fn(async () => Response.json({ enabled: status === 'active' })));
+    const view = await mount(() => createElement('output', null,
+      JSON.stringify(useFeatureAvailability('circle', session, origins, 0, status))));
+    expect(JSON.parse(view.text()).location).toBe(false);
+    expect(fetch).toHaveBeenCalledTimes(6);
+
+    status = 'active';
+    view.all();
+    await settle();
+    expect(JSON.parse(view.text()).location).toBe(true);
+    expect(fetch).toHaveBeenCalledTimes(12);
+  });
+
   it('does not carry a prior circle result into another circle or accept its late reply', async () => {
     let groupId = 'old-circle';
     let resolveOld;

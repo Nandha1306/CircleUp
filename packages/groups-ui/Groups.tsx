@@ -299,7 +299,7 @@ function Panel({
     locationOrigin,
     origin,
   ]);
-  const availability = useFeatureAvailability(id, session, featureOrigins, refreshes);
+  const availability = useFeatureAvailability(id, session, featureOrigins, refreshes, active?.status);
 
   /** Call the Groups API as this user, turning error statuses into readable messages. */
   async function api(path = '', method = 'GET', body?: object, invite?: string, signal?: AbortSignal) {
