@@ -17,12 +17,16 @@ interface PhotoRow {
   thumbnail_key: string | null;
 }
 
-/** Return only the public photo fields. Links appear once the photo is approved. */
-function view(row: PhotoRow) {
+/**
+ * Return only the public photo fields. Links appear once the photo is approved.
+ * `mine` tells the reader whether they uploaded it, without naming the uploader of other photos.
+ */
+function view(row: PhotoRow, user?: string) {
   const path = `/v1/groups/${row.group_id}/photos/${row.id}/content`;
   return {
     id: row.id,
     status: row.status,
+    ...(user ? { mine: row.uploader_id === user } : {}),
     ...(row.folder_id !== undefined ? { folderId: row.folder_id } : {}),
     ...(row.caption ? { caption: row.caption } : {}),
     ...(row.status === 'ready'
@@ -57,6 +61,7 @@ export class AlbumStore {
     limit = 25,
     cursor?: string,
     folderFilter?: string,
+    user?: string,
   ) {
     await this.enabled(context);
 
@@ -89,7 +94,7 @@ export class AlbumStore {
     }
 
     const result = await this.pool.query<PhotoRow>(
-      `SELECT id,group_id,status,caption,folder_id,created_at,
+      `SELECT id,group_id,uploader_id,status,caption,folder_id,created_at,
       to_char(created_at AT TIME ZONE 'UTC','YYYY-MM-DD"T"HH24:MI:SS.US"Z"') AS cursor_at FROM media.photo_reservations
       WHERE group_id=$1 AND status IN ('submitted','ready','rejected')
       AND ($5::text IS NULL OR ($5='unfiled' AND folder_id IS NULL) OR folder_id::text=$5)
@@ -101,7 +106,7 @@ export class AlbumStore {
     const rows = result.rows.slice(0, limit);
     const last = rows.at(-1);
     return {
-      items: rows.map(view),
+      items: rows.map(row => view(row, user)),
       ...(result.rows.length > limit && last
         ? {
             nextCursor: Buffer.from(
@@ -138,7 +143,7 @@ export class AlbumStore {
   }
 
   async metadata(user: string, group: string, id: string, context: PolicyContext) {
-    return view(await this.photo(user, group, id, context));
+    return view(await this.photo(user, group, id, context), user);
   }
 
   /** Read one processed image from private storage. */

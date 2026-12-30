@@ -17514,6 +17514,10 @@
               "null"
             ],
             "format": "uuid"
+          },
+          "mine": {
+            "type": "boolean",
+            "description": "True when the caller uploaded this photo."
           }
         },
         "required": [
