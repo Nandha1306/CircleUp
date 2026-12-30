@@ -29,6 +29,9 @@ function PollPanel(props: PollProps) {
         maxLength={maxLength} editable={!ui.busy} placeholder={placeholder} /></View>;
   // Nothing to show at all: the failure takes the whole area instead of a line above it.
   const failed = !!ui.error && !ui.editing && !ui.denied && (ui.selected ? !poll : !ui.items.length);
+  const alert = !!ui.error && <Text accessibilityRole="alert" style={styles.error}>{ui.error}</Text>;
+  // A form or question is low on the screen. Its message goes beside its button, not out of sight at the top.
+  const alertInPlace = ui.editing || (!!poll && ui.confirming);
   // The empty state has its own New poll button, so the top one steps aside.
   const empty = !ui.loading && !ui.error && !ui.items.length;
   /** One list row with its own Vote or See result button. */
@@ -47,7 +50,7 @@ function PollPanel(props: PollProps) {
     {ui.removed ? <StateView state="removed" text={`You left ${props.groupName} or the owner removed you.`} />
       : failed ? <StateView state="error" title={ui.selected ? 'We couldn’t load the poll' : 'We couldn’t load the polls'}
           text={ui.error} onAction={ui.refresh} />
-      : !!ui.error && <Text accessibilityRole="alert" style={styles.error}>{ui.error}</Text>}
+      : !alertInPlace && alert}
     {ui.busy && <Text accessibilityLiveRegion="polite">{ui.editing ? 'Starting your poll…' : 'Updating poll…'}</Text>}
     {ui.loading && !ui.error && !ui.editing && (ui.selected ? !poll : !ui.items.length)
       && <StateView state="loading" title={ui.selected ? 'Loading the poll' : 'Loading polls'} />}
@@ -62,6 +65,7 @@ function PollPanel(props: PollProps) {
       {field('Closing date (YYYY-MM-DD)', ui.draft.date, value => ui.change('date', value), 10, '2027-01-16')}
       {field('Closing time (HH:MM, 24-hour)', ui.draft.time, value => ui.change('time', value), 5, '12:30')}
       <Text>Local time · {Intl.DateTimeFormat().resolvedOptions().timeZone}</Text>
+      {alert}
       <Action label="Create poll" disabled={ui.busy} press={ui.submit} />
       <Action label="Cancel" disabled={ui.busy} press={() => ui.edit(false)} />
     </> : ui.selected ? <>
@@ -81,6 +85,7 @@ function PollPanel(props: PollProps) {
           {ui.confirming ? <View style={styles.row}>
             <Text style={styles.label}>Close this poll permanently?</Text>
             <Text>Voting will end and results will become final.</Text>
+            {alert}
             <Action label="Cancel" disabled={ui.busy} press={() => ui.askClose(false)} />
             <Action label="Confirm close" disabled={ui.busy} press={ui.close} />
           </View> : canVote(poll, ui.now) && <Action label="Close poll" disabled={ui.busy} press={() => ui.askClose(true)} />}

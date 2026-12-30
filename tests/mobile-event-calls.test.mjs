@@ -142,3 +142,26 @@ it('asks on the phone before ending a call for everyone', () => {
   expect(media.end).toHaveBeenCalledOnce();
   media.state = first;
 });
+
+it.each([
+  ['the form', { editing: true, validation: 'Enter a title.' }, 'Create event'],
+  ['an open event', { error: 'Could not notify the circle.', canRetry: true }, 'Notify everyone'],
+])('shows a problem of %s beside its button, once', (_name, state, button) => {
+  const before = { ...ui };
+  Object.assign(ui, { draft: {}, reminderOptions: [], reminderMinutes: [], canRetry: false, ...state });
+
+  try {
+    const found = nodes(draw(GroupEvents, props));
+    const alerts = found.filter(node => node.props.accessibilityRole === 'alert');
+    const at = label => found.findIndex(node => node.props.label === label);
+
+    expect(alerts.map(node => node.props.children)).toEqual([state.validation ?? state.error]);
+    // Only a line or two between the message and the button, not a whole screen.
+    expect(at(button) - found.indexOf(alerts[0])).toBeGreaterThan(0);
+    expect(at(button) - found.indexOf(alerts[0])).toBeLessThanOrEqual(2);
+    expect(at('Try again') > 0).toBe(!!state.canRetry);
+  } finally {
+    Object.keys(ui).forEach(key => { delete ui[key]; });
+    Object.assign(ui, before);
+  }
+});
