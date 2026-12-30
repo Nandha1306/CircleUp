@@ -71,3 +71,8 @@ The ignored local teaching guide is `learning/notifications/04-parent-notice-loc
 - `tests/notification-parent-lock-db.test.ts`
 - `tests/notification-preferences-ui.test.mjs`
 - `tests/parent-payment-guardian-rpc.test.ts`
+- `tests/acceptance/notifications-live.mjs`
+
+## CI fixture correction after PR submission
+
+PR #168 initially passed the main check, Identity, UI, transport and images, but event-delivery failed in the standalone Notifications acceptance fixture: its explicit migration list omitted 009, so the strengthened readiness probe correctly refused the missing table. Added 009 to that disposable fixture. The complete standalone `NODE_ENV=test node --import tsx tests/acceptance/notifications-live.mjs` then passed against a fresh `ni_test` database and isolated Valkey database; focused ESLint and diff checks passed. Production implementation is unchanged. The successful full local check above preceded this fixture-only correction; replacement CI remains pending, not presumed passed.
