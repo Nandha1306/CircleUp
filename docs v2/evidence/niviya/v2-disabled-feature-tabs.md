@@ -46,3 +46,5 @@ The beginner lesson is kept locally in ignored `learning/groups/01-hide-disabled
 ## Forming-to-active integration correction
 
 PR #173 event-delivery exposed an activation delay: a forming circle returned explicit off, then becoming active did not invalidate that answer until the 30-second timer. The hook now keys stored results and rechecks by circle status as well as circle/login/manual refresh. Groups supplies its current status. Eight focused helper/layout tests passed, including same-circle forming-to-active without advancing timers; focused ESLint passed. Replacement full verification and CI are pending. No authorization or migration changed.
+
+Activation correction verification: the replacement full pnpm check exited 0 (lint, typechecks, contracts, tests and web/admin builds). Final totals: **145 files passed / 67 skipped; 941 tests passed / 449 skipped**. Skips are not passes. Replacement CI remains pending until the corrected head is pushed and checked.
