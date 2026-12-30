@@ -259,6 +259,8 @@ function Panel({
   /** The invitation just created, so a layout can show it beside the button that made it. */
   const [created, setCreated] = useState<{ groupId: string; link: string }>();
   const [message, say] = useState('');
+  /** What the last preview answered, kept with the link it was asked about. */
+  const [preview, setPreview] = useState<{ token: string; text: string }>();
   const [busy, setBusy] = useState(false);
   /** Name of a circle that was taken away while it was open. */
   const [removed, setRemoved] = useState('');
@@ -575,6 +577,7 @@ function Panel({
   const join = async () => {
     const answer = await api('/join-link/join', 'POST', undefined, token);
     setToken('');
+    setPreview(undefined);
     await refresh(answer.status === 'joined' ? answer.groupId : undefined);
     say(
       answer.status === 'joined'
@@ -589,7 +592,15 @@ function Panel({
   const respond = (decision: string) => async () => {
     const answer = await api('/invites/response', 'POST', { decision }, token);
     setToken('');
+    setPreview(undefined);
     await showAnswer(decision, answer);
+  };
+
+  /** Answer beside the preview button, because the status line is usually scrolled out of sight. */
+  const showPreview = (read: () => Promise<string>) => async () => {
+    setPreview(undefined);
+    const text = await read().catch(error => error instanceof Error ? error.message : 'Could not reach Groups');
+    setPreview({ token, text });
   };
 
   /** Answer an invitation from "Invitations for you"; its email was already matched by Groups. */
@@ -943,22 +954,24 @@ function Panel({
       <Field label="Invitation link or token" value={token} change={setToken} />
       {token && circleLink && (
         <>
-          {action('Preview circle link', async () => {
+          {action('Preview circle link', showPreview(async () => {
             const found = await api('/join-link/preview', 'POST', undefined, token);
-            say(found.groupName + (found.needsApproval ? ' · the owner approves new people' : ''));
-          })}
+            return found.groupName + (found.needsApproval ? ' · the owner approves new people' : '');
+          }))}
           {action('Join circle', join)}
         </>
       )}
       {token && !circleLink && (
         <>
-          {action('Preview invitation', async () =>
-            say('Invitation to ' + (await api('/invites/preview', 'GET', undefined, token)).groupName),
-          )}
+          {action('Preview invitation', showPreview(async () =>
+            'Invitation to ' + (await api('/invites/preview', 'GET', undefined, token)).groupName,
+          ))}
           {action('Accept', respond('accept'))}
           {action('Decline', respond('decline'))}
         </>
       )}
+      {/* Stays mounted while a link is typed: screen readers announce changes, not new live regions. */}
+      {token && <Line text={preview?.token === token ? preview.text : ''} />}
     </>
   );
   const refreshPart = action('Refresh', () => refresh());
