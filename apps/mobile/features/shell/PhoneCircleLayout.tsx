@@ -24,6 +24,7 @@ export function PhoneCircleLayout(parts: CircleParts) {
   const [tab, setTab] = useState<Tab>('Circle');
   const [adding, setAdding] = useState(creating);
   const [mapOpened, setMapOpened] = useState(false);
+  const [photosOpened, setPhotosOpened] = useState(false);
   const showNew = adding;
   const inCircle = Boolean(active) && !showNew;
   const ready = active?.status === 'active';
@@ -31,6 +32,7 @@ export function PhoneCircleLayout(parts: CircleParts) {
   useEffect(() => {
     setTab('Circle');
     setMapOpened(false);
+    setPhotosOpened(false);
     // A circle just created or joined leaves the New group form.
     if (active?.id) setAdding(false);
   }, [active?.id]);
@@ -42,6 +44,7 @@ export function PhoneCircleLayout(parts: CircleParts) {
 
   useEffect(() => {
     if (tab === 'Map') setMapOpened(true);
+    if (tab === 'Photos') setPhotosOpened(true);
     if (tab === 'Circle' || !inCircle) return;
 
     // Android Back returns to the circle before it leaves the circle.
@@ -122,8 +125,8 @@ export function PhoneCircleLayout(parts: CircleParts) {
         {parts.map}
       </>)}
       {panel('Money', parts.money)}
-      {/* The album loads photos, so it is only mounted while it is on screen. */}
-      {panel('Photos', tab === 'Photos' && photos?.(active))}
+      {/* Loads on the first visit, then stays mounted so an upload survives a change of tab. */}
+      {panel('Photos', photosOpened && photos?.(active))}
       {panel('Polls', parts.polls)}
       {panel('Events', parts.events)}
       {panel('Members', <>
