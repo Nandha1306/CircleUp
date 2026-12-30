@@ -10,6 +10,24 @@ import { colours, Pill } from '../shell/phoneUi';
 
 const deviceKey = (token: string) => 'circleup-phone-notification-device.' + readMemberIdentity(token).userId;
 
+/**
+ * Rings and vibrates for 60 seconds, as long as the call itself rings, at the phone's ringtone volume.
+ * Android never changes the sound of an existing channel, so a new sound needs a new channel name.
+ */
+async function createCallChannel() {
+  await Notifications.setNotificationChannelAsync('circleup-ringing', {
+    name: 'CircleUp calls',
+    importance: Notifications.AndroidImportance.MAX,
+    lockscreenVisibility: Notifications.AndroidNotificationVisibility.PRIVATE,
+    sound: 'call_ring.wav',
+    audioAttributes: { usage: Notifications.AndroidAudioUsage.NOTIFICATION_RINGTONE },
+    // Pairs of silence and vibration in milliseconds.
+    vibrationPattern: Array.from({ length: 60 }, () => 1000),
+  });
+  // The first version only made one short sound.
+  await Notifications.deleteNotificationChannelAsync('circleup-calls');
+}
+
 /** Explicit opt-in; registration credentials are removed before session revocation. */
 export function PhoneNotifications({ controller, baseUrl, openInbox, visible = true }: {
   controller: LoginController;
@@ -54,11 +72,7 @@ export function PhoneNotifications({ controller, baseUrl, openInbox, visible = t
     mounted.current = true;
     const cleanup = controller.onBeforeLogout(unregister);
     // Channel creation does not ask for permission or register a device.
-    // Without a `sound` Android plays the phone's normal notification sound; a name would need a bundled file.
-    if (Platform.OS === 'android') void Notifications.setNotificationChannelAsync('circleup-calls', {
-      name: 'CircleUp calls', importance: Notifications.AndroidImportance.MAX,
-      lockscreenVisibility: Notifications.AndroidNotificationVisibility.PRIVATE,
-    }).catch(() => {});
+    if (Platform.OS === 'android') void createCallChannel().catch(() => {});
     const responses = Notifications.addNotificationResponseReceivedListener(response => {
       if (controller.sessionEpoch === epoch && isFreshCallNotification(response.notification.request.content.data)) {
         refreshRingingCalls();
@@ -90,10 +104,7 @@ export function PhoneNotifications({ controller, baseUrl, openInbox, visible = t
         name: 'CircleUp inbox', importance: Notifications.AndroidImportance.DEFAULT,
         lockscreenVisibility: Notifications.AndroidNotificationVisibility.PRIVATE,
       });
-      await Notifications.setNotificationChannelAsync('circleup-calls', {
-        name: 'CircleUp calls', importance: Notifications.AndroidImportance.MAX,
-        lockscreenVisibility: Notifications.AndroidNotificationVisibility.PRIVATE,
-      });
+      await createCallChannel();
       const permission = await Notifications.requestPermissionsAsync();
       if (!permission.granted) { say('Notification permission was denied.'); return; }
       const device = await Notifications.getDevicePushTokenAsync();

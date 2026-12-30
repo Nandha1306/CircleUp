@@ -80,7 +80,7 @@ export class PhonePush {
         notification: { title: 'CircleUp', body: 'Incoming call. Open CircleUp to respond.' },
         data: { kind: 'call', expiresAt: String(expiresAt) },
         android: { priority: 'high', ttl: seconds + 's', notification: {
-          channel_id: 'circleup-calls', tag: 'circleup-call', sound: 'default', visibility: 'PRIVATE',
+          channel_id: 'circleup-ringing', tag: 'circleup-call', sound: 'call_ring', visibility: 'PRIVATE',
         } },
       } }),
     });
