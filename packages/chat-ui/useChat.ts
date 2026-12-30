@@ -164,15 +164,7 @@ export function useChat({ origin, groupId, session, members, version }: ChatProp
       try {
         await api.remove(id, signal);
       } catch (reason) {
-        const { status, code } = (reason ?? {}) as { status?: number; code?: string };
-
-    if (status === 403 && code === 'CHAT_DISABLED') {
-      setChatDisabled(true);
-      setLoaded(undefined);
-      confirm(undefined);
-      setError(chatProblem(status, code));
-      return;
-    }
+        const { status } = (reason ?? {}) as { status?: number };
         if (signal.aborted) return;
         // Refusals close the question; anything else is worth another try.
         if (status !== 401 && status !== 403 && status !== 404) return setRemoveFailed(true);

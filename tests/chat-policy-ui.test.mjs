@@ -37,7 +37,7 @@ vi.mock('react', reactMock);
 vi.mock('../apps/mobile/node_modules/react', reactMock);
 vi.mock('../apps/mobile/node_modules/react-native', () => ({
   Text: 'Text', TextInput: 'TextInput', View: 'View', Pressable: 'Pressable',
-  ScrollView: 'ScrollView', StyleSheet: { create: styles => styles },
+  ScrollView: 'ScrollView', ActivityIndicator: 'ActivityIndicator', StyleSheet: { create: styles => styles },
 }));
 vi.mock('../packages/browser/api', async importOriginal => ({
   ...(await importOriginal()), api: web.api, feedback: () => 'Service unavailable.',
