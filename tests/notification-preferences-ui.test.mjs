@@ -4,6 +4,21 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 // No screen renderer exists here, so hooks run in a tiny runtime and the tree is read directly.
 const hooks = vi.hoisted(() => ({ slots: [], cursor: 0, cleanups: [], contexts: new Map() }));
 const web = vi.hoisted(() => ({ api: vi.fn() }));
+const phonePush = vi.hoisted(() => ({
+  addNotificationResponseReceivedListener: vi.fn(() => ({ remove: vi.fn() })),
+  getLastNotificationResponseAsync: vi.fn(async () => null),
+  clearLastNotificationResponseAsync: vi.fn(async () => {}),
+  setNotificationChannelAsync: vi.fn(async () => {}),
+  requestPermissionsAsync: vi.fn(async () => ({ granted: false })),
+  getDevicePushTokenAsync: vi.fn(async () => ({ data: 'device-token' })),
+  AndroidImportance: { DEFAULT: 3 },
+  AndroidNotificationVisibility: { PRIVATE: 0 },
+}));
+const secureStore = vi.hoisted(() => ({
+  getItemAsync: vi.fn(async () => null),
+  setItemAsync: vi.fn(async () => {}),
+  deleteItemAsync: vi.fn(async () => {}),
+}));
 
 /** The hooks these screens use, over the real module for everything else. */
 const reactMock = vi.hoisted(() => async importOriginal => {
@@ -42,12 +57,15 @@ vi.mock('react', reactMock);
 vi.mock('../apps/mobile/node_modules/react', reactMock);
 vi.mock('../apps/mobile/node_modules/react-native', () => ({
   Button: 'NativeButton',
+  Platform: { OS: 'android' },
   Pressable: 'Pressable',
   Switch: 'Switch',
   Text: 'Text',
   TextInput: 'TextInput',
   View: 'View',
 }));
+vi.mock('../apps/mobile/node_modules/expo-notifications', () => phonePush);
+vi.mock('../apps/mobile/node_modules/expo-secure-store', () => secureStore);
 vi.mock('../packages/browser/api', () => ({
   api: web.api,
   feedback: () => 'Cannot reach the service.',
@@ -58,6 +76,7 @@ vi.mock('../apps/web/features/notifications/browserPush', () => ({
 }));
 
 import { MobilePreferences } from '../apps/mobile/features/auth/MobilePreferences';
+import { PhoneNotifications } from '../apps/mobile/features/notifications/PhoneNotifications';
 import { Inbox } from '../apps/web/features/notifications/Inbox';
 import { Preferences } from '../apps/web/features/notifications/Preferences';
 import { Workspace } from '../packages/browser/Workspace';
@@ -423,5 +442,82 @@ describe('phone notification settings', () => {
     await settle();
 
     expect(server.puts).toEqual([]);
+  });
+
+  it('keeps tap and logout listeners mounted while notification settings are hidden', async () => {
+    let visible = false;
+    let tap;
+    let beforeLogout;
+    const openInbox = vi.fn();
+    const remove = vi.fn();
+    const removeTap = vi.fn();
+    const logoutToken = 'x.' + btoa(JSON.stringify({
+      sub: 'member-1', sid: 'session-1', email: 'member@example.test', exp: 1,
+    })) + '.x';
+    const controller = {
+      sessionEpoch: 1,
+      accessToken: async () => logoutToken,
+      onBeforeLogout: listener => { beforeLogout = listener; return remove; },
+    };
+    secureStore.getItemAsync.mockResolvedValue('device-registration-1');
+    phonePush.getLastNotificationResponseAsync.mockResolvedValueOnce({
+      notification: { request: { content: { data: { kind: 'inbox' } } } },
+    });
+    phonePush.addNotificationResponseReceivedListener.mockImplementation(listener => {
+      tap = listener;
+      return { remove: removeTap };
+    });
+    const view = await mount(() => PhoneNotifications({
+      controller,
+      baseUrl: 'https://gateway.example/v1',
+      openInbox,
+      visible,
+    }));
+
+    expect(view.all().filter(item => item.type === 'NativeButton')).toHaveLength(0);
+    expect(phonePush.requestPermissionsAsync).not.toHaveBeenCalled();
+    expect(phonePush.addNotificationResponseReceivedListener).toHaveBeenCalledTimes(1);
+
+    visible = true;
+    expect(view.all().filter(item => item.type === 'NativeButton')).toHaveLength(2);
+    visible = false;
+    expect(view.all().filter(item => item.type === 'NativeButton')).toHaveLength(0);
+
+    tap({ notification: { request: { content: { data: { kind: 'inbox' } } } } });
+    await beforeLogout();
+    for (const cleanup of hooks.cleanups) cleanup?.();
+
+    expect(openInbox).toHaveBeenCalledTimes(2);
+    expect(phonePush.clearLastNotificationResponseAsync).toHaveBeenCalledOnce();
+    expect(remove).toHaveBeenCalledOnce();
+    expect(removeTap).toHaveBeenCalledOnce();
+    expect(fetch).toHaveBeenCalledWith(
+      expect.stringContaining('/notifications/devices/device-registration-1'),
+      expect.objectContaining({ method: 'DELETE', headers: expect.objectContaining({ Authorization: 'Bearer ' + logoutToken }) }),
+    );
+    expect(secureStore.deleteItemAsync).toHaveBeenCalledOnce();
+    expect(phonePush.addNotificationResponseReceivedListener).toHaveBeenCalledTimes(1);
+    expect(phonePush.requestPermissionsAsync).not.toHaveBeenCalled();
+  });
+
+  it('requests OS notification permission only after the visible opt-in button is pressed', async () => {
+    const view = await mount(() => PhoneNotifications({
+      controller: {
+        sessionEpoch: 1,
+        accessToken: async () => 'phone-token',
+        onBeforeLogout: () => vi.fn(),
+      },
+      baseUrl: 'https://gateway.example/v1',
+      openInbox: vi.fn(),
+      visible: true,
+    }));
+    const enable = view.all().find(item =>
+      item.type === 'NativeButton' && item.props.title === 'Turn on phone notifications');
+
+    expect(phonePush.requestPermissionsAsync).not.toHaveBeenCalled();
+    enable.props.onPress();
+    await settle();
+
+    expect(phonePush.requestPermissionsAsync).toHaveBeenCalledOnce();
   });
 });

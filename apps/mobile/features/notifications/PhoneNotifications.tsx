@@ -8,10 +8,11 @@ import { readMemberIdentity } from '../../../../packages/member-ui/session';
 const deviceKey = (token: string) => 'circleup-phone-notification-device.' + readMemberIdentity(token).userId;
 
 /** Explicit opt-in; registration credentials are removed before session revocation. */
-export function PhoneNotifications({ controller, baseUrl, openInbox }: {
+export function PhoneNotifications({ controller, baseUrl, openInbox, visible = true }: {
   controller: LoginController;
   baseUrl: string;
   openInbox(): void;
+  visible?: boolean;
 }) {
   const [message, say] = useState('Phone notification registration is optional.');
   const [busy, setBusy] = useState(false);
@@ -95,6 +96,8 @@ export function PhoneNotifications({ controller, baseUrl, openInbox }: {
     } catch { if (mounted.current) say('Phone notifications are unavailable. Check app and Firebase setup.'); }
     finally { if (mounted.current) setBusy(false); }
   }
+
+  if (!visible) return null;
 
   return <View>
     <Text accessibilityLiveRegion="polite">{message}</Text>
