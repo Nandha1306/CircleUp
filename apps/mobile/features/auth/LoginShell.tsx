@@ -128,6 +128,7 @@ export function LoginShell({
   const [pollRequest, setPollRequest] = useState(0);
   const [awaitingPollGroup, setAwaitingPollGroup] = useState(false);
   const [answering, setAnswering] = useState<Answering>();
+  const [inCall, setInCall] = useState(false);
   const unread = useUnread(
     controller,
     config.baseUrl,
@@ -136,9 +137,17 @@ export function LoginShell({
   // Outlives the join, so the circle stays open after the call has been picked up.
   const [callGroup, setCallGroup] = useState<string>();
 
+  const joinStarted = useCallback((groupId: string, callId: string) => {
+    setInboxOpen(false);
+    setSelectedId(undefined);
+    setPollTarget(undefined);
+    setAnswering({ groupId, callId });
+    setCallGroup(groupId);
+    setCommunityOpen(true);
+  }, []);
   const answeringCall = useMemo(
-    () => ({ call: answering, joined: () => setAnswering(undefined) }),
-    [answering],
+    () => ({ call: answering, joined: () => setAnswering(undefined), joinStarted, inCall, setInCall }),
+    [answering, joinStarted, inCall],
   );
 
   // The countdown is display-only. Identity remains responsible for OTP expiry,
@@ -167,6 +176,7 @@ export function LoginShell({
       setCommunityOpen(false);
       setInboxOpen(false);
       setAnswering(undefined);
+      setInCall(false);
       setCallGroup(undefined);
     }
 
@@ -263,6 +273,7 @@ export function LoginShell({
   const resendSeconds = Math.max(0, Math.ceil((state.resendAt - clock) / 1000));
 
   return (
+    <AnsweringCall.Provider value={answeringCall}>
     <SafeAreaView style={styles.safe}>
       <StatusBar barStyle="dark-content" />
       <KeyboardAvoidingView
@@ -274,14 +285,7 @@ export function LoginShell({
           <PhoneRinging
             controller={controller}
             origin={new URL(config.baseUrl).origin}
-            answer={call => {
-              setInboxOpen(false);
-              setSelectedId(undefined);
-              setPollTarget(undefined);
-              setAnswering(call);
-              setCallGroup(call.groupId);
-              setCommunityOpen(true);
-            }}
+            answer={call => joinStarted(call.groupId, call.callId)}
           />
         )}
         <ScrollView style={styles.flex} keyboardShouldPersistTaps="handled" contentContainerStyle={styles.page}>
@@ -381,9 +385,7 @@ export function LoginShell({
                       <Text style={styles.roundText}>‹</Text>
                     </Pressable>
                     <PhoneShell.Provider value={phoneShell}>
-                      <AnsweringCall.Provider value={answeringCall}>
-                        {community(callGroup)}
-                      </AnsweringCall.Provider>
+                      {community(callGroup)}
                     </PhoneShell.Provider>
                   </>
                 ) : selected ? (
@@ -700,6 +702,7 @@ export function LoginShell({
         {state.screen === 'groups' && !inboxOpen && communityOpen && bar}
       </KeyboardAvoidingView>
     </SafeAreaView>
+    </AnsweringCall.Provider>
   );
 }
 

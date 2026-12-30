@@ -82,6 +82,7 @@ describe('Events Calls client', () => {
     [grpc.status.ALREADY_EXISTS, 'CALL_ALREADY_ACTIVE', 'call_already_active'],
     [grpc.status.FAILED_PRECONDITION, 'IDEMPOTENCY_CONFLICT', 'idempotency_conflict'],
     [grpc.status.PERMISSION_DENIED, 'MEMBERSHIP_REQUIRED', 'denied'],
+    [grpc.status.PERMISSION_DENIED, 'CALLS_DISABLED', 'denied'],
     [grpc.status.NOT_FOUND, 'UNKNOWN_GROUP', 'unknown_group'],
     [grpc.status.UNAVAILABLE, 'DEPENDENCY_UNAVAILABLE', 'calls_unavailable'],
   ])('maps gRPC %i %s', async (status, message, expected) => {
