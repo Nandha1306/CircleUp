@@ -2,6 +2,7 @@ import { useContext, useEffect, useState } from 'react';
 import { api, feedback, HttpError } from '../../../../packages/browser/api';
 import { WorkspaceNavigation } from '../../../../packages/browser/Workspace';
 import { useFirstVisit } from '../useFirstVisit';
+import { ReportedMessage } from './ReportedMessage';
 
 type Report = {
   id: string;
@@ -261,7 +262,10 @@ export function Reports() {
               </button>
             )}
 
-          {go && report.target.targetType !== 'photo' && (
+          {report.status === 'open' && report.target.targetType === 'message' && <ReportedMessage
+            key={report.id} reportId={report.id} messageId={report.target.targetId} completed={() => void load()} />}
+
+          {go && !['photo', 'message'].includes(report.target.targetType) && (
             <button type="button" className="admin-outline" onClick={() => go(report.target.targetType === 'user' ? 'Users' : 'Groups')}>
               {report.target.targetType === 'user' ? 'Go to Users' : 'Go to Groups'}
             </button>

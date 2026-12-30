@@ -41,6 +41,7 @@ import { createService } from '../../packages/server';
 import { register as adminRoutes } from '../../services/admin/src/routes';
 import { startPhotoRpc } from '../../services/admin/src/photo-rpc';
 import { PhotoRemovalConsumer, recordPreview } from '../../services/admin/src/photos';
+import { recordMessageAccess } from '../../services/admin/src/message-reports';
 import { findOrganization, listOrganizations, organizationsInRegion } from '../../services/admin/src/catalog';
 import type { OrganizationCatalog } from '../../services/groups/src/organization-catalog';
 import { register as mediaRoutes } from '../../services/media/src/routes';
@@ -338,10 +339,16 @@ process.env.ADMIN_PHOTO_PREVIEW_TLS_DIR = providers.tls;
 process.env.ADMIN_PHOTO_PREVIEW_CLIENT_FINGERPRINTS = new X509Certificate(
   readFileSync(mediaCertificate.certPath),
 ).fingerprint256;
+process.env.ADMIN_MESSAGE_REPORT_CLIENT_FINGERPRINTS = new X509Certificate(
+  readFileSync(join(process.env.GROUPS_IDENTITY_TLS_DIR!, 'cert.pem')),
+).fingerprint256;
 const photoRpc = await startPhotoRpc(
   (adminId, photoId) => recordPreview(adminPool, adminId, photoId),
   0,
+  access => recordMessageAccess(adminPool, access),
 );
+process.env.GROUPS_ADMIN_REPORT_ADDRESS = 'localhost:' + photoRpc.port;
+process.env.GROUPS_ADMIN_REPORT_TLS_DIR = process.env.GROUPS_IDENTITY_TLS_DIR;
 const previews = new GrpcPhotoPreviews({
   address: 'localhost:' + photoRpc.port,
   ...mediaCertificate,

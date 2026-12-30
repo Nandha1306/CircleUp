@@ -8,6 +8,10 @@ const page = (ids: string, nextCursor?: string) => ({ items: [...ids].map(messag
 const ids = (loaded: { items: ChatMessage[] }) => loaded.items.map(item => item.id).join('');
 
 describe('chat pages', () => {
+  it('invalidates older cached messages after a moderation refresh', () => {
+    const loaded = { items: [...'abcd'].map(message), cursor: '2' };
+    expect(mergeNewest(loaded, page('ed', '9'), true)).toEqual({ items: [...'de'].map(message), cursor: '9' });
+  });
   it('shows the newest page oldest first and keeps the older pages it still touches', () => {
     const first = mergeNewest({ items: [] }, page('dcb', '9'));
     expect(ids(first)).toBe('bcd');

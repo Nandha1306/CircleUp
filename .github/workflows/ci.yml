@@ -264,6 +264,12 @@ jobs:
         run: |
           node -e "const {Pool}=require('pg');const p=new Pool({connectionString:process.env.IDENTITY_DATABASE_URL});p.query('CREATE DATABASE circleup_notices').catch(()=>{process.exitCode=1}).finally(()=>p.end())"
           pnpm exec vitest run tests/announcement-inbox.test.ts tests/poll-inbox-db.test.ts --maxWorkers=1
+      - name: Reported messages with signed admins and private mTLS
+        env:
+          MESSAGE_REPORT_TEST_URL: postgres://event_test:local-events-only@127.0.0.1:5432/pavi_message_reports_test_ci
+        run: |
+          node -e "const {Pool}=require('pg');const p=new Pool({connectionString:process.env.IDENTITY_DATABASE_URL});p.query('CREATE DATABASE pavi_message_reports_test_ci').catch(()=>{process.exitCode=1}).finally(()=>p.end())"
+          pnpm exec vitest run tests/message-reports-db.test.ts tests/message-report-ui.test.mjs tests/chat-ui.test.ts --maxWorkers=1
       - name: Account deletion across services
         env:
           # The test creates and drops one database per service through this connection.
