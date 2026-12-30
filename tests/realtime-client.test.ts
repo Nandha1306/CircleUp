@@ -287,6 +287,46 @@ describe('shared reconnect client', () => {
     f.client.close();
   });
 
+  it('keeps the circle open and reconnects when the access token runs out', async () => {
+    vi.useFakeTimers();
+    const f = setup();
+    f.client.subscribe(f.group);
+    f.client.connect();
+    await vi.advanceTimersByTimeAsync(0);
+
+    // Twice in a row: a long call outlives several tokens.
+    for (const index of [0, 1]) {
+      f.sockets[index].onopen!();
+      f.receive({ type: 'authenticated' });
+      f.receive({ type: 'error', code: 'INVALID_SESSION' });
+      // The first new ticket can still be refused while the old token looks valid to the app.
+      f.ticket.mockRejectedValueOnce(Object.assign(new Error('Expired'), { status: 401 }));
+      await vi.advanceTimersByTimeAsync(100);
+      expect(f.sockets).toHaveLength(index + 2);
+    }
+
+    expect(f.clear).not.toHaveBeenCalled();
+    expect(f.state).not.toHaveBeenCalledWith('denied');
+    f.client.close();
+  });
+
+  it('closes the circle when the ended session gets no new ticket', async () => {
+    vi.useFakeTimers();
+    const f = setup();
+    f.client.subscribe(f.group);
+    f.client.connect();
+    await vi.advanceTimersByTimeAsync(0);
+    f.sockets[0].onopen!();
+    f.receive({ type: 'authenticated' });
+    f.receive({ type: 'error', code: 'INVALID_SESSION' });
+    f.ticket.mockRejectedValue(Object.assign(new Error('Signed out'), { status: 401 }));
+    await vi.advanceTimersByTimeAsync(60_000);
+    expect(f.ticket).toHaveBeenCalledTimes(3);
+    expect(f.clear).toHaveBeenCalledWith(f.group);
+    expect(f.state).toHaveBeenLastCalledWith('denied');
+    f.client.close();
+  });
+
   it('detects a silent half-open connection while heartbeats keep a healthy idle one alive', async () => {
     vi.useFakeTimers();
     const f = setup();
