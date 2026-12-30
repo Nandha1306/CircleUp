@@ -32,6 +32,17 @@ screens. The phone calls the gateway; it never talks directly to a database.
 | `../../README.md` | Links this guide from the project start instructions |
 | `../../AGENTS.md` | Records feature-branch, study-note and local-only agent rules |
 
+## Joining with an invite link
+
+The circles home and the New group form both draw `parts.join` under "Join with a
+link", so a person with no circle yet can paste an invitation. Only one of the two
+is on screen at a time, and `Groups.tsx` holds the typed text, so it is kept when
+moving between them.
+
+`parts.join && ...` means "draw this only when there is a join form". The app
+passes `null` when it was opened from a link, because the form is already at the
+top; the heading then disappears with it.
+
 ## Three things to understand
 
 An access token authorizes requests. A refresh token obtains a replacement

@@ -80,14 +80,20 @@ export function PhoneCircleLayout(parts: CircleParts) {
     {showNew && <>
       <Text accessibilityRole="header" style={styles.title}>New group</Text>
       {parts.create}
-      <Text accessibilityRole="header" style={styles.heading}>Join with a link</Text>
-      {parts.join}
+      {parts.join && <>
+        <Text accessibilityRole="header" style={styles.heading}>Join with a link</Text>
+        {parts.join}
+      </>}
       <Pill tone="grey" label="Cancel" press={() => setAdding(false)} />
     </>}
     {!showNew && !active && <>
       <Text accessibilityRole="header" style={styles.title}>Your circles</Text>
       <Bubbles groups={groups} disabled={busy} open={open} />
       <Pill label="New group" press={() => setAdding(true)} />
+      {parts.join && <>
+        <Text accessibilityRole="header" style={styles.heading}>Join with a link</Text>
+        {parts.join}
+      </>}
       {footer}
     </>}
     {active && <>
