@@ -236,7 +236,7 @@ describe('web and phone circle feature navigation', () => {
   it('moves between the shown web tabs with the arrow, Home and End keys, skipping hidden ones', async () => {
     globalThis.document = { getElementById: () => null };
     vi.stubGlobal('requestAnimationFrame', vi.fn());
-    const view = await mount(() => createElement(CircleLayout, parts({ ...on, chat: false })));
+    const view = await mount(() => createElement(CircleLayout, parts({ ...on, chat: false, media: false })));
     const tabs = () => view.all().filter(node => node.props.role === 'tab');
     const chosen = () => tabs().find(node => node.props['aria-selected']);
     const press = key => chosen().props.onKeyDown({ key, preventDefault() {} });
