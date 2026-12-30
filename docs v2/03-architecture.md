@@ -80,7 +80,8 @@ Chat is part of Groups, because Groups already knows the members, the owner and 
 - The sender or the circle owner can delete a message. It is really deleted, not hidden.
 - If you block someone, you stop seeing their messages. They are not told and still see yours.
 - "Download my data" includes your messages, and deleting the account removes them.
-- Not built: photos in chat, editing, typing and read marks, a push notice for each message, an admin switch, reporting a single message.
+- A message can carry one photo ([018_chat_photos.sql](../services/groups/migrations/018_chat_photos.sql)). The app uploads it to the circle's album, waits until it is checked, then sends its ID. Media checks membership each time it is opened. Deleting the message keeps the photo in the album.
+- Not built: editing, typing and read marks, a push notice for each message, an admin switch, reporting a single message.
 
 ## Clients
 

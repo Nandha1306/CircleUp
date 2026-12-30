@@ -70,6 +70,7 @@ it.skipIf(!process.env.GROUPS_TEST_URL)(
         // 014 is left out: it moves the policy version this test starts from.
         '015_closed_groups',
         '016_chat',
+        '018_chat_photos',
       ])
         await db.query(
           readFileSync('services/groups/migrations/' + file + '.sql', 'utf8'),

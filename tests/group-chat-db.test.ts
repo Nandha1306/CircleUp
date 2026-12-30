@@ -109,6 +109,38 @@ it.skipIf(!process.env.GROUPS_TEST_URL)('keeps a circle chat private, retry-safe
     expect((await db.query('SELECT DISTINCT sender_id FROM group_messages')).rows).toEqual([{ sender_id: person(1) }]);
     expect((await api(2, 'GET', path)).status).toBe(404);
 
+    // A text message has no photoId at all.
+    expect(sent.body).not.toHaveProperty('photoId');
+    expect(fromOwner).not.toHaveProperty('photoId');
+
+    // A photo can be sent alone or with text, and is returned by the send and the read.
+    const [photo, second] = [randomUUID(), randomUUID()];
+    const photoKey = randomUUID();
+    const alone = await api(1, 'POST', path, { photoId: photo.toUpperCase() }, photoKey);
+    expect(alone).toMatchObject({ status: 201, body: { body: '', photoId: photo } });
+    const both = await api(1, 'POST', path, { body: ' Look ', photoId: second });
+    expect(both).toMatchObject({ status: 201, body: { body: 'Look', photoId: second } });
+    expect((await api(1, 'GET', path)).body.items.slice(0, 2)).toEqual([both.body, alone.body]);
+
+    for (const refused of [{}, { body: '   ' }, { photoId: 'nope' }, { photoId: 'urn:uuid:' + photo }]) {
+      expect((await api(1, 'POST', path, refused)).status).toBe(400);
+    }
+
+    // A repeated key answers the first message only for the same text and photo.
+    expect(await api(1, 'POST', path, { body: '', photoId: photo }, photoKey)).toEqual(alone);
+    expect((await api(1, 'POST', path, { photoId: second }, photoKey)).status).toBe(409);
+    expect((await api(1, 'POST', path, { body: 'Look' }, photoKey)).status).toBe(409);
+    expect((await api(1, 'POST', path, { body: 'Look', photoId: photo }, photoKey)).status).toBe(409);
+    expect(
+      (await db.query('SELECT count(*)::int AS count FROM group_messages WHERE request_key=$1', [photoKey])).rows,
+    ).toEqual([{ count: 1 }]);
+    expect((await api(3, 'POST', path, { photoId: photo })).status).toBe(404);
+
+    // The data download names the photo of each photo message.
+    const exported = (await memberExport(db, person(1))).messages;
+    expect(exported.slice(0, 2)).toMatchObject([{ body: 'Look', photoId: second }, { body: '', photoId: photo }]);
+    expect(exported.at(-1)).not.toHaveProperty('photoId');
+
     // A closed circle's chat is closed too.
     await db.query('UPDATE groups SET is_disabled=true,closed_at=now() WHERE id=$1', [circle]);
     expect((await api(1, 'GET', path)).status).toBe(404);
