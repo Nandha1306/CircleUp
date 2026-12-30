@@ -83,7 +83,9 @@ Chat is part of Groups, because Groups already knows the members, the owner and 
 - If you block someone, you stop seeing their messages. They are not told and still see yours.
 - "Download my data" includes your messages, and deleting the account removes them.
 - The admin can disable chat for an organization, region or everyone. Turning it off blocks reading, sending and deleting, but leaves stored messages in place so they return when chat is enabled again.
-- Not built: photos in chat, editing, typing and read marks, a push notice for each message, reporting a single message.
+- Typing and read marks ([chat-marks.ts](../services/groups/src/chat-marks.ts), [019_chat_marks.sql](../services/groups/migrations/019_chat_marks.sql)): the newest page also says who is typing and how far each person has read. Both use the `chat.changed` signal; there is no new one.
+- A refresh reads as many pages again as are on screen, then replaces them together, so removed messages disappear.
+- Not built: photos in chat, editing, a push notice for each message, reporting a single message.
 
 ## Clients
 

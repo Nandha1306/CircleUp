@@ -172,7 +172,7 @@ describe.skipIf(!testUrl)('member export across all eight service databases', ()
       expect(exported.joinRequests[0].circleName).toBe('Alpha');
       expectNoSecrets(exported, [userB, emailB, fingerprint]);
 
-      expect(await exportGroups(db, emptyUser)).toEqual({ circles: [], joinRequests: [], messages: [] });
+      expect(await exportGroups(db, emptyUser)).toEqual({ circles: [], joinRequests: [], messages: [], chatReads: [] });
     });
   }, 30_000);
 

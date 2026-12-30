@@ -2,6 +2,7 @@ import React, { createContext, useContext, useEffect, useState, type ReactNode }
 import { BackHandler, Pressable, StyleSheet, Text, View } from 'react-native';
 import type { CircleParts } from '../../../../packages/groups-ui/Groups';
 import { allFeaturesAvailable, type CircleFeature } from '../../../../packages/groups-ui/feature-availability';
+import { ChatOnScreen } from '../../../../packages/chat-ui/visibility';
 import { AnsweringCall } from '../calls/answering';
 import { Bubbles, colours, Pill, PhoneShell, Ring } from './phoneUi';
 
@@ -135,7 +136,7 @@ export function PhoneCircleLayout(parts: CircleParts) {
           <Text style={styles.link}>{link}</Text>
         </Pressable>)}
       </>)}
-      {panel('Chat', parts.chat)}
+      {panel('Chat', <ChatOnScreen.Provider value={tab === 'Chat' && !showNew}>{parts.chat}</ChatOnScreen.Provider>)}
       {panel('Map', <>
         {mapOpened && location?.(active)}
         {parts.map}

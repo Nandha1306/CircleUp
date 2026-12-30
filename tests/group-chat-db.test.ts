@@ -56,7 +56,7 @@ it.skipIf(!process.env.GROUPS_TEST_URL)('keeps a circle chat private, retry-safe
     expect(sent).toMatchObject({ status: 201, body: { senderId: person(2), body: 'Hello' } });
     expect((await api(2, 'POST', path, { body: 'Hello' }, key)).body.id).toBe(sent.body.id);
     expect((await api(2, 'POST', path, { body: 'Changed' }, key)).status).toBe(409);
-    expect((await api(1, 'GET', path)).body).toEqual({ items: [sent.body] });
+    expect((await api(1, 'GET', path)).body).toEqual({ items: [sent.body], typing: [], readBy: [] });
 
     // The event says only that this chat changed.
     expect(await outbox()).toMatchObject([{ payload: { source: 'groups', data: { groupId: circle } } }]);

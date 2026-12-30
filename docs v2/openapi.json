@@ -2553,7 +2553,7 @@
           "Groups"
         ],
         "x-upstream-port": 8102,
-        "description": "Returns only this member's circle memberships (including left and removed) and own join-approval requests and own chat messages without other people's ids or invitation tokens. Responses are no-store.",
+        "description": "Returns only this member's circle memberships (including left and removed) own join-approval requests, own chat messages and when they last read each chat, without other people's ids or invitation tokens. Responses are no-store.",
         "responses": {
           "200": {
             "description": "Own Groups data export; Cache-Control: no-store",
@@ -2565,7 +2565,8 @@
                   "required": [
                     "circles",
                     "joinRequests",
-                    "messages"
+                    "messages",
+                    "chatReads"
                   ],
                   "properties": {
                     "circles": {
@@ -2676,6 +2677,18 @@
                           }
                         }
                       }
+                    },
+                    "chatReads": {
+                      "type": "array",
+                      "items": {
+                        "type": "object",
+                        "additionalProperties": false,
+                        "required": ["circleName", "readAt"],
+                        "properties": {
+                          "circleName": { "type": "string" },
+                          "readAt": { "type": "string", "format": "date-time" }
+                        }
+                      }
                     }
                   }
                 },
@@ -2695,6 +2708,12 @@
                       "circleName": "Weekend crew",
                       "body": "See you at noon!",
                       "createdAt": "2026-12-20T10:05:00.000Z"
+                    }
+                  ],
+                  "chatReads": [
+                    {
+                      "circleName": "Weekend crew",
+                      "readAt": "2026-12-20T10:06:00.000Z"
                     }
                   ]
                 }
@@ -16116,6 +16135,24 @@
                     },
                     "nextCursor": {
                       "type": "string"
+                    },
+                    "typing": {
+                      "type": "array",
+                      "description": "Newest page only. Other members typing now.",
+                      "items": { "type": "string", "format": "uuid" }
+                    },
+                    "readBy": {
+                      "type": "array",
+                      "description": "Newest page only. For each other member, the newest message on this page they have read.",
+                      "items": {
+                        "type": "object",
+                        "additionalProperties": false,
+                        "required": ["userId", "messageId"],
+                        "properties": {
+                          "userId": { "type": "string", "format": "uuid" },
+                          "messageId": { "type": "string", "format": "uuid" }
+                        }
+                      }
                     }
                   }
                 },
@@ -16128,7 +16165,14 @@
                       "createdAt": "2027-01-15T12:00:00Z"
                     }
                   ],
-                  "nextCursor": "41"
+                  "nextCursor": "41",
+                  "typing": [],
+                  "readBy": [
+                    {
+                      "userId": "00000000-0000-4000-8000-000000000002",
+                      "messageId": "00000000-0000-4000-8000-000000000009"
+                    }
+                  ]
                 }
               }
             }
@@ -16275,6 +16319,74 @@
           "400": { "$ref": "#/components/responses/Error400" },
           "401": { "$ref": "#/components/responses/Error401" },
           "404": { "$ref": "#/components/responses/Error404" },
+          "503": { "$ref": "#/components/responses/Error503" }
+        }
+      }
+    },
+    "/groups/{groupId}/messages/read": {
+      "put": {
+        "operationId": "markChatRead",
+        "summary": "Mark a circle's chat as read up to one message",
+        "tags": ["Groups"],
+        "x-upstream-port": 8102,
+        "description": "Active members only, and effective group policy must enable chat. A mark never moves backwards, and a message that is not in this circle changes nothing.",
+        "parameters": [
+          {
+            "name": "groupId",
+            "in": "path",
+            "required": true,
+            "schema": { "type": "string", "format": "uuid" },
+            "example": "00000000-0000-4000-8000-000000000003"
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "additionalProperties": false,
+                "required": ["messageId"],
+                "properties": { "messageId": { "type": "string", "format": "uuid" } }
+              },
+              "example": { "messageId": "00000000-0000-4000-8000-000000000009" }
+            }
+          }
+        },
+        "responses": {
+          "204": { "description": "Done" },
+          "400": { "$ref": "#/components/responses/Error400" },
+          "401": { "$ref": "#/components/responses/Error401" },
+          "403": { "$ref": "#/components/responses/ChatDisabled" },
+          "404": { "$ref": "#/components/responses/Error404" },
+          "429": { "$ref": "#/components/responses/Error429" },
+          "503": { "$ref": "#/components/responses/Error503" }
+        }
+      }
+    },
+    "/groups/{groupId}/messages/typing": {
+      "post": {
+        "operationId": "reportChatTyping",
+        "summary": "Say the caller is typing",
+        "tags": ["Groups"],
+        "x-upstream-port": 8102,
+        "description": "Active members only, and effective group policy must enable chat. The caller is listed as typing for 8 seconds, or until they send a message. Repeating it early changes nothing.",
+        "parameters": [
+          {
+            "name": "groupId",
+            "in": "path",
+            "required": true,
+            "schema": { "type": "string", "format": "uuid" },
+            "example": "00000000-0000-4000-8000-000000000003"
+          }
+        ],
+        "responses": {
+          "204": { "description": "Done" },
+          "400": { "$ref": "#/components/responses/Error400" },
+          "401": { "$ref": "#/components/responses/Error401" },
+          "403": { "$ref": "#/components/responses/ChatDisabled" },
+          "404": { "$ref": "#/components/responses/Error404" },
+          "429": { "$ref": "#/components/responses/Error429" },
           "503": { "$ref": "#/components/responses/Error503" }
         }
       }

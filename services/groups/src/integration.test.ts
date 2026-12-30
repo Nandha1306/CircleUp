@@ -71,6 +71,7 @@ it.skipIf(!process.env.GROUPS_TEST_URL)(
         '015_closed_groups',
         '016_chat',
         '017_chat_policy',
+        '019_chat_marks',
       ])
         await db.query(
           readFileSync('services/groups/migrations/' + file + '.sql', 'utf8'),

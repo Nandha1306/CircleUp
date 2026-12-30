@@ -80,6 +80,8 @@ export async function eraseMember(pool: Pool, userId: string, email?: string): P
     await db.query('DELETE FROM group_join_requests WHERE user_id=$1', [userId]);
 
     await db.query('DELETE FROM group_messages WHERE sender_id=$1', [userId]);
+    await db.query('DELETE FROM chat_reads WHERE user_id=$1', [userId]);
+    await db.query('DELETE FROM chat_typing WHERE user_id=$1', [userId]);
 
     await db.query('DELETE FROM member_blocks WHERE blocker_id=$1 OR blocked_id=$1', [userId]);
 
