@@ -2,6 +2,7 @@
 
 For team members and demo reviewers: where each of the 58 stories lives, what tests it, and whether a person has tried it. Story numbers come from the original project plan. Checked against the code on 27 December 2026; chat added on 29 December. The detailed test records were removed from this folder and remain in Git history at `b9e206e`.
 
+Current remaining-work implementation record: [V3 parent notification lock](evidence/niviya/v3-parent-notification-lock.md). This records local automated verification; independent hand review, deployment and merge are still pending.
 ## How to read it
 
 | Column | Meaning |
@@ -116,6 +117,7 @@ For team members and demo reviewers: where each of the 58 stories lives, what te
 | Story | Code | Automated test | Scripted run | Hand test | Note |
 | --- | --- | --- | --- | --- | --- |
 | Chat in a circle | [groups/messages.ts](../services/groups/src/messages.ts), [useChat.ts](../packages/chat-ui/useChat.ts), [web](../apps/web/features/GroupChat.tsx), [mobile](../apps/mobile/features/GroupChat.tsx) | [group-chat-db](../tests/group-chat-db.test.ts) (opt-in), [chat-ui](../tests/chat-ui.test.ts), [release-member-integration](../tests/release-member-integration.test.ts) (opt-in, chat step failing) | - | not run | See [status](13-status-and-next-steps.md) |
+| Hide disabled circle features (V2) | [availability hook](../packages/groups-ui/feature-availability.ts), [web tabs](../apps/web/features/CircleLayout.tsx), [phone tabs](../apps/mobile/features/shell/PhoneCircleLayout.tsx) | [availability UI](../tests/feature-availability-ui.test.mjs), [Groups browser](../tests/groups-web.test.ts) (opt-in) | - | not run | See [V2 evidence](evidence/niviya/v2-disabled-feature-tabs.md); only an explicit false answer hides a feature |
 
 ## Admin portal
 
@@ -131,6 +133,13 @@ For team members and demo reviewers: where each of the 58 stories lives, what te
 | US-057 Curate recommended places | [admin/catalog.ts](../services/admin/src/catalog.ts), [Places.tsx](../apps/admin/features/places/Places.tsx) | [admin-reports-db](../tests/admin-reports-db.test.ts) (opt-in) | - | not run | - |
 | US-058 Audit log and dashboard | [admin/routes.ts](../services/admin/src/routes.ts), [Editor.tsx](../apps/admin/features/policies/Editor.tsx), [Dashboard.tsx](../apps/admin/features/dashboard/Dashboard.tsx), [totals.ts](../packages/member-auth/totals.ts) | [admin-reports-db](../tests/admin-reports-db.test.ts), [admin-totals-identity-db](../tests/admin-totals-identity-db.test.ts), [admin-totals-groups-db](../tests/admin-totals-groups-db.test.ts), [admin-totals-calls-db](../tests/admin-totals-calls-db.test.ts) (opt-in), [admin-dashboard-ui](../tests/admin-dashboard-ui.test.ts) | - | not run | Audit list was there. The dashboard page (CU-091) is merged; not yet checked by hand |
 
+## Remaining-work evidence
+
+| Task | Evidence | Status |
+| --- | --- | --- |
+| Niviya F14 — event and poll ordering | [F14 verification and UI fixture](evidence/niviya/f14-event-poll-order.md) | Focused implementation complete; full `pnpm check` pending Brain run |
+| F15 — Inbox first load | [Implementation and synthetic browser screenshot](evidence/niviya/f15-inbox-first-load.md) | Focused UI/API, lint and typecheck results are listed in the task evidence. |
+
 ## Summary
 
 | Measure | Count |
@@ -140,3 +149,7 @@ For team members and demo reviewers: where each of the 58 stories lives, what te
 | Hand test not run | 49 |
 
 Not verified for any story: deployed (cloud) environment, iOS, production signing. S3 storage is on hold ([decisions](team-tasks/approved-demo-decisions.md)).
+
+## Remaining-work implementation records
+
+[V1 scoped chat switch](evidence/niviya/v1-chat-switch.md) records local automated verification. Independent hand review, deployment and merge remain pending.

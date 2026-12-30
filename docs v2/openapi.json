@@ -5947,7 +5947,8 @@
       },
       "get": {
         "operationId": "listEvents",
-        "summary": "List group events",
+        "summary": "List upcoming or past group events",
+        "description": "Upcoming events are returned first in ascending start-time and ID order. Pass period=past to view previous events in descending start-time and ID order. Cursors continue within the selected period; changing periods starts a new page sequence.",
         "tags": [
           "Events"
         ],
@@ -6022,6 +6023,20 @@
           },
           {
             "$ref": "#/components/parameters/Limit"
+          },
+          {
+            "name": "period",
+            "in": "query",
+            "description": "Which events to browse. Defaults to upcoming.",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "enum": [
+                "upcoming",
+                "past"
+              ],
+              "default": "upcoming"
+            }
           }
         ]
       }
@@ -8961,7 +8976,7 @@
         "x-use-cases": [
           "UC-09"
         ],
-        "description": "Returns only the signed-in member's preferences. A member who never saved any gets the values used for sending: email off, push on and nothing muted. Responses are no-store.",
+        "description": "Returns only the signed-in member's preferences. A member who never saved any gets email off, push on and nothing muted. When Identity confirms an active parent lock, lockedByParent is true and both channel values are on. The optional response-only field is not accepted in PUT bodies. Responses are no-store.",
         "responses": {
           "200": {
             "description": "Own notification preferences; Cache-Control: no-store",
@@ -8971,9 +8986,10 @@
                   "$ref": "#/components/schemas/Prefs"
                 },
                 "example": {
-                  "email": false,
+                  "email": true,
                   "push": true,
-                  "mutedGroupIds": []
+                  "mutedGroupIds": [],
+                  "lockedByParent": true
                 }
               }
             }
@@ -8999,6 +9015,7 @@
         "x-use-cases": [
           "UC-09"
         ],
+        "description": "Only email, push and mutedGroupIds may be sent. A direct channel-off request during an active parent lock returns 403 PARENT_NOTIFICATION_LOCKED; an Identity lookup failure returns 503 and leaves the saved values unchanged.",
         "responses": {
           "200": {
             "description": "Success",
@@ -9051,6 +9068,59 @@
         }
       }
     },
+    "/notifications/children/{childId}/parent-lock": {
+      "get": {
+        "operationId": "getParentNotificationLock",
+        "summary": "Read the signed-in parent's notification lock for a linked teen",
+        "tags": ["Notifications"],
+        "x-upstream-port": 8107,
+        "parameters": [{
+          "name": "childId",
+          "in": "path",
+          "required": true,
+          "schema": { "type": "string", "format": "uuid" }
+        }],
+        "responses": {
+          "200": {
+            "description": "The caller's own switch and effective lock state; no other parent identity is returned.",
+            "content": { "application/json": { "schema": { "$ref": "#/components/schemas/ParentNotificationLock" } } }
+          },
+          "401": { "$ref": "#/components/responses/Error401" },
+          "400": { "$ref": "#/components/responses/Error400" },
+          "403": { "$ref": "#/components/responses/Error403" },
+          "503": { "$ref": "#/components/responses/Error503" }
+        }
+      },
+      "put": {
+        "operationId": "lockParentNotificationPreferences",
+        "summary": "Keep a linked teen's email and push preferences on",
+        "tags": ["Notifications"],
+        "x-upstream-port": 8107,
+        "parameters": [{ "name": "childId", "in": "path", "required": true, "schema": { "type": "string", "format": "uuid" } }],
+        "description": "Identity must confirm an active guardian link and that the child is under 18. Device permission and external delivery are not guaranteed.",
+        "responses": {
+          "200": { "description": "The caller's lock is active.", "content": { "application/json": { "schema": { "$ref": "#/components/schemas/ParentNotificationLock" } } } },
+          "401": { "$ref": "#/components/responses/Error401" },
+          "400": { "$ref": "#/components/responses/Error400" },
+          "403": { "$ref": "#/components/responses/Error403" },
+          "503": { "$ref": "#/components/responses/Error503" }
+        }
+      },
+      "delete": {
+        "operationId": "unlockParentNotificationPreferences",
+        "summary": "Remove only the signed-in parent's notification lock",
+        "tags": ["Notifications"],
+        "x-upstream-port": 8107,
+        "parameters": [{ "name": "childId", "in": "path", "required": true, "schema": { "type": "string", "format": "uuid" } }],
+        "responses": {
+          "200": { "description": "The caller's lock is removed; another current guardian may still keep the effective lock active.", "content": { "application/json": { "schema": { "$ref": "#/components/schemas/ParentNotificationLock" } } } },
+          "401": { "$ref": "#/components/responses/Error401" },
+          "400": { "$ref": "#/components/responses/Error400" },
+          "403": { "$ref": "#/components/responses/Error403" },
+          "503": { "$ref": "#/components/responses/Error503" }
+        }
+      }
+    },
     "/notifications/export": {
       "get": {
         "operationId": "exportNotificationsData",
@@ -9059,7 +9129,7 @@
           "Notifications"
         ],
         "x-upstream-port": 8107,
-        "description": "Returns this member's notifications, notification preferences (or null) and device platforms without push tokens, endpoints or encryption keys. Responses are no-store.",
+        "description": "Returns this member's notifications, preferences, device platforms without push credentials, and stored parent-lock records involving the member without another guardian's identity. A stored record does not prove the guardian link remains active. Responses are no-store.",
         "responses": {
           "200": {
             "description": "Own Notifications data export; Cache-Control: no-store",
@@ -9071,7 +9141,8 @@
                   "required": [
                     "notifications",
                     "preferences",
-                    "devices"
+                    "devices",
+                    "parentNotificationLocks"
                   ],
                   "properties": {
                     "notifications": {
@@ -9144,6 +9215,19 @@
                           }
                         }
                       }
+                    },
+                    "parentNotificationLocks": {
+                      "type": "array",
+                      "description": "Stored lock records involving this member. No other guardian identity is included, and a record does not imply the link remains active.",
+                      "items": {
+                        "type": "object",
+                        "additionalProperties": false,
+                        "required": ["childId", "createdAt"],
+                        "properties": {
+                          "childId": { "type": "string", "format": "uuid" },
+                          "createdAt": { "type": "string", "format": "date-time" }
+                        }
+                      }
                     }
                   }
                 },
@@ -9167,7 +9251,8 @@
                       "platform": "android",
                       "updatedAt": "2026-12-20T12:00:00.000Z"
                     }
-                  ]
+                  ],
+                  "parentNotificationLocks": []
                 }
               }
             }
@@ -9705,7 +9790,8 @@
                     "groupMin": 2,
                     "groupMax": 12,
                     "joinAgeMin": 18,
-                    "joinAgeMax": 90
+                    "joinAgeMax": 90,
+                    "chatEnabled": true
                   }
                 }
               }
@@ -9807,7 +9893,8 @@
                     "groupMin": 2,
                     "groupMax": 12,
                     "joinAgeMin": 18,
-                    "joinAgeMax": 90
+                    "joinAgeMax": 90,
+                    "chatEnabled": true
                   }
                 }
               }
@@ -9851,7 +9938,8 @@
                   "groupMin": 2,
                   "groupMax": 12,
                   "joinAgeMin": 18,
-                  "joinAgeMax": 90
+                  "joinAgeMax": 90,
+                  "chatEnabled": true
                 },
                 "reason": "Synthetic policy editor example"
               }
@@ -11398,10 +11486,10 @@
                             "type": "string"
                           },
                           "before": {
-                            "$ref": "#/components/schemas/GroupsPolicyView"
+                            "$ref": "#/components/schemas/GroupsPolicyHistoricalView"
                           },
                           "after": {
-                            "$ref": "#/components/schemas/GroupsPolicyView"
+                            "$ref": "#/components/schemas/GroupsPolicyHistoricalView"
                           },
                           "createdAt": {
                             "type": "string",
@@ -13362,6 +13450,7 @@
       "get": {
         "operationId": "listPolls",
         "summary": "List group polls",
+        "description": "Returns the newest polls first, ordered by creation time and ID descending. The cursor continues towards older polls.",
         "tags": [
           "Events"
         ],
@@ -15983,7 +16072,7 @@
           "Groups"
         ],
         "x-upstream-port": 8102,
-        "description": "Active members only. Messages from people the caller blocked are left out. Responses are no-store.",
+        "description": "Active members only. Messages from people the caller blocked are left out. Effective organization, region, then global policy must enable chat. Responses are no-store.",
         "parameters": [
           {
             "name": "groupId",
@@ -16050,6 +16139,9 @@
           "401": {
             "$ref": "#/components/responses/Error401"
           },
+          "403": {
+            "$ref": "#/components/responses/ChatDisabled"
+          },
           "404": {
             "$ref": "#/components/responses/Error404"
           },
@@ -16068,7 +16160,7 @@
           "Groups"
         ],
         "x-upstream-port": 8102,
-        "description": "Active members only, at most 20 messages a minute. Repeating a key with the same text returns the first message; with different text it is refused.",
+        "description": "Active members only, at most 20 messages a minute. Effective organization, region, then global policy must enable chat. Repeating a key with the same text returns the first message; with different text it is refused.",
         "parameters": [
           {
             "name": "groupId",
@@ -16131,6 +16223,9 @@
           "401": {
             "$ref": "#/components/responses/Error401"
           },
+          "403": {
+            "$ref": "#/components/responses/ChatDisabled"
+          },
           "404": {
             "$ref": "#/components/responses/Error404"
           },
@@ -16146,6 +16241,44 @@
         }
       }
     },
+    "/groups/{groupId}/messages/availability": {
+      "get": {
+        "operationId": "getChatAvailability",
+        "summary": "Check whether chat is enabled for a circle",
+        "tags": ["Groups"],
+        "x-upstream-port": 8102,
+        "description": "Requires active membership even when chat is off. Resolves organization, then region, then global policy. This endpoint never exposes message content.",
+        "parameters": [
+          {
+            "name": "groupId",
+            "in": "path",
+            "required": true,
+            "schema": { "type": "string", "format": "uuid" },
+            "example": "00000000-0000-4000-8000-000000000003"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Effective chat setting",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "additionalProperties": false,
+                  "required": ["enabled"],
+                  "properties": { "enabled": { "type": "boolean" } }
+                },
+                "example": { "enabled": false }
+              }
+            }
+          },
+          "400": { "$ref": "#/components/responses/Error400" },
+          "401": { "$ref": "#/components/responses/Error401" },
+          "404": { "$ref": "#/components/responses/Error404" },
+          "503": { "$ref": "#/components/responses/Error503" }
+        }
+      }
+    },
     "/groups/{groupId}/messages/{messageId}": {
       "delete": {
         "operationId": "deleteChatMessage",
@@ -16154,7 +16287,7 @@
           "Groups"
         ],
         "x-upstream-port": 8102,
-        "description": "The sender deletes their own message; the circle owner may delete anyone's. Repeating it is harmless.",
+        "description": "Active members only, and effective group policy must enable chat. The sender deletes their own message; the circle owner may delete anyone's. Repeating it is harmless.",
         "parameters": [
           {
             "name": "groupId",
@@ -16188,13 +16321,169 @@
             "$ref": "#/components/responses/Error401"
           },
           "403": {
-            "$ref": "#/components/responses/Error403"
+            "$ref": "#/components/responses/Error403",
+            "description": "Either the sender/owner delete permission denied the action, or effective policy is off and the response uses code CHAT_DISABLED (see ChatDisabled). A generic delete permission denial does not use CHAT_DISABLED."
           },
           "404": {
             "$ref": "#/components/responses/Error404"
           },
           "429": {
             "$ref": "#/components/responses/Error429"
+          },
+          "503": {
+            "$ref": "#/components/responses/Error503"
+          }
+        }
+      }
+    },
+    "/admin/messages/{messageId}/preview": {
+      "get": {
+        "operationId": "previewReportedMessage",
+        "summary": "Read an open reported message and audit access",
+        "description": "Needs a global reports grant and an open report about this photo. Returns the processed image, never the original, and adds an audit entry each time.",
+        "tags": [
+          "Media"
+        ],
+        "x-upstream-port": 8102,
+        "x-use-cases": [
+          "UC-04",
+          "UC-08"
+        ],
+        "security": [
+          {
+            "adminBearer": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "messageId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Audited message access",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "additionalProperties": false,
+                  "required": [
+                    "id",
+                    "body",
+                    "createdAt"
+                  ],
+                  "properties": {
+                    "id": {
+                      "type": "string",
+                      "format": "uuid"
+                    },
+                    "body": {
+                      "type": "string"
+                    },
+                    "createdAt": {
+                      "type": "string",
+                      "format": "date-time"
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/Error400"
+          },
+          "401": {
+            "$ref": "#/components/responses/Error401"
+          },
+          "403": {
+            "$ref": "#/components/responses/Error403"
+          },
+          "404": {
+            "$ref": "#/components/responses/Error404"
+          },
+          "503": {
+            "$ref": "#/components/responses/Error503"
+          }
+        }
+      }
+    },
+    "/admin/messages/{messageId}/remove": {
+      "post": {
+        "operationId": "removeReportedMessage",
+        "summary": "Remove an open reported message with a reason",
+        "description": "Needs a global reports grant and a reason. Deletes the photo for everyone, like the circle owner can. A retry with the same Idempotency-Key succeeds again and frees storage once. The removal then appears in the audit list and closes the open reports about the photo. If the photo was already deleted, nothing is recorded and its reports stay open.",
+        "tags": [
+          "Media"
+        ],
+        "x-upstream-port": 8102,
+        "x-use-cases": [
+          "UC-04",
+          "UC-08"
+        ],
+        "security": [
+          {
+            "adminBearer": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "messageId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "reason": {
+                    "type": "string",
+                    "minLength": 1,
+                    "maxLength": 1000
+                  }
+                },
+                "required": [
+                  "reason"
+                ],
+                "additionalProperties": false
+              },
+              "example": {
+                "reason": "Shared without permission"
+              }
+            }
+          }
+        },
+        "responses": {
+          "204": {
+            "description": "Removed or already removed"
+          },
+          "400": {
+            "$ref": "#/components/responses/Error400"
+          },
+          "401": {
+            "$ref": "#/components/responses/Error401"
+          },
+          "403": {
+            "$ref": "#/components/responses/Error403"
+          },
+          "404": {
+            "$ref": "#/components/responses/Error404"
+          },
+          "409": {
+            "$ref": "#/components/responses/Error409"
           },
           "503": {
             "$ref": "#/components/responses/Error503"
@@ -16278,6 +16567,15 @@
           "requestId"
         ],
         "additionalProperties": false
+      },
+      "ParentNotificationLock": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": ["enabledByMe", "enabled"],
+        "properties": {
+          "enabledByMe": { "type": "boolean", "description": "Whether the signed-in parent owns a current lock row." },
+          "enabled": { "type": "boolean", "description": "Whether any currently linked parent maintains a lock." }
+        }
       },
       "Otp": {
         "type": "object",
@@ -17764,7 +18062,8 @@
               "group",
               "user",
               "photo",
-              "call"
+              "call",
+              "message"
             ]
           },
           "targetId": {
@@ -18116,6 +18415,11 @@
               "type": "string",
               "format": "uuid"
             }
+          },
+          "lockedByParent": {
+            "type": "boolean",
+            "readOnly": true,
+            "description": "Present only when Identity confirms at least one active under-18 guardian lock. It never identifies a guardian."
           }
         },
         "required": [
@@ -18438,7 +18742,8 @@
           "groupMin",
           "groupMax",
           "joinAgeMin",
-          "joinAgeMax"
+          "joinAgeMax",
+          "chatEnabled"
         ],
         "properties": {
           "groupMin": {
@@ -18456,8 +18761,62 @@
           "joinAgeMax": {
             "type": "integer",
             "minimum": 1
+          },
+          "chatEnabled": {
+            "type": "boolean",
+            "description": "Whether members may read, send, and delete chat messages in this scope."
           }
         }
+      },
+      "GroupsPolicyHistoricalView": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "scope",
+          "version",
+          "values"
+        ],
+        "properties": {
+          "scope": {
+            "$ref": "#/components/schemas/Scope"
+          },
+          "version": {
+            "type": "string"
+          },
+          "values": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": [
+              "groupMin",
+              "groupMax",
+              "joinAgeMin",
+              "joinAgeMax"
+            ],
+            "properties": {
+              "groupMin": {
+                "type": "integer",
+                "minimum": 1
+              },
+              "groupMax": {
+                "type": "integer",
+                "minimum": 1
+              },
+              "joinAgeMin": {
+                "type": "integer",
+                "minimum": 13
+              },
+              "joinAgeMax": {
+                "type": "integer",
+                "minimum": 1
+              },
+              "chatEnabled": {
+                "type": "boolean",
+                "description": "Whether members may read, send, and delete chat messages in this scope."
+              }
+            }
+          }
+        },
+        "description": "Archived policy snapshots may predate chatEnabled. Restoring a snapshot with that field absent defaults chat to on; current reads and writes require the field."
       },
       "GroupsPolicyView": {
         "type": "object",
@@ -20220,6 +20579,21 @@
               "title": "Blocked by role or policy",
               "status": 403,
               "code": "HTTP_403",
+              "requestId": "demo-123"
+            }
+          }
+        }
+      },
+      "ChatDisabled": {
+        "description": "The caller is an active member, but effective group policy currently has chatEnabled=false.",
+        "content": {
+          "application/problem+json": {
+            "schema": { "$ref": "#/components/schemas/Problem" },
+            "example": {
+              "type": "urn:circleup:error:chat-disabled",
+              "title": "Chat is disabled by policy",
+              "status": 403,
+              "code": "CHAT_DISABLED",
               "requestId": "demo-123"
             }
           }

@@ -206,10 +206,11 @@ export function register(
 
   app.get(collection, async request => {
     const { groupId, userId, role } = await authorize(request);
-    const { limit = '25', cursor } = request.query as Record<string, string>;
+    const { limit = '25', cursor, period = 'upcoming' } = request.query as Record<string, string>;
     if (typeof limit !== 'string' || !/^(?:[1-9][0-9]?|100)$/.test(limit) ||
-        (cursor !== undefined && (typeof cursor !== 'string' || !cursor))) throw Error('invalid_input');
-    const page = await repository.list(groupId, Number(limit), cursor);
+        (cursor !== undefined && (typeof cursor !== 'string' || !cursor)) ||
+        (period !== 'upcoming' && period !== 'past')) throw Error('invalid_input');
+    const page = await repository.list(groupId, Number(limit), cursor, period);
 
     return { ...page, items: page.items.map(event => view(event, { userId, role })) };
   });

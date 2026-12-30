@@ -107,6 +107,14 @@ export function GroupEvents(props: EventProps) {
         </button> : detail ? <button type="button" className="ev-quiet" disabled={busy} onClick={ui.back}>
           Back to events
         </button> : <>
+          <div role="group" aria-label="Event period">
+            <button type="button" className={ui.period === 'upcoming' ? undefined : 'ev-quiet'}
+              aria-pressed={ui.period === 'upcoming'} disabled={busy}
+              onClick={() => ui.changePeriod('upcoming')}>Upcoming</button>
+            <button type="button" className={ui.period === 'past' ? undefined : 'ev-quiet'}
+              aria-pressed={ui.period === 'past'} disabled={busy}
+              onClick={() => ui.changePeriod('past')}>Past</button>
+          </div>
           <button
             type="button"
             className="ev-quiet"

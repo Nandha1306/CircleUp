@@ -45,7 +45,15 @@ try {
   assert.equal(await redis.dbsize(), 0);
   await assert.rejects(checkDatabaseReady());
 
-  for (const migration of ['001_notification_foundation', '002_delivery', '005_arrival_event_id', '005_poll_inbox', '006_payment_reminders', '007_browser_push']) {
+  for (const migration of [
+    '001_notification_foundation',
+    '002_delivery',
+    '005_arrival_event_id',
+    '005_poll_inbox',
+    '006_payment_reminders',
+    '007_browser_push',
+    '009_parent_notification_locks',
+  ]) {
     await pg.query(readFileSync('services/notifications/migrations/' + migration + '.sql', 'utf8'));
   }
 

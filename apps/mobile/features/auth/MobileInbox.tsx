@@ -28,63 +28,111 @@ export function MobileInbox({ controller, baseUrl, close, openSettings, openPoll
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
   const mounted = useRef(true);
+  const operation = useRef<symbol | undefined>(undefined);
   const epoch = controller.sessionEpoch;
+  const previousEpoch = useRef(epoch);
+  const activeController = useRef(controller);
+  activeController.current = controller;
 
   useEffect(() => {
     mounted.current = true;
     return () => { mounted.current = false; };
   }, []);
 
+  useEffect(() => {
+    if (!mounted.current || controller.sessionEpoch !== epoch) return;
+    const changedSession = previousEpoch.current !== epoch;
+    if (changedSession) {
+      previousEpoch.current = epoch;
+      operation.current = undefined;
+      setRows(undefined);
+      setCursor(undefined);
+      setError('');
+      setBusy(false);
+    }
+    if (!changedSession && rows !== undefined) return;
+    void load();
+  }, [controller, epoch]);
+
   /** Load the first page, or the next one after the cursor. */
   async function load(after?: string) {
+    if (!mounted.current || activeController.current !== controller || controller.sessionEpoch !== epoch) return;
+    if (operation.current) return;
+    const marker = Symbol('mobile-inbox-read');
+    const current = () => mounted.current && activeController.current === controller &&
+      controller.sessionEpoch === epoch && operation.current === marker;
+    operation.current = marker;
     setBusy(true);
     setError('');
 
     try {
+      if (!current()) return;
       const token = await controller.accessToken();
+      if (!current()) return;
       const page = await api.notices(token, after);
-      if (!mounted.current || controller.sessionEpoch !== epoch) return;
+      if (!current()) return;
       setRows(previous => mergeInbox(after ? previous ?? [] : [], page.items));
       setCursor(page.nextCursor);
     } catch {
-      if (!mounted.current || controller.sessionEpoch !== epoch) return;
+      if (!current()) return;
       setError('Cannot load notifications. Check your connection and sign-in, then retry.');
     } finally {
-      if (mounted.current && controller.sessionEpoch === epoch) setBusy(false);
+      if (current()) {
+        operation.current = undefined;
+        setBusy(false);
+      }
     }
   }
 
   /** Mark one notification as read. */
   async function markRead(item: InboxItem) {
+    if (!mounted.current || activeController.current !== controller || controller.sessionEpoch !== epoch) return;
+    if (operation.current) return;
+    const marker = Symbol('mobile-inbox-write');
+    const current = () => mounted.current && activeController.current === controller &&
+      controller.sessionEpoch === epoch && operation.current === marker;
+    operation.current = marker;
     setBusy(true);
     setError('');
 
     try {
+      if (!current()) return;
       const token = await controller.accessToken();
+      if (!current()) return;
       await api.markRead(token, item.id);
-      if (!mounted.current || controller.sessionEpoch !== epoch) return;
+      if (!current()) return;
       setRows(previous => (previous ?? []).map(row => row.id === item.id ? { ...row, read: true } : row));
     } catch {
-      if (!mounted.current || controller.sessionEpoch !== epoch) return;
+      if (!current()) return;
       setError('Cannot update this notification. Check your connection and sign-in, then retry.');
     } finally {
-      if (mounted.current && controller.sessionEpoch === epoch) setBusy(false);
+      if (current()) {
+        operation.current = undefined;
+        setBusy(false);
+      }
     }
   }
 
   /** Mark every loaded notification as read, one request at a time. */
   async function readAll() {
+    if (!mounted.current || activeController.current !== controller || controller.sessionEpoch !== epoch) return;
+    if (operation.current) return;
+    const marker = Symbol('mobile-inbox-read-all');
+    const current = () => mounted.current && activeController.current === controller &&
+      controller.sessionEpoch === epoch && operation.current === marker;
+    operation.current = marker;
     setBusy(true);
     setError('');
-
-    const current = () => mounted.current && controller.sessionEpoch === epoch;
 
     try {
       await markAllRead(
         rows ?? [],
         async id => {
           if (!current()) throw new Error('Session changed');
-          await api.markRead(await controller.accessToken(), id);
+          const token = await controller.accessToken();
+          if (!current()) throw new Error('Session changed');
+          await api.markRead(token, id);
+          if (!current()) throw new Error('Session changed');
         },
         id => {
           if (current()) setRows(old => (old ?? []).map(row => row.id === id ? { ...row, read: true } : row));
@@ -93,7 +141,10 @@ export function MobileInbox({ controller, baseUrl, close, openSettings, openPoll
     } catch {
       if (current()) setError('Cannot update these notifications. Check your connection, then retry.');
     } finally {
-      if (current()) setBusy(false);
+      if (current()) {
+        operation.current = undefined;
+        setBusy(false);
+      }
     }
   }
 

@@ -61,6 +61,7 @@ export function Calls({
   answeringAudioOnly,
   answered,
   handled,
+  activityChanged,
 }: {
   api: CallApi;
   createRoom: RoomFactory;
@@ -74,6 +75,8 @@ export function Calls({
   answered?: () => void;
   /** Called when the member joins or declines here, so the ringing bar stops. */
   handled?: (callId: string) => void;
+  /** Lets circle navigation preserve access to controls for an existing call. */
+  activityChanged?: (active: boolean) => void;
 }) {
   const [controller, setController] = useState<CallController>();
 
@@ -116,7 +119,13 @@ export function Calls({
   }, [controller, answering]);
 
   return controller
-    ? <CallPanel controller={controller} members={members} selfId={selfId} handled={handled} />
+    ? <CallPanel
+        controller={controller}
+        members={members}
+        selfId={selfId}
+        handled={handled}
+        activityChanged={activityChanged}
+      />
     : null;
 }
 
@@ -126,16 +135,20 @@ function CallPanel({
   members,
   selfId,
   handled,
+  activityChanged,
 }: {
   controller: CallController;
   members: CallMember[];
   selfId: string;
   handled?: (callId: string) => void;
+  activityChanged?: (active: boolean) => void;
 }) {
   const state = useSyncExternalStore(controller.subscribe, controller.getState, controller.getState);
   const { call, phase, notice, busy } = state;
   const ringing = useRinging(call, selfId) && !state.declined;
   const joined = phase === 'in-call' || phase === 'reconnecting';
+  const active = joined || phase === 'connecting';
+  useEffect(() => activityChanged?.(active), [activityChanged, active]);
   const selectId = useId();
   useWorkspaceHold(joined || phase === 'connecting', 'You are in a call.');
   const [picked, setPicked] = useState('');

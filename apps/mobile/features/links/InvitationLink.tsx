@@ -11,7 +11,7 @@ export function useInvitationLink() {
   useEffect(() => {
     let alive = true;
     const receive = (url: string | null | undefined) => {
-      if (!alive || !url?.startsWith('circleup:')) return;
+      if (!alive || !url || (!url.startsWith('circleup:') && !url.startsWith('https:'))) return;
       const token = invitationFromUrl(url);
       setInvalid(!token);
       setPending(token ? { token, request: Date.now() } : undefined);

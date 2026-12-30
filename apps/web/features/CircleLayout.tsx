@@ -5,9 +5,13 @@ import type { CircleParts } from '../../../packages/groups-ui/Groups';
 import { MemberAlbums } from './MemberAlbums';
 import { CircleSummary } from './CircleSummary';
 import { useCallRinging } from './CallRinging';
+import { allFeaturesAvailable, type CircleFeature } from '../../../packages/groups-ui/feature-availability';
 
 const tabs = ['Circle', 'Chat', 'Map', 'Money', 'Photos', 'Polls', 'Events', 'Members'] as const;
 type Tab = (typeof tabs)[number] | 'Call';
+const tabFeature: Partial<Record<Tab, CircleFeature>> = {
+  Chat: 'chat', Map: 'location', Money: 'expenses', Photos: 'media', Polls: 'events', Events: 'events', Call: 'calls',
+};
 
 /** Members placed around the yellow circle, as in the design. */
 function Ring({ people, title, note }: { people: CircleParts['people']; title: string; note: string }) {
@@ -31,10 +35,12 @@ function Ring({ people, title, note }: { people: CircleParts['people']; title: s
 /** The web circle screen: circles in the sidebar, one tab per feature. */
 export function CircleLayout(parts: CircleParts) {
   const { groups, active, people, busy, loaded, open } = parts;
+  const availability = parts.availability ?? allFeaturesAvailable;
   const visible = useContext(WorkspacePageVisible);
   const [tab, setTab] = useState<Tab>('Circle');
   const [adding, setAdding] = useState(false);
   const [slot, setSlot] = useState<HTMLElement | null>(null);
+  const shownTabs = tabs.filter(name => !tabFeature[name] || availability[tabFeature[name]!]);
   const showNew = adding || !active;
   const ready = active?.status === 'active';
   const ringing = useCallRinging();
@@ -52,15 +58,22 @@ export function CircleLayout(parts: CircleParts) {
     setAdding(false);
   }, [active?.id]);
 
+  useEffect(() => {
+    const feature = tabFeature[tab];
+    if (feature && !availability[feature]) setTab('Circle');
+  }, [availability, tab]);
+
   // A call answered on the ringing bar is shown at once. Declared after the reset above so it wins.
   useEffect(() => {
-    if (answering) setTab('Call');
-  }, [answering]);
+    if (answering && availability.calls) setTab('Call');
+  }, [answering, availability.calls]);
 
   /** Keep every panel mounted, so a call or location share survives a change of tab. */
   const panel = (name: Tab, content: React.ReactNode) => <div
     className={'circle-panel tab-' + name.toLowerCase()}
-    hidden={showNew || tab !== name}
+    hidden={showNew || (
+      tab !== name && !(name === 'Call' && parts.callActive && !availability.calls)
+    )}
   >
     {content}
   </div>;
@@ -94,7 +107,7 @@ export function CircleLayout(parts: CircleParts) {
     {active && !showNew && <header className="circle-head">
       <h2>{active.name}</h2>
       <div className="circle-tabs" role="tablist" aria-label="Circle sections">
-        {tabs.map(name => <button
+        {shownTabs.map(name => <button
           key={name}
           type="button"
           role="tab"
@@ -104,7 +117,7 @@ export function CircleLayout(parts: CircleParts) {
           {name}
         </button>)}
       </div>
-      {ready && <button type="button" className="circle-call" onClick={() => setTab('Call')}>Start call</button>}
+      {ready && availability.calls && <button type="button" className="circle-call" onClick={() => setTab('Call')}>Start call</button>}
     </header>}
     {active && <>
       {!showNew && !ready && <p className="circle-note">
@@ -116,6 +129,7 @@ export function CircleLayout(parts: CircleParts) {
           groupId={active.id}
           session={parts.session}
           open={setTab}
+          availability={availability}
         />}
       </div>)}
       {panel('Chat', parts.chat)}

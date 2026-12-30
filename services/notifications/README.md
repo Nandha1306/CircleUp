@@ -77,12 +77,13 @@ tests/
 
 ## Database Design
 
-The Notifications Service owns four PostgreSQL tables. Migration 002 prepares the delivery table for the separate worker increment.
+The Notifications Service owns five PostgreSQL tables. Migration 002 prepares the delivery table for the separate worker increment.
 
 | Table | Purpose |
 | --- | --- |
 | notifications | Stores user notifications |
 | notification_preferences | Stores notification preferences |
+| notification_parent_locks | Stores each guardian's dated notification lock separately |
 | notification_devices | Stores registered devices |
 | notification_delivery | Deduplicates references and tracks retries and suppression |
 
@@ -141,7 +142,10 @@ HTTP behavior to be tested independently of PostgreSQL.
 | PUT | /v1/notifications/{notificationId}/read | Local development |
 | PUT | /v1/notifications/devices/{deviceId} | Local development |
 | GET | /v1/notifications/preferences | Implemented |
-| PUT | /v1/notifications/preferences | Local development |
+| PUT | /v1/notifications/preferences | Implemented; active parent locks are enforced |
+| GET | /v1/notifications/children/{childId}/parent-lock | Read the current parent's lock state |
+| PUT | /v1/notifications/children/{childId}/parent-lock | Lock email and push preferences on |
+| DELETE | /v1/notifications/children/{childId}/parent-lock | Remove only the caller's lock |
 | GET | /healthz | Implemented |
 | GET | /readyz | Implemented |
 
@@ -153,6 +157,30 @@ Cache-Control: no-store. A member without a saved row gets email off, push on
 and nothing muted, because the senders apply those values. PUT replaces the
 whole row, so clients must load the current choices before saving. See the
 settings lesson.
+
+When a lock is active, the response adds `lockedByParent: true` and both
+channel values are on. The response field is read-only and is not part of the
+PUT body. A direct attempt to turn either channel off returns 403 with
+`PARENT_NOTIFICATION_LOCKED`. Circle muting remains editable. The lock controls
+account preferences only: it does not grant browser or phone permission and
+does not promise that a delivery provider will send a notice.
+
+The Family screen uses the three parent-lock routes. Each request authenticates
+the caller and asks Identity's `CheckGuardian` over mutual TLS. Identity checks
+the approved active link and current age. Notifications stores one row per
+`(child_id, guardian_id)`, so one parent's DELETE cannot clear another parent's
+row. Preference writes and parent actions share a per-child PostgreSQL advisory
+lock; a channel-off save that follows a lock is refused, and a lock that follows
+a preference save writes both channel values on in the same transaction.
+
+Rows are rechecked with Identity before they affect a response or save. A
+confirmed inactive or adult relationship causes that row to be removed; an
+Identity timeout returns 503 and leaves rows untouched. `CheckGuardian` accepts
+only a parent/child pair, not a guardian-link generation. If the same account's
+link is withdrawn and approved again before Notifications observes the inactive
+state, its earlier row can become active again. Identity does not expose a link
+generation to this API, so this narrow case needs a future contract extension
+if the product requires every reapproval to reset the parent choice.
 
 ## Notification Retrieval
 

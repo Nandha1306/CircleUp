@@ -24,6 +24,7 @@ import { memberExport } from './export.js';
 import { startErasure } from '../../../packages/member-auth/erasure.js';
 import { eraseMember } from './erasure.js';
 import { AccountStatusClient, CLASS_SHARE_SECONDS } from './classes.js';
+import { checkLocationOwners } from './owner-checks.js';
 import {
   isQualifyingArrival,
   locationArrivalEvent,
@@ -535,23 +536,27 @@ export function register(app: FastifyInstance) {
 
               const teachers = new Set<string>();
 
-              // A removed member must disappear from other members' snapshots too.
-              for (const { uid: owner } of owners) {
+              const checked = await checkLocationOwners(owners.map(row => row.uid), async owner => {
                 const m = await membership(gid, owner);
 
                 // A parent's withdrawal ends a running class share here.
                 const allowed = m.active && m.groupFeaturesAvailable &&
                   (!m.school || (await accounts.mayShare(owner, m.parentAgreedLocation === true)));
 
-                if (!allowed) await revoke(db, gid, owner);
-                else if (m.role === 2) teachers.add(owner);
+                return { allowed, role: m.role };
+              });
+
+              // All checks must succeed before returning data; revocations remain in this transaction.
+              for (const [owner, result] of checked) {
+                if (!result.allowed) await revoke(db, gid, owner);
+                else if (result.role === 2) teachers.add(owner);
               }
 
               // Classmates never see each other. The owner must still be a teacher today.
               const seesAll = !member.school ||
                 (member.role === 2 && (await accounts.status(uid)).teacher === true);
               const visible = (row: { userId: string }) =>
-                owners.some(o => o.uid === row.userId) &&
+                checked.has(row.userId) &&
                 (seesAll || row.userId === uid || teachers.has(row.userId));
 
               const shares = await db.query(

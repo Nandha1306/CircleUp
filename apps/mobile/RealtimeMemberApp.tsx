@@ -117,6 +117,14 @@ export default function RealtimeMemberApp() {
               openUrl={openUrl}
               reportOrigin="http://127.0.0.1:8111"
               origin={process.env.EXPO_PUBLIC_GROUPS_ORIGIN ?? 'http://127.0.0.1:8102'}
+              availabilityOrigins={{
+                calls: process.env.EXPO_PUBLIC_CALLS_ORIGIN ?? process.env.EXPO_PUBLIC_GROUPS_ORIGIN ?? 'http://127.0.0.1:8102',
+                chat: process.env.EXPO_PUBLIC_GROUPS_ORIGIN ?? 'http://127.0.0.1:8102',
+                events: process.env.EXPO_PUBLIC_EVENTS_ORIGIN ?? 'http://127.0.0.1:8110',
+                expenses: process.env.EXPO_PUBLIC_EXPENSES_ORIGIN ?? 'http://127.0.0.1:8108',
+                location: process.env.EXPO_PUBLIC_LOCATION_ORIGIN ?? 'http://127.0.0.1:8105',
+                media: process.env.EXPO_PUBLIC_MEDIA_ORIGIN ?? process.env.EXPO_PUBLIC_GROUPS_ORIGIN ?? 'http://127.0.0.1:8102',
+              }}
               webOrigin={process.env.EXPO_PUBLIC_WEB_ORIGIN}
               locationOrigin={process.env.EXPO_PUBLIC_LOCATION_ORIGIN ?? 'http://127.0.0.1:8105'}
               feed={{
