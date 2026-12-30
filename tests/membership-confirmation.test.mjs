@@ -24,6 +24,13 @@ vi.mock('react', async importOriginal => {
   return { ...mocked, default: mocked };
 });
 vi.mock('../packages/location-ui/Location', () => ({ Location: () => null }));
+const live = vi.hoisted(() => ({ options: undefined }));
+vi.mock('../packages/realtime-client/web', () => ({
+  createWebClient: options => {
+    live.options = options;
+    return { subscribe: () => {}, connect: () => {}, close: () => {} };
+  },
+}));
 import { Groups } from '../packages/groups-ui/Groups';
 
 const me = '11111111-1111-4111-8111-111111111111';
@@ -33,7 +40,7 @@ afterEach(() => {
   vi.unstubAllGlobals();
 });
 
-async function mount(platform, owner = true) {
+async function mount(platform, owner = true, circle = () => undefined) {
   let settle;
   let fail = false;
   const mutations = [];
@@ -42,6 +49,8 @@ async function mount(platform, owner = true) {
       mutations.push({ url, ...options });
       return new Promise(resolve => { settle = () => resolve(fail ? Response.json({}, { status: 503 }) : new Response(null, { status: 204 })); });
     }
+    const own = String(url).endsWith('/groups/circle') && circle();
+    if (own) return own;
     const body = String(url).endsWith('/blocks') ? { items: [] }
       : String(url).endsWith('/members') ? { items: [
         { userId: me, role: owner ? 'owner' : 'member', displayName: 'Synthetic me' },
@@ -51,6 +60,7 @@ async function mount(platform, owner = true) {
   });
   vi.stubGlobal('fetch', send);
   const props = { origin: 'https://synthetic.invalid', Button: platform + 'Button', Field: platform + 'Field', Line: platform + 'Line',
+    feed: { platform: 'web', origin: 'https://synthetic.invalid', socketUrl: 'wss://synthetic.invalid' },
     MapView: 'Map', Layout: 'Layout', openGroup: 'circle', session: { identity: { userId: me, sessionId: 'session' }, access: async () => 'synthetic-token' } };
   function draw() {
     hooks.cursor = 0;
@@ -113,4 +123,27 @@ it.each(['web', 'phone'])('%s leaves only after confirmation and retains a faile
   await vi.waitFor(() => expect(screen.mutations).toHaveLength(2));
   screen.finish();
   await vi.waitFor(() => expect(screen.draw().parts.active).toBeUndefined());
+});
+
+const ended = 'You are no longer a member of Synthetic circle.';
+const shows = (screen, text) => screen.draw().nodes.some(node => node.props.text === text);
+
+it('keeps the owner in a circle that has too few people left', async () => {
+  const forming = { id: 'circle', name: 'Synthetic circle', ownerId: me, status: 'forming', memberCount: 1 };
+  const screen = await mount('web', true, () => Response.json(forming));
+  live.options.state('denied');
+  live.options.clear('circle');
+  await vi.waitFor(() => expect(screen.draw().parts.active?.status).toBe('forming'));
+  expect(shows(screen, 'Group access changed')).toBe(false);
+  expect(shows(screen, ended)).toBe(false);
+});
+
+it.each([
+  ['the server says the member is gone', async () => Response.json({}, { status: 404 })],
+  ['the server cannot be reached', async () => { throw new Error('offline'); }],
+])('closes the circle when %s', async (_reason, circle) => {
+  const screen = await mount('web', false, circle);
+  live.options.clear('circle');
+  await vi.waitFor(() => expect(shows(screen, ended)).toBe(true));
+  expect(screen.draw().parts.active).toBeUndefined();
 });

@@ -279,6 +279,9 @@ function Panel({
     person?: string;
   }>();
   const [activeCallGroup, setActiveCallGroup] = useState<string>();
+  /** The circle on the screen now, for answers that arrive after the member opened another one. */
+  const opened = useRef(id);
+  opened.current = id;
   const active = groups.find((g) => g.id === id);
   const callActive = activeCallGroup === id;
   const callActivityChanged = useCallback((isActive: boolean) => {
@@ -393,6 +396,41 @@ function Panel({
     setRefreshes(count => count + 1);
   }
 
+  /**
+   * The live connection was refused. Either the member lost access, or the circle is no longer
+   * active, for example because one person is left. Only the server knows which.
+   */
+  async function accessEnded(groupId: string, groupName: string) {
+    const request = new AbortController();
+    const timer = setTimeout(() => request.abort(), 3000);
+    setLiveSnapshot(undefined);
+
+    try {
+      const current: Group = await api('/' + groupId, 'GET', undefined, undefined, request.signal);
+
+      if (current.status !== 'active') {
+        const { items } = await api('/' + groupId + '/members', 'GET', undefined, undefined, request.signal);
+        setGroups(previous => previous.map(group => group.id === groupId ? current : group));
+        if (opened.current === groupId) {
+          setMembers(items);
+          setConnection('');
+        }
+        return;
+      }
+    } catch {
+      // No answer is treated like lost access: private content must not stay on the screen.
+    } finally {
+      clearTimeout(timer);
+    }
+
+    setRemoved(groupName);
+    if (opened.current === groupId) {
+      setMembers([]);
+      select('');
+    }
+    setGroups(previous => previous.filter(group => group.id !== groupId));
+  }
+
   /** Run one action with the busy indicator, showing its error message. */
   async function run(fn: () => Promise<void>) {
     setBusy(true);
@@ -462,12 +500,7 @@ function Panel({
         if (alive) setChats(count => count + 1);
       },
       clear: () => {
-        if (!alive) return;
-        setRemoved(active?.name ?? 'that circle');
-        setMembers([]);
-        setLiveSnapshot(undefined);
-        select('');
-        setGroups(previous => previous.filter(group => group.id !== id));
+        if (alive) void accessEnded(id, active?.name ?? 'that circle');
       },
       state: state => {
         if (alive) {
