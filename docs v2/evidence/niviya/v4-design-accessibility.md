@@ -13,7 +13,7 @@
 - The fixture checked text contrast across 10 web scenes and 4 admin scenes at both widths. The own-message timestamp needed navy text on the yellow bubble; all checked text passed after that correction.
 - It also opened actual Profile, Preferences, Family, Classes, Parent Linking, Member SignIn and admin Dashboard, Organizations, Places and Teachers components. Browser APIs and session data were synthetic fixtures, not live member/admin data. No human screen-reader, deployed admin, phone or production check was run.
 - `pnpm typecheck` passed. Focused ESLint for `CircleLayout.tsx` passed. `git diff --check` passed. Focused Vitest UI suites: 81 passed; 1 opt-in real-services test was skipped (`tests/calls-web.test.ts`, requires `CALLS_WEB_TEST=1`).
-- Full `pnpm check` is owned by the Brain.
+- Final full `pnpm check` exited0: lint, both typechecks, contracts and production builds passed. **144 files passed/67 skipped;933 tests passed/449 skipped**. Skips are not passes. Combined integration keyboard/availability UI also passed82 tests plus16 disposable DB cases; its final full check is separately pending.
 
 ## Screenshots
 
