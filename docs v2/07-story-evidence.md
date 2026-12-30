@@ -13,6 +13,12 @@ Current remaining-work implementation record: [V3 parent notification lock](evid
 | Hand test | "not run" unless an evidence file records a person doing it |
 
 
+## Remaining-work evidence
+
+| Task | Evidence | Verification |
+| --- | --- | --- |
+| F16 — Phone notification setup visibility | [Implementation and limits](evidence/niviya/f16-phone-notification-settings.md) | Component tests, focused ESLint and typecheck are recorded in the task evidence. |
+
 ## Onboarding and identity
 
 | Story | Code | Automated test | Scripted run | Hand test | Note |

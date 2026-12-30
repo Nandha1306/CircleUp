@@ -343,6 +343,7 @@ export function LoginShell({
                   controller={controller}
                   baseUrl={config.baseUrl}
                   openInbox={openPhoneInbox}
+                  visible={inboxOpen && settingsOpen}
                 />}
                 {inboxOpen && settingsOpen ? (
                   <MobilePreferences
