@@ -30,11 +30,15 @@ import { MemberSignIn, type SignInControls } from '../../packages/member-ui/Sign
 /** The web versions of the text, input and button that the shared screens expect. */
 const controls: SignInControls = {
   Line: ({ text }) => <p aria-live="polite">{text}</p>,
-  Field: ({ label, value, change, multiline }) => <label>
+  Field: ({ label, value, change, multiline, numeric }) => <label>
     {label}
     {multiline
       ? <textarea rows={6} value={value} onChange={event => change(event.target.value)} />
-      : <input value={value} onChange={event => change(event.target.value)} />}
+      : <input
+          inputMode={numeric ? 'decimal' : undefined}
+          value={value}
+          onChange={event => change(event.target.value)}
+        />}
   </label>,
   Button: ({ label, press, disabled }) => <button disabled={disabled} onClick={press}>
     {label}

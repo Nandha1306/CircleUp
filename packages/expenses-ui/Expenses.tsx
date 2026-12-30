@@ -11,7 +11,12 @@ import { createParentPaymentApi, parentPaymentKey, type LinkedParent, type Paren
 /** The visual controls each platform passes in. */
 export type ExpenseControls = {
   Button: ComponentType<{ label: string; press: () => void; disabled: boolean }>;
-  Field: ComponentType<{ label: string; value: string; change: (value: string) => void }>;
+  Field: ComponentType<{
+    label: string;
+    value: string;
+    change: (value: string) => void;
+    numeric?: boolean;
+  }>;
   Line: ComponentType<{ text: string }>;
 };
 
@@ -283,6 +288,7 @@ function ExpenseForm({
       label={'Total (' + currency + ')'}
       value={draft.total}
       change={total => setDraft({ ...draft, total })}
+      numeric
     />
     <Line text={'Payer: ' + name(draft.payerId)} />
     {members.filter(member => !pastMembers.has(member.userId)).map(member => <Button
@@ -312,6 +318,7 @@ function ExpenseForm({
           label={name(member.userId) + (draft.mode === 'fixed' ? ' (' + currency + ')' : ' (%)')}
           value={row.value}
           change={value => participant(member.userId, { value })}
+          numeric
         />}
       </React.Fragment>;
     })}
@@ -406,7 +413,7 @@ function SettlementForm({
       press={() => setRecipient(id)}
       disabled={saving || recipient === id}
     />)}
-    <Field label={'Payment (' + currency + ')'} value={amount} change={setAmount} />
+    <Field label={'Payment (' + currency + ')'} value={amount} change={setAmount} numeric />
     {error && <Line text={error} />}
     <Button
       label="Record payment"
@@ -480,7 +487,7 @@ function StudentParentPayments({groupId,origin,session,selfId,members,payments,s
       {eligible.map(payment=><Button key={payment.toUserId} label={'Request payment to '+expenseMemberName(members,selfId,payment.toUserId)} press={()=>{retryKey.current='';setSubmitError(false);setRecipient(payment.toUserId);setAmount(formatInputAmount(payment.amountMinor,knownCurrency));}} disabled={busy} />)}
       <Line text={'Recipient: '+(recipient?expenseMemberName(members,selfId,recipient):'Choose a suggested payment')} />
       {parents.map(parent=><Button key={parent.id} label={'Choose parent · '+parent.displayName} press={()=>{retryKey.current='';setSubmitError(false);setParentId(parent.id);}} disabled={busy||parentId===parent.id} />)}
-      <Field label={'Parent payment amount ('+knownCurrency+')'} value={amount} change={value=>{retryKey.current='';setSubmitError(false);setAmount(value);}} />
+      <Field label={'Parent payment amount ('+knownCurrency+')'} value={amount} change={value=>{retryKey.current='';setSubmitError(false);setAmount(value);}} numeric />
       {submitError&&<Button label="Try again" press={()=>void submit()} disabled={busy} />}
       <Button label="Send parent payment request" press={()=>void submit()} disabled={busy||!recipient||!parentId} />
     </>}
