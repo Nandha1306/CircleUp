@@ -188,6 +188,12 @@ jobs:
         run: pnpm exec vitest run tests/realtime-replay.test.ts tests/realtime-client.test.ts tests/realtime-replay-integration.test.ts --maxWorkers=2
       - name: Install disposable browser runtime
         run: pnpm exec playwright-core install --with-deps chromium
+      - name: School ownership privacy regressions
+        env:
+          SCHOOL_OWNER_TEST_URL: postgres://event_test:local-events-only@127.0.0.1:5432/pavi_school_owner_test_ci
+        run: |
+          node -e "const {Pool}=require('pg');const p=new Pool({connectionString:process.env.IDENTITY_DATABASE_URL});p.query('CREATE DATABASE pavi_school_owner_test_ci').finally(()=>p.end())"
+          pnpm exec vitest run tests/school-owner-db.test.ts --maxWorkers=1
       - name: Groups screen in a browser
         env:
           GROUPS_WEB_TEST: '1'
