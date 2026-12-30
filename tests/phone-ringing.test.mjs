@@ -17,6 +17,7 @@ const ringer = vi.hoisted(() => ({
 }));
 const stopNotice = vi.hoisted(() => vi.fn(async () => {}));
 const decline = vi.hoisted(() => vi.fn(async () => {}));
+const page = vi.hoisted(() => ({ choice: null, listener: undefined }));
 
 /** The three hooks this component uses, over the real module for everything else. */
 const reactMock = vi.hoisted(() => async importOriginal => {
@@ -64,6 +65,13 @@ vi.mock('../apps/mobile/node_modules/react-native', () => ({
   },
 }));
 vi.mock('../apps/mobile/features/notifications/ring-notice', () => ({ stopRingNotice: stopNotice }));
+vi.mock('../apps/mobile/node_modules/expo', () => ({
+  requireOptionalNativeModule: () => ({
+    takeChoice: () => { const choice = page.choice; page.choice = null; return choice; },
+    addListener: (_event, listener) => { page.listener = listener; return { remove: vi.fn() }; },
+    stop: vi.fn(),
+  }),
+}));
 vi.mock('../apps/mobile/MemberControls', () => ({ memberControls: { Button: 'Button' } }));
 vi.mock('../apps/mobile/features/shell/member-session', () => ({
   controllerMemberSession: async () => ({
@@ -98,6 +106,7 @@ afterEach(() => {
   hooks.cleanups = [];
   phone.currentState = 'active';
   phone.change = undefined;
+  page.choice = null;
   vi.clearAllMocks();
 });
 
@@ -173,6 +182,54 @@ describe('ringing on the phone', () => {
 
     view.ring([]);
     expect(phone.cancel).toHaveBeenCalledOnce();
+  });
+
+  describe('a choice made on the page over the lock screen', () => {
+    const chosen = (call, answer) => ({ answer, ringsUntil: Date.parse(call.call.ringsUntil) + 40 });
+
+    it('answers the same audio call, also when the press started the app', async () => {
+      const call = incoming();
+      page.choice = chosen(call, true);
+      const view = await mount();
+      expect(view.answer).not.toHaveBeenCalled();
+
+      view.ring([call]);
+      expect(view.answer).toHaveBeenCalledExactlyOnceWith({ groupId: 'circle-1', callId: 'call-1' });
+      view.ring([{ ...call }]);
+      expect(view.answer).toHaveBeenCalledOnce();
+    });
+
+    it('declines on the server while the app runs behind the page', async () => {
+      const view = await mount();
+      const call = incoming('ben');
+      view.ring([call]);
+      page.choice = chosen(call, false);
+      page.listener();
+      view.ring([call]);
+      expect(ringer.refresh).toHaveBeenCalledOnce();
+      expect(decline).toHaveBeenCalledExactlyOnceWith('call-1');
+      expect(view.answer).not.toHaveBeenCalled();
+    });
+
+    it('never answers another call', async () => {
+      const old = incoming();
+      old.call.ringsUntil = new Date(Date.now() + 20_000).toISOString();
+      page.choice = chosen(old, true);
+      const view = await mount();
+      view.ring([incoming()]);
+      expect(view.answer).not.toHaveBeenCalled();
+      expect(view.text()).toContain('Incoming call');
+    });
+
+    it('leaves the camera of a video call to the member', async () => {
+      const call = incoming();
+      call.call.mode = 'video';
+      page.choice = chosen(call, true);
+      const view = await mount();
+      view.ring([call]);
+      expect(view.answer).not.toHaveBeenCalled();
+      expect(view.text()).toContain('(video)');
+    });
   });
 
   it('declines on the server without answering', async () => {

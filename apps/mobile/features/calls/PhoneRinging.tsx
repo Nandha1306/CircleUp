@@ -7,6 +7,7 @@ import type { NamedMember } from '../../../../packages/member-ui/names';
 import type { MemberSessionAccess } from '../../../../packages/member-ui/session';
 import { createNativeClient } from '../../../../packages/realtime-client/native';
 import type { LoginController } from '../auth/controller';
+import { choiceIsFor, onCallChoice, type CallChoice } from './incoming-call';
 import { stopRingNotice } from '../notifications/ring-notice';
 import { controllerMemberSession } from '../shell/member-session';
 import type { Answering } from './answering';
@@ -46,6 +47,7 @@ export function PhoneRinging({
   const ringer = useRef<Ringer | undefined>(undefined);
   const member = useRef<MemberSessionAccess | undefined>(undefined);
   const [active, setActive] = useState(AppState.currentState === 'active');
+  const [choice, setChoice] = useState<CallChoice>();
   const epoch = controller.sessionEpoch;
 
   useEffect(() => {
@@ -57,6 +59,11 @@ export function PhoneRinging({
     });
     return () => subscription.remove();
   }, []);
+
+  useEffect(() => onCallChoice(next => {
+    setChoice(next);
+    void ringer.current?.refresh();
+  }), []);
 
   useEffect(() => {
     let mounted = true;
@@ -157,6 +164,17 @@ export function PhoneRinging({
     ringer.current?.handle(call.id);
     answer({ groupId: circle.id, callId: call.id, ...(audioOnly ? { audioOnly } : {}) });
   }
+
+  // Carry out what was pressed on the page over the lock screen, once this app has found the same call.
+  useEffect(() => {
+    const item = choice && state.ringing.find(({ call }) => choiceIsFor(choice, call));
+    if (!item) return;
+
+    setChoice(undefined);
+    if (!choice.answer) decline(item);
+    // A video call first asks here: with the camera or without.
+    else if (item.call.mode === 'audio') pickUp(item);
+  }, [choice, state.ringing]);
 
   return (
     <>

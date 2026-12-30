@@ -1,4 +1,5 @@
 import * as Notifications from 'expo-notifications';
+import { stopCallPage } from '../calls/incoming-call';
 import { refreshRingingCalls } from '../../../../packages/calls-ui/ringer';
 
 // The server gives the ringing notice and "Missed call" this same name.
@@ -26,6 +27,7 @@ Notifications.setNotificationHandler({
 /** End the sound and the notice of a call that no longer rings, and refuse a late one. */
 export async function stopRingNotice(ringsUntil: number): Promise<void> {
   quietUntil = Math.max(quietUntil, ringsUntil);
+  stopCallPage();
 
   for (const { request } of await Notifications.getPresentedNotificationsAsync()) {
     // "Missed call" has the same name, and must stay until the member has seen it.
