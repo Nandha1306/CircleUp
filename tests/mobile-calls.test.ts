@@ -22,11 +22,27 @@ const m = vi.hoisted(() => {
     videoTrack: vi.fn(),
     remotes: new Map<string, unknown>(),
     local: {} as Record<string, unknown>,
+    streams: [] as { tracks: unknown[]; release: ReturnType<typeof vi.fn> }[],
   };
 });
 
 vi.mock('../apps/mobile/node_modules/@livekit/react-native', () => ({
   AudioSession: { startAudioSession: m.startAudio, stopAudioSession: m.stopAudio },
+}));
+
+vi.mock('../apps/mobile/node_modules/@livekit/react-native-webrtc', () => ({
+  MediaStream: class {
+    release = vi.fn();
+
+    constructor(readonly tracks: unknown[]) {
+      m.streams.push(this);
+    }
+
+    /** Name the stream the way the video view asks for it. */
+    toURL() {
+      return `own-stream-${m.streams.length}`;
+    }
+  },
 }));
 
 vi.mock('livekit-client', () => ({
@@ -239,6 +255,26 @@ describe('phone media room', () => {
 
     publication.isMuted = true;
     expect(room.participants()[1].video).toBeUndefined();
+  });
+});
+
+describe('another person\'s camera on the phone', () => {
+  it('shows it through a stream of the app and never releases the camera itself', async () => {
+    const path = '../apps/mobile/features/calls/remote-picture';
+    const { openRemotePicture } = (await import(path)) as {
+      openRemotePicture(camera: unknown): { url: string; close(): void };
+    };
+    const camera = { id: 'friend-camera' };
+
+    const picture = openRemotePicture(camera);
+    const [stream] = m.streams;
+
+    expect(picture.url).toBe('own-stream-1');
+    expect(stream.tracks).toEqual([camera]);
+    expect(stream.release).not.toHaveBeenCalled();
+
+    picture.close();
+    expect(stream.release).toHaveBeenCalledWith(false);
   });
 });
 
