@@ -1,5 +1,5 @@
 ﻿import React, { useEffect, useRef, useState } from 'react';
-import type { MediaClient, Photo } from '../../../packages/media-client';
+import { mayDelete, type MediaClient, type Photo } from '../../../packages/media-client';
 import { photoTimings, enablePhotoTimings } from '../../../packages/media-client/timing';
 import { useFolders } from '../../../packages/media-client/useFolders';
 import { useAlbum } from '../../../packages/media-client/useAlbum';
@@ -552,13 +552,15 @@ export function Album({
             <button className="secondary" onClick={() => report.open(opened.id)}>
               Report photo
             </button>
-            <button
-              className="secondary"
-              disabled={!!deleting}
-              onClick={() => setConfirming(opened.id)}
-            >
-              Delete photo
-            </button>
+            {mayDelete(opened, canManage) && (
+              <button
+                className="secondary"
+                disabled={!!deleting}
+                onClick={() => setConfirming(opened.id)}
+              >
+                Delete photo
+              </button>
+            )}
             {deleting === opened.id && <p role="status">Deleting the photo…</p>}
             {!report.photoId && report.message && <p role="status">{report.message}</p>}
             {folders.error && <p role="alert">{folders.error}</p>}
@@ -887,13 +889,15 @@ export function Album({
                   )}
                 </>
               )}
-              <button
-                className="secondary"
-                disabled={!!deleting}
-                onClick={() => setConfirming(photo.id)}
-              >
-                Delete photo
-              </button>
+              {mayDelete(photo, canManage) && (
+                <button
+                  className="secondary"
+                  disabled={!!deleting}
+                  onClick={() => setConfirming(photo.id)}
+                >
+                  Delete photo
+                </button>
+              )}
               {photo.status === 'ready' && (
                 <button className="secondary" onClick={() => report.open(photo.id)}>
                   Report photo

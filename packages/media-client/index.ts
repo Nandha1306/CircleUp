@@ -11,6 +11,8 @@ export interface Photo {
   status: 'reserved' | 'submitted' | 'ready' | 'rejected';
   caption?: string;
   folderId?: string | null;
+  /** False when somebody else uploaded it. Missing from an older server. */
+  mine?: boolean;
 }
 export interface MediaFolder {
   id: string;
@@ -94,7 +96,13 @@ function photo(value: unknown): Photo {
     status: v.status,
     ...(v.caption ? { caption: v.caption } : {}),
     ...(v.folderId !== undefined ? { folderId: v.folderId } : {}),
+    ...(typeof v.mine === 'boolean' ? { mine: v.mine } : {}),
   };
+}
+
+/** Offer "Delete photo" only to the uploader and the circle owner. The server decides in the end. */
+export function mayDelete(photo: Photo, owner: boolean): boolean {
+  return owner || photo.mine !== false;
 }
 
 /** Check a folder from the server and confirm it belongs to this circle. */

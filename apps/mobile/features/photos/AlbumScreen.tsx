@@ -13,7 +13,7 @@ import {
 import * as ImagePicker from 'expo-image-picker';
 import { File, Paths } from 'expo-file-system';
 import * as Sharing from 'expo-sharing';
-import { maxPhotoBytes, type MediaClient, type Photo } from '../../../../packages/media-client';
+import { maxPhotoBytes, mayDelete, type MediaClient, type Photo } from '../../../../packages/media-client';
 import { photoTimings, enablePhotoTimings } from '../../../../packages/media-client/timing';
 import { useAlbum } from '../../../../packages/media-client/useAlbum';
 import { useFolders } from '../../../../packages/media-client/useFolders';
@@ -638,13 +638,15 @@ export function AlbumScreen({
                 )}
               </>
             )}
-            <Pressable
-              accessibilityRole="button"
-              disabled={!active || album.deleting}
-              onPress={() => confirmDelete(opened)}
-            >
-              <Text style={styles.link}>{album.deleting ? 'Deleting…' : 'Delete photo'}</Text>
-            </Pressable>
+            {mayDelete(opened, canManage) && (
+              <Pressable
+                accessibilityRole="button"
+                disabled={!active || album.deleting}
+                onPress={() => confirmDelete(opened)}
+              >
+                <Text style={styles.link}>{album.deleting ? 'Deleting…' : 'Delete photo'}</Text>
+              </Pressable>
+            )}
             {opened.status === 'ready' && (
               <Pressable
                 accessibilityRole="button"

@@ -708,6 +708,7 @@ export function register(app: FastifyInstance, dependencies?: MediaDependencies)
         limit,
         request.query.cursor,
         filter,
+        caller.user,
       );
     } catch (error) {
       return fail(error, request, reply);

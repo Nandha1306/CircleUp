@@ -236,6 +236,18 @@ describe.skipIf(process.env.MEDIA_DB_TEST !== '1')('Photo deletion PostgreSQL in
     expect(await totals()).toEqual(before);
   });
 
+  it('tells each reader whether the photo is theirs, without naming the uploader', async () => {
+    const id = await seed('ready');
+
+    for (const [reader, mine] of [[uploader, true], [other, false], [owner, false]] as const) {
+      const { items } = await albums.list(group, context, 25, undefined, undefined, reader);
+
+      expect(items.find(item => item.id === id)).toMatchObject({ mine });
+      expect(await albums.metadata(reader, group, id, context)).toMatchObject({ mine });
+      expect(JSON.stringify(items)).not.toContain(uploader);
+    }
+  });
+
   it('denies content immediately and retains cleanup for retry after storage failure', async () => {
     const before = await totals();
     const id = await seed('ready');
