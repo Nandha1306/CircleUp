@@ -30,6 +30,13 @@ type Group = {
 
 type Member = NamedMember;
 
+/** What blocking really does, as Groups, Calls and Notifications enforce it. */
+export const blockConsequences = [
+  'Their chat messages are hidden from you.',
+  'Neither of you can call the other one-to-one.',
+  'You get no notifications about what they do.',
+];
+
 /** The finished pieces of the circle screen, for a platform that arranges them its own way. */
 export type CircleParts = {
   session?: MemberSessionAccess;
@@ -238,8 +245,13 @@ function Panel({
     links: { label: string; url: string }[];
   }>();
   const [token, setToken] = useState(initial ?? '');
+  /** The invitation just created, so a layout can show it beside the button that made it. */
+  const [created, setCreated] = useState<{ groupId: string; link: string }>();
   const [message, say] = useState('');
   const [busy, setBusy] = useState(false);
+  /** Name of a circle that was taken away while it was open. */
+  const [removed, setRemoved] = useState('');
+  const [blocking, setBlocking] = useState('');
   const active = groups.find((g) => g.id === id);
 
   const owner = session?.identity
@@ -307,7 +319,11 @@ function Panel({
 
   /** Reload the circle list and the members of the chosen circle. */
   async function refresh(next = id) {
-    if (next !== id) setInviteShare(undefined);
+    if (next !== id) {
+      setInviteShare(undefined);
+      setCreated(undefined);
+      setBlocking('');
+    }
     const list: Group[] = (await api()).items;
     setGroups(list);
     const current = list.find((g) => g.id === next);
@@ -393,6 +409,7 @@ function Panel({
       },
       clear: () => {
         if (!alive) return;
+        setRemoved(active?.name ?? 'that circle');
         setMembers([]);
         setLiveSnapshot(undefined);
         select('');
@@ -514,9 +531,22 @@ function Panel({
     }
   }
 
+  /** Block one person and reload, so their messages disappear at once. */
+  async function block(userId: string) {
+    await api('/blocks/' + userId, 'PUT');
+    setBlocking('');
+    await refresh();
+  }
+
   const statusPart = (
     <>
       <Line text={busy ? 'Working…' : message || 'My groups'} />
+      {removed !== '' && (
+        <>
+          <Line text={'You are no longer a member of ' + removed + '.'} />
+          <Button label="Dismiss" disabled={false} press={() => setRemoved('')} />
+        </>
+      )}
       {session && connection && <Line text={connection} />}
     </>
   );
@@ -681,18 +711,25 @@ function Panel({
             return (
               <React.Fragment key={m.userId}>
                 <Line text={(self ? 'You' : person) + ' · ' + m.role + (blocked.includes(m.userId) ? ' · blocked' : '')} />
-                {session && !self && action(
-                  (blocked.includes(m.userId) ? 'Unblock ' : 'Block ') + person,
-                  async () => {
-                    const undo = blocked.includes(m.userId);
-                    await api('/blocks/' + m.userId, undo ? 'DELETE' : 'PUT');
-                    await refresh();
-                    say(
-                      undo
-                        ? person + ' is unblocked.'
-                        : person + ' is blocked. You cannot call each other one-to-one, and you get no notifications from them. They are not told.',
-                    );
-                  },
+                {session && !self && blocked.includes(m.userId) && action('Unblock ' + person, async () => {
+                  await api('/blocks/' + m.userId, 'DELETE');
+                  await refresh();
+                  say(person + ' is unblocked.');
+                })}
+                {session && !self && !blocked.includes(m.userId) && blocking !== m.userId && (
+                  <Button label={'Block ' + person} disabled={busy} press={() => setBlocking(m.userId)} />
+                )}
+                {blocking === m.userId && !blocked.includes(m.userId) && (
+                  <>
+                    <Line text={'Block ' + person + '?'} />
+                    {blockConsequences.map(text => <Line key={text} text={text} />)}
+                    <Line text="They are not told. You can unblock them at any time." />
+                    {action('Yes, block ' + person, async () => {
+                      await block(m.userId);
+                      say(person + ' is blocked.');
+                    })}
+                    <Button label="Cancel" disabled={busy} press={() => setBlocking('')} />
+                  </>
                 )}
                 {owner && m.role === 'member' && (
                   <>
@@ -718,6 +755,8 @@ function Panel({
               {...{ Button, Field, Line, session, members }}
               origin={reportOrigin}
               circle={active}
+              blocked={blocked}
+              block={block}
             />
           )}
           {owner && session && (
@@ -760,7 +799,9 @@ function Panel({
                         : { channel: 'phone', phone: target },
                   );
 
-                  setToken(inviteLink(invite.link, webOrigin));
+                  const demoLink = inviteLink(invite.link, webOrigin);
+                  setToken(demoLink);
+                  setCreated({ groupId: id, link: demoLink });
                   say(
                     'Copy the invitation below before switching users. ' +
                       (target.includes('@') ? inviteEmailNote(target, invite.emailStatus) : 'No message sent.'),
@@ -779,6 +820,7 @@ function Panel({
                 const link = inviteLink(invite.link, webOrigin);
 
                 setToken(link);
+                setCreated({ groupId: id, link });
 
                 if (target.channel === 'link') {
                   say('Copy the invitation below before switching users. No message sent.');
@@ -798,6 +840,10 @@ function Panel({
                     : 'Invitation ready. Choose an app below to send it. CircleUp sends nothing itself.',
                 );
               })}
+              {/* The join field is on another panel in a layout, so repeat the new link here. */}
+              {Layout && created?.groupId === id && (
+                <Field label="Invitation link or token" value={created.link} change={() => {}} />
+              )}
               {openUrl &&
                 inviteShare?.groupId === id &&
                 inviteShare.links.map(share => (
@@ -842,6 +888,9 @@ function Panel({
   );
   const refreshPart = action('Refresh', () => refresh());
 
+  // An invitation link opens on an existing member's circle, where the join panel is hidden.
+  const fromLink = Boolean(initial && token);
+
   if (Layout) {
     return <Layout session={session}
       groups={groups}
@@ -856,9 +905,9 @@ function Panel({
       loaded={refreshes > 0}
       open={groupId => void run(() => refresh(groupId))}
       status={<>{statusPart}{refreshPart}</>}
-      invitations={invitationPart}
+      invitations={<>{fromLink && joinPart}{invitationPart}</>}
       create={createPart}
-      join={joinPart}
+      join={fromLink ? null : joinPart}
       chat={chatPart}
       events={eventPart}
       polls={pollPart}

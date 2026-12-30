@@ -29,3 +29,17 @@ export function filterInbox(items: InboxItem[], filter: InboxFilter): InboxItem[
   if (filter === 'unread') return items.filter(item => !item.read);
   return items;
 }
+
+/** Mark every loaded unread notification through the single-item route, keeping what succeeded. */
+export async function markAllRead(
+  items: InboxItem[],
+  mark: (id: string) => Promise<unknown>,
+  done: (id: string) => void,
+): Promise<void> {
+  for (const item of items) {
+    if (item.read) continue;
+
+    await mark(item.id);
+    done(item.id);
+  }
+}

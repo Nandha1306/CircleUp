@@ -11,6 +11,18 @@ const messages: Record<string, string> = {
   TOO_MANY_REPORTS: 'You sent many reports today. Please try again tomorrow.',
 };
 
+export const reportReasons = [
+  'Unwanted messages or calls',
+  'Pretending to be someone else',
+  'May be under age',
+  'Something else',
+];
+
+/** The single text the server stores: the chosen reason, plus anything the reporter added. */
+export function reportText(choice: string, more: string): string {
+  return (more.trim() ? choice + ': ' + more.trim() : choice).slice(0, 1000);
+}
+
 /** Report the open circle or one of its members to the admins. */
 export function Report({
   Button,
@@ -20,15 +32,23 @@ export function Report({
   session,
   circle,
   members,
+  blocked = [],
+  block,
 }: Pick<SignInControls, 'Button' | 'Field' | 'Line'> & {
   origin: string;
   session: MemberSessionAccess;
   circle: { id: string; name: string };
   members: NamedMember[];
+  /** People already blocked, who are not offered for blocking again. */
+  blocked?: string[];
+  block?(userId: string): Promise<void>;
 }) {
   const [open, setOpen] = useState(false);
   const [target, setTarget] = useState<Target>();
+  const [choice, setChoice] = useState('');
   const [reason, setReason] = useState('');
+  /** The person just reported, offered for blocking. */
+  const [sent, setSent] = useState<Target>();
   const [message, setMessage] = useState('');
   const [busy, setBusy] = useState(false);
   // Kept while the text is unchanged, so pressing Send again after a timeout is safe.
@@ -47,6 +67,8 @@ export function Report({
   function close(text = '') {
     setOpen(false);
     setTarget(undefined);
+    setChoice('');
+    setSent(undefined);
     setReason('');
     setMessage(text);
     key.current = '';
@@ -72,7 +94,7 @@ export function Report({
         body: JSON.stringify({
           targetType: target.targetType,
           targetId: target.targetId,
-          reason: reason.trim(),
+          reason: reportText(choice, reason),
         }),
       });
       const problem = response.ok
@@ -81,7 +103,10 @@ export function Report({
 
       if (!mounted.current) return;
 
-      if (response.ok) close('Report sent. An admin will look at it. Nobody else is told.');
+      if (response.ok) {
+        close('Report sent. An admin will look at it. Nobody else is told.');
+        if (target.targetType === 'user') setSent(target);
+      }
       else setMessage(messages[problem?.code ?? ''] ?? 'Could not send the report. Please try again.');
     } catch {
       if (mounted.current) setMessage('Could not send the report. Please try again.');
@@ -100,6 +125,20 @@ export function Report({
         label: memberName(members, member.userId),
       })),
   ];
+
+  /** Block the person just reported. */
+  async function blockReported(person: Target) {
+    setBusy(true);
+
+    try {
+      await block?.(person.targetId);
+      if (mounted.current) close(person.label + ' is blocked.');
+    } catch {
+      if (mounted.current) setMessage('Could not block ' + person.label + '. Please try again.');
+    } finally {
+      if (mounted.current) setBusy(false);
+    }
+  }
 
   return (
     <>
@@ -122,20 +161,36 @@ export function Report({
 
       {open && target && (
         <>
+          <Line text={'What is wrong with ' + target.label + '?'} />
+          {reportReasons.map(item => (
+            <Button
+              key={item}
+              label={item === choice ? item + ' (chosen)' : item}
+              disabled={busy}
+              press={() => {
+                setChoice(item);
+                key.current = '';
+              }}
+            />
+          ))}
           <Field
-            label={'What happened with ' + target.label + '?'}
+            label="Tell us more, if you want"
             value={reason}
             change={value => {
               setReason(value.slice(0, 1000));
               key.current = '';
             }}
           />
-          <Button label="Send report" disabled={busy || !reason.trim()} press={() => void send()} />
+          <Button label="Send report" disabled={busy || !choice} press={() => void send()} />
           <Button label="Cancel report" disabled={busy} press={() => close()} />
         </>
       )}
 
+      {busy && <Line text="Working…" />}
       {message !== '' && <Line text={message} />}
+      {sent && block && !blocked.includes(sent.targetId) && (
+        <Button label={'Block ' + sent.label + ' too'} disabled={busy} press={() => void blockReported(sent)} />
+      )}
     </>
   );
 }

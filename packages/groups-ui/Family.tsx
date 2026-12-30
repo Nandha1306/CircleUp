@@ -128,6 +128,7 @@ export function Family({
           Line={Line}
           version={version}
           load={api.approvals}
+          empty="Nothing to approve. Join requests from your teens show here."
           decide={async (id, decision) => {
             await api.decide(id, decision);
             setVersion(value => value + 1);

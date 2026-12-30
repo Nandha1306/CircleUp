@@ -50,16 +50,23 @@ export function MoneyLayout(parts: MoneyParts) {
   const { currency, balances, payments, selfId, name } = parts;
   const [adding, setAdding] = useState(false);
   const own = balances.find(row => row.userId === selfId)?.netMinor ?? '0';
+  const showDetail = Boolean(parts.detail);
 
   return <div className="money">
     <div className="money-status">{parts.status}</div>
     {currency && <>
-      <div className="money-home" hidden={adding}>
+      <div className="money-home" hidden={adding || showDetail}>
         <div>
           {payments.length > 0
             ? <Diagram payments={payments} name={name} />
-            : <p>No payments suggested.</p>}
-          <p className="money-note">{payments.length} payments settle everything.</p>
+            : <p>Nothing to settle. You&apos;re all square.</p>}
+          <p className="money-note">
+            {payments.length === 0
+              ? 'Nothing to settle.'
+              : payments.length === 1
+                ? '1 payment settles everything.'
+                : `${payments.length} payments settle everything.`}
+          </p>
         </div>
         <div>
           <h3 className="money-headline">{moneyHeadline(currency, own)}</h3>
@@ -69,8 +76,9 @@ export function MoneyLayout(parts: MoneyParts) {
           <div className="money-list">{parts.history}</div>
         </div>
       </div>
+      {showDetail && <div className="money-detail">{parts.detail}</div>}
       {/* Kept mounted so a half-typed expense survives a look at the balances. */}
-      <div className="money-add" hidden={!adding}>
+      <div className="money-add" hidden={!adding || showDetail}>
         <button type="button" onClick={() => setAdding(false)}>Back to money</button>
         {parts.add}
       </div>

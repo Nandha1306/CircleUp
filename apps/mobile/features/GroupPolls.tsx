@@ -2,7 +2,8 @@ import React from 'react';
 import { Pressable, StyleSheet, Text, TextInput, View } from 'react-native';
 import { winningOption } from '../../../packages/events-ui/winner';
 import { WinnerEvent } from './WinnerEvent';
-import { canVote, pollStatus } from '../../../packages/polls-ui/model';
+import { StateView } from './shell/phoneUi';
+import { canVote, pollHeadline, pollStatus, type Poll } from '../../../packages/polls-ui/model';
 import { usePollScreen, type PollProps } from '../../../packages/polls-ui/usePolls';
 
 const makeKey = () => 'poll-' + Date.now() + '-' + Math.random().toString(36).slice(2);
@@ -26,11 +27,30 @@ function PollPanel(props: PollProps) {
     <View style={styles.field}><Text style={styles.label}>{label}</Text>
       <TextInput accessibilityLabel={label} style={styles.input} value={value} onChangeText={change}
         maxLength={maxLength} editable={!ui.busy} placeholder={placeholder} /></View>;
+  // Nothing to show at all: the failure takes the whole area instead of a line above it.
+  const failed = !!ui.error && !ui.editing && !ui.denied && (ui.selected ? !poll : !ui.items.length);
+  // The empty state has its own New poll button, so the top one steps aside.
+  const empty = !ui.loading && !ui.error && !ui.items.length;
+  /** One list row with its own Vote or See result button. */
+  const row = (item: Poll) => <View key={item.id} style={styles.row}>
+    <Text style={styles.label}>{item.question}</Text>
+    <Text>{canVote(item, ui.now) ? `${item.totalVotes} votes · closes ${new Date(item.closesAt).toLocaleString()}`
+      : pollHeadline(item, 'won') ?? pollStatus(item, ui.now)}</Text>
+    <Action label={(canVote(item, ui.now) ? 'Vote: ' : 'See result: ') + item.question}
+      disabled={ui.busy} press={() => ui.open(item.id)} />
+  </View>;
+  const open = ui.items.filter(item => canVote(item, ui.now));
+  const closed = ui.items.filter(item => !canVote(item, ui.now));
   return <View style={styles.panel}>
     <Text style={styles.circle}>{props.groupName}</Text>
-    <Text accessibilityRole="header" style={styles.heading}>{ui.editing ? 'New poll' : poll?.question ?? 'Polls'}</Text>
-    {!!ui.error && <Text accessibilityRole="alert" style={styles.error}>{ui.error}</Text>}
-    {(ui.busy || ui.loading) && <Text accessibilityLiveRegion="polite">{ui.busy ? 'Updating poll…' : 'Loading polls…'}</Text>}
+    <Text accessibilityRole="header" style={styles.heading}>{ui.editing ? 'New poll' : poll ? pollHeadline(poll) ?? poll.question : 'Polls'}</Text>
+    {ui.removed ? <StateView state="removed" text={`You left ${props.groupName} or the owner removed you.`} />
+      : failed ? <StateView state="error" title={ui.selected ? 'We couldn’t load the poll' : 'We couldn’t load the polls'}
+          text={ui.error} onAction={ui.refresh} />
+      : !!ui.error && <Text accessibilityRole="alert" style={styles.error}>{ui.error}</Text>}
+    {ui.busy && <Text accessibilityLiveRegion="polite">{ui.editing ? 'Starting your poll…' : 'Updating poll…'}</Text>}
+    {ui.loading && !ui.error && !ui.editing && (ui.selected ? !poll : !ui.items.length)
+      && <StateView state="loading" title={ui.selected ? 'Loading the poll' : 'Loading polls'} />}
     {!ui.denied && (ui.editing ? <>
       {field('Question', ui.draft.question, value => ui.change('question', value), 200)}
       {ui.draft.options.map((option, index) => <View key={index} style={styles.field}>
@@ -47,6 +67,7 @@ function PollPanel(props: PollProps) {
     </> : ui.selected ? <>
       <Action label="Back to polls" disabled={ui.busy} press={() => { setWinnerOpen(''); ui.back(); }} />
       {poll && <>
+        {!!pollHeadline(poll) && <Text>{poll.question}</Text>}
         <Text style={styles.label}>{pollStatus(poll, ui.now)}</Text>
         <Text>Closes {new Date(poll.closesAt).toLocaleString()} · {poll.totalVotes} votes</Text>
         <Text style={styles.label}>{canVote(poll, ui.now) ? 'Cast or change your vote' : 'Results'}</Text>
@@ -69,17 +90,22 @@ function PollPanel(props: PollProps) {
               close={() => setWinnerOpen('')} completed={() => completed(poll.id)} denied={ui.refresh} />
           : !completedPolls.has(poll.id) && <Action label="Create event from winner"
               disabled={ui.busy} press={() => setWinnerOpen(poll.id)} />)}
+        {!props.readOnly && poll.state === 'closed' && (poll.result === 'tie' || poll.result === 'no_votes') &&
+          <Action label={poll.result === 'tie' ? 'Vote again' : 'Ask again'} disabled={ui.busy} press={() => ui.again(poll)} />}
         <Action label="Refresh results" disabled={ui.busy} press={ui.refresh} />
       </>}
     </> : <>
-      {!props.readOnly && <Action label="New poll" disabled={ui.busy} press={() => ui.edit(true)} />}
+      {!props.readOnly && !empty && <Action label="New poll" disabled={ui.busy} press={() => ui.edit(true)} />}
       <Action label="Refresh polls" disabled={ui.loading || ui.busy} press={ui.refresh} />
-      {!ui.loading && !ui.error && !ui.items.length && <Text>No polls yet</Text>}
-      {ui.items.map(item => <View key={item.id} style={styles.row}>
-        <Text style={styles.label}>{item.question}</Text>
-        <Text>{pollStatus(item, ui.now)} · {item.totalVotes} votes</Text>
-        <Action label={'View ' + item.question} disabled={ui.busy} press={() => ui.open(item.id)} />
-      </View>)}
+      {empty && <StateView
+        state="empty"
+        title="No polls yet"
+        text="Ask a question and let the circle decide."
+        action="New poll"
+        onAction={props.readOnly ? undefined : () => ui.edit(true)}
+      />}
+      {open.length > 0 && <><Text accessibilityRole="header" style={styles.label}>Open</Text>{open.map(row)}</>}
+      {closed.length > 0 && <><Text accessibilityRole="header" style={styles.label}>Closed</Text>{closed.map(row)}</>}
       {ui.hasMore && <Action label="Load more polls" disabled={ui.loading || ui.busy} press={ui.more} />}
     </>)}
   </View>;

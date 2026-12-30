@@ -164,3 +164,11 @@ Read the learning lesson
 for code-by-code explanations and before/after flow.
 
 CU-117 lifecycle lesson
+
+## Send my spot once
+
+On Android and in the browser a member can, after confirming, post the current position as one pin.
+No live share starts. The pin uses the existing pins route, so it lasts as long as any other pin.
+
+The browser offers 2 or 15 minute shares. The phone stays limited to 5 minutes, and 1 or 8 hour
+shares are future work: the default server limit is 15 minutes.

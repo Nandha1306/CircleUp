@@ -58,6 +58,7 @@ export function Calls({
   selfId,
   version,
   answering,
+  answeringAudioOnly,
   answered,
   handled,
 }: {
@@ -68,6 +69,8 @@ export function Calls({
   version: number;
   /** A call already answered on the ringing bar; join it at once. */
   answering?: string;
+  /** The person answered a video call without their camera. */
+  answeringAudioOnly?: boolean;
   answered?: () => void;
   /** Called when the member joins or declines here, so the ringing bar stops. */
   handled?: (callId: string) => void;
@@ -109,7 +112,7 @@ export function Calls({
     if (!controller || !answering) return;
 
     answered?.();
-    void controller.answer(answering);
+    void controller.answer(answering, answeringAudioOnly);
   }, [controller, answering]);
 
   return controller

@@ -5,6 +5,7 @@ import { api, feedback } from '../../../../packages/browser/api';
 
 import {
   filterInbox,
+  markAllRead,
   mergeInbox,
   type InboxFilter,
   type InboxItem,
@@ -45,6 +46,25 @@ export function Inbox({ changed }: { changed?: () => void }) {
     }
   }
 
+  /** Mark every loaded notification as read, one request at a time. */
+  async function readAll() {
+    wait(true);
+    report('');
+
+    try {
+      await markAllRead(
+        items ?? [],
+        id => api('/notifications/' + encodeURIComponent(id) + '/read', 'PUT'),
+        id => update(old => old?.map(item => item.id === id ? { ...item, read: true } : item)),
+      );
+    } catch (error) {
+      report(feedback(error));
+    } finally {
+      changed?.();
+      wait(false);
+    }
+  }
+
   const unread = filterInbox(items ?? [], 'unread');
   const visible = filterInbox(items ?? [], filter);
 
@@ -59,6 +79,9 @@ export function Inbox({ changed }: { changed?: () => void }) {
       <button disabled={busy} onClick={() => load()}>
         {items ? 'Refresh inbox' : 'Load inbox'}
       </button>
+      {unread.length > 0 && <button disabled={busy} onClick={() => void readAll()}>
+        Mark all as read
+      </button>}
       {items && <div role="group" aria-label="Filter notifications">
         {(['all', 'unread', 'read'] as const).map(option => <button
           key={option}

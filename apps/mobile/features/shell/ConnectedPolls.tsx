@@ -1,11 +1,12 @@
 import React, { useEffect, useState } from 'react';
-import { AppState, Text } from 'react-native';
+import { AppState } from 'react-native';
 import { createNativeClient } from '../../../../packages/realtime-client/native';
 import type { MemberSessionAccess } from '../../../../packages/member-ui/session';
 import type { Group } from '../auth/api';
 import type { LoginController } from '../auth/controller';
 import { GroupPolls } from '../GroupPolls';
 import { controllerMemberSession } from './member-session';
+import { StateView } from './phoneUi';
 
 export function ConnectedPolls({
   controller,
@@ -25,6 +26,8 @@ export function ConnectedPolls({
   const [session, setSession] = useState<MemberSessionAccess>();
   const [denied, setDenied] = useState(false);
   const [version, setVersion] = useState(0);
+  const [failed, setFailed] = useState(false);
+  const [attempt, setAttempt] = useState(0);
   useEffect(() => {
     let mounted = true;
     let feed: ReturnType<typeof createNativeClient> | undefined;
@@ -41,11 +44,15 @@ export function ConnectedPolls({
       feed.subscribe(group.id);
       feed.connect();
       setSession(member);
-    }).catch(revoke);
+    }).catch(() => { if (mounted) setFailed(true); });
     return () => { mounted = false; listener.remove(); feed?.close(); };
-  }, [controller, group.id, origin]);
-  if (denied) return <Text accessibilityRole="alert">Circle access changed. Return to your circles.</Text>;
-  if (!session) return <Text accessibilityLiveRegion="polite">Opening polls…</Text>;
+  }, [controller, group.id, origin, attempt]);
+  if (denied) return <StateView state="removed" text={`You left ${group.name} or the owner removed you.`} />;
+  if (failed) return <StateView state="error" title="We couldn’t load the polls" onAction={() => {
+    setFailed(false);
+    setAttempt(value => value + 1);
+  }} />;
+  if (!session) return <StateView state="loading" title="Loading polls" />;
   return <GroupPolls
     groupName={group.name}
     groupId={group.id}
