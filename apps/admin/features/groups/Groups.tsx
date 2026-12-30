@@ -72,6 +72,9 @@ function validPage(value: unknown): value is Page {
   );
 }
 
+/** The forms open above the table, so bring a new one into view and start reading there. */
+const focusOnOpen = (form: HTMLElement | null) => form?.focus();
+
 export function Groups() {
   const [groups, setGroups] = useState<Group[]>();
   const [cursor, setCursor] = useState<string>();
@@ -294,7 +297,8 @@ export function Groups() {
       {message && <p role="status">{message}</p>}
 
       {pending && (
-        <div className="admin-groups-confirm" role="dialog" aria-label="Confirm group moderation">
+        <div key={pending.key} ref={focusOnOpen} tabIndex={-1} className="admin-groups-confirm"
+          role="dialog" aria-label="Confirm group moderation">
           <h3>
             {pending.action === 'disable' ? 'Disable' : 'Restore'} "{pending.groupName}"
           </h3>
@@ -330,7 +334,8 @@ export function Groups() {
       )}
 
       {organizationEdit && (
-        <div className="admin-groups-confirm" role="dialog" aria-label="Change circle organization">
+        <div key={organizationEdit.key} ref={focusOnOpen} tabIndex={-1} className="admin-groups-confirm"
+          role="dialog" aria-label="Change circle organization">
           <h3>Organization for "{organizationEdit.groupName}"</h3>
           <p className="muted">Current region: {organizationEdit.region}. Moving to another region requires permission for both regions.</p>
           <label>
@@ -362,7 +367,8 @@ export function Groups() {
       )}
 
       {organizationStudents && (
-        <section className="admin-groups-confirm" aria-label="Organization students">
+        <section key={organizationStudents.name} ref={focusOnOpen} tabIndex={-1}
+          className="admin-groups-confirm" aria-label="Organization students">
           <h3>Students in organization {organizationStudents.name}</h3>
           {organizationStudents.value.items.map(group => (
             <div key={group.groupId}>
