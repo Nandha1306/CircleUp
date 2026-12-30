@@ -1,3 +1,4 @@
+import type { Pool } from 'pg';
 import { getPool } from '../db.js';
 
 /** A user's notification settings. */
@@ -46,26 +47,25 @@ export async function saveDevice(user: string, id: string, body: Device) {
       ? [null, body.webPush.endpoint, body.webPush.p256dh, body.webPush.auth]
       : [body.token, null, null, null];
 
-  const db = await getPool().connect();
-  try {
-    await db.query('BEGIN');
-
-    if (body.platform !== 'web') {
-      await db.query(
-        'DELETE FROM notification_devices WHERE platform=$1 AND token=$2 AND device_id<>$3',
-        [body.platform, body.token, id],
-      );
-    }
-
-    const saved = await db.query(
-      `
+  const save = (db: Pick<Pool, 'query'>) => db.query(
+    `
     INSERT INTO notification_devices(device_id,user_id,platform,token,endpoint,p256dh,auth)
     VALUES ($1,$2,$3,$4,$5,$6,$7) ON CONFLICT (device_id) DO UPDATE SET
       platform=excluded.platform, token=excluded.token, endpoint=excluded.endpoint,
       p256dh=excluded.p256dh, auth=excluded.auth, updated_at=now()
     WHERE notification_devices.user_id=excluded.user_id`,
-      [id, user, body.platform, ...credentials],
+    [id, user, body.platform, ...credentials],
+  );
+  if (body.platform === 'web') return save(getPool());
+
+  const db = await getPool().connect();
+  try {
+    await db.query('BEGIN');
+    await db.query(
+      'DELETE FROM notification_devices WHERE platform=$1 AND token=$2 AND device_id<>$3',
+      [body.platform, body.token, id],
     );
+    const saved = await save(db);
 
     // A refused device id must not remove anybody's registration.
     await db.query(saved.rowCount ? 'COMMIT' : 'ROLLBACK');
