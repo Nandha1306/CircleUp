@@ -245,7 +245,10 @@ export function createNativeSharing(source: LocationSessionSource) {
         callback = onPoint;
 
         const options = {
-          accuracy: Location.Accuracy.Balanced,
+          // Location counts an arrival only from a fix within 50 m; Balanced gives about 100 m.
+          accuracy: current?.arrivalAlertEnabled
+            ? Location.Accuracy.High
+            : Location.Accuracy.Balanced,
           // Do not gate stationary fixes on movement: callback delivery also
           // drives local expiry cleanup for timed shares.
           distanceInterval: 0,
