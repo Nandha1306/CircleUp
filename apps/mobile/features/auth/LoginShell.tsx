@@ -478,7 +478,7 @@ export function LoginShell({
                         />
                         <Pill
                           tone="grey"
-                          label="Invitations and join links"
+                          label="Invitations, family and account"
                           disabled={state.busy}
                           press={() => {
                             setCreating(false);
