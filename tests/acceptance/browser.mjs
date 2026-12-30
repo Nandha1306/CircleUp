@@ -110,7 +110,7 @@ try {
       await fill('Display name', 'Fixture');
       await fill('Date of birth', '2000-01-01');
       await fill('Region', 'IN');
-      await fill('Consent', 'fixture');
+      await page.getByLabel('I accept the terms').check();
       await click('Verify');
       await click('Refresh session');
       await see('Session refreshed');

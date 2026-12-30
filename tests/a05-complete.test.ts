@@ -599,6 +599,7 @@ describe.skipIf(process.env.A05_FULL_TEST !== '1')(
         await page.getByLabel('Verification code').fill(env.mailbox.read(email)[0].code);
         await page.getByLabel('Display name').fill('Browser owner');
         await page.getByLabel('Date of birth (YYYY-MM-DD)').fill('2000-01-01');
+        await page.getByRole('button', { name: 'I accept the terms and privacy policy' }).click();
         await page.getByRole('button', { name: 'Verify and sign in' }).click();
         await page.getByRole('button', { name: 'My circles', exact: true }).click();
         await page.getByLabel('Group name').fill('Browser integration');
@@ -677,6 +678,8 @@ describe.skipIf(process.env.A05_FULL_TEST !== '1')(
           ).status,
         ).toBe(201);
 
+        // Pins are listed on the circle's Map tab.
+        await page.getByRole('tab', { name: 'Map', exact: true }).click();
         await page.getByText('Pin · Browser live pin', { exact: true }).waitFor();
         const before = tickets;
         const raw = new Redis(process.env.REALTIME_REPLAY_URL!);
@@ -703,7 +706,8 @@ describe.skipIf(process.env.A05_FULL_TEST !== '1')(
           ).toBe(201);
 
           await page.getByText('Pin · Recovered real snapshot', { exact: true }).waitFor();
-          expect(tickets).toBeGreaterThan(before);
+          // The pin can arrive before the reconnect asks for its ticket, so wait for it.
+          await vi.waitFor(() => expect(tickets).toBeGreaterThan(before), { timeout: 15_000 });
           expect(errors).toEqual([]);
 
           expect(
@@ -722,7 +726,7 @@ describe.skipIf(process.env.A05_FULL_TEST !== '1')(
         }
 
         await page.getByRole('button', { name: 'Sign out', exact: true }).click();
-        await page.getByRole('button', { name: 'Verify and sign in' }).waitFor();
+        await page.getByRole('button', { name: 'Request code' }).waitFor();
         await context.close();
       },
     );

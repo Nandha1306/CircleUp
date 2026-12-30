@@ -8,6 +8,24 @@ import {
   type SettlementInput,
 } from './model';
 
+/** The kind of request currently in flight. */
+export type ExpenseAction =
+  | 'load'
+  | 'create'
+  | 'edit'
+  | 'delete'
+  | 'settle'
+  | 'confirm'
+  | 'remind';
+
+/** The error screen category for retry and design-aligned copy. */
+export type ExpenseErrorKind =
+  | ExpenseAction
+  | 'more'
+  | 'moreSettlements'
+  | 'removed'
+  | 'session';
+
 /** Everything the expenses screen draws. */
 export type ExpenseState = {
   balances?: Balances;
@@ -19,8 +37,50 @@ export type ExpenseState = {
   loading: boolean;
   loadingMore: boolean;
   saving: boolean;
+  activeAction?: ExpenseAction;
+  errorKind?: ExpenseErrorKind;
+  retryable: boolean;
   notice: string;
 };
+
+/** Map a write kind to the user-facing action category. */
+function writeAction(
+  kind:
+    | 'expense'
+    | 'edit'
+    | 'delete'
+    | 'settlement'
+    | 'settlement-received'
+    | 'confirmation'
+    | 'cancel'
+    | 'reject',
+): ExpenseAction {
+  if (kind === 'expense') return 'create';
+  if (kind === 'edit') return 'edit';
+  if (kind === 'delete') return 'delete';
+  if (kind === 'settlement' || kind === 'settlement-received') return 'settle';
+  return 'confirm';
+}
+
+/** Return the error heading matching the failed action. */
+function failureHeading(kind: ExpenseAction): string {
+  switch (kind) {
+    case 'load':
+      return "We couldn't load expenses.";
+    case 'create':
+      return "We couldn't save the expense.";
+    case 'edit':
+      return "We couldn't save your changes.";
+    case 'delete':
+      return "We couldn't delete the expense.";
+    case 'settle':
+      return "We couldn't mark it settled.";
+    case 'confirm':
+      return "We couldn't save your answer.";
+    case 'remind':
+      return "We couldn't send the reminder.";
+  }
+}
 
 /** A unique key for one write, with a fallback where randomUUID is unavailable. */
 function retryKey(): string {
@@ -42,6 +102,7 @@ export class ExpenseController {
     loading: false,
     loadingMore: false,
     saving: false,
+    retryable: false,
     notice: '',
   };
 
@@ -50,6 +111,7 @@ export class ExpenseController {
   private readVersion = 0;
   private pending = new Map<string, string>();
   private writing = false;
+  private lastRetry?: () => Promise<boolean>;
 
   /** Takes the server calls; the retry-key maker can be replaced in tests. */
   constructor(
@@ -81,12 +143,19 @@ export class ExpenseController {
     return this.refresh();
   }
 
+  /** Retry the most recent retryable request using its preserved idempotency key. */
+  async retry(): Promise<boolean> {
+    if (!this.lastRetry || this.lifetime.signal.aborted) return false;
+    return this.lastRetry();
+  }
+
   /** Cancel everything and forget all data when the screen closes. */
   dispose() {
     this.lifetime.abort();
     this.readVersion++;
     this.pending.clear();
     this.writing = false;
+    this.lastRetry = undefined;
 
     this.state = {
       items: [],
@@ -95,6 +164,7 @@ export class ExpenseController {
       loading: false,
       loadingMore: false,
       saving: false,
+      retryable: false,
       notice: '',
     };
   }
@@ -106,6 +176,7 @@ export class ExpenseController {
     }
 
     this.readVersion++;
+    this.lastRetry = undefined;
 
     this.update({
       balances: undefined,
@@ -116,10 +187,13 @@ export class ExpenseController {
       loading: false,
       loadingMore: false,
       loadingSettlements: false,
+      activeAction: undefined,
+      errorKind: error.status === 401 ? 'session' : 'removed',
+      retryable: false,
       notice:
         error.status === 401
           ? 'Your session has expired. Sign in again.'
-          : 'You no longer have access to these expenses.',
+          : 'You are no longer a member. You left this circle or the owner removed you.',
     });
 
     return true;
@@ -130,8 +204,17 @@ export class ExpenseController {
     const signal = this.lifetime.signal;
     if (signal.aborted) return;
     const version = ++this.readVersion;
+    this.lastRetry = undefined;
 
-    this.update({ loading: true, loadingMore: false, loadingSettlements: false, notice: '' });
+    this.update({
+      loading: true,
+      loadingMore: false,
+      loadingSettlements: false,
+      activeAction: 'load',
+      errorKind: undefined,
+      retryable: false,
+      notice: '',
+    });
 
     try {
       const [balances, page, settlements] = await Promise.all([
@@ -150,9 +233,17 @@ export class ExpenseController {
         settlements: settlements.items,
         settlementCursor: settlements.nextCursor,
         loading: false,
+        activeAction: undefined,
+        errorKind: undefined,
+        retryable: false,
       });
     } catch (error) {
       if (signal.aborted || version !== this.readVersion || this.accessDenied(error)) return;
+
+      this.lastRetry = async () => {
+        await this.refresh();
+        return Boolean(this.state.balances);
+      };
 
       this.update({
         balances: undefined,
@@ -161,7 +252,10 @@ export class ExpenseController {
         settlements: [],
         settlementCursor: undefined,
         loading: false,
-        notice: 'Expenses are unavailable. Try refreshing.',
+        activeAction: undefined,
+        errorKind: 'load',
+        retryable: true,
+        notice: `${failureHeading('load')} Check your connection. Nothing you did is lost.`,
       });
     }
   }
@@ -235,12 +329,13 @@ export class ExpenseController {
     if (!nextCursor || loading || loadingMore || signal.aborted) return;
     const version = this.readVersion;
 
-    this.update({ loadingMore: true, notice: '' });
+    this.update({ loadingMore: true, errorKind: undefined, retryable: false, notice: '' });
 
     try {
       const page = await this.api.list(nextCursor, signal);
       if (signal.aborted || version !== this.readVersion) return;
       const seen = new Set(this.state.items.map(item => item.id));
+      this.lastRetry = undefined;
 
       this.update({
         items: [...this.state.items, ...page.items.filter(item => !seen.has(item.id))],
@@ -249,7 +344,16 @@ export class ExpenseController {
       });
     } catch (error) {
       if (signal.aborted || version !== this.readVersion || this.accessDenied(error)) return;
-      this.update({ loadingMore: false, notice: 'Could not load more expenses. Try again.' });
+      this.lastRetry = async () => {
+        await this.more();
+        return this.state.errorKind !== 'more';
+      };
+      this.update({
+        loadingMore: false,
+        errorKind: 'more',
+        retryable: true,
+        notice: "We couldn't load more expenses. Check your connection. Nothing you did is lost.",
+      });
     }
   }
 
@@ -261,12 +365,13 @@ export class ExpenseController {
     if (!settlementCursor || loading || loadingSettlements || signal.aborted) return;
     const version = this.readVersion;
 
-    this.update({ loadingSettlements: true, notice: '' });
+    this.update({ loadingSettlements: true, errorKind: undefined, retryable: false, notice: '' });
 
     try {
       const page = await this.api.settlements(settlementCursor, signal);
       if (signal.aborted || version !== this.readVersion) return;
       const seen = new Set(this.state.settlements.map(item => item.id));
+      this.lastRetry = undefined;
 
       this.update({
         settlements: [...this.state.settlements, ...page.items.filter(item => !seen.has(item.id))],
@@ -275,7 +380,16 @@ export class ExpenseController {
       });
     } catch (error) {
       if (signal.aborted || version !== this.readVersion || this.accessDenied(error)) return;
-      this.update({ loadingSettlements: false, notice: 'Could not load more payments. Try again.' });
+      this.lastRetry = async () => {
+        await this.moreSettlements();
+        return this.state.errorKind !== 'moreSettlements';
+      };
+      this.update({
+        loadingSettlements: false,
+        errorKind: 'moreSettlements',
+        retryable: true,
+        notice: "We couldn't load more payments. Check your connection. Nothing you did is lost.",
+      });
     }
   }
 
@@ -287,7 +401,14 @@ export class ExpenseController {
     const key = this.pending.get(fingerprint) ?? this.newKey();
     this.pending.set(fingerprint, key);
     this.writing = true;
-    this.update({ saving: true, notice: '' });
+    this.lastRetry = undefined;
+    this.update({
+      saving: true,
+      activeAction: 'remind',
+      errorKind: undefined,
+      retryable: false,
+      notice: '',
+    });
     try {
       await this.api.remind(recipientId, key, signal);
       if (signal.aborted) return false;
@@ -298,16 +419,29 @@ export class ExpenseController {
       if (signal.aborted) return false;
       const status = error instanceof ExpenseRequestError ? error.status : 503;
       const definitive = status >= 400 && status < 500 && status !== 408;
-      if (definitive) this.pending.delete(fingerprint);
-      this.update({ notice: status === 429
-        ? 'A reminder was sent within the last 24 hours.'
-        : definitive ? 'Payment reminder rejected. Refresh expenses to check the balance and access.'
-          : 'Reminder result is uncertain. Retry to safely check the request.' });
+      if (definitive) {
+        this.pending.delete(fingerprint);
+        this.lastRetry = undefined;
+        this.update({
+          errorKind: undefined,
+          retryable: false,
+          notice: status === 429
+            ? 'A reminder was sent within the last 24 hours.'
+            : 'Payment reminder rejected. Refresh expenses to check the balance and access.',
+        });
+      } else {
+        this.lastRetry = () => this.remind(recipientId);
+        this.update({
+          errorKind: 'remind',
+          retryable: true,
+          notice: `${failureHeading('remind')} Check your connection. Nothing you did is lost.`,
+        });
+      }
       return false;
     } finally {
       if (!signal.aborted) {
         this.writing = false;
-        this.update({ saving: false });
+        this.update({ saving: false, activeAction: undefined });
       }
     }
   }
@@ -364,10 +498,18 @@ export class ExpenseController {
     if (this.writing || signal.aborted || !this.state.balances) return false;
     const fingerprint = kind + JSON.stringify(input);
     const key = this.pending.get(fingerprint) ?? this.newKey();
+    const action = writeAction(kind);
 
     this.pending.set(fingerprint, key);
     this.writing = true;
-    this.update({ saving: true, notice: '' });
+    this.lastRetry = undefined;
+    this.update({
+      saving: true,
+      activeAction: action,
+      errorKind: undefined,
+      retryable: false,
+      notice: '',
+    });
 
     try {
       await send(key, signal);
@@ -411,6 +553,7 @@ export class ExpenseController {
       ) {
         if (error.status !== 403 || error.code === 'EXPENSE_ACCESS_DENIED') {
           this.pending.delete(fingerprint);
+          this.lastRetry = undefined;
 
           const notice =
             error.code === 'EXPENSE_LOCKED'
@@ -428,7 +571,7 @@ export class ExpenseController {
             if (signal.aborted) return false;
           }
 
-          this.update({ notice });
+          this.update({ errorKind: undefined, retryable: false, notice });
           return false;
         }
       }
@@ -443,19 +586,28 @@ export class ExpenseController {
         error.status !== 408 &&
         error.status !== 429;
 
-      if (definitive) this.pending.delete(fingerprint);
-
-      this.update({
-        notice: definitive
-          ? 'Request rejected. Check the details and try again.'
-          : 'The result is uncertain. Retry the same details to safely check the request.',
-      });
+      if (definitive) {
+        this.pending.delete(fingerprint);
+        this.lastRetry = undefined;
+        this.update({
+          errorKind: undefined,
+          retryable: false,
+          notice: 'Request rejected. Check the details and try again.',
+        });
+      } else {
+        this.lastRetry = () => this.write(kind, input, send);
+        this.update({
+          errorKind: action,
+          retryable: true,
+          notice: `${failureHeading(action)} Check your connection. Nothing you did is lost.`,
+        });
+      }
 
       return false;
     } finally {
       if (!signal.aborted) {
         this.writing = false;
-        this.update({ saving: false });
+        this.update({ saving: false, activeAction: undefined });
       }
     }
   }

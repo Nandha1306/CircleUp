@@ -194,6 +194,46 @@ export function LocationScreen({
     }
   }
 
+  /** Ask first, then send where the member is now as a single pin. */
+  function confirmSpot() {
+    if (!alive.current || busy || !sharing.enabled) return;
+    const ticket = confirmation.current.open(AppState.currentState === 'active');
+    if (ticket === undefined) return;
+
+    Alert.alert(
+      'Send your spot once?',
+      `Send your current spot to ${school ? 'the teacher of ' : ''}${name}? It stays on the map until the pin expires.`,
+      [
+        { text: 'Cancel', style: 'cancel', onPress: () => confirmation.current.dismiss(ticket) },
+        {
+          text: 'Send my spot',
+          onPress: () => {
+            if (alive.current && confirmation.current.accept(ticket, AppState.currentState === 'active')) {
+              void sendSpot();
+            }
+          },
+        },
+      ],
+      { cancelable: true, onDismiss: () => confirmation.current.dismiss(ticket) },
+    );
+  }
+
+  /** Post the pin and say whether it went. */
+  async function sendSpot() {
+    setBusy(true);
+    setError('');
+    setNotice('');
+
+    try {
+      await sharing.sendSpot(group);
+      if (alive.current) setNotice('Your spot was sent.');
+    } catch {
+      if (alive.current) setError('Could not send your spot.');
+    } finally {
+      if (alive.current) setBusy(false);
+    }
+  }
+
   /** Ask the member to agree before any location is collected. */
   function confirm() {
     if (!alive.current || busy || !sharing.enabled) return;
@@ -371,6 +411,13 @@ export function LocationScreen({
       onPress={() => void stop()}
     >
       <Text style={styles.buttonText}>{busy ? 'Please wait…' : 'Stop sharing'}</Text>
+    </Pressable>}
+    {state === 'stopped' && <Pressable
+      accessibilityRole="button"
+      disabled={busy || !sharing.enabled}
+      onPress={confirmSpot}
+    >
+      <Text style={styles.link}>Send my spot once</Text>
     </Pressable>}
   </View>;
 }

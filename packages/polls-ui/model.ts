@@ -73,6 +73,19 @@ export function pollStatus(poll: Poll, now = Date.now()): string {
   return poll.state === 'expired' || Date.parse(poll.closesAt) <= now ? 'Waiting for final results' : 'Open';
 }
 
+/** The result of a closed poll in a few words; nothing while it is open or unknown. */
+export function pollHeadline(poll: Poll, verb: 'wins' | 'won' = 'wins'): string | undefined {
+  if (poll.state !== 'closed') return;
+  if (poll.result === 'tie') return 'It’s a tie';
+  if (poll.result === 'no_votes') return 'Nobody voted';
+  const winner = poll.options.find(option => option.id === poll.winnerOptionId);
+  return winner && `${winner.label} ${verb}`;
+}
+
+/** The same question and options for a new poll; the closing time is entered again. */
+export const draftFrom = (poll: Poll): Draft =>
+  ({ question: poll.question, options: poll.options.map(option => option.label), date: '', time: '' });
+
 export function canVote(poll: Poll, now = Date.now()) {
   return poll.state === 'open' && Number.isFinite(Date.parse(poll.closesAt)) && Date.parse(poll.closesAt) > now;
 }

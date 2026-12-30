@@ -12,7 +12,7 @@ export function IncomingCalls({
 }: {
   ringing: RingingCall[];
   inCall: boolean;
-  answer: (call: RingingCall) => void;
+  answer: (call: RingingCall, audioOnly?: boolean) => void;
   decline: (call: RingingCall) => void;
 }) {
   // No ring sound while the person is talking in another call.
@@ -33,9 +33,20 @@ export function IncomingCalls({
                 : ' is starting an audio call'}
             {inCall && '. Answering leaves your current call.'}
           </p>
-          <button type="button" onClick={() => answer(item)}>
-            Answer
-          </button>
+          {item.call.mode === 'video' ? (
+            <>
+              <button type="button" onClick={() => answer(item, true)}>
+                Audio
+              </button>
+              <button type="button" onClick={() => answer(item)}>
+                Video
+              </button>
+            </>
+          ) : (
+            <button type="button" onClick={() => answer(item)}>
+              Answer
+            </button>
+          )}
           <button type="button" onClick={() => decline(item)}>
             Decline
           </button>

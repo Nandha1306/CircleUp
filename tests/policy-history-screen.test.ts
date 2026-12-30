@@ -101,6 +101,7 @@ describe.skipIf(process.env.POLICY_HISTORY_SCREEN_TEST !== '1')('policy history 
     expect(await button.isDisabled()).toBe(true);
     await page.getByLabel('Reason for change').fill('Undo a mistake');
     await button.click();
+    await page.getByRole('button', { name: 'Restore', exact: true }).click();
     await page.getByText('Version v4', { exact: true }).waitFor();
     await page.getByText('Previous values restored as a new version.').waitFor();
     expect(await page.getByLabel('enabled', { exact: true }).isChecked()).toBe(false);

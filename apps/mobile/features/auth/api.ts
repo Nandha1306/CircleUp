@@ -39,12 +39,20 @@ export interface MobileApi {
   logout(accessToken: string): Promise<void>;
 }
 
+export interface OwnProfile {
+  email: string;
+  displayName: string;
+  region: string;
+}
+
 export interface MobileInboxApi extends MobileApi {
   notices(
     accessToken: string,
     cursor?: string,
   ): Promise<{ items: InboxItem[]; nextCursor?: string }>;
   unread(accessToken: string): Promise<number>;
+  /** Read the member's profile, or save a new display name first. */
+  profile(accessToken: string, displayName?: string): Promise<OwnProfile>;
   markRead(accessToken: string, id: string): Promise<void>;
   preferences(accessToken: string): Promise<NotificationPreferences>;
   savePreferences(
@@ -382,6 +390,27 @@ export function createMobileApi(
       }
 
       return result.count as number;
+    },
+
+    /** Load the profile, or change the display name, which is the only editable field. */
+    async profile(accessToken, displayName) {
+      const result = await request(
+        '/auth/profile',
+        displayName === undefined ? 'GET' : 'PATCH',
+        displayName === undefined ? undefined : { displayName },
+        accessToken,
+      );
+
+      if (
+        !object(result) ||
+        typeof result.email !== 'string' ||
+        typeof result.displayName !== 'string' ||
+        typeof result.region !== 'string'
+      ) {
+        throw new ApiError(503, 'INVALID_RESPONSE', 'Could not load your profile. Please try again.');
+      }
+
+      return { email: result.email, displayName: result.displayName, region: result.region };
     },
 
     /** Mark one notification as read. */

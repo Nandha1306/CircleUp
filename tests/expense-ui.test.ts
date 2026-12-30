@@ -249,7 +249,7 @@ describe('expense access and retry boundaries', () => {
     late.resolve({ items: [expense] });
     await refresh;
     expect(controller.getState()).toMatchObject({
-      balances: undefined, items: [], settlements: [], notice: 'You no longer have access to these expenses.',
+      balances: undefined, items: [], settlements: [], notice: 'You are no longer a member. You left this circle or the owner removed you.',
     });
   });
 
@@ -285,7 +285,7 @@ describe('expense access and retry boundaries', () => {
     api.list.mockRejectedValueOnce(new ExpenseRequestError(503));
     await controller.more();
     expect(controller.getState()).toMatchObject({ items: [expense], nextCursor: 'next' });
-    expect(controller.getState().notice).toContain('Could not load more');
+    expect(controller.getState().notice).toContain("couldn't load more");
   });
 });
 
@@ -396,7 +396,7 @@ describe('payment reminder screen state', () => {
     api.remind.mockRejectedValueOnce(new ExpenseRequestError(503));
     expect(await controller.remind('b')).toBe(false);
     expect(controller.getState().balances).toBe(balances);
-    expect(controller.getState().notice).toContain('uncertain');
+    expect(controller.getState().notice).toContain("couldn't send the reminder");
     expect(await controller.remind('b')).toBe(true);
     expect(api.remind.mock.calls[0][1]).toBe(api.remind.mock.calls[1][1]);
     expect(controller.getState().notice).toBe('Payment reminder sent.');

@@ -649,6 +649,7 @@ describe.skipIf(process.env.RELEASE_MEMBER_TEST !== '1')('release member integra
       await page.getByLabel('Verification code').fill(env.mailbox.read(email)[0].code);
       await page.getByLabel('Display name').fill('Integrated browser');
       await page.getByLabel('Date of birth (YYYY-MM-DD)').fill('2000-01-01');
+      await page.getByRole('button', { name: 'I accept the terms and privacy policy' }).click();
       await page.getByRole('button', { name: 'Verify and sign in' }).click();
       await page.getByRole('button', { name: 'My circles', exact: true }).click();
       await page.getByLabel('Group name').fill('Browser circle');
@@ -770,11 +771,12 @@ describe.skipIf(process.env.RELEASE_MEMBER_TEST !== '1')('release member integra
 
       await page.getByRole('tab', { name: 'Chat', exact: true }).click();
       const chat = page.getByRole('region', { name: 'Browser circle chat' });
-      await chat.getByText('No messages yet. Say hello!').waitFor();
+      await chat.getByText('No messages yet').waitFor();
       await page.getByText('Live updates connected').waitFor();
       await chat.getByRole('textbox', { name: 'Message' }).fill('Hello from the browser');
       await chat.getByRole('textbox', { name: 'Message' }).press('Enter');
-      await chat.getByText('Hello from the browser', { exact: true }).waitFor();
+      // Look in the message list only; the text box holds the same words until the send finishes.
+      await chat.getByRole('log').getByText('Hello from the browser', { exact: true }).waitFor();
       expect((await (await asFriend(`/${groupId}/messages`)).json()).items).toMatchObject([
         { body: 'Hello from the browser', senderId: userId },
       ]);
@@ -784,8 +786,8 @@ describe.skipIf(process.env.RELEASE_MEMBER_TEST !== '1')('release member integra
       await chat.getByText('Hello from the phone', { exact: true }).waitFor({ timeout: 10_000 });
       await page.screenshot({ path: '.tmp/release-chat-web.png', fullPage: true });
       await chat.getByRole('button', { name: /^Delete message from .*: Hello from the phone$/ }).click();
-      await chat.getByRole('button', { name: 'Yes, delete', exact: true }).click();
-      await chat.getByText('Hello from the phone', { exact: true }).waitFor({ state: 'detached' });
+      await chat.getByRole('button', { name: 'Delete', exact: true }).click();
+      await chat.getByRole('log').getByText('Hello from the phone', { exact: true }).waitFor({ state: 'detached' });
       expect((await (await asFriend(`/${groupId}/messages`)).json()).items).toHaveLength(1);
 
       await page.getByRole('button', { name: 'Profile', exact: true }).click();

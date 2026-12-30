@@ -52,7 +52,7 @@ export function GroupCalls({ groupId, members, version, session, origin = '' }: 
     if (!controller || !callId) return;
 
     joined();
-    void controller.answer(callId);
+    void controller.answer(callId, answering?.audioOnly);
   }, [controller, callId]);
 
   // The version rises with every live update, including call start and end.

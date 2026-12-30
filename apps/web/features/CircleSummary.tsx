@@ -75,7 +75,7 @@ export function CircleSummary({ groupId, session, open }: {
     ['Map', 'See who is sharing', 'Open the map'],
     ['Money', money, 'See who owes whom'],
     ['Photos', 'Shared album', 'Open the album'],
-    ['Events', later ? later.details.title : 'Plans and polls', 'Say if you’re going'],
+    ['Events', later ? later.details.title : 'Upcoming plans', 'Say if you’re going'],
   ] as const;
 
   return <div className="circle-side">

@@ -59,7 +59,8 @@ function findButton(node: ReactNode): ReactElement<Props> | undefined {
 /** Render every card once and return what an admin can read and press. */
 function render(): Card[] {
   hooks.at = 0;
-  const cards = Dashboard().props.children as ReactElement<object, (props: object) => ReactElement>[];
+  // The first child is the list of total cards; the two short lists follow it.
+  const cards = Dashboard().props.children[0] as ReactElement<object, (props: object) => ReactElement>[];
 
   const shown = cards.map(card => {
     const element = card.type(card.props);

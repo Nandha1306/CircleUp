@@ -4,6 +4,7 @@ import { useWorkspaceHold } from '../member-ui/hold';
 import type { MemberSessionAccess } from '../member-ui/session';
 import { SharingController, type LocationBridge } from './sharing';
 import { LocationClient } from './client';
+import { readSpot } from './spot';
 import { geographicMarkersFor } from './geographic';
 import type { MapProps, Snapshot } from './model';
 
@@ -44,6 +45,9 @@ export function LiveLocation({
   const [status, setStatus] = useState('Loading group locations…');
   const [message, say] = useState('');
   const [consent, confirm] = useState(false);
+  // Both fit the server's default limit of 15 minutes; a lower admin limit is refused by the server.
+  const [seconds, setSeconds] = useState(120);
+  const [spotConsent, confirmSpot] = useState(false);
   const [arrivalPinId, selectArrivalPin] = useState('');
   const [arrivalConsent, confirmArrival] = useState(false);
   const [arrivalAlertShareId, setArrivalAlertShareId] = useState('');
@@ -170,6 +174,7 @@ export function LiveLocation({
         setData(empty);
         setStatus('Refreshing group locations…');
         confirm(false);
+        confirmSpot(false);
         void stop();
       }
 
@@ -178,7 +183,27 @@ export function LiveLocation({
     [stop],
   );
 
-  /** Start one two-minute share after the member confirms. */
+  /** Drop one pin where the member is now, without starting a live share. */
+  async function sendSpot() {
+    if (!spotConsent || !locationBridge || busy) return;
+    confirmSpot(false);
+    setBusy(true);
+    say('');
+
+    try {
+      const point = await readSpot(locationBridge(say));
+      // Leaving or hiding the page withdraws the agreement.
+      if (!alive.current || document.visibilityState !== 'visible') return;
+      await runtime.client.pin({ latitude: point.latitude, longitude: point.longitude });
+      if (alive.current) say('Your spot was sent. It stays on the map until the pin expires.');
+    } catch {
+      if (alive.current) say('Could not send your spot.');
+    } finally {
+      if (alive.current) setBusy(false);
+    }
+  }
+
+  /** Start one timed share after the member confirms. */
   async function start() {
     if (!consent || !runtime.controller || busy) return;
     const selectedPin = data.pins.find(
@@ -198,7 +223,7 @@ export function LiveLocation({
     try {
       const share = await runtime.controller.start(
         id,
-        120,
+        seconds,
         false,
         true,
         alertConsent && selectedPin ? { pinId: selectedPin.id, consent: true } : undefined,
@@ -207,10 +232,10 @@ export function LiveLocation({
       if (alive.current && runtime.controller.state === 'sharing') {
         if (alertConsent && selectedPin && share) {
           setArrivalAlertShareId(share.id);
-          say('Sharing for up to two minutes with an arrival alert for ' +
+          say('Sharing for up to ' + seconds / 60 + ' minutes with an arrival alert for ' +
             (selectedPin.position.label || 'Saved pin') + '.');
         } else {
-          say('Sharing your location for up to two minutes.');
+          say('Sharing your location for up to ' + seconds / 60 + ' minutes.');
         }
       }
     } catch (error) {
@@ -309,7 +334,7 @@ export function LiveLocation({
         ? <Button label="Stop sharing" press={() => void end()} disabled={false} />
         : consent ? <>
         <Line
-          text={`Share your device location with ${data.school ? 'the teacher of this class' : 'current members of this group'} for 120 seconds? Sharing stops when you close this circle or hide the app. You can stop at any time.`}
+          text={`Share your device location with ${data.school ? 'the teacher of this class' : 'current members of this group'} for ${seconds} seconds? Sharing stops when you close this circle or hide the app. You can stop at any time.`}
         />
         {arrivalAlerts && !data.school && <fieldset>
           <legend>Optional arrival alert</legend>
@@ -359,7 +384,22 @@ export function LiveLocation({
           }}
           disabled={busy}
         />
-      </> : <Button label="Share my real location" press={() => confirm(true)} disabled={!!status} />}
+      </> : spotConsent ? <>
+        <Line
+          text={`Send your current spot once to ${data.school ? 'the teacher of this class' : 'current members of this group'}? It stays on the map until the pin expires.`}
+        />
+        <Button label="Confirm send my spot" press={() => void sendSpot()} disabled={busy || !!status} />
+        <Button label="Keep my spot private" press={() => confirmSpot(false)} disabled={busy} />
+      </> : <>
+        {[120, 900].map(choice => <Button
+          key={choice}
+          label={`${seconds === choice ? '✓ ' : ''}Share for ${choice / 60} minutes`}
+          press={() => setSeconds(choice)}
+          disabled={!!status}
+        />)}
+        <Button label="Share my real location" press={() => confirm(true)} disabled={!!status} />
+        <Button label="Send my spot once" press={() => confirmSpot(true)} disabled={!!status} />
+      </>}
       {arrivalAlerts && revokableAlertId && activeArrivalLabel && <>
         <Line
           text={`Arrival alert for ${activeArrivalLabel}. Other current eligible members of this circle may receive one in-app notice unless they muted it.`}

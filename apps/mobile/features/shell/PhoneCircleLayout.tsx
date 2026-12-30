@@ -4,8 +4,8 @@ import type { CircleParts } from '../../../../packages/groups-ui/Groups';
 import { AnsweringCall } from '../calls/answering';
 import { Bubbles, colours, Pill, PhoneShell, Ring } from './phoneUi';
 
-type Tab = 'Circle' | 'Chat' | 'Map' | 'Money' | 'Photos' | 'Events' | 'Members' | 'Call';
-const barTabs = ['Circle', 'Map', 'Money', 'Photos', 'Events'] as const;
+type Tab = 'Circle' | 'Chat' | 'Map' | 'Money' | 'Photos' | 'Polls' | 'Events' | 'Members' | 'Call';
+const barTabs = ['Circle', 'Chat', 'Map', 'Money', 'Photos', 'Polls', 'Events'] as const;
 type Active = NonNullable<CircleParts['active']>;
 
 /** The phone-only screens and account tools the shared circle pieces do not know about. */
@@ -124,7 +124,8 @@ export function PhoneCircleLayout(parts: CircleParts) {
       {panel('Money', parts.money)}
       {/* The album loads photos, so it is only mounted while it is on screen. */}
       {panel('Photos', tab === 'Photos' && photos?.(active))}
-      {panel('Events', <>{parts.events}{parts.polls}</>)}
+      {panel('Polls', parts.polls)}
+      {panel('Events', parts.events)}
       {panel('Members', <>
         <Ring people={people} title={`${active.memberCount}`} note="members" />
         {parts.members}
@@ -149,7 +150,7 @@ const styles = StyleSheet.create({
   rowText: { flexShrink: 1, color: colours.navy, fontSize: 15, fontWeight: '600' },
   link: { color: colours.link, fontWeight: '700' },
   bar: {
-    flexDirection: 'row', gap: 4, padding: 8, backgroundColor: '#ffffff',
+    flexDirection: 'row', gap: 2, padding: 4, backgroundColor: '#ffffff',
     borderTopWidth: 1, borderColor: colours.border,
   },
   barTab: { flex: 1, minHeight: 48, borderRadius: 24, alignItems: 'center', justifyContent: 'center' },

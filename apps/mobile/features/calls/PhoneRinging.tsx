@@ -21,7 +21,7 @@ function RoundButton({ label, press, colour }: { label: string; press(): void; c
       onPress={press}
       style={[styles.round, { backgroundColor: colour }]}
     >
-      <Text style={styles.glyph}>{label === 'Answer' ? '✓' : '✕'}</Text>
+      <Text style={styles.glyph}>{label === 'Decline' ? '✕' : '✓'}</Text>
     </Pressable>
     <Text style={styles.actionText}>{label}</Text>
   </View>;
@@ -129,6 +129,12 @@ export function PhoneRinging({
       .catch(() => {});
   }
 
+  /** Stop ringing here and open the circle's call, with or without the camera. */
+  function pickUp({ circle, call }: RingingCall, audioOnly?: boolean) {
+    ringer.current?.handle(call.id);
+    answer({ groupId: circle.id, callId: call.id, ...(audioOnly ? { audioOnly } : {}) });
+  }
+
   return (
     <>
       {state.ringing.length > 0 && (
@@ -151,13 +157,13 @@ export function PhoneRinging({
                 </Text>
                 <View style={styles.actions}>
                   <RoundButton label="Decline" colour="#c62f26" press={() => decline(item)} />
+                  {item.call.mode === 'video' && (
+                    <RoundButton label="Audio" colour="#5a5e72" press={() => pickUp(item, true)} />
+                  )}
                   <RoundButton
-                    label="Answer"
+                    label={item.call.mode === 'video' ? 'Video' : 'Answer'}
                     colour="#17192f"
-                    press={() => {
-                      ringer.current?.handle(item.call.id);
-                      answer({ groupId: item.circle.id, callId: item.call.id });
-                    }}
+                    press={() => pickUp(item)}
                   />
                 </View>
               </View>

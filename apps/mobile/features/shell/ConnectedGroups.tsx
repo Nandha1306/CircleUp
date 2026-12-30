@@ -21,6 +21,7 @@ import { controllerGuardianApi } from '../auth/parent-links';
 import { ExportMyData } from './ExportMyData';
 import { DeleteMyAccount } from './DeleteMyAccount';
 import { PhoneCircle, PhoneCircleLayout } from './PhoneCircleLayout';
+import { MobileProfile } from '../auth/MobileProfile';
 
 /** The circles area for a signed-in member, with parent links and the family list below it. */
 export function ConnectedGroups({
@@ -69,6 +70,7 @@ export function ConnectedGroups({
 
   // Account and family tools sit under the circles home, not under every circle.
   const footer = <>
+    <MobileProfile key={'profile/' + guardianEpoch} controller={controller} baseUrl={baseUrl} />
     <ParentLinking key={guardianEpoch} {...memberControls} api={guardianApi} waiting={false} />
     <ExportMyData
       sessionKey={guardianEpoch}

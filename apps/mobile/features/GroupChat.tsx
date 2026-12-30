@@ -2,6 +2,7 @@ import React, { useRef, type ComponentRef } from 'react';
 import { ScrollView, StyleSheet, Text, TextInput, View } from 'react-native';
 import { maxMessageLength, useChat, type ChatProps } from '../../../packages/chat-ui/useChat';
 import { memberControls } from '../MemberControls';
+import { Sheet, StateView } from './shell/phoneUi';
 
 const { Button, Line } = memberControls;
 // This is a request identifier, scoped to the signed-in sender by Groups.
@@ -12,17 +13,31 @@ export function GroupChat(props: ChatProps) {
   const chat = useChat(props, makeKey);
   const thread = useRef<ComponentRef<typeof ScrollView>>(null);
   const followed = useRef<string | undefined>(undefined);
+  const input = useRef<ComponentRef<typeof TextInput>>(null);
   const newest = chat.messages?.at(-1)?.id;
+  const target = chat.messages?.find(message => message.id === chat.confirming);
 
   return <View style={styles.panel}>
     <Text accessibilityRole="header" style={styles.heading}>Chat</Text>
-    {chat.error ? <Text accessibilityRole="alert" style={styles.error}>{chat.error}</Text> : null}
-    {chat.error && !chat.denied && !chat.messages
-      ? <Button label="Try again" disabled={false} press={chat.retry} />
-      : null}
+    {chat.chatDisabled ? <StateView
+      state="error"
+      title="Chat is turned off"
+      text={chat.error}
+      action="Try again"
+      onAction={chat.retry}
+    /> : chat.removed ? <StateView state="removed" text={`You left ${props.groupName} or the owner removed you.`} />
+      : chat.error && !chat.denied && !chat.messages
+        ? <StateView state="error" title="We couldn’t load the chat" onAction={chat.retry} />
+        : chat.error ? <Text accessibilityRole="alert" style={styles.error}>{chat.error}</Text> : null}
     {!chat.denied && !chat.chatDisabled && <>
-      {!chat.messages && !chat.error && <Line text="Loading messages…" />}
-      {chat.messages?.length === 0 && <Line text="No messages yet. Say hello!" />}
+      {!chat.messages && !chat.error && <StateView state="loading" title="Loading messages" />}
+      {chat.messages?.length === 0 && <StateView
+        state="empty"
+        title="No messages yet"
+        text={`Say hello. Everyone in ${props.groupName} will see it.`}
+        action="Write a message"
+        onAction={() => input.current?.focus()}
+      />}
       <ScrollView
         ref={thread}
         nestedScrollEnabled
@@ -40,21 +55,18 @@ export function GroupChat(props: ChatProps) {
         {chat.messages?.map(message => <View key={message.id} style={[styles.message, message.mine && styles.mine]}>
           <Text style={styles.author}>{message.author} · {message.time}</Text>
           <Text style={styles.body}>{message.body}</Text>
-          {message.canDelete && (chat.confirming === message.id ? <View accessibilityRole="alert">
-            <Text>Delete for everyone?</Text>
-            <Button label="Yes, delete" disabled={chat.busy} press={() => void chat.remove(message.id)} />
-            <Button label="Keep" disabled={false} press={() => chat.setConfirming(undefined)} />
-          </View> : <Text
+          {message.canDelete && <Text
             accessibilityRole="button"
             accessibilityLabel={`Delete message from ${message.author}: ${message.body.slice(0, 40)}`}
             style={styles.remove}
             onPress={() => chat.setConfirming(message.id)}
           >
             Delete
-          </Text>)}
+          </Text>}
         </View>)}
       </ScrollView>
       <TextInput
+        ref={input}
         accessibilityLabel="Message"
         placeholder="Message"
         multiline
@@ -64,6 +76,24 @@ export function GroupChat(props: ChatProps) {
         style={styles.input}
       />
       <Button label="Send" disabled={chat.busy || !chat.draft.trim()} press={() => void chat.send()} />
+      <Text style={styles.count}>
+        {chat.draft.length.toLocaleString('en-US')} of {maxMessageLength.toLocaleString('en-US')}
+      </Text>
+      {chat.confirming && chat.messages ? <Sheet
+        title={!target ? 'This message is already gone'
+          : chat.removeFailed ? 'We couldn’t delete the message' : 'Delete this message?'}
+        onClose={() => chat.setConfirming(undefined)}
+      >
+        {!target ? <Line text="Someone deleted it before you did." /> : <>
+          <Text style={styles.body}>“{target.body}”</Text>
+          <Line text={chat.busy ? 'Deleting the message…'
+            : chat.removeFailed ? 'Check your connection. Nothing you did is lost.'
+              : `Everyone in ${props.groupName} will stop seeing it. You can’t undo this.`} />
+          <Button label={chat.removeFailed ? 'Try again' : 'Delete'} disabled={chat.busy}
+            press={() => void chat.remove(target.id)} />
+        </>}
+        <Button label={target ? 'Keep it' : 'Close'} disabled={chat.busy} press={() => chat.setConfirming(undefined)} />
+      </Sheet> : null}
     </>}
   </View>;
 }
@@ -72,6 +102,7 @@ const styles = StyleSheet.create({
   panel: { padding: 16, borderRadius: 18, backgroundColor: '#f7f8fb', gap: 12 },
   heading: { color: '#17192f', fontSize: 24, fontWeight: '700' },
   error: { color: '#8d2922' },
+  count: { color: '#62594d', fontSize: 13 },
   thread: { maxHeight: 420 },
   messages: { gap: 10 },
   message: { alignSelf: 'flex-start', maxWidth: '85%', padding: 12, borderRadius: 14, backgroundColor: '#ffffff' },

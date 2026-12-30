@@ -168,7 +168,7 @@ export class CallController {
   }
 
   /** Join a call that was answered outside this screen, if it is still the live one. */
-  async answer(callId: string): Promise<void> {
+  async answer(callId: string, audioOnly = false): Promise<void> {
     if (this.disposed || this.state.busy || this.joinedId) return;
 
     const attempt = ++this.attempt;
@@ -191,7 +191,7 @@ export class CallController {
     }
 
     this.set({ call, busy: false });
-    await this.join();
+    await this.join(audioOnly);
   }
 
   /** Start a call and join it; auto-join an existing call only when both are group calls. */
@@ -234,7 +234,7 @@ export class CallController {
   }
 
   /** Get a new grant, connect, and then turn on the microphone and camera. */
-  async join(): Promise<void> {
+  async join(audioOnly = false): Promise<void> {
     const call = this.state.call;
 
     if (this.disposed || this.state.busy || this.joinedId || !call) return;
@@ -299,7 +299,7 @@ export class CallController {
     this.sync();
     // A refused microphone or camera still leaves the user able to listen.
     await this.media('microphone', true);
-    if (call.mode === 'video' && !stale()) await this.media('camera', true);
+    if (call.mode === 'video' && !audioOnly && !stale()) await this.media('camera', true);
   }
 
   /** Undo a join that finished after the user had already moved on. */
