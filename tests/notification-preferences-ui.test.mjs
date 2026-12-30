@@ -601,14 +601,14 @@ describe('phone notification settings', () => {
       visible,
     }));
 
-    expect(view.all().filter(item => item.type === 'NativeButton')).toHaveLength(0);
+    expect(view.all().filter(item => item.type === 'Pressable')).toHaveLength(0);
     expect(phonePush.requestPermissionsAsync).not.toHaveBeenCalled();
     expect(phonePush.addNotificationResponseReceivedListener).toHaveBeenCalledTimes(1);
 
     visible = true;
-    expect(view.all().filter(item => item.type === 'NativeButton')).toHaveLength(2);
+    expect(view.all().filter(item => item.type === 'Pressable')).toHaveLength(2);
     visible = false;
-    expect(view.all().filter(item => item.type === 'NativeButton')).toHaveLength(0);
+    expect(view.all().filter(item => item.type === 'Pressable')).toHaveLength(0);
 
     tap({ notification: { request: { content: { data: { kind: 'inbox' } } } } });
     await beforeLogout();
@@ -638,14 +638,18 @@ describe('phone notification settings', () => {
       openInbox: vi.fn(),
       visible: true,
     }));
-    const enable = view.all().find(item =>
-      item.type === 'NativeButton' && item.props.title === 'Turn on phone notifications');
+    const pill = label => view.all().find(item =>
+      item.type === 'Pressable' && item.props.accessibilityLabel === label);
+    const enable = pill('Turn on phone notifications');
 
     expect(phonePush.requestPermissionsAsync).not.toHaveBeenCalled();
     enable.props.onPress();
+    expect(pill('Turn on phone notifications').props.disabled).toBe(true);
+    expect(pill('Turn off phone notifications').props.disabled).toBe(true);
     await settle();
 
     expect(phonePush.requestPermissionsAsync).toHaveBeenCalledOnce();
+    expect(pill('Turn on phone notifications').props.disabled).toBe(false);
   });
 });
 
