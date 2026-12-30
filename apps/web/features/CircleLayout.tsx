@@ -1,4 +1,4 @@
-import { useContext, useEffect, useState, type CSSProperties } from 'react';
+import { useContext, useEffect, useId, useState, type CSSProperties } from 'react';
 import { createPortal } from 'react-dom';
 import { WorkspacePageVisible } from '../../../packages/browser/Workspace';
 import type { CircleParts } from '../../../packages/groups-ui/Groups';
@@ -31,6 +31,7 @@ function Ring({ people, title, note }: { people: CircleParts['people']; title: s
 /** The web circle screen: circles in the sidebar, one tab per feature. */
 export function CircleLayout(parts: CircleParts) {
   const { groups, active, people, busy, loaded, open } = parts;
+  const idPrefix = useId().replace(/:/g, '');
   const visible = useContext(WorkspacePageVisible);
   const [tab, setTab] = useState<Tab>('Circle');
   const [adding, setAdding] = useState(false);
@@ -60,10 +61,31 @@ export function CircleLayout(parts: CircleParts) {
   /** Keep every panel mounted, so a call or location share survives a change of tab. */
   const panel = (name: Tab, content: React.ReactNode) => <div
     className={'circle-panel tab-' + name.toLowerCase()}
+    id={idPrefix + '-panel-' + name.toLowerCase()}
+    role={name === 'Call' ? 'region' : 'tabpanel'}
+    aria-labelledby={name === 'Call'
+      ? ready ? idPrefix + '-call-control' : undefined
+      : idPrefix + '-tab-' + name.toLowerCase()}
+    aria-label={name === 'Call' && !ready ? 'Calls' : undefined}
+    tabIndex={name === 'Call' ? undefined : 0}
     hidden={showNew || tab !== name}
   >
     {content}
   </div>;
+
+  function selectByKey(event: React.KeyboardEvent<HTMLButtonElement>, current: number) {
+    let next: number | undefined;
+    if (event.key === 'ArrowRight') next = (current + 1) % tabs.length;
+    if (event.key === 'ArrowLeft') next = (current + tabs.length - 1) % tabs.length;
+    if (event.key === 'Home') next = 0;
+    if (event.key === 'End') next = tabs.length - 1;
+    if (next === undefined) return;
+
+    event.preventDefault();
+    const name = tabs[next];
+    setTab(name);
+    requestAnimationFrame(() => document.getElementById(idPrefix + '-tab-' + name.toLowerCase())?.focus());
+  }
 
   const list = <div className="circle-list" role="group" aria-label="Your circles">
     {groups.map(group => <button
@@ -96,15 +118,26 @@ export function CircleLayout(parts: CircleParts) {
       <div className="circle-tabs" role="tablist" aria-label="Circle sections">
         {tabs.map(name => <button
           key={name}
+          id={idPrefix + '-tab-' + name.toLowerCase()}
           type="button"
           role="tab"
           aria-selected={tab === name}
+          aria-controls={idPrefix + '-panel-' + name.toLowerCase()}
+          tabIndex={tab === name || (tab === 'Call' && name === 'Circle') ? 0 : -1}
+          onKeyDown={event => selectByKey(event, tabs.indexOf(name))}
           onClick={() => setTab(name)}
         >
           {name}
         </button>)}
       </div>
-      {ready && <button type="button" className="circle-call" onClick={() => setTab('Call')}>Start call</button>}
+      {ready && <button
+        id={idPrefix + '-call-control'}
+        type="button"
+        className="circle-call"
+        aria-controls={idPrefix + '-panel-call'}
+        aria-expanded={tab === 'Call'}
+        onClick={() => setTab('Call')}
+      >Start call</button>}
     </header>}
     {active && <>
       {!showNew && !ready && <p className="circle-note">
