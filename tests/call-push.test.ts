@@ -47,10 +47,13 @@ describe('call message freshness and privacy', () => {
 
     // "Missed call" must take the place of the ringing notice and must not ring again.
     expect(await sender.notifyMissedCall('synthetic-device')).toBe('sent');
-    const android = (payload: unknown) =>
-      (payload as { message: { android: { notification: Record<string, string> } } }).message.android.notification;
+    type Sent = { message: { data: Record<string, string>; android: { notification: Record<string, string> } } };
+    const android = (payload: unknown) => (payload as Sent).message.android.notification;
     expect(payloads[1]).toMatchObject({ message: { notification: { title: 'Missed call' }, data: { kind: 'call-missed' } } });
-    expect(android(payloads[1]).tag).toBe(android(payloads[0]).tag);
+    expect(android(payloads[0]).tag).toBe('circleup-call');
+    expect(android(payloads[1]).tag).toBe('circleup-call');
+    // An open app reads the name from the data instead.
+    expect((payloads as Sent[]).map(sent => sent.message.data.tag)).toEqual(['circleup-call', 'circleup-call']);
     expect(android(payloads[1]).channel_id).toBe('circleup-inbox');
     expect(JSON.stringify(payloads[1])).not.toMatch(/groupId|callerId|calleeId|callId|latitude|longitude/);
   });

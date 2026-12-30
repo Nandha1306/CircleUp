@@ -78,7 +78,8 @@ export class PhonePush {
       body: JSON.stringify({ message: {
         token: deviceToken,
         notification: { title: 'CircleUp', body: 'Incoming call. Open CircleUp to respond.' },
-        data: { kind: 'call', expiresAt: String(expiresAt) },
+        // An open app names its notices by data.tag, a closed one by the Android tag.
+        data: { kind: 'call', expiresAt: String(expiresAt), tag: 'circleup-call' },
         android: { priority: 'high', ttl: seconds + 's', notification: {
           channel_id: 'circleup-ringing', tag: 'circleup-call', sound: 'call_ring', visibility: 'PRIVATE',
         } },
@@ -98,7 +99,7 @@ export class PhonePush {
       body: JSON.stringify({ message: {
         token: deviceToken,
         notification: { title: 'Missed call', body: 'Open CircleUp to see your circle.' },
-        data: { kind: 'call-missed' },
+        data: { kind: 'call-missed', tag: 'circleup-call' },
         // High priority, because the phone may still be ringing for a call that is over.
         android: { priority: 'high', ttl: '86400s', notification: {
           channel_id: 'circleup-inbox', tag: 'circleup-call', visibility: 'PRIVATE',

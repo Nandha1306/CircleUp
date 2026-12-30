@@ -243,7 +243,8 @@ rang. It has the same tag as the ringing notice, so it replaces that notice and
 stops a phone that still rings after the caller hung up. It uses the quiet
 `circleup-inbox` channel, lasts one day for a phone that is offline, and waits
 while a newer call rings on the same phone. Without the list nobody is told. The
-app also removes its own ringing notice when it opens. No migration is needed;
+app ends its own ringing notice when the member answers or declines, or when the
+call is over. No migration is needed;
 deploy Realtime and Notifications before Calls, because older ones reject the
 new field.
 

@@ -14,6 +14,7 @@ const ringer = vi.hoisted(() => ({
   close: vi.fn(),
   start: vi.fn(),
 }));
+const stopNotice = vi.hoisted(() => vi.fn(async () => {}));
 const decline = vi.hoisted(() => vi.fn(async () => {}));
 
 /** The three hooks this component uses, over the real module for everything else. */
@@ -61,6 +62,7 @@ vi.mock('../apps/mobile/node_modules/react-native', () => ({
     },
   },
 }));
+vi.mock('../apps/mobile/features/notifications/ring-notice', () => ({ stopRingNotice: stopNotice }));
 vi.mock('../apps/mobile/MemberControls', () => ({ memberControls: { Button: 'Button' } }));
 vi.mock('../apps/mobile/features/shell/member-session', () => ({
   controllerMemberSession: async () => ({
@@ -138,6 +140,19 @@ describe('ringing on the phone', () => {
       unmount: () => hooks.cleanups.forEach(cleanup => cleanup?.()),
     };
   }
+
+  it('ends the ringing notice when the call stops ringing, not before', async () => {
+    const view = await mount();
+    const call = incoming();
+
+    view.ring([call]);
+    view.change('background');
+    view.change('active');
+    expect(stopNotice).not.toHaveBeenCalled();
+
+    view.ring([], true);
+    expect(stopNotice).toHaveBeenCalledExactlyOnceWith(Date.parse(call.call.ringsUntil));
+  });
 
   it('buzzes, answers with the right call and stops', async () => {
     const view = await mount();

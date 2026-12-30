@@ -5,7 +5,6 @@ const native = vi.hoisted(() => ({
   removeChannel: vi.fn().mockResolvedValue(undefined),
   last: vi.fn().mockResolvedValue(null), clear: vi.fn(), remove: vi.fn(),
   refresh: vi.fn(), effects: [], listener: undefined,
-  presented: vi.fn().mockResolvedValue([]), dismiss: vi.fn().mockResolvedValue(undefined), opened: undefined, unwatch: vi.fn(),
 }));
 const reactMock = vi.hoisted(() => async importOriginal => {
   const actual = await importOriginal();
@@ -18,7 +17,6 @@ const reactMock = vi.hoisted(() => async importOriginal => {
 vi.mock('react', reactMock);
 vi.mock('../apps/mobile/node_modules/react', reactMock);
 vi.mock('../apps/mobile/node_modules/react-native', () => ({
-  AppState: { addEventListener: (_name, work) => { native.opened = work; return { remove: native.unwatch }; } },
   Platform: { OS: 'android' }, StyleSheet: { create: value => value }, Text: 'Text', View: 'View',
 }));
 vi.mock('../apps/mobile/node_modules/expo-secure-store', () => ({
@@ -29,8 +27,6 @@ vi.mock('../apps/mobile/node_modules/expo-notifications', () => ({
   deleteNotificationChannelAsync: native.removeChannel,
   AndroidAudioUsage: { NOTIFICATION_RINGTONE: 6 },
   requestPermissionsAsync: native.permission,
-  getPresentedNotificationsAsync: native.presented,
-  dismissNotificationAsync: native.dismiss,
   AndroidImportance: { MAX: 5 }, AndroidNotificationVisibility: { PRIVATE: 0 },
   getLastNotificationResponseAsync: native.last,
   clearLastNotificationResponseAsync: native.clear,
@@ -93,30 +89,4 @@ it('SDK simulation ignores delayed cold responses after unmount and removes the 
   await flush();
   expect(native.refresh).not.toHaveBeenCalled();
   expect(native.remove).toHaveBeenCalledOnce();
-  expect(native.unwatch).toHaveBeenCalledOnce();
-});
-
-it('SDK simulation removes only the ringing notice when the app opens', async () => {
-  const notice = (identifier, title) => ({ request: { identifier, content: { title } } });
-  const call = 'expo-notifications://foreign_notifications?tag=circleup-call&id=0';
-  mount();
-  await flush();
-  expect(native.dismiss).not.toHaveBeenCalled();
-
-  native.presented.mockResolvedValue([
-    notice(call, 'CircleUp'),
-    notice('expo-notifications://foreign_notifications?tag=circleup-inbox&id=0', 'CircleUp'),
-  ]);
-  native.opened('background');
-  await flush();
-  expect(native.dismiss).not.toHaveBeenCalled();
-  native.opened('active');
-  await flush();
-  expect(native.dismiss).toHaveBeenCalledExactlyOnceWith(call);
-
-  // A missed call stays until the member has seen it.
-  native.presented.mockResolvedValue([notice(call, 'Missed call')]);
-  native.opened('active');
-  await flush();
-  expect(native.dismiss).toHaveBeenCalledOnce();
 });

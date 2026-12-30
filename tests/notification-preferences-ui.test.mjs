@@ -60,7 +60,6 @@ const reactMock = vi.hoisted(() => async importOriginal => {
 vi.mock('react', reactMock);
 vi.mock('../apps/mobile/node_modules/react', reactMock);
 vi.mock('../apps/mobile/node_modules/react-native', () => ({
-  AppState: { addEventListener: () => ({ remove: vi.fn() }) },
   ActivityIndicator: 'ActivityIndicator',
   Button: 'NativeButton',
   Modal: 'Modal',
