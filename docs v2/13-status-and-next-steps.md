@@ -94,7 +94,7 @@ These are in the design and are **not built**. Most need a new server route, fie
 | Arrival alerts often did not come | [#202](https://github.com/Nandha1306/CircleUp/pull/202) |
 | Hints in empty fields invisible in dark mode | [#203](https://github.com/Nandha1306/CircleUp/pull/203) |
 | No clear message without internet | [#205](https://github.com/Nandha1306/CircleUp/pull/205) |
-| Notices for the wrong member on a shared phone. Not tried by hand yet | [#207](https://github.com/Nandha1306/CircleUp/pull/207) |
+| Notices for the wrong member on a shared phone. Tried on a phone | [#207](https://github.com/Nandha1306/CircleUp/pull/207) |
 | "1 members" | [#208](https://github.com/Nandha1306/CircleUp/pull/208) |
 | Changing the text size, or closing the phone app, signed the member out | [#209](https://github.com/Nandha1306/CircleUp/pull/209), [#210](https://github.com/Nandha1306/CircleUp/pull/210) |
 | The phone app closed when another app's camera started during a call | [#211](https://github.com/Nandha1306/CircleUp/pull/211) |
@@ -106,7 +106,7 @@ These are in the design and are **not built**. Most need a new server route, fie
 | Empty admin pages and a hidden group form (F17, F18) | [#218](https://github.com/Nandha1306/CircleUp/pull/218) |
 | Event and poll errors far from the button on the phone (F19) | [#219](https://github.com/Nandha1306/CircleUp/pull/219) |
 
-**Not fixed:** by hand, a member can still record a payment that is already waiting. The form now warns first.
+**Not fixed:** by hand, a member can still record a payment that is already waiting. The form now warns first. After a sign-in, notices and ringing stay off until the member presses "Turn on phone notifications" in the settings, and nothing on the first screen says so. If the last member did not sign out, their calls still ring on that phone until then.
 
 Each person's hand tests are at the end of their list in [Remaining work](remaining-work/README.md). The shared checks are [here](remaining-work/README.md#other-checks-on-thursday). Also open:
 
