@@ -2,7 +2,19 @@
 
 Read [the shared plan](README.md) first. Your past work here: Photos, Expenses, Polls, the Android app and its icon.
 
+## State on 30 December
+
+M2, M3, M4 and F8 to F13 are merged into `release`. A tick below means **merged with passing tests**, not tried by a person. Nobody has seen this work on a real phone yet.
+
+**Still to do:**
+
+- [ ] M1: the phone builds and two-phone checks. They need Pavi's `google-services.json`, sent privately.
+- [ ] M3: look at the changed screens on a small phone and with large text.
+- [ ] The hand tests at the end of this page.
+
 ## M1. Phone builds and two-phone checks
+
+**Status, 30 December:** not done. It needs real phones.
 
 **Tonight, without Nandha's branch:**
 
@@ -22,9 +34,11 @@ Read [the shared plan](README.md) first. Your past work here: Photos, Expenses, 
 
 ## M2. Chat: photos (Wednesday)
 
+**Status, 30 December:** merged in [#188](https://github.com/Nandha1306/CircleUp/pull/188), with migration `018` in Groups. A real upload and both screens still need a hand check. Known limit: an admin sees only the text of a reported message, so a photo without text looks empty there.
+
 Start from Nandha's pushed branch. Use the [agreed chat format](README.md#agreed-chat-format) and merge whenever you are ready.
 
-**Today:** chat is text only.
+**Before:** chat was text only.
 
 **Goal:** a member picks a photo in the chat, and it appears as a message.
 
@@ -41,36 +55,42 @@ Start from Nandha's pushed branch. Use the [agreed chat format](README.md#agreed
 
 ## M3. Finish the new design on the phone (Wednesday to Thursday 12:00)
 
+**Status, 30 December:** merged in [#189](https://github.com/Nandha1306/CircleUp/pull/189). The four screens marked "already right" use the shared new styles, so they were not changed. This was checked in the code, not on a phone.
+
 The phone's circle page already has the new tabs: [PhoneCircleLayout.tsx](../../apps/mobile/features/shell/PhoneCircleLayout.tsx). Reuse [phoneUi.tsx](../../apps/mobile/features/shell/phoneUi.tsx) and do not invent new styles.
 
 **You do not need the design file.** The finished circle page and the colours in `phoneUi.tsx` are the model.
 
 These screens were not changed by the redesign, or still use old colours. Found by comparing files, not by looking at the app, so some may already look right:
 
-- [ ] Inbox: [MobileInbox.tsx](../../apps/mobile/features/auth/MobileInbox.tsx)
-- [ ] Notification settings: [MobilePreferences.tsx](../../apps/mobile/features/auth/MobilePreferences.tsx) and [PhoneNotifications.tsx](../../apps/mobile/features/notifications/PhoneNotifications.tsx)
-- [ ] Open an invite link: [InvitationLink.tsx](../../apps/mobile/features/links/InvitationLink.tsx)
-- [ ] Parent links: [MemberParentLinks.tsx](../../apps/mobile/features/shell/MemberParentLinks.tsx)
-- [ ] Download my data and delete my account: [ExportMyData.tsx](../../apps/mobile/features/shell/ExportMyData.tsx), [DeleteMyAccount.tsx](../../apps/mobile/features/shell/DeleteMyAccount.tsx)
-- [ ] Expenses: [GroupExpenses.tsx](../../apps/mobile/features/shell/GroupExpenses.tsx)
-- [ ] First loading screens: [App.tsx](../../apps/mobile/App.tsx), [RealtimeMemberApp.tsx](../../apps/mobile/RealtimeMemberApp.tsx)
+- [x] Inbox: [MobileInbox.tsx](../../apps/mobile/features/auth/MobileInbox.tsx)
+- [x] Notification settings: [MobilePreferences.tsx](../../apps/mobile/features/auth/MobilePreferences.tsx) and [PhoneNotifications.tsx](../../apps/mobile/features/notifications/PhoneNotifications.tsx)
+- [x] Open an invite link: [InvitationLink.tsx](../../apps/mobile/features/links/InvitationLink.tsx)
+- [x] Already right. Parent links: [MemberParentLinks.tsx](../../apps/mobile/features/shell/MemberParentLinks.tsx)
+- [x] Already right. Download my data and delete my account: [ExportMyData.tsx](../../apps/mobile/features/shell/ExportMyData.tsx), [DeleteMyAccount.tsx](../../apps/mobile/features/shell/DeleteMyAccount.tsx)
+- [x] Already right. Expenses: [GroupExpenses.tsx](../../apps/mobile/features/shell/GroupExpenses.tsx)
+- [x] First loading screens: [App.tsx](../../apps/mobile/App.tsx), [RealtimeMemberApp.tsx](../../apps/mobile/RealtimeMemberApp.tsx)
 
-Check each one with large text and on a small phone. Change only the look, not how it works.
+- [ ] Check each one with large text and on a small phone.
+
+Change only the look, not how it works.
 
 ## Fixes found in the code scan (29 December)
 
-Found by reading the code; nobody has reproduced them in the running app. Do **Must** items first.
+Found by reading the code. All six are merged, each with a test. The test for F13 is an optional browser script that CI does not run.
 
-- [ ] **F8. Must. The phone Map tab shows a fake park,** and its demo buttons save fake positions to the real circle. Hide the park and demo buttons; keep the list with "Open in Maps": [ConnectedGroups.tsx](../../apps/mobile/features/shell/ConnectedGroups.tsx), [Location.tsx](../../packages/location-ui/Location.tsx). A real map on the phone is a bigger job.
-- [ ] **F9. Must. Leaving the Photos tab cancels the upload.** Keep the album mounted after the first visit, as the map is: [PhoneCircleLayout.tsx](../../apps/mobile/features/shell/PhoneCircleLayout.tsx).
-- [ ] **F10. Must. There is nowhere to paste an invite link** until you tap "New group": [PhoneCircleLayout.tsx](../../apps/mobile/features/shell/PhoneCircleLayout.tsx).
-- [ ] **F11. If time. Money fields open the letter keyboard.** Add a number option to `Field`: [MemberControls.tsx](../../apps/mobile/MemberControls.tsx).
-- [ ] **F12. If time. A photo can stay "processing" for ever** and still use storage space. After the last retry, mark it failed and free the space: [image-consumer.ts](../../services/media/src/image-consumer.ts).
-- [ ] **F13. If time. Photo and folder forms open far from the button** (web). Move the cursor to the form: [Album.tsx](../../apps/web/features/Album.tsx).
+- [x] [#182](https://github.com/Nandha1306/CircleUp/pull/182) **F8. Must. The phone Map tab shows a fake park,** and its demo buttons save fake positions to the real circle. Hide the park and demo buttons; keep the list with "Open in Maps": [ConnectedGroups.tsx](../../apps/mobile/features/shell/ConnectedGroups.tsx), [Location.tsx](../../packages/location-ui/Location.tsx). A real map on the phone is a bigger job.
+- [x] [#183](https://github.com/Nandha1306/CircleUp/pull/183) **F9. Must. Leaving the Photos tab cancels the upload.** Keep the album mounted after the first visit, as the map is: [PhoneCircleLayout.tsx](../../apps/mobile/features/shell/PhoneCircleLayout.tsx).
+- [x] [#184](https://github.com/Nandha1306/CircleUp/pull/184) **F10. Must. There is nowhere to paste an invite link** until you tap "New group": [PhoneCircleLayout.tsx](../../apps/mobile/features/shell/PhoneCircleLayout.tsx).
+- [x] [#185](https://github.com/Nandha1306/CircleUp/pull/185) **F11. If time. Money fields open the letter keyboard.** Add a number option to `Field`: [MemberControls.tsx](../../apps/mobile/MemberControls.tsx).
+- [x] [#186](https://github.com/Nandha1306/CircleUp/pull/186) **F12. If time. A photo can stay "processing" for ever** and still use storage space. After the last retry, mark it failed and free the space: [image-consumer.ts](../../services/media/src/image-consumer.ts). Photos that were already stuck are not repaired.
+- [x] [#187](https://github.com/Nandha1306/CircleUp/pull/187) **F13. If time. Photo and folder forms open far from the button** (web). Move the cursor to the form: [Album.tsx](../../apps/web/features/Album.tsx).
 
 **Finished when:** each fix has a test or a written hand check.
 
 ## M4. iPhone: build it for the simulator (last, only if time)
+
+**Status, 30 December:** merged in [#190](https://github.com/Nandha1306/CircleUp/pull/190). The simulator build passed ([run](https://github.com/Nandha1306/CircleUp/actions/runs/52685826869)). It builds for iPhone and is not tested on one.
 
 No Apple account and no Mac needed. Do it after M2, M3 and your **Must** fixes.
 
