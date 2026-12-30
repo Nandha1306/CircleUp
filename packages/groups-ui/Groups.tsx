@@ -134,6 +134,12 @@ type Controls = {
   openUrl?: (url: string) => void;
 };
 
+/** A lost connection gives a technical message that differs per device, so members get one plain sentence. */
+const connect: typeof fetch = (input, init) => fetch(input, init).catch(error => {
+  if (init?.signal?.aborted) throw error;
+  throw new Error('Cannot connect. Check your connection and try again.');
+});
+
 /** The circles screen shared by web and mobile; a signed-in member skips the demo user switcher. */
 export function Groups({
   MapView,
@@ -320,12 +326,12 @@ function Panel({
         headers: {
           Authorization: 'Bearer ' + (session ? await session.access(signal) : 'local-' + account),
         },
-      });
+      }, connect);
     }
 
     if (method !== 'GET') snapshots.current.clear();
 
-    const res = await fetch(origin + '/v1/groups' + path, {
+    const res = await connect(origin + '/v1/groups' + path, {
       method,
       signal,
       credentials: 'omit',

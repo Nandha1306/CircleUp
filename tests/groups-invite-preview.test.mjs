@@ -73,5 +73,12 @@ it('answers a preview beside its button and forgets it with the link', async () 
   type('https://synthetic.invalid/#g_second');
   expect(draw().below).toEqual(['']);
 
+  // Each device words a lost connection in its own technical way, so members get one plain sentence.
+  vi.stubGlobal('fetch', async () => {
+    throw new TypeError('fetch failed: java.net.ConnectException');
+  });
+  await press('Preview circle link');
+  expect(draw().below).toEqual(['Cannot connect. Check your connection and try again.']);
+
   vi.unstubAllGlobals();
 });
