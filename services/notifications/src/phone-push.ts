@@ -71,7 +71,7 @@ export class PhonePush {
   async notifyCall(deviceToken: string, expiresAt: number): Promise<'sent' | 'gone' | 'rejected' | 'retry' | 'expired'> {
     const token = await this.token();
     const seconds = Math.min(60, Math.floor((expiresAt - Date.now()) / 1000));
-    if (seconds <= 0) return 'expired';
+    if (seconds < 5) return 'expired';
     const response = await this.send(`https://fcm.googleapis.com/v1/projects/${this.account.project_id}/messages:send`, {
       method: 'POST', redirect: 'error', signal: AbortSignal.timeout(Math.min(5000, seconds * 1000)),
       headers: { Authorization: 'Bearer ' + token, 'Content-Type': 'application/json' },
@@ -80,7 +80,7 @@ export class PhonePush {
         notification: { title: 'CircleUp', body: 'Incoming call. Open CircleUp to respond.' },
         data: { kind: 'call', expiresAt: String(expiresAt) },
         android: { priority: 'high', ttl: seconds + 's', notification: {
-          channel_id: 'circleup-calls', tag: 'circleup-calls', sound: 'default', visibility: 'PRIVATE',
+          channel_id: 'circleup-calls', tag: 'circleup-call', sound: 'default', visibility: 'PRIVATE',
         } },
       } }),
     });
@@ -129,15 +129,18 @@ export async function sendPhonePushes(sender: Pick<PhonePush, 'notify'>): Promis
          AND d.platform='android'`, [ids],
     );
     let sent = 0;
+    let rejected = 0;
     for (const device of devices.rows) {
       const outcome = await sender.notify(device.token);
       if (outcome === 'retry') throw new Error('Phone push temporarily unavailable');
       if (outcome === 'sent') sent++;
+      else if (outcome === 'rejected') rejected++;
       else if (outcome === 'gone') await db.query('DELETE FROM notification_devices WHERE device_id=$1 AND token=$2',
         [device.id, device.token]);
     }
     await db.query('UPDATE notifications SET phone_push_due=false WHERE id=ANY($1::uuid[])', [ids]);
     await db.query('COMMIT');
+    if (rejected) console.warn('Rejected phone push devices:', rejected);
     return sent;
   } catch {
     await db.query('ROLLBACK');

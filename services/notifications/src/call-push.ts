@@ -29,7 +29,7 @@ export function callPushDeadline(value: unknown, now = Date.now()): number | und
   if (event.type !== 'call.ringing' || !event.data.callerId) return undefined;
   const occurred = Date.parse(event.occurredAt);
   const deadline = Math.min(occurred + RING_MS, event.data.ringsUntil ? Date.parse(event.data.ringsUntil) : occurred + RING_MS);
-  return occurred > now + 5000 || !Number.isFinite(deadline) || deadline <= now ? undefined : deadline;
+  return occurred > now + 5000 || !Number.isFinite(deadline) || deadline - now < 5000 ? undefined : deadline;
 }
 
 /** Commit call/device receipts before ACK; replay cannot enqueue another logical ring. */
@@ -78,66 +78,87 @@ export async function receiveCallPush(
   }
 }
 
-/** Recheck membership, blocking and preferences immediately before a bounded send. */
+/** Commit bounded claims before sending: a crash may miss a ring, but cannot repeat it. */
 export async function sendCallPushes(
   sender: Pick<PhonePush, 'notifyCall'>,
   members: CallMembers,
 ): Promise<number> {
-  const db = await getPool().connect();
+  const pool = getPool();
+  const db = await pool.connect();
+  let jobs: { call_id: string; device_id: string }[];
   try {
     await db.query('BEGIN');
-    const found = await db.query<{
-      call_id: string;
-      device_id: string;
-      user_id: string;
-      group_id: string;
-      caller_id: string;
-      callee_id: string | null;
-      expires_at: Date;
-      ended: boolean;
-    }>(`SELECT d.*,e.group_id,e.caller_id,e.callee_id,e.expires_at,e.ended
-      FROM call_push_deliveries d JOIN call_push_events e USING(call_id)
-      WHERE d.state='pending' ORDER BY e.expires_at,d.device_id LIMIT 1 FOR UPDATE OF d SKIP LOCKED`);
-    const job = found.rows[0];
-    if (!job) {
-      await db.query('COMMIT');
-      return 0;
-    }
-    let sent = false;
-    if (!job.ended && job.expires_at.getTime() > Date.now()) {
-      const current = await members(job.group_id, job.caller_id);
-      const device = await db.query<{ token: string }>(`SELECT d.token FROM notification_devices d
-        LEFT JOIN notification_preferences p ON p.user_id=d.user_id
-        WHERE d.device_id=$1 AND d.user_id=$2 AND d.platform='android'
-          AND COALESCE(p.push_enabled,true) AND NOT COALESCE($3::uuid=ANY(p.muted_group_ids),false)`,
-      [job.device_id, job.user_id, job.group_id]);
-      if (
-        current.includes(job.caller_id) &&
-        current.includes(job.user_id) &&
-        job.user_id !== job.caller_id &&
-        (!job.callee_id || job.callee_id === job.user_id) &&
-        device.rows[0]
-      ) {
-        const token = device.rows[0].token;
-        const outcome = await sender.notifyCall(token, job.expires_at.getTime());
-        if (outcome === 'retry') throw Error('Provider unavailable');
-        sent = outcome === 'sent';
-        if (outcome === 'gone') await db.query(
-          'DELETE FROM notification_devices WHERE device_id=$1 AND user_id=$2 AND token=$3',
-          [job.device_id, job.user_id, token],
-        );
-      }
-    }
-    await db.query('UPDATE call_push_deliveries SET state=$3 WHERE call_id=$1 AND device_id=$2',
-      [job.call_id, job.device_id, sent ? 'sent' : 'skipped']);
+    const claimed = await db.query<{ call_id: string; device_id: string }>(`
+      WITH due AS (
+        SELECT d.call_id,d.device_id FROM call_push_deliveries d
+        JOIN call_push_events e USING(call_id)
+        WHERE d.state='pending' ORDER BY e.expires_at,d.device_id
+        LIMIT 20 FOR UPDATE OF d SKIP LOCKED
+      )
+      UPDATE call_push_deliveries d SET state='sending' FROM due
+      WHERE d.call_id=due.call_id AND d.device_id=due.device_id
+      RETURNING d.call_id,d.device_id`);
+    jobs = claimed.rows;
     await db.query('COMMIT');
-    return sent ? 1 : 0;
   } catch {
     await db.query('ROLLBACK');
     throw Error('Call push pending retry');
   } finally {
     db.release();
   }
+
+  // No database transaction is held across a Groups RPC or provider request.
+  const outcomes = await Promise.allSettled(jobs.map(async job => {
+    const key = [job.call_id, job.device_id];
+    let retryable = true;
+    try {
+      const found = await pool.query<{
+        token: string; user_id: string; group_id: string; caller_id: string;
+        callee_id: string | null; expires_at: Date;
+      }>(`SELECT n.token,d.user_id,e.group_id,e.caller_id,e.callee_id,e.expires_at
+        FROM call_push_deliveries d JOIN call_push_events e USING(call_id)
+        JOIN notification_devices n ON n.device_id=d.device_id AND n.user_id=d.user_id
+        LEFT JOIN notification_preferences p ON p.user_id=d.user_id
+        WHERE d.call_id=$1 AND d.device_id=$2 AND d.state='sending'
+          AND NOT e.ended AND e.expires_at>=now()+interval '5 seconds'
+          AND n.platform='android' AND COALESCE(p.push_enabled,true)
+          AND NOT COALESCE(e.group_id=ANY(p.muted_group_ids),false)`, key);
+      const device = found.rows[0];
+      let outcome: Awaited<ReturnType<typeof sender.notifyCall>> = 'expired';
+      if (device) {
+        const current = await members(device.group_id, device.caller_id);
+        if (current.includes(device.caller_id) && current.includes(device.user_id) &&
+          device.user_id !== device.caller_id && (!device.callee_id || device.callee_id === device.user_id)) {
+          outcome = await sender.notifyCall(device.token, device.expires_at.getTime());
+          if (outcome === 'retry') throw Error('Provider unavailable');
+          retryable = false;
+          if (outcome === 'gone') await pool.query(
+            'DELETE FROM notification_devices WHERE device_id=$1 AND user_id=$2 AND token=$3',
+            [job.device_id, device.user_id, device.token],
+          );
+        }
+      }
+      retryable = false;
+      await pool.query(`UPDATE call_push_deliveries SET state=$3
+        WHERE call_id=$1 AND device_id=$2 AND state='sending'`,
+      [...key, outcome === 'sent' ? 'sent' : 'skipped']);
+      return outcome;
+    } catch {
+      // Only a confirmed failed send is retryable. A process crash leaves its claim intact.
+      if (retryable) await pool.query(`UPDATE call_push_deliveries SET state='pending'
+        WHERE call_id=$1 AND device_id=$2 AND state='sending'`, key);
+      throw Error('Call push pending retry');
+    }
+  }));
+  const rejected = outcomes.filter(result => result.status === 'fulfilled' && result.value === 'rejected').length;
+  if (rejected) console.warn('Rejected call push devices:', rejected);
+  if (outcomes.some(result => result.status === 'rejected')) throw Error('Call push pending retry');
+  return outcomes.filter(result => result.status === 'fulfilled' && result.value === 'sent').length;
+}
+
+/** Retain only a one-day replay window, cascading its per-device receipts. */
+export async function pruneCallPushes(): Promise<void> {
+  await getPool().query("DELETE FROM call_push_events WHERE created_at<now()-interval '1 day'");
 }
 
 /** Independent Calls stream cursor; service failures retain entries for reclaim. */
@@ -145,6 +166,7 @@ export class CallPushConsumer {
   private readonly name = randomUUID();
   private readonly stream: EventStream;
   private cursor = '0-0';
+  private pruneAfter = 0;
 
   constructor(url: string, private readonly members: CallMembers) {
     this.stream = new EventStream(url, 'calls.events', 'notifications-call-push-v1');
@@ -152,14 +174,24 @@ export class CallPushConsumer {
   async tick(): Promise<number> {
     await this.stream.ready();
     await this.stream.group();
-    const stale = await this.stream.recover(this.name, this.cursor, 1000);
+    if (Date.now() >= this.pruneAfter) {
+      await pruneCallPushes();
+      this.pruneAfter = Date.now() + 60_000;
+    }
+    const stale = await this.stream.recover(this.name, this.cursor, 5000);
     this.cursor = stale.cursor;
     let failed = false;
     let queued = 0;
     for (const entry of [...stale.entries, ...await this.stream.read(this.name)]) {
       try {
-        const value: unknown = JSON.parse(entry.body);
-        if (!validate(value) || (value as CallEvent).source !== 'calls') throw Error('Invalid event');
+        let value: unknown;
+        try { value = JSON.parse(entry.body); } catch { /* Invalid JSON is dead-lettered below. */ }
+        if (!validate(value) || (value as CallEvent).source !== 'calls' ||
+          (value as CallEvent).subject !== (value as CallEvent).data.callId) {
+          await this.stream.deadLetter(entry);
+          await this.stream.ack(entry.id);
+          continue;
+        }
         if (['call.ringing', 'call.ended'].includes((value as CallEvent).type)) {
           queued += await receiveCallPush(value, this.members);
         }

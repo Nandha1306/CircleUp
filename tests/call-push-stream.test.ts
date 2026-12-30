@@ -24,7 +24,7 @@ describe.skipIf(!database || !broker)('actual Calls stream and durable device de
       await getPool().query(readFileSync('services/notifications/migrations/' + file, 'utf8'));
     }
     redis = new Redis(broker!);
-    if (await redis.exists('calls.events')) throw Error('Preserve pre-existing broker stream');
+    if (await redis.exists('calls.events', 'calls.events.dead-letter')) throw Error('Preserve pre-existing broker streams');
     ownsStream = true;
     await getPool().query("INSERT INTO notification_devices(device_id,user_id,platform,token) VALUES($1,$2,'android',$3)",
       [randomUUID(), recipient, 'synthetic-token-stream-test']);
@@ -36,7 +36,7 @@ describe.skipIf(!database || !broker)('actual Calls stream and durable device de
   afterAll(async () => {
     consumer?.close();
     // This test refuses a pre-existing stream and owns this disposable fixture.
-    if (redis && ownsStream) await redis.del('calls.events');
+    if (redis && ownsStream) await redis.del('calls.events', 'calls.events.dead-letter');
     if (redis) await redis.quit();
     await getPool().query('DROP SCHEMA ' + schema + ' CASCADE'); await closePool(); vi.unstubAllEnvs();
   });
@@ -50,7 +50,7 @@ describe.skipIf(!database || !broker)('actual Calls stream and durable device de
     failMembership = false;
     // Make only this consumer's pending fixture eligible for immediate reclaim.
     const entries = await redis.xpending('calls.events', 'notifications-call-push-v1', '-', '+', 10) as [string, ...unknown[]][];
-    await redis.xclaim('calls.events', 'notifications-call-push-v1', 'synthetic-idle-owner', 0, entries[0][0], 'IDLE', 1500);
+    await redis.xclaim('calls.events', 'notifications-call-push-v1', 'synthetic-idle-owner', 0, entries[0][0], 'IDLE', 6000);
     expect(await consumer.tick()).toBe(1);
     expect((await redis.xpending('calls.events', 'notifications-call-push-v1') as [number])[0]).toBe(0);
     const sender = { notifyCall: vi.fn(async () => 'sent' as const) };
@@ -59,5 +59,13 @@ describe.skipIf(!database || !broker)('actual Calls stream and durable device de
     expect(await consumer.tick()).toBe(0);
     expect(await sendCallPushes(sender, async () => [caller, recipient])).toBe(0);
     expect(sender.notifyCall).toHaveBeenCalledTimes(1);
+  });
+
+  it('dead-letters invalid JSON and schema events before acknowledging them', async () => {
+    await redis.xadd('calls.events', '*', 'event', '{not-json');
+    await redis.xadd('calls.events', '*', 'event', JSON.stringify({ type: 'call.ringing' }));
+    expect(await consumer.tick()).toBe(0);
+    expect(await redis.xlen('calls.events.dead-letter')).toBe(2);
+    expect((await redis.xpending('calls.events', 'notifications-call-push-v1') as [number])[0]).toBe(0);
   });
 });

@@ -236,7 +236,7 @@ jobs:
           CALL_PUSH_TEST_VALKEY_URL: redis://127.0.0.1:6379/15
         run: |
           node -e "const {Pool}=require('pg');const p=new Pool({connectionString:process.env.IDENTITY_DATABASE_URL});p.query('CREATE DATABASE pavi_phone_push_test_ci').finally(()=>p.end())"
-          pnpm exec vitest run tests/phone-push.test.ts tests/phone-push-batch.test.ts tests/call-push.test.ts tests/call-push-stream.test.ts --maxWorkers=1
+          pnpm exec vitest run tests/phone-push.test.ts tests/phone-push-batch.test.ts tests/call-push.test.ts tests/call-push-stream.test.ts tests/call-push-phone.test.mjs --maxWorkers=1
       - name: Expense, payment and photo notices
         env:
           CU059_TEST_URL: postgres://event_test:local-events-only@127.0.0.1:5432/circleup_inbox

@@ -169,11 +169,17 @@ an existing deployment. Local app startup automatically includes the opted-in
 worker, independent of the inbox stream cursors.
 
 Calls now adds optional `callerId`, `calleeId` and `ringsUntil` to `call.ringing`.
-Deploy the new producer before expecting notifications; older caller-less events
-are ignored. No new Realtime signal is added. The call consumer owns
+Deploy the updated Realtime consumer/schema **before Calls**: old strict schemas
+reject these extra fields and can prevent in-app ringing. Then deploy Calls and
+the Notifications call worker; older caller-less events are ignored. No new
+Realtime signal is added. The call consumer owns
 `notifications-call-push-v1` on `calls.events`. It checks current active-circle
 eligibility/blocking and preferences, targets only the callee for direct calls,
-excludes the caller, rejects stale events and retains retryable service failures.
+excludes the caller, skips events with fewer than five seconds left and retains
+retryable service failures. Invalid JSON/schema entries are dead-lettered before
+ACK; dependency failures remain pending for five-second reclaim. Start the source
+worker with `pnpm notifications:calls` (the older `notifications:call-push` alias
+also remains available).
 
 Push content contains only generic text, `kind=call` and the expiry. There are no
 names, circle IDs, coordinates or invitation tokens. Android uses high priority,
@@ -181,6 +187,15 @@ channel `circleup-calls`, default sound and maximum importance, subject to OS/us
 notification and silent-mode settings. A tap reloads authenticated call state;
 it does not accept/join a call or authorize access. Provision the Android client
 JSON through `CIRCLEUP_FIREBASE_ANDROID_CONFIG` for Mohan's next authorized build.
+
+Up to 20 device claims are committed before parallel provider requests. A crash
+after claiming deliberately misses a ring rather than risking a second ring;
+only confirmed dependency/provider failures reset their own pending receipts.
+Failure to record an accepted send does not reset that claim. Device removal
+cascades its receipts. Account erasure anonymizes/ends the call tombstone to block
+replay; a once-per-minute sweep removes call headers and receipts older than one
+day. Rejected registrations are retained and logged only as a count, never tokens.
+Migration 010 has not been applied to existing environments by this work.
 
 Receipts prevent replay of completed call/device deliveries. A network timeout
 following provider acceptance can still cause a retry; no exactly-once external

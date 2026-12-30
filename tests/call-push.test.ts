@@ -2,7 +2,8 @@ import { randomUUID, generateKeyPairSync } from 'node:crypto';
 import { readFileSync } from 'node:fs';
 import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 import { getPool, closePool } from '../services/notifications/src/db.js';
-import { callPushDeadline, receiveCallPush, sendCallPushes } from '../services/notifications/src/call-push.js';
+import { callPushDeadline, pruneCallPushes, receiveCallPush, sendCallPushes } from '../services/notifications/src/call-push.js';
+import { eraseMember } from '../services/notifications/src/erasure.js';
 import { PhonePush } from '../services/notifications/src/phone-push.js';
 import { isFreshCallNotification } from '../apps/mobile/features/notifications/call-notification.js';
 
@@ -18,6 +19,7 @@ describe('call message freshness and privacy', () => {
     expect(callPushDeadline(e)).toBeGreaterThan(Date.now());
     expect(callPushDeadline({ ...e, data: { groupId: e.data.groupId, callId: e.data.callId } })).toBeUndefined();
     expect(callPushDeadline({ ...e, occurredAt: new Date(Date.now() - 61_000).toISOString() })).toBeUndefined();
+    expect(callPushDeadline({ ...e, occurredAt: new Date(Date.now() - 56_000).toISOString() })).toBeUndefined();
     expect(callPushDeadline({ ...e, occurredAt: new Date(Date.now() + 10_000).toISOString() })).toBeUndefined();
   });
   it('only fresh call taps ask the existing authenticated ringer to reload', () => {
@@ -40,6 +42,7 @@ describe('call message freshness and privacy', () => {
     expect(payloads[0]).toMatchObject({ message: { data: { kind: 'call' }, android: { priority: 'high', notification: { channel_id: 'circleup-calls' } } } });
     expect(JSON.stringify(payloads)).not.toMatch(/groupId|callerId|calleeId|callId|latitude|longitude/);
     expect(await sender.notifyCall('synthetic-device', Date.now() - 1)).toBe('expired');
+    expect(await sender.notifyCall('synthetic-device', Date.now() + 4000)).toBe('expired');
     expect(payloads).toHaveLength(1);
   });
 });
@@ -52,7 +55,7 @@ describe.skipIf(!url)('call push delivery on disposable PostgreSQL', () => {
     const isolated = new URL(url!); isolated.searchParams.set('options', '-c search_path=' + schema);
     vi.stubEnv('DATABASE_URL', isolated.href);
     await getPool().query('CREATE SCHEMA ' + schema);
-    for (const file of ['001_notification_foundation.sql', '008_phone_push.sql', '010_call_push.sql']) {
+    for (const file of ['001_notification_foundation.sql', '002_delivery.sql', '008_phone_push.sql', '010_call_push.sql']) {
       await getPool().query(readFileSync('services/notifications/migrations/' + file, 'utf8'));
     }
   });
@@ -94,7 +97,7 @@ describe.skipIf(!url)('call push delivery on disposable PostgreSQL', () => {
     expect(await receiveCallPush(f.e, f.members)).toBe(0);
     expect(await receiveCallPush({ ...f.e, id: randomUUID() }, f.members)).toBe(0);
     const sender = sent();
-    for (let i = 0; i < 4; i++) expect(await sendCallPushes(sender, f.members)).toBe(1);
+    expect(await sendCallPushes(sender, f.members)).toBe(4);
     const restarted = sent(); expect(await sendCallPushes(restarted, f.members)).toBe(0);
     expect(restarted.notifyCall).not.toHaveBeenCalled();
   });
@@ -120,17 +123,109 @@ describe.skipIf(!url)('call push delivery on disposable PostgreSQL', () => {
     const f = await fixture(); await receiveCallPush(f.e, f.members);
     await expect(sendCallPushes({ notifyCall: async () => 'retry' }, f.members)).rejects.toThrow('Call push pending retry');
     expect((await getPool().query("SELECT count(*)::int AS n FROM call_push_deliveries WHERE state='sent'")).rows[0].n).toBe(0);
-    expect(await sendCallPushes(sent(), f.members)).toBe(1);
+    expect(await sendCallPushes(sent(), f.members)).toBe(4);
   });
   it('keeps dependency outages retryable without marking a device sent', async () => {
     const f = await fixture(); await receiveCallPush(f.e, f.members);
     await expect(sendCallPushes(sent(), async () => { throw Error('Synthetic Groups outage'); })).rejects.toThrow('Call push pending retry');
-    expect(await sendCallPushes(sent(), f.members)).toBe(1);
+    expect(await sendCallPushes(sent(), f.members)).toBe(4);
   });
   it('expires queued deliveries before attempting Firebase', async () => {
     const f = await fixture(); await receiveCallPush(f.e, f.members);
     await getPool().query("UPDATE call_push_events SET expires_at=now()-interval '1 second'");
     const sender = sent(); expect(await sendCallPushes(sender, f.members)).toBe(0);
     expect(sender.notifyCall).not.toHaveBeenCalled();
+  });
+
+  it('commits claims before parallel sends and deduplicates eight concurrent events and workers', async () => {
+    const f = await fixture();
+    const counts = await Promise.all(Array.from({ length: 8 }, () => receiveCallPush(f.e, f.members)));
+    expect(counts.reduce((sum, count) => sum + count, 0)).toBe(4);
+    let release!: () => void;
+    const gate = new Promise<void>(resolve => { release = resolve; });
+    const sender = { notifyCall: vi.fn(async () => {
+      const claims = await getPool().query("SELECT count(*)::int AS n FROM call_push_deliveries WHERE state='sending'");
+      expect(claims.rows[0].n).toBe(4);
+      await gate;
+      return 'sent' as const;
+    }) };
+    const work = Promise.all([sendCallPushes(sender, f.members), sendCallPushes(sender, f.members)]);
+    try { await vi.waitFor(() => expect(sender.notifyCall).toHaveBeenCalledTimes(4)); }
+    finally { release(); }
+    expect((await work).sort()).toEqual([0, 4]);
+    expect(await sendCallPushes(sent(), f.members)).toBe(0);
+  });
+
+  it.each(['retry', 'network'])('retries only the failed phone after partial %s failure and retains rejected devices', async failure => {
+    const f = await fixture();
+    await receiveCallPush(f.e, f.members);
+    const failedToken = 'synthetic-device-' + f.devices[1];
+    const goneToken = 'synthetic-device-' + f.devices[2];
+    const rejectedToken = 'synthetic-device-' + f.devices[3];
+    const first = { notifyCall: vi.fn(async (token: string) => {
+      if (token === failedToken && failure === 'network') throw Error('Synthetic network failure');
+      return token === failedToken ? 'retry' as const : token === goneToken ? 'gone' as const :
+        token === rejectedToken ? 'rejected' as const : 'sent' as const;
+    }) };
+    await expect(sendCallPushes(first, f.members)).rejects.toThrow('Call push pending retry');
+    expect(first.notifyCall).toHaveBeenCalledTimes(4);
+    const remaining = await getPool().query('SELECT device_id FROM notification_devices');
+    expect(remaining.rows.map(row => row.device_id)).not.toContain(f.devices[2]);
+    expect(remaining.rows.map(row => row.device_id)).toContain(f.devices[3]);
+    const retry = sent();
+    expect(await sendCallPushes(retry, f.members)).toBe(1);
+    expect(retry.notifyCall).toHaveBeenCalledExactlyOnceWith(failedToken, expect.any(Number));
+    expect(await sendCallPushes(retry, f.members)).toBe(0);
+  });
+
+  it('does not reset committed claims if recording a successful send fails', async () => {
+    const f = await fixture();
+    await receiveCallPush(f.e, f.members);
+    await getPool().query(`CREATE FUNCTION fail_sent() RETURNS trigger LANGUAGE plpgsql AS $$
+      BEGIN IF NEW.state='sent' THEN RAISE EXCEPTION 'synthetic receipt write failure'; END IF; RETURN NEW; END $$;
+      CREATE TRIGGER fail_sent BEFORE UPDATE ON call_push_deliveries FOR EACH ROW EXECUTE FUNCTION fail_sent()`);
+    try {
+      const sender = sent();
+      await expect(sendCallPushes(sender, f.members)).rejects.toThrow('Call push pending retry');
+      expect(sender.notifyCall).toHaveBeenCalledTimes(4);
+      expect(await sendCallPushes(sender, f.members)).toBe(0);
+      expect(sender.notifyCall).toHaveBeenCalledTimes(4);
+    } finally {
+      await getPool().query('DROP TRIGGER fail_sent ON call_push_deliveries; DROP FUNCTION fail_sent()');
+    }
+  });
+
+  it('suppresses a departed direct callee and deliveries with less than five seconds remaining', async () => {
+    const f = await fixture();
+    expect(await receiveCallPush({ ...f.e, data: { ...f.e.data, calleeId: randomUUID() } }, f.members)).toBe(0);
+    const next = ringing();
+    await receiveCallPush(next, async () => [next.data.callerId, f.users[1]]);
+    await getPool().query("UPDATE call_push_events SET expires_at=now()+interval '4 seconds'");
+    const sender = sent();
+    expect(await sendCallPushes(sender, f.members)).toBe(0);
+    expect(sender.notifyCall).not.toHaveBeenCalled();
+  });
+
+  it('cascades erased devices and anonymizes the caller tombstone without allowing replay', async () => {
+    const f = await fixture();
+    await receiveCallPush(f.e, f.members);
+    await eraseMember(getPool(), f.users[1]);
+    expect((await getPool().query('SELECT count(*)::int AS n FROM call_push_deliveries WHERE user_id=$1', [f.users[1]])).rows[0].n).toBe(0);
+    await eraseMember(getPool(), f.users[0]);
+    await eraseMember(getPool(), f.users[0]);
+    expect((await getPool().query('SELECT caller_id,ended FROM call_push_events')).rows).toEqual([{ caller_id: null, ended: true }]);
+    expect(await receiveCallPush(f.e, f.members)).toBe(0);
+    expect(await sendCallPushes(sent(), f.members)).toBe(0);
+  });
+
+  it('prunes only receipts outside the one-day replay window', async () => {
+    const f = await fixture();
+    await receiveCallPush(f.e, f.members);
+    const fresh = ringing();
+    await receiveCallPush(fresh, async () => [fresh.data.callerId, f.users[1]]);
+    await getPool().query("UPDATE call_push_events SET created_at=now()-interval '2 days' WHERE call_id=$1", [f.e.data.callId]);
+    await pruneCallPushes();
+    expect((await getPool().query('SELECT call_id FROM call_push_events')).rows).toEqual([{ call_id: fresh.data.callId }]);
+    expect((await getPool().query('SELECT call_id FROM call_push_deliveries')).rows).toEqual([{ call_id: fresh.data.callId }]);
   });
 });
