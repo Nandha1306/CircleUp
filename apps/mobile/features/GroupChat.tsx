@@ -66,8 +66,16 @@ export function GroupChat(props: ChatProps) {
           /> : null}
           {message.body ? <Text style={styles.body}>{message.body}</Text> : null}
           {message.seenBy ? <Text style={styles.count}>Seen by {message.seenBy}</Text> : null}
-          {!message.mine && <Button label={`Report message from ${message.author}`} disabled={report.busy}
-            press={() => report.choose(message.id)} />}
+          {!message.mine && <Text
+            accessibilityRole="button"
+            accessibilityLabel={`Report message from ${message.author}`}
+            accessibilityState={{ disabled: report.busy }}
+            disabled={report.busy}
+            style={[styles.remove, styles.report, report.busy && styles.dimmed]}
+            onPress={() => report.choose(message.id)}
+          >
+            Report
+          </Text>}
           {report.target === message.id && <View>
             <Text>Reason for reporting</Text>
             <TextInput accessibilityLabel="Reason for reporting" maxLength={1000} value={report.reason}
@@ -142,6 +150,8 @@ const styles = StyleSheet.create({
   author: { color: '#2348d6', fontSize: 13, fontWeight: '600' },
   body: { color: '#17192f', fontSize: 16, marginTop: 4 },
   remove: { color: '#62594d', fontSize: 13, paddingVertical: 10, textDecorationLine: 'underline' },
+  report: { minHeight: 44, paddingVertical: 14 },
+  dimmed: { opacity: 0.5 },
   input: {
     minHeight: 48,
     maxHeight: 140,

@@ -35,5 +35,6 @@
   border: 1px solid #8b8fa3; border-radius: 10px; font: inherit; font-weight: 400; resize: vertical;
 }
 .member-app .circle-chat button { min-height: 44px; margin: 0; font-weight: 600; }
-.member-app .circle-chat button.cc-quiet { background: transparent; color: #5a5e72; padding: 0 8px; font-size: 13px; text-decoration: underline; }
+/* .cu-shell is needed to win over the pill style for every button in theme.css. */
+.cu-shell.member-app .circle-chat button.cc-quiet { background: transparent; border: 0; color: #17192f; padding: 0 8px; font-size: 13px; text-decoration: underline; }
 .member-app .circle-chat p.cc-typing { min-height: 1.4em; margin: 6px 0 0; line-height: 1.4; font-size: 13px; color: #5a5e72; }
