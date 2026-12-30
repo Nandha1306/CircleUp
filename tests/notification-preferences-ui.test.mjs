@@ -9,6 +9,8 @@ const phonePush = vi.hoisted(() => ({
   getLastNotificationResponseAsync: vi.fn(async () => null),
   clearLastNotificationResponseAsync: vi.fn(async () => {}),
   setNotificationChannelAsync: vi.fn(async () => {}),
+  deleteNotificationChannelAsync: vi.fn().mockResolvedValue(undefined),
+  AndroidAudioUsage: { NOTIFICATION_RINGTONE: 6 },
   requestPermissionsAsync: vi.fn(async () => ({ granted: false })),
   getDevicePushTokenAsync: vi.fn(async () => ({ data: 'device-token' })),
   AndroidImportance: { DEFAULT: 3 },

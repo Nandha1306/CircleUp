@@ -39,7 +39,7 @@ describe('call message freshness and privacy', () => {
     const sender = new PhonePush({ project_id: 'synthetic-circleup', client_email: 'test@synthetic-circleup.iam.gserviceaccount.com',
       private_key: privateKey.export({ type: 'pkcs8', format: 'pem' }).toString() }, fake as typeof fetch);
     expect(await sender.notifyCall('synthetic-device', Date.now() + 30_000)).toBe('sent');
-    expect(payloads[0]).toMatchObject({ message: { data: { kind: 'call' }, android: { priority: 'high', notification: { channel_id: 'circleup-calls' } } } });
+    expect(payloads[0]).toMatchObject({ message: { data: { kind: 'call' }, android: { priority: 'high', notification: { channel_id: 'circleup-ringing' } } } });
     expect(JSON.stringify(payloads)).not.toMatch(/groupId|callerId|calleeId|callId|latitude|longitude/);
     expect(await sender.notifyCall('synthetic-device', Date.now() - 1)).toBe('expired');
     expect(await sender.notifyCall('synthetic-device', Date.now() + 4000)).toBe('expired');

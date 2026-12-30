@@ -215,7 +215,8 @@ also remains available).
 
 Push content contains only generic text, `kind=call` and the expiry. There are no
 names, circle IDs, coordinates or invitation tokens. Android uses high priority,
-channel `circleup-calls`, default sound and maximum importance, subject to OS/user
+channel `circleup-ringing`, a 60-second ringtone and vibration, and maximum
+importance, subject to OS/user
 notification and silent-mode settings. A tap reloads authenticated call state;
 it does not accept/join a call or authorize access. Provision the Android client
 JSON through `CIRCLEUP_FIREBASE_ANDROID_CONFIG` for Mohan's next authorized build.
