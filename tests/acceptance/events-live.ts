@@ -260,8 +260,9 @@ export async function verifyEvents(p: Providers, edge: string, service: string,
         assert.equal(response.status(), 202);
         await page.getByLabel('Verification code').fill(p.mailbox.read(email).at(-1)!.code);
         await click('Verify and sign in');
+        const inboxLoad = page.waitForResponse(response => response.url().endsWith('/v1/notifications'));
         await click('Notifications');
-        await click('Load inbox');
+        assert.equal((await inboxLoad).status(), 200);
         await page.getByRole('heading', { name: 'Group event announcement' }).nth(1).waitFor();
         console.log('CU-059 PASS Chrome signed-in recipient saw both announcements');
         await page.getByRole('heading', { name: 'Group event reminder' }).nth(1).waitFor();

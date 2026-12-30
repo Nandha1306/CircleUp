@@ -15,7 +15,9 @@ const reactMock = vi.hoisted(() => async importOriginal => {
     useState: initial => {
       const held = slot(() => ({ value: initial }));
 
-      return [held.value, next => { held.value = typeof next === 'function' ? next(held.value) : next; }];
+      return [held.value, next => {
+        held.value = typeof next === 'function' ? next(held.value) : next;
+      }];
     },
     useContext: context =>
       hooks.contexts.has(context) ? hooks.contexts.get(context) : context._currentValue,
@@ -41,8 +43,12 @@ const reactMock = vi.hoisted(() => async importOriginal => {
 vi.mock('react', reactMock);
 vi.mock('../apps/mobile/node_modules/react', reactMock);
 vi.mock('../apps/mobile/node_modules/react-native', () => ({
+  ActivityIndicator: 'ActivityIndicator',
   Button: 'NativeButton',
+  Modal: 'Modal',
   Pressable: 'Pressable',
+  ScrollView: 'ScrollView',
+  StyleSheet: { create: value => value },
   Switch: 'Switch',
   Text: 'Text',
   TextInput: 'TextInput',
@@ -52,6 +58,7 @@ vi.mock('../packages/browser/api', async importOriginal => ({
   ...(await importOriginal()),
   api: web.api,
   feedback: () => 'Cannot reach the service.',
+  onSessionEnd: () => () => {},
 }));
 vi.mock('../apps/web/features/notifications/browserPush', () => ({
   startBrowserPush: vi.fn(),
@@ -59,6 +66,7 @@ vi.mock('../apps/web/features/notifications/browserPush', () => ({
 }));
 
 import { MobilePreferences } from '../apps/mobile/features/auth/MobilePreferences';
+import { MobileInbox } from '../apps/mobile/features/auth/MobileInbox';
 import { Inbox } from '../apps/web/features/notifications/Inbox';
 import { Preferences } from '../apps/web/features/notifications/Preferences';
 import { Family } from '../packages/groups-ui/Family';
@@ -273,13 +281,14 @@ describe('web notification settings inside the workspace', () => {
     expect(requests()).toEqual([]);
 
     await go(view, 'Inbox');
-    view.all();
-    await settle();
     expect(loads()).toBe(1);
+    expect(requests().filter(request => request === 'GET /notifications')).toHaveLength(1);
     expect(select(view, 'email').value).toBe('on');
 
     await go(view, 'Home');
     expect(loads()).toBe(1);
+    await go(view, 'Inbox');
+    expect(requests().filter(request => request === 'GET /notifications')).toHaveLength(2);
   });
 
   it('shows a new circle and phone changes on the second visit and keeps the inbox list', async () => {
@@ -289,7 +298,6 @@ describe('web notification settings inside the workspace', () => {
       : answer(path, ...rest);
     const view = await open();
     await go(view, 'Inbox');
-    button(view, 'Load inbox').props.onClick();
     await settle();
     await go(view, 'Home');
 
@@ -300,7 +308,61 @@ describe('web notification settings inside the workspace', () => {
     expect(box(view, 'Book club').checked).toBe(false);
     expect(select(view, 'push').value).toBe('on');
     expect(view.text()).toContain('A loaded update');
+    expect(requests().filter(request => request === 'GET /notifications')).toHaveLength(2);
+  });
+
+  it('queues an inbox refresh when it reopens during mark-all-read', async () => {
+    server.answer = (path, method) => {
+      if (path === '/notifications' && method === 'GET') return {
+        items: [{ id: 'n1', kind: 'test', title: 'Unread update', read: false, createdAt: '2026-12-27T09:00:00Z' }],
+      };
+      return undefined;
+    };
+    const view = await open();
+    await go(view, 'Inbox');
+    expect(view.text()).toContain('Unread update');
+
+    let finish;
+    const held = new Promise(resolve => { finish = resolve; });
+    web.api.mockImplementation(async (path, method = 'GET', body) => {
+      if (method === 'PUT') await held;
+      return server.answer(path, method, body);
+    });
+    button(view, 'Mark all as read').props.onClick();
+    await settle();
+    await go(view, 'Home');
+    await go(view, 'Inbox');
     expect(requests().filter(request => request === 'GET /notifications')).toHaveLength(1);
+
+    finish();
+    await settle();
+    await settle();
+    expect(requests().filter(request => request === 'GET /notifications')).toHaveLength(2);
+    expect(view.text()).toContain('Read');
+  });
+
+  it('ignores an Inbox response from the previous signed-in session', async () => {
+    let sessionKey = 'member-a/session-1';
+    let releaseOld;
+    web.api.mockImplementation(path => {
+      if (path !== '/notifications') return server.answer(path);
+      if (sessionKey === 'member-a/session-1') {
+        return new Promise(resolve => { releaseOld = resolve; });
+      }
+      return Promise.resolve({ items: [{ id: 'new-account-item', title: 'New account update', read: false, createdAt: '2026-12-27T09:00:00Z' }] });
+    });
+    const pages = () => ({ Home: 'Welcome', Inbox: createElement(Inbox, { sessionKey }) });
+    const view = await mount(() => createElement(Workspace, { pages: pages() }));
+    await go(view, 'Inbox');
+
+    sessionKey = 'member-b/session-2';
+    view.all();
+    await settle();
+    releaseOld({ items: [{ id: 'old-account-item', title: 'Old account update', read: false, createdAt: '2026-12-27T09:00:00Z' }] });
+    await settle();
+
+    expect(view.text()).toContain('New account update');
+    expect(view.text()).not.toContain('Old account update');
   });
 
   it('keeps an unsaved change over a visit elsewhere, with new circles and other phone changes', async () => {
@@ -601,5 +663,120 @@ describe('parent lock session changes', () => {
     finish('second-parent-token');
     await expect(change).rejects.toThrow();
     expect(send).not.toHaveBeenCalled();
+  });
+});
+
+describe('phone notification inbox', () => {
+  const action = (view, label) => view.all().find(item =>
+    item.type === 'Pressable' && item.props.accessibilityLabel === label)?.props;
+
+  function mobileController(accessToken = async () => 'phone-token') {
+    return { sessionEpoch: 1, accessToken };
+  }
+
+  function mobileInbox(controller) {
+    return mount(() => MobileInbox({
+      controller,
+      baseUrl: 'https://gateway.example/v1',
+      close: vi.fn(),
+      openSettings: vi.fn(),
+    }));
+  }
+
+  it('loads the first page automatically when the screen opens', async () => {
+    const notice = { id: '11111111-1111-4111-8111-111111111111', kind: 'test', title: 'Phone update', read: false, createdAt: '2026-12-27T09:00:00Z' };
+    const transport = vi.fn(async () => Response.json({ items: [notice] }));
+    vi.stubGlobal('fetch', transport);
+
+    const view = await mobileInbox(mobileController());
+    await settle();
+    expect(transport).toHaveBeenCalledTimes(1);
+    expect(transport.mock.calls[0][1].headers.Authorization).toBe('Bearer phone-token');
+    expect(view.text()).toContain('Phone update');
+    expect(action(view, 'Refresh inbox').disabled).toBe(false);
+  });
+
+  it('allows retry after the automatic first request fails', async () => {
+    const transport = vi.fn()
+      .mockResolvedValueOnce(Response.json({}, { status: 503 }))
+      .mockResolvedValueOnce(Response.json({ items: [] }));
+    vi.stubGlobal('fetch', transport);
+    const view = await mobileInbox(mobileController());
+    await settle();
+
+    expect(view.text()).toContain('Cannot load notifications');
+    action(view, 'Load inbox').onPress();
+    await settle();
+    expect(transport).toHaveBeenCalledTimes(2);
+    expect(view.text()).toContain('You’re all caught up');
+  });
+
+  it('does not send an old account request after access-token lookup resolves late', async () => {
+    let releaseOld;
+    let calls = 0;
+    const controller = mobileController(async () => {
+      calls++;
+      if (calls === 1) return new Promise(resolve => { releaseOld = resolve; });
+      return 'new-account-token';
+    });
+    const transport = vi.fn(async () => Response.json({ items: [] }));
+    vi.stubGlobal('fetch', transport);
+    const view = await mobileInbox(controller);
+
+    controller.sessionEpoch = 2;
+    view.all();
+    await settle();
+    releaseOld('old-account-token');
+    await settle();
+
+    expect(transport).toHaveBeenCalledTimes(1);
+    expect(transport.mock.calls[0][1].headers.Authorization).toBe('Bearer new-account-token');
+  });
+
+  it('ignores an old Mark read handler after the session epoch changes', async () => {
+    const token = vi.fn(async () => 'phone-token');
+    const controller = mobileController(token);
+    const notice = { id: '11111111-1111-4111-8111-111111111111', kind: 'test', title: 'Old account notice', read: false, createdAt: '2026-12-27T09:00:00Z' };
+    const transport = vi.fn(async () => Response.json({ items: [notice] }));
+    vi.stubGlobal('fetch', transport);
+    const view = await mobileInbox(controller);
+    await settle();
+    const oldMarkRead = action(view, 'Mark Old account notice as read').onPress;
+    const requestsBefore = transport.mock.calls.length;
+
+    controller.sessionEpoch++;
+    oldMarkRead();
+    await settle();
+
+    expect(transport.mock.calls).toHaveLength(requestsBefore);
+    expect(token).toHaveBeenCalledTimes(1);
+
+    view.all();
+    await settle();
+    expect(transport.mock.calls).toHaveLength(requestsBefore + 1);
+    expect(token).toHaveBeenCalledTimes(2);
+  });
+
+  it('stops mark-all-read before sending to another account', async () => {
+    let controller;
+    const notice = (id, title) => ({ id, kind: 'test', title, read: false, createdAt: '2026-12-27T09:00:00Z' });
+    const transport = vi.fn(async url => {
+      if (String(url).includes('/notifications/') && String(url).endsWith('/read')) {
+        controller.sessionEpoch++;
+        return new Response(null, { status: 204 });
+      }
+      return Response.json({ items: [
+        notice('11111111-1111-4111-8111-111111111111', 'First update'),
+        notice('22222222-2222-4222-8222-222222222222', 'Second update'),
+      ] });
+    });
+    vi.stubGlobal('fetch', transport);
+    controller = mobileController();
+    const view = await mobileInbox(controller);
+    await settle();
+
+    action(view, 'Mark all as read').onPress();
+    await settle();
+    expect(transport.mock.calls.filter(([url]) => String(url).endsWith('/read'))).toHaveLength(1);
   });
 });

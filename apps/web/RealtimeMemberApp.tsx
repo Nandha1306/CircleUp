@@ -280,7 +280,12 @@ function MemberWorkspace({ session, token }: { session: MemberSession; token: st
             />
           </>,
           Albums: <MemberAlbums />,
-          Inbox: <Inbox changed={refresh} />,
+          Inbox: <Inbox
+            changed={refresh}
+            sessionKey={session.identity
+              ? session.identity.userId + '/' + session.identity.sessionId
+              : ''}
+          />,
           Profile: <MemberProfile session={session} />,
         }}
       />

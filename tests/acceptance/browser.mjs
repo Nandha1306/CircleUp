@@ -111,11 +111,10 @@ try {
       await fill('Date of birth', '2000-01-01');
       await fill('Region', 'IN');
       await page.getByLabel('I accept the terms').check();
+      fault = 'offline';
       await click('Verify');
       await click('Refresh session');
       await see('Session refreshed');
-      fault = 'offline';
-      await click('Load inbox');
       await see('Cannot reach');
       fault = undefined;
       await click('Load inbox');

@@ -138,6 +138,7 @@ Current remaining-work implementation record: [V3 parent notification lock](evid
 | Task | Evidence | Status |
 | --- | --- | --- |
 | Niviya F14 — event and poll ordering | [F14 verification and UI fixture](evidence/niviya/f14-event-poll-order.md) | Focused implementation complete; full `pnpm check` pending Brain run |
+| F15 — Inbox first load | [Implementation and synthetic browser screenshot](evidence/niviya/f15-inbox-first-load.md) | Focused UI/API, lint and typecheck results are listed in the task evidence. |
 
 ## Summary
 
