@@ -2,7 +2,7 @@
 
 Tested release: **250b2a19d7ed25c8ecba78f99d29fd8744b7a95d**.
 Worktree: `.worktrees/pavi-combined-acceptance-250b2a1`.
-Branch: `test/pavi-combined-release-acceptance` (no product changes/commits).
+Branch: `test/pavi-combined-release-acceptance` (test/evidence only; no product changes).
 
 ## Integrated commits and privacy resolution
 
@@ -25,7 +25,7 @@ callee tombstones, plus existing device deletion/cascade, in one transaction.
 No prepared product patch was blindly applied; no cleanup defect was found.
 Lead integration commits 34e2afc/e4b2cf3/250b2a1 include the 009 fixture and UI hook/
 tab fixes. Preserved them. Added only the prepared joint erasure test locally to
-`tests/call-push.test.ts`; uncommitted, not a new product feature.
+`tests/call-push.test.ts`; committed in aaca358ad182634ed143c66c0d4909f75f1acd4b, not a new product feature.
 Test file SHA256: 08c6d157381111f47926f91e8b897f5e1bbdbaed77630c2287899fb9ef2a020a.
 
 ## Actual execution results
@@ -73,21 +73,21 @@ those missing-service journeys were accepted from that browser run. Screenshots:
 | US001/002 registration | **PASS** actual signup/Chrome teen+parent flows, limited waiting session | Final physical phone registration **NOT TESTED** |
 | US003 parent consent | **PASS** explicit consent, separate contexts, activation and withdrawal | Physical phone UX **NOT TESTED** |
 | US007 turning18 | **PASS** UTC boundary/parent access and idempotent event checks after prerequisite-aware retry | Final notification/phone observation **NOT TESTED**; real email not authorized |
-| US008 export/delete | **PASS** service data isolation, deletion lifecycle/session/code coordination | Full final UI download/delete journey **NOT TESTED** |
-| US009 parent dashboard | **PASS** real parent-only children/circle API visibility and revocation | Full Family dashboard phone UI **NOT TESTED** |
+| US008 export/delete | **PASS** service data isolation, deletion lifecycle/session/code coordination | Desktop download/schedule/sign-out/keep journey **PASS** below; physical phone **NOT TESTED** |
+| US009 parent dashboard | **PASS** real parent-only children/circle API visibility and revocation | Full desktop Family dashboard **PASS** below; physical phone UI **NOT TESTED** |
 | US010 circle approval | **PASS** parent-only account/circle approval and immediate withdrawal/session denial | Phone hand journey **NOT TESTED** |
 | US012 guardian replacement | **BLOCKED** Nandha N3/Identity011 absent from tested release | Requires owner source/integration; unlink/relink is not replacement acceptance |
 | US036/038 Calls | **PASS** selected API/DB lifecycle with fake LiveKit; P5 SDK/navigation evidence | Physical group target8/direct media **BLOCKED** on devices/build |
 | US039 network recovery | **PASS** real browser Realtime expired-cursor recovery | Physical call Wi-Fi/audio continuity **BLOCKED**; different subsystem |
-| US051 rules | **PASS** policy validation/history/restore/scope checks | Final Admin UI walkthrough **NOT TESTED** |
+| US051 rules | **PASS** policy validation/history/restore/scope checks | Desktop rule history/restore **PASS** below; physical/device handoff remains |
 | US052 toggles | **PASS** chat enforcement and component tab/active-call behavior | Final device toggle walkthrough **NOT TESTED** |
-| US054 group management | **PASS** scoped admin management/restore, F4/F5 combined regressions | Full final Admin UI walkthrough **NOT TESTED** |
+| US054 group management | **PASS** scoped admin management/restore, F4/F5 combined regressions | Desktop targeted moderation **PASS** below; physical/device handoff remains |
 
 P3 parser/build-config and P4 fourteen existing checks retained, not unnecessarily
 rerun: those source paths have no new combined conflict. Niviya P5 25/25 remains
 reviewer-reported independent evidence, separate from new local six SDK cases.
 Old exact event-notify-nandha/event-notify-pavi/event-reminder-live-due historical
-FAIL rows are not rewritten; exact fresh-circle retest remains Mohan handoff.
+FAIL rows are not rewritten; fresh-circle retests are recorded separately below.
 Prior 18/20 visibility timing failure and upstream503 history remain historical.
 
 ## Environment, cleanup and external blockers
@@ -110,13 +110,83 @@ retained; actual Firebase delivery **NOT TESTED**, awaiting explicit staging win
 permitted synthetic recipients and send authorization. HTTPS association **NOT
 TESTED**, awaiting approved host/assetlinks matching installed signing certificate.
 No certificates/permissions/device settings were changed. No user/teammate messages
-sent. No corrective PR needed for erasure; new joint test/evidence are local and
-uncommitted for review. Do not claim whole-project acceptance from these scoped runs.
+sent. No corrective PR needed for erasure; the joint test/evidence are published for review in draft PR #178. Do not claim whole-project acceptance from these scoped runs.
 
 ## Next executable action
 
 Preserve this worktree/test/evidence; review the joint regression addition. Execute
-remaining UI/device acceptance only on approved integrated artifacts/environment;
+remaining physical/provider acceptance only on approved integrated artifacts/environment;
 N3 replacement needs owner delivery. Do not repeat completed cases. If another
 release is selected, compare actual integrated diff and run only newly affected
 regressions. No merge/deploy/real delivery without explicit authorization.
+
+
+## Historical Notifications and full browser follow-up
+
+Draft PR: https://github.com/Nandha1306/CircleUp/pull/178. Initial test/evidence
+commit: aaca358ad182634ed143c66c0d4909f75f1acd4b. Its completed hosted workflow
+52695455083 passed all 17 checks, including gate. Earlier metadata failures were
+fixed by using the required PR template and scoped title; earlier runs remain
+historical. Follow-up documentation has its own head/CI status.
+
+These are new real Chrome walkthroughs against the actual full local launcher
+at release 250b2a19d7ed25c8ecba78f99d29fd8744b7a95d. They are separate from the
+89 Vitest cases and three migration checks; those successful runs were not repeated.
+Fresh Compose project circleup-pavi-final-20261230, port offset12000:
+member17173/admin17174/dashboard17175, gateway30444, PostgreSQL47434, Valkey48380.
+LOCAL_APP_READY was observed. External phone delivery was disabled; invitations
+and OTP used only local synthetic mailboxes. No real Firebase/Brevo send.
+
+| Follow-up scenario | Result | Actual evidence |
+| --- | --- | --- |
+| event-notify-nandha | PASS after selector repair | Real event detail UI announcement HTTP202; exactly two recipient inbox increments, sender0; recipient inbox UI rendered |
+| event-notify-pavi | PASS after selector repair | Separate sender/context; real UI HTTP202, exactly two recipient increments, sender0; inbox UI rendered |
+| event-reminder-live-due | PASS | Fresh circle start+65s, offset1minute; actual scheduler/outbox/consumer delivered exactly1 reminder to each of3 members; browser inbox rendered |
+| event-seeded-announcement-regression | PASS | Same announcement submitted twice with same idempotency key; exactly two recipients, sender0, stable across worker cycles |
+| event-seeded-reminder-regression | PASS | Seeded circle live due reminder exactly1/member; counts stable across repeated worker cycles |
+| web-own-export-download | PASS | Actual Profile download produced parseable own-data JSON across service sections; synthetic own email verified; raw download excluded |
+| admin-group-moderation-ui | PASS | Correct fresh-circle target; Cancel left active; confirmed disable persisted; restore returned the same circle to active |
+| admin-rules-history-restore-ui | PASS after selector repair | Saved Groups rule, restored earlier version using history/confirmation, then restored original numeric policy |
+| web-delete-schedule-and-keep-ui | PASS on resumed recovery | Cancel left account unchanged; local OTP scheduling returned200 and signed out; fresh login/Profile Keep returned204 and unscheduled controls |
+| web-family-dashboard-circle-approval | PASS on resumed recovery | Full web UI account consent and circle approval; dashboard teen/circle visibility; Keep cancels removal, confirmed removal ends membership access404 |
+| web-admin-feature-toggle-enforcement | PASS after readiness repair | Waited for loaded policy; Admin changed Chat true to false (HTTP200), member Chat tab disappeared; restored true (HTTP200), tab returned |
+
+Machine history: .tmp/combined-acceptance/remaining-results.json. Earlier failed
+selector/cooldown/baseline attempts are retained and are not first-attempt passes.
+Events now uses role=tab; old role=button stopped before announcement submission.
+Admin history needed its actual select; deletion recovery lives under Profile.
+The first Family setup used adult-only IN signup rules and correctly received403;
+the established synthetic QT teen policy was then seeded only in this new database.
+A text-encoding locator failed after successful Family approval; recovery resumed
+from the approved circle, without replaying consent/approval. The toggle harness
+initially read its checkbox before policy loading; this is not a confirmed product
+defect. No product fix was made. Sanitized screenshots and temporary scripts stay
+under .tmp and are excluded from the PR.
+
+N3 remains BLOCKED: latest fetched release17333c2240d1df540f3a8d16f5a73e1899f0ebe1
+still has no Identity migration011; narrow guardian-title PR query found no delivery.
+Its changes since the tested baseline are Niviya UI/test updates, not N3. No new
+release-wide audit or baseline test rerun was performed.
+
+### Follow-up closure and cleanup
+
+All **11 distinct follow-up browser/integration scenarios have final PASS**.
+Recovered attempts are explicitly separate from first-attempt results. The original
+89 Vitest cases, three erasure regressions and three migration checks were not
+rerun. No confirmed product defect or implementation change was necessary.
+
+Owned runtime cleanup PASS: ownership/instance/exact IDs checked before shutdown;
+stopped only four new containers (PostgreSQL, Valkey, LiveKit, gateway) and this
+new launcher. All seven previously running containers remain running. Zero volume
+operations; even the new synthetic database volume is retained. Evidence:
+.tmp/combined-acceptance/final-runtime-cleanup.json. Original pending streams and
+worktrees untouched. New runtime URLs above are historical and are now stopped.
+
+Remaining gates: Nandha N3/Identity011 delivery; reviewer approval of draft178;
+Mohan approved integrated APK/source/hash, trusted gateway and connected devices
+for P1/P3/P4/P5/Arrival and phone story acceptance; DevOps explicit Firebase
+window/synthetic-recipient send authorization; domain owner approved HTTPS host
+and published assetlinks matching the installed APK signing certificate. No
+physical media/ringing/public association/real delivery PASS is claimed. The
+turning18 real notification/email observation remains NOT TESTED without the
+appropriate provider authorization. No independent product development is pending.
