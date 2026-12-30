@@ -348,9 +348,6 @@ function Panel({
 
   /** Run one action with the busy indicator, showing its error message. */
   async function run(fn: () => Promise<void>) {
-    // React state updates after the handler returns; a ref also blocks same-frame taps.
-    if (acting.current) return;
-    acting.current = true;
     setBusy(true);
     say('');
 
@@ -359,7 +356,6 @@ function Panel({
     } catch (e) {
       say(e instanceof Error ? e.message : 'Could not reach Groups');
     } finally {
-      acting.current = false;
       setBusy(false);
     }
   }
@@ -501,17 +497,23 @@ function Panel({
 
   async function confirmMembership() {
     const pending = confirmation;
-    if (!pending || pending.groupId !== id) return;
-    await run(async () => {
-      if (pending.kind === 'transfer') {
-        await api('/' + pending.groupId + '/owner', 'PUT', { newOwnerId: pending.userId });
-      } else {
-        const path = pending.kind === 'leave' ? '/membership' : '/members/' + pending.userId;
-        await api('/' + pending.groupId + path, 'DELETE');
-      }
-      setConfirmation(undefined);
-      await refresh(pending.kind === 'leave' ? '' : pending.groupId);
-    });
+    // Guard only confirmed mutations; external navigation keeps its existing run behavior.
+    if (!pending || pending.groupId !== id || acting.current) return;
+    acting.current = true;
+    try {
+      await run(async () => {
+        if (pending.kind === 'transfer') {
+          await api('/' + pending.groupId + '/owner', 'PUT', { newOwnerId: pending.userId });
+        } else {
+          const path = pending.kind === 'leave' ? '/membership' : '/members/' + pending.userId;
+          await api('/' + pending.groupId + path, 'DELETE');
+        }
+        setConfirmation(undefined);
+        await refresh(pending.kind === 'leave' ? '' : pending.groupId);
+      });
+    } finally {
+      acting.current = false;
+    }
   }
 
   // Same cross-platform Line/Button pattern as CircleOwner's Delete circle prompt.

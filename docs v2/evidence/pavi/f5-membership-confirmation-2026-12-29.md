@@ -8,7 +8,8 @@ Implemented on `fix/pavi-membership-confirmation`, isolated worktree
 from `CircleOwner`'s Delete circle. Remove, Transfer and Leave first display the
 specific consequence and target. Cancel changes local state only. Confirm sends
 the existing endpoint and payload, with an immediate `acting` ref protecting the
-existing `run` wrapper against same-frame duplicate taps. Busy disables controls;
+confirmed mutation against same-frame duplicate taps. The existing `run` wrapper
+and external navigation behavior remain unchanged. Busy disables controls;
 failure preserves the prompt and uses existing status feedback. Changing circles
 clears the pending action. No server authorization, API, event or migration changed.
 
