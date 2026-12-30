@@ -54,9 +54,10 @@ export function PhoneNotifications({ controller, baseUrl, openInbox, visible = t
     mounted.current = true;
     const cleanup = controller.onBeforeLogout(unregister);
     // Channel creation does not ask for permission or register a device.
+    // Without a `sound` Android plays the phone's normal notification sound; a name would need a bundled file.
     if (Platform.OS === 'android') void Notifications.setNotificationChannelAsync('circleup-calls', {
       name: 'CircleUp calls', importance: Notifications.AndroidImportance.MAX,
-      sound: 'default', lockscreenVisibility: Notifications.AndroidNotificationVisibility.PRIVATE,
+      lockscreenVisibility: Notifications.AndroidNotificationVisibility.PRIVATE,
     }).catch(() => {});
     const responses = Notifications.addNotificationResponseReceivedListener(response => {
       if (controller.sessionEpoch === epoch && isFreshCallNotification(response.notification.request.content.data)) {
@@ -91,7 +92,7 @@ export function PhoneNotifications({ controller, baseUrl, openInbox, visible = t
       });
       await Notifications.setNotificationChannelAsync('circleup-calls', {
         name: 'CircleUp calls', importance: Notifications.AndroidImportance.MAX,
-        sound: 'default', lockscreenVisibility: Notifications.AndroidNotificationVisibility.PRIVATE,
+        lockscreenVisibility: Notifications.AndroidNotificationVisibility.PRIVATE,
       });
       const permission = await Notifications.requestPermissionsAsync();
       if (!permission.granted) { say('Notification permission was denied.'); return; }
