@@ -41,11 +41,10 @@ async function signIn(index) {
 }
 
 async function load(page, refresh = false) {
-  if (!refresh) await button(page, 'Notifications').click();
-  const [response] = await Promise.all([
-    page.waitForResponse(r => r.url().endsWith('/v1/notifications')),
-    button(page, refresh ? 'Refresh inbox' : 'Load inbox').click(),
-  ]);
+  const responseWait = page.waitForResponse(r => r.url().endsWith('/v1/notifications'));
+  if (refresh) await button(page, 'Refresh inbox').click();
+  else await button(page, 'Notifications').click();
+  const response = await responseWait;
   assert.equal(response.status(), 200);
   const token = (await response.request().headerValue('authorization')).slice(7);
   return { token, ...await response.json() };
