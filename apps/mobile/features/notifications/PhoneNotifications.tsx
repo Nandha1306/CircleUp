@@ -35,7 +35,7 @@ async function createCallChannel() {
   await Notifications.deleteNotificationChannelAsync('circleup-calls');
 }
 
-const coverHelp = 'While you use another app, Android shows a call only as a small notice. '
+const coverHelp = 'While you use another app, and on some locked phones, Android shows a call only as a small notice. '
   + 'Allow CircleUp to "Display over other apps" to get the whole page with Answer and Decline.';
 
 /** This is an ownership-scoped row identifier, never a credential. Sign-in and token uniqueness protect the row. */

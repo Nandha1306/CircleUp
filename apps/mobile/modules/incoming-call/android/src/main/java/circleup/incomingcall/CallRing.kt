@@ -57,8 +57,9 @@ object CallRing {
     expiresAt = until
     choice = null
     notices.notify(TAG, 0, notice(app, left))
-    // On a locked phone Android opens the page. In another app it only shows the notice, unless the member allowed more.
-    if (!isLocked(app) && Settings.canDrawOverlays(app)) app.startActivity(page(app))
+    // Android opens the page for the notice above on a locked phone, but not in another app, and some phones
+    // never do. With the member's permission we open it ourselves. Twice is harmless: there is only one page.
+    if (Settings.canDrawOverlays(app)) app.startActivity(page(app))
     // The member's "Do not disturb" also counts for vibration.
     if (notices.currentInterruptionFilter == NotificationManager.INTERRUPTION_FILTER_ALL) vibrate(app, left)
 
