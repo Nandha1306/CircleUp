@@ -16,6 +16,7 @@ import { LoginShell } from './features/auth/LoginShell';
 import LocalGroupsDemo from './LocalGroupsDemo';
 import RealtimeMemberApp from './RealtimeMemberApp';
 import { selectMobileHost } from './features/hostSelection';
+import { colours } from './features/shell/phoneUi';
 import { useInvitationLink, InvitationLinkNotice } from './features/links/InvitationLink';
 
 /** Show a circle's album, with folder controls only for its owner. */
@@ -114,10 +115,10 @@ export default function App() {
   if (!setup)
     return (
       <SafeAreaView
-        style={{ flex: 1, justifyContent: 'center', padding: 28, backgroundColor: '#F4F7FB' }}
+        style={{ flex: 1, justifyContent: 'center', padding: 28, backgroundColor: '#ffffff' }}
       >
-        <Text style={{ fontSize: 26, color: '#16324F', fontWeight: '700' }}>CircleUp</Text>
-        <Text style={{ marginTop: 14, color: '#586B80', lineHeight: 24 }}>
+        <Text style={{ fontSize: 26, color: colours.navy, fontWeight: '700' }}>CircleUp</Text>
+        <Text style={{ marginTop: 14, color: colours.muted, lineHeight: 24 }}>
           The app cannot connect yet. Please contact support to check the connection settings.
         </Text>
       </SafeAreaView>

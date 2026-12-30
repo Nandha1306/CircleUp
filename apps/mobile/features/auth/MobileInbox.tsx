@@ -1,5 +1,5 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
-import { Pressable, Text, View } from 'react-native';
+import { Text, View } from 'react-native';
 import {
   filterInbox,
   markAllRead,
@@ -9,7 +9,7 @@ import {
 } from '../../../../packages/notifications/inbox';
 import { createMobileApi } from './api';
 import type { LoginController } from './controller';
-import { StateView } from '../shell/phoneUi';
+import { colours, Pill, StateView } from '../shell/phoneUi';
 
 type Props = {
   controller: LoginController;
@@ -97,48 +97,40 @@ export function MobileInbox({ controller, baseUrl, close, openSettings, openPoll
     }
   }
 
-  /** A button drawn in this screen's style. */
-  function action(label: string, press: () => void, selected = false) {
-    return <Pressable
-      accessibilityRole="button"
-      accessibilityLabel={label}
-      accessibilityState={{ disabled: busy, selected }}
-      disabled={busy}
-      onPress={press}
-      style={{ padding: 14, backgroundColor: selected ? '#51402b' : '#17192f', borderRadius: 14 }}
-    >
-      <Text style={{ color: '#f7f8fb', fontWeight: '600' }}>
-        {label}
-        {selected ? ' (selected)' : ''}
-      </Text>
-    </Pressable>;
+  /** A full-width button that waits while a request is running. */
+  function action(label: string, press: () => void, tone: 'navy' | 'grey' = 'navy') {
+    return <Pill label={label} press={press} disabled={busy} tone={tone} />;
   }
 
   const visible = filterInbox(rows ?? [], filter);
   const unreadCount = rows?.filter(item => !item.read).length ?? 0;
 
   return <View style={{ gap: 12 }}>
-    <Text accessibilityRole="header" style={{ fontSize: 26, fontWeight: '700' }}>
+    <Text accessibilityRole="header" style={{ color: colours.navy, fontSize: 26, fontWeight: '700' }}>
       Notifications
     </Text>
-    {action('Back to my circles', close)}
-    {action('Notification settings', openSettings)}
+    {action('Back to my circles', close, 'grey')}
+    {action('Notification settings', openSettings, 'grey')}
     {action(rows ? 'Refresh inbox' : 'Load inbox', () => void load())}
     {unreadCount > 0 && action('Mark all as read', () => void readAll())}
-    {rows && <View style={{ gap: 8 }}>
-      {(['all', 'read', 'unread'] as const).map(value => <React.Fragment key={value}>
-        {action(
-          value === 'all'
-            ? 'All notifications'
-            : value === 'read'
-              ? 'Read notifications'
-              : 'Unread notifications',
-          () => setFilter(value),
-          filter === value,
-        )}
-      </React.Fragment>)}
+    {rows && <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 8 }}>
+      {(['all', 'read', 'unread'] as const).map(value => <Pill
+        key={value}
+        label={value === 'all'
+          ? 'All notifications'
+          : value === 'read'
+            ? 'Read notifications'
+            : 'Unread notifications'}
+        press={() => setFilter(value)}
+        disabled={busy}
+        chosen={filter === value}
+      />)}
     </View>}
-    <Text accessibilityLiveRegion="polite" accessibilityRole={error ? 'alert' : undefined}>
+    <Text
+      accessibilityLiveRegion="polite"
+      accessibilityRole={error ? 'alert' : undefined}
+      style={{ color: error ? colours.red : colours.muted, lineHeight: 21 }}
+    >
       {busy
         ? 'Updating inbox'
         : error || (rows ? `${unreadCount} unread on loaded pages` : 'Load your recent updates.')}
@@ -150,17 +142,29 @@ export function MobileInbox({ controller, baseUrl, close, openSettings, openPoll
       title="You’re all caught up"
       text="New messages, payments and requests show up here."
     />}
-    {rows && rows.length > 0 && visible.length === 0 && <Text>
+    {rows && rows.length > 0 && visible.length === 0 && <Text style={{ color: colours.muted, lineHeight: 21 }}>
       {`No ${filter} notifications on loaded pages.`}
     </Text>}
-    {visible.map(item => <View key={item.id} style={{ backgroundColor: '#f7f8fb', padding: 16, borderRadius: 18, gap: 10 }}>
-      <Text>{item.read ? 'Read' : 'Unread'}</Text>
-      <Text style={{ fontSize: 18, fontWeight: '600' }}>{item.title}</Text>
-      <Text>{new Date(item.createdAt).toLocaleString()}</Text>
+    {visible.map(item => <View
+      key={item.id}
+      style={{ borderTopWidth: 1, borderColor: colours.border, paddingVertical: 14, gap: 8 }}
+    >
+      {/* The word marks unread, so the colour is never the only sign. */}
+      <Text style={item.read
+        ? { color: colours.muted, fontSize: 13 }
+        : {
+            alignSelf: 'flex-start', color: colours.navy, backgroundColor: colours.yellow,
+            fontSize: 13, fontWeight: '700', borderRadius: 10, paddingHorizontal: 10, overflow: 'hidden',
+          }}
+      >
+        {item.read ? 'Read' : 'Unread'}
+      </Text>
+      <Text style={{ color: colours.navy, fontSize: 18, fontWeight: '600' }}>{item.title}</Text>
+      <Text style={{ color: colours.muted }}>{new Date(item.createdAt).toLocaleString()}</Text>
       {!item.read && action(`Mark ${item.title} as read`, () => void markRead(item))}
       {item.groupId && item.pollId && openPoll
         ? action('Open poll', () => openPoll({ groupId: item.groupId!, pollId: item.pollId! }))
-        : item.groupId && action('Open my circles', close)}
+        : item.groupId && action('Open my circles', close, 'grey')}
     </View>)}
     {cursor && action('Load more notifications', () => void load(cursor))}
   </View>;
