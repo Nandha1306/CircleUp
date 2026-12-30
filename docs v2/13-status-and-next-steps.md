@@ -18,7 +18,7 @@ The main journeys were tried on Android phones and in Chrome on 30 December (see
 | Fixes | Chat opens at the newest message, Home reloads, upcoming events and newest polls first, inbox loads on opening, phone map and photo upload fixes | By hand |
 | Builds | `https` invite links in the Android app; iPhone simulator build | Links need the real web address. iPhone is not tested on one |
 
-The "failing chat step" in the release journey test was changed in [#163](https://github.com/Nandha1306/CircleUp/pull/163). The journey itself has not been run on the final `release` (`pnpm integration:verify`).
+The "failing chat step" in the release journey test was changed in [#163](https://github.com/Nandha1306/CircleUp/pull/163). The whole journey (`pnpm integration:verify`) passed on GitHub with `release` after #220: [CI run of `74e9641`](https://github.com/Nandha1306/CircleUp/actions/runs/52779661537). Run it again after the last merge.
 
 Some optional browser scripts in `tests/acceptance` were failing when last run, and CI does not run them: `expenses-browser` ([#185](https://github.com/Nandha1306/CircleUp/pull/185)), `groups-shell` and `browser.mjs` ([#163](https://github.com/Nandha1306/CircleUp/pull/163)).
 

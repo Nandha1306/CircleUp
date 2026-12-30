@@ -8,13 +8,13 @@ New to the code? Read [the development guide](../11-development-guide.md) first.
 
 ## Where we are
 
-**Updated 30 December.** All 58 planned stories are built, and so is chat. All of Nandha's and Mohan's build tasks below are merged into `release`: N1 to N3, M2 to M4, F1 to F3 and F8 to F13. Pull requests are listed in their own files. For Pavi and Niviya, see their files.
+**Updated 30 December.** All 58 planned stories are built, and so is chat. All of Nandha's and Mohan's build tasks below are merged into `release`: N1 to N3, M2 to M4, F1 to F3, F8 to F13, and also F17 to F19. Pull requests are listed in their own files. For Pavi and Niviya, see their files.
 
 What is missing is proof by hand:
 
-- Nobody has tried the newest version on a real phone (M1).
-- The hand tests in each personal list are still open.
-- `pnpm integration:verify` and the final check on `release` are still open.
+- The final phone build with the real web address (M1). The version of 30 December was tried on Android phones.
+- The hand tests without a tick in each personal list.
+- `pnpm integration:verify` passed on `release` after #220. The final check after the last merge is still open.
 
 ## Who does what
 
