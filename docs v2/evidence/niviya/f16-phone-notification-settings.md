@@ -17,3 +17,5 @@
 - `apps/mobile/features/auth/LoginShell.tsx`
 - `tests/notification-preferences-ui.test.mjs`
 - This evidence record and the local ignored lesson under `learning/mobile/`.
+
+Final resumed pnpm check exited0: lint, both typechecks, contracts, production builds and935 tests passed/449 skipped (144 files passed/67 skipped). Skips are not passes. No source change was needed after bc874c6. RealAndroid/Firebase, permission and cold-start acceptance remain pending.
