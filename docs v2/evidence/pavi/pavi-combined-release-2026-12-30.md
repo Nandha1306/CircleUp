@@ -190,3 +190,8 @@ and published assetlinks matching the installed APK signing certificate. No
 physical media/ringing/public association/real delivery PASS is claimed. The
 turning18 real notification/email observation remains NOT TESTED without the
 appropriate provider authorization. No independent product development is pending.
+
+
+## Durable authorization closure
+
+[Role matrix and owner handoff](authorization-closure.md) and [sanitized historical/final execution ledger](authorization-closure-results.json) preserve the additional2 Arrival consumer and3 Parent-Teen route checks (5 finalPASS). Maintained tests are tests/arrival-consumer-authorization.test.mjs and tests/parent-child-route-authorization.test.mjs. Adapter simulation scope and original2 fixture failures are explicit. Existing89/11/migration/erasure checks were not repeated. Assigned tracker has a dated implementation/verification/blocked reconciliation. Published through existing PR178 only.

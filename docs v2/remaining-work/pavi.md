@@ -111,3 +111,19 @@ You test Identity, Calls and admin rules, on web and phone.
 - [ ] US-052 Turn a feature off and on
 - [ ] US-054 Manage groups
 - [ ] An invitation email reaches a real address (with Nandha)
+
+
+## Evidence closure - 30 December 2026
+
+This dated status supersedes the original planning checklist above without relabeling historical hand tests. All eight assigned implementation items P1/F6,F4,P2,F5,P3,P5,P4,F7 are implemented; the seven implementation PRs171/167/170/164/165/166/172 and V3 168 are merged. Tested product baseline250b2a1.
+
+| Area | Implementation/publication | Verified | Remaining |
+| --- | --- | --- | --- |
+| P1/F6,F4,P2,F5,P3,P5,F7 | Merged in assigned PRs | Existing89 focused combined cases,3 migration scenarios,3 erasure cases; SDK/component evidence labeled | P1/P3/P5 physical APK/device/provider acceptance BLOCKED |
+| P4 | Existing implementation retained | Existing14 checks reused | Mohan physical sharing/acceptance BLOCKED |
+| APP-US-024 | Location/Identity/Groups/Notifications integration implemented on tested release | Existing actual-service evidence plus2 new synthetic consumer retry/withdrawal checks PASS | Physical/deployed acceptance BLOCKED; no production delivery authorization |
+| Parent-Teen authorization | Existing consent/dashboard/circle approval and V3 merged | Existing browser/API evidence plus3 new route-denial checks PASS | Atomic replacement US012/N3 BLOCKED on Nandha; phone UX remains unverified |
+| Assigned web hand tests | Registration/consent,export/delete,Family/circle approval,Admin rules/toggles/group moderation verified within recorded scope |11 follow-up scenarios finalPASS; historical recovered failures retained separately | Turning18 actual provider notice,physical Calls/audio/network,target8 NOT TESTED/BLOCKED |
+| Evidence PR178 | Published draft; no product code changes | Head545b57d had17/17 CI PASS,no review decision at last single check | Updated evidence head needs mandatory CI and reviewer approval; no merge performed |
+
+Durable [authorization matrix/results](../evidence/pavi/authorization-closure.md), [sanitized execution ledger](../evidence/pavi/authorization-closure-results.json), and [combined acceptance](../evidence/pavi/pavi-combined-release-2026-12-30.md). Five new adapter checks do not claim JWT/mTLS/physical/provider end-to-end acceptance. Nandha,Mohan,DevOps prerequisites are listed in the handoff. No new Parent-Teen scope authorized.
