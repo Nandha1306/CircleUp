@@ -39,6 +39,9 @@
       ],
       "expo-notifications"
     ],
+    "ios": {
+      "bundleIdentifier": "com.anonymous.circleup"
+    },
     "android": {
       "adaptiveIcon": {
         "foregroundImage": "./assets/adaptive-icon.png",

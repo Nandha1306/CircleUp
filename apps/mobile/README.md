@@ -12,6 +12,20 @@ Mohan owns this shell; Niviya reviews it. Work is isolated on
 independent Media PR changes. Read [the short study guide](STUDY.md) first for
 the flow and changed-file map.
 
+## iPhone simulator build
+
+The [iPhone simulator workflow](../../.github/workflows/ios-simulator.yml) generates the
+native iPhone project on a GitHub macOS machine, installs its CocoaPods libraries and
+compiles a Release app for the simulator. It runs on a push to `feat/ios-simulator` that
+touches phone code, shared packages or the workflow. The manual button appears only after
+the workflow file is on the default branch.
+
+A green run proves that the app **builds for iPhone**. It does not prove that the app
+starts or works: nothing is launched in a simulator or installed on a phone, no Apple
+signing is used, and no public `EXPO_PUBLIC_*` settings are supplied. It says nothing
+about App Store or TestFlight readiness. Phone notices use Firebase on Android only, and
+on iPhone the app says so.
+
 ## What works
 
 ### P3 HTTPS invitation links
