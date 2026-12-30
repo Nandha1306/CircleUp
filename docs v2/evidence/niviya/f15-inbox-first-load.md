@@ -11,8 +11,8 @@
 
 - Parent's browser fixture passed actual Inbox rendering for automatic first load, hidden → reopen refresh, and account-key change, using synthetic API/session responses. The screenshot is not live delivery evidence.
 - `pnpm exec vitest run tests/notification-preferences-ui.test.mjs tests/mobile-notifications.test.ts`: 29 passed.
-- Focused ESLint passed. `pnpm typecheck` is pending its final rerun; full `pnpm check` is pending and owned by the Brain.
-- Full `pnpm check`: pending; the Brain owns the logged run.
+- Focused ESLint passed. Both final typechecks passed within the complete check.
+- Final full `pnpm check`: exit 0. Lint, both typechecks, contracts and server/web/admin builds passed. **144 files passed / 67 skipped; 940 tests passed / 449 skipped**. Skips are not passes; unrelated opt-in database, provider and deployed-browser suites remain unverified locally. Latest release remains `03bbf67`.
 
 ## Screenshot
 
