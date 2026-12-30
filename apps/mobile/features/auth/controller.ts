@@ -355,7 +355,7 @@ export class LoginController {
       let current = this.session;
       let refreshed = false;
 
-      if (this.now() >= this.expiresAt) {
+      if (this.expiring()) {
         current = await this.renew(current);
         if (revision !== this.revision) return;
         this.save(current);
@@ -464,6 +464,11 @@ export class LoginController {
   // Concurrent thumbnail requests share a rotating-token refresh operation.
   private mediaRefresh?: Promise<Session>;
 
+  /** Renew half a minute early, so that a token cannot expire on its way to the server. */
+  private expiring(): boolean {
+    return this.now() >= this.expiresAt - 30_000;
+  }
+
   /** Return a valid access token, renewing the session when it has expired. */
   async accessToken(): Promise<string> {
     const current = this.session;
@@ -471,7 +476,7 @@ export class LoginController {
     if (!current) throw new ApiError(401, 'SESSION_EXPIRED', 'Please sign in again.');
     this.requireActive(current);
 
-    if (this.now() >= this.expiresAt) {
+    if (this.expiring()) {
       this.mediaRefresh ??= this.renew(current).finally(() => {
         this.mediaRefresh = undefined;
       });
@@ -501,7 +506,7 @@ export class LoginController {
     if (signal?.aborted) throw new ApiError(0, 'CANCELLED', 'Request cancelled.');
     if (!current) throw new ApiError(401, 'SESSION_EXPIRED', 'Please sign in again.');
 
-    if (this.now() >= this.expiresAt) {
+    if (this.expiring()) {
       try {
         const next = await this.renew(current);
         if (epoch !== this.guardianEpoch || !this.session)

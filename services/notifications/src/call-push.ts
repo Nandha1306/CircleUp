@@ -18,6 +18,7 @@ type CallEvent = {
     callerId?: string;
     calleeId?: string;
     ringsUntil?: string;
+    answeredIds?: string[];
   };
 };
 
@@ -41,10 +42,17 @@ export async function receiveCallPush(
   const event = value as CallEvent;
   if (event.source !== 'calls' || event.subject !== event.data.callId) throw Error('Invalid call context');
   const db = getPool();
-  const { groupId, callId, callerId, calleeId } = event.data;
+  const { groupId, callId, callerId, calleeId, answeredIds } = event.data;
   if (event.type === 'call.ended') {
-    await db.query(`INSERT INTO call_push_events(call_id,event_id,group_id,expires_at,ended)
-      VALUES($1,$2,$3,now(),true) ON CONFLICT(call_id) DO UPDATE SET ended=true`, [callId, event.id, groupId]);
+    // One statement, so nobody who answered can be told in between that they missed the call.
+    // An event without the list cannot say who missed it, so then nobody is told.
+    await db.query(`WITH ended AS (
+        INSERT INTO call_push_events(call_id,event_id,group_id,expires_at,ended)
+        VALUES($1,$2,$3,now(),true) ON CONFLICT(call_id) DO UPDATE SET ended=true
+      )
+      UPDATE call_push_deliveries SET state='skipped'
+      WHERE call_id=$1 AND ($4::uuid[] IS NULL OR user_id=ANY($4))`,
+    [callId, event.id, groupId, answeredIds ?? null]);
     return 0;
   }
   const deadline = callPushDeadline(value);
@@ -154,6 +162,46 @@ export async function sendCallPushes(
   if (rejected) console.warn('Rejected call push devices:', rejected);
   if (outcomes.some(result => result.status === 'rejected')) throw Error('Call push pending retry');
   return outcomes.filter(result => result.status === 'fulfilled' && result.value === 'sent').length;
+}
+
+/**
+ * Replace the ringing notice of people who did not answer with "Missed call".
+ * It also silences a phone that is still ringing after the caller hung up.
+ */
+export async function sendMissedCalls(sender: Pick<PhonePush, 'notifyMissedCall'>): Promise<number> {
+  const pool = getPool();
+
+  // Claimed before sending: a crash may lose this notice, but cannot repeat it.
+  // Both notices share one place on the phone, so a newer call that still rings goes first.
+  const claimed = await pool.query<{ call_id: string; device_id: string; token: string }>(`
+    WITH due AS (
+      SELECT d.call_id,d.device_id,n.token FROM call_push_deliveries d
+      JOIN call_push_events e USING(call_id)
+      JOIN notification_devices n ON n.device_id=d.device_id AND n.user_id=d.user_id
+      LEFT JOIN notification_preferences p ON p.user_id=d.user_id
+      WHERE d.state='sent' AND e.ended AND e.caller_id IS NOT NULL
+        AND COALESCE(p.push_enabled,true) AND NOT COALESCE(e.group_id=ANY(p.muted_group_ids),false)
+        AND NOT EXISTS (
+          SELECT 1 FROM call_push_deliveries newer JOIN call_push_events ringing USING(call_id)
+          WHERE newer.device_id=d.device_id AND NOT ringing.ended AND ringing.expires_at>now()
+        )
+      LIMIT 20 FOR UPDATE OF d SKIP LOCKED
+    )
+    UPDATE call_push_deliveries d SET state='skipped' FROM due
+    WHERE d.call_id=due.call_id AND d.device_id=due.device_id
+    RETURNING d.call_id,d.device_id,due.token`);
+
+  const outcomes = await Promise.all(claimed.rows.map(async job => {
+    const outcome = await sender.notifyMissedCall(job.token).catch(() => 'retry' as const);
+    if (outcome === 'retry') await pool.query(
+      `UPDATE call_push_deliveries SET state='sent' WHERE call_id=$1 AND device_id=$2 AND state='skipped'`,
+      [job.call_id, job.device_id],
+    );
+    return outcome;
+  }));
+
+  if (outcomes.includes('retry')) throw Error('Missed call push pending retry');
+  return outcomes.filter(outcome => outcome === 'sent').length;
 }
 
 /** Retain only a one-day replay window, cascading its per-device receipts. */

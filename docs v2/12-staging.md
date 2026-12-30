@@ -237,5 +237,16 @@ when a call ends. End events cancel queued work; TTL never exceeds the remaining
 ring window (at most 60 seconds). Physical locked-phone audibility and taps still
 require device acceptance; fake Firebase tests are not that acceptance.
 
+When a call ends, `call.ended` lists in `answeredIds` who joined or refused. The
+call worker then sends a generic "Missed call" notice to every other phone that
+rang. It has the same tag as the ringing notice, so it replaces that notice and
+stops a phone that still rings after the caller hung up. It uses the quiet
+`circleup-inbox` channel, lasts one day for a phone that is offline, and waits
+while a newer call rings on the same phone. Without the list nobody is told. The
+app ends its own ringing notice when the member answers or declines, or when the
+call is over. No migration is needed;
+deploy Realtime and Notifications before Calls, because older ones reject the
+new field.
+
 Implementation and synthetic verification:
 [Pavi P1/F6 evidence](evidence/pavi/p1-f6-2026-12-29.md).

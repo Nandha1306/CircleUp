@@ -6,6 +6,7 @@ import { isRinging } from '../../../../packages/calls-ui/model';
 import type { MemberSessionAccess } from '../../../../packages/member-ui/session';
 import { createNativeClient } from '../../../../packages/realtime-client/native';
 import type { LoginController } from '../auth/controller';
+import { stopRingNotice } from '../notifications/ring-notice';
 import { controllerMemberSession } from '../shell/member-session';
 import type { Answering } from './answering';
 
@@ -49,6 +50,8 @@ export function PhoneRinging({
   useEffect(() => {
     const subscription = AppState.addEventListener('change', next => {
       if (next !== 'active') Vibration.cancel();
+      // A sleeping phone misses live updates, so look for a call at once.
+      else void ringer.current?.refresh();
       setActive(next === 'active');
     });
     return () => subscription.remove();
@@ -118,6 +121,15 @@ export function PhoneRinging({
 
     return () => Vibration.cancel();
   }, [buzz]);
+
+  const ringsUntil = Math.max(0, ...state.ringing.map(({ call }) => Date.parse(call.ringsUntil)));
+
+  // The notice makes the sound. It must end when the call is answered, declined or over.
+  useEffect(() => {
+    if (!ringsUntil) return;
+
+    return () => { void stopRingNotice(ringsUntil).catch(() => {}); };
+  }, [ringsUntil]);
 
   /** Stop ringing here at once; the server then quiets the other devices. */
   function decline({ circle, call }: RingingCall) {

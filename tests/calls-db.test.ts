@@ -135,6 +135,16 @@ describe.skipIf(!process.env.CALLS_TEST_URL)('Calls on PostgreSQL', () => {
       [id, type],
     )).rows[0].n;
 
+  /** Read who the "call ended" event names as having joined or refused. */
+  const answered = async (id: string) => {
+    const saved = await db.query(
+      `SELECT payload FROM call_event_outbox WHERE payload->>'type'='call.ended' AND payload->'data'->>'callId'=$1`,
+      [id],
+    );
+    validateEventEnvelope(saved.rows[0].payload);
+    return (saved.rows[0].payload.data.answeredIds as string[]).sort();
+  };
+
   beforeAll(async () => {
     const url = new URL(process.env.CALLS_TEST_URL!);
     url.searchParams.set('options', '-c search_path=' + schema);
@@ -231,6 +241,8 @@ describe.skipIf(!process.env.CALLS_TEST_URL)('Calls on PostgreSQL', () => {
     expect((await call(1, 'DELETE', path)).status).toBe(204);
     expect(await events(id, 'call.ringing')).toBe(1);
     expect(await events(id, 'call.ended')).toBe(1);
+    // People who left before the end have still answered; the member who never joined has not.
+    expect(await answered(id)).toEqual([user(2), user(3)].sort());
   });
 
   it('stops ringing one person after a decline and lets them change their mind', async () => {
@@ -673,6 +685,8 @@ describe.skipIf(!process.env.CALLS_TEST_URL)('Calls on PostgreSQL', () => {
     expect((await db.query('SELECT user_id FROM call_declines WHERE call_id=$1', [secondId])).rows)
       .toEqual([{ user_id: user(3) }]);
     expect(await events(secondId, 'call.ended')).toBe(1);
+    // Refusing is an answer, so this person is not told about a missed call.
+    expect(await answered(secondId)).toContain(user(3));
     expect(await events(secondId, 'call.changed')).toBe(0);
 
     // A group call still works for every member once the one-to-one call ends.

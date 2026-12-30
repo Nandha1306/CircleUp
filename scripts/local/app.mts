@@ -1,4 +1,4 @@
-import { CallPushConsumer, sendCallPushes } from '../../services/notifications/src/call-push';
+import { CallPushConsumer, sendCallPushes, sendMissedCalls } from '../../services/notifications/src/call-push';
 import { EventAnnouncementOutbox } from '../../services/events/src/outbox';
 import { AnnouncementConsumer } from '../../services/notifications/src/announcements';
 import { PollInboxConsumer } from '../../services/notifications/src/poll-inbox';
@@ -631,6 +631,7 @@ const callPushes = (async () => {
   while (phoneSender && callPush && !stopped) {
     await callPush.tick().catch(() => {});
     await sendCallPushes(phoneSender, callMembers).catch(() => {});
+    await sendMissedCalls(phoneSender).catch(() => {});
     await new Promise(resolve => setTimeout(resolve, 500));
   }
 })();

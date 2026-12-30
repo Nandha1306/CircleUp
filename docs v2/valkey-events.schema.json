@@ -1205,6 +1205,16 @@
             "callId": {
               "type": "string",
               "format": "uuid"
+            },
+            "answeredIds": {
+              "type": "array",
+              "description": "People who joined or refused. Everyone else who was rung missed the call.",
+              "maxItems": 200,
+              "uniqueItems": true,
+              "items": {
+                "type": "string",
+                "format": "uuid"
+              }
             }
           },
           "required": [
