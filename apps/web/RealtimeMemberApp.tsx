@@ -17,6 +17,7 @@ import React, { useContext, useEffect, useMemo, useState } from 'react';
 import { createGuardianApi, ParentLinking } from '../../packages/member-ui/guardians';
 import { circlesChanged } from '../../packages/calls-ui/ringer';
 import { Groups } from '../../packages/groups-ui/Groups';
+import { memberCount as countMembers } from '../../packages/groups-ui/member-count';
 import { Family } from '../../packages/groups-ui/Family';
 import { Classes } from '../../packages/groups-ui/Classes';
 import { TeacherSplit } from '../../packages/expenses-ui/TeacherSplit';
@@ -83,7 +84,7 @@ const GroupCard = ({
 }) => <article className="member-circle-card">
   <h2>{name}</h2>
   <p>
-    {memberCount} members · {status}
+    {countMembers(memberCount)} · {status}
   </p>
   <button disabled={disabled} onClick={open}>
     Open circle
@@ -144,7 +145,7 @@ export function Home() {
     </p> : <div className="circle-cards">
       {groups.map(group => <article key={group.id}>
         <h2>{group.name}</h2>
-        <p>{group.memberCount} members</p>
+        <p>{countMembers(group.memberCount)}</p>
         <p>Open My circles to view members and share your location.</p>
       </article>)}
     </div>}
