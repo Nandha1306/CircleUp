@@ -208,7 +208,7 @@ describe.skipIf(process.env.CALLS_WEB_TEST !== '1')('Calls web screen with real 
     // A one-to-one call rings only the chosen person and stays hidden from the rest of the circle.
     await first.getByLabel('Call one person').selectOption(guest.identity!.userId);
     await first.getByRole('button', { name: 'Audio call', exact: true }).click();
-    await ringingBar.getByText('a member is calling only you (audio)').waitFor();
+    await ringingBar.getByText(/is calling only you \(audio\)/).waitFor();
     expect((await env.api(third, env.callsUrl!, path + '/active')).status).toBe(404);
     expect((await env.api(third, env.callsUrl!, path, 'POST', { mode: 'audio' })).body.code).toBe('CIRCLE_BUSY');
     await ringingBar.getByRole('button', { name: 'Answer' }).click();

@@ -3,6 +3,7 @@ import { AppState, Modal, Pressable, StyleSheet, Text, Vibration, View } from 'r
 import { createCallApi } from '../../../../packages/calls-ui/api';
 import { Ringer, type Circle, type RingingCall } from '../../../../packages/calls-ui/ringer';
 import { isRinging } from '../../../../packages/calls-ui/model';
+import type { NamedMember } from '../../../../packages/member-ui/names';
 import type { MemberSessionAccess } from '../../../../packages/member-ui/session';
 import { createNativeClient } from '../../../../packages/realtime-client/native';
 import type { LoginController } from '../auth/controller';
@@ -78,6 +79,16 @@ export function PhoneRinging({
             if (!response.ok) throw new Error('Circles unavailable');
 
             return ((await response.json()) as { items: Circle[] }).items;
+          },
+          members: async (groupId, signal) => {
+            const response = await fetch(`${origin}/v1/groups/${groupId}/members`, {
+              signal,
+              credentials: 'omit',
+              headers: { Authorization: 'Bearer ' + (await session.access(signal)) },
+            });
+            if (!response.ok) throw new Error('Members unavailable');
+
+            return ((await response.json()) as { items: NamedMember[] }).items;
           },
           feed: ({ changed, denied }) =>
             createNativeClient({
@@ -163,7 +174,9 @@ export function PhoneRinging({
               <View key={item.call.id} style={styles.banner} accessibilityLiveRegion="assertive">
                 <Text style={styles.title}>{item.circle.name}</Text>
                 <Text style={styles.message}>
-                  {(item.call.calleeId ? 'A member is calling only you' : 'Incoming call') +
+                  {(item.call.calleeId
+                    ? `${item.caller ?? 'A member'} is calling only you`
+                    : item.caller ? `${item.caller} is calling` : 'Incoming call') +
                     ` (${item.call.mode})` +
                     (state.inCall ? '. Answering leaves your current call.' : '')}
                 </Text>

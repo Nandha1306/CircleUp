@@ -178,7 +178,12 @@ describe('ringing on the phone', () => {
   it('declines on the server without answering', async () => {
     const view = await mount();
     view.ring([incoming('ben')]);
-    expect(view.text()).toContain('calling only you');
+    expect(view.text()).toContain('A member is calling only you (audio)');
+    view.ring([{ ...incoming('ben'), caller: 'Ana' }]);
+    expect(view.text()).toContain('Ana is calling only you (audio)');
+    view.ring([{ ...incoming(), caller: 'Ana' }]);
+    expect(view.text()).toContain('Ana is calling (audio)');
+    view.ring([incoming('ben')]);
     view.press('Decline');
     expect(decline).toHaveBeenCalledWith('call-1');
     expect(view.answer).not.toHaveBeenCalled();

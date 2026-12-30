@@ -1,3 +1,4 @@
+import { memberName, type NamedMember } from '../member-ui/names';
 import { CallError, isRinging, type Call } from './model';
 
 /** A circle the member belongs to. */
@@ -11,6 +12,8 @@ export interface Circle {
 export interface RingingCall {
   circle: Circle;
   call: Call;
+  /** Missing until the circle's member list has been read. */
+  caller?: string;
 }
 
 /** The live-update connection as the ringer sees it. */
@@ -26,6 +29,7 @@ export interface RingerOptions {
   selfId: string;
   circles(signal: AbortSignal): Promise<Circle[]>;
   active(groupId: string, signal: AbortSignal): Promise<Call | undefined>;
+  members(groupId: string, signal: AbortSignal): Promise<NamedMember[]>;
   /** Open one connection; "changed" asks for a circle's call, "denied" means it was refused. */
   feed(events: { changed(groupId: string, signal: AbortSignal): Promise<void>; denied(): void }): RingFeed;
   /** Receives the calls that should ring now, and whether this person is already in a call. */
@@ -53,6 +57,8 @@ export function refreshRingingCalls(): void {
 export class Ringer {
   private circles = new Map<string, Circle>();
   private readonly calls = new Map<string, Call>();
+  /** The caller's name for each call that rang. */
+  private readonly callers = new Map<string, string>();
   private readonly unread = new Set<string>();
   private readonly handled = new Set<string>();
   private readonly reads = new Map<string, number>();
@@ -173,7 +179,24 @@ export class Ringer {
       this.calls.delete(groupId);
     }
 
+    // Ring first; the name may follow a moment later.
     this.publish();
+    if (call && isRinging(call, this.options.selfId)) void this.nameCaller(groupId, call);
+  }
+
+  /** Look up who is calling. Without a name the call rings all the same. */
+  private async nameCaller(groupId: string, call: Call): Promise<void> {
+    if (this.callers.has(call.id)) return;
+
+    try {
+      const members = await this.options.members(groupId, this.stop.signal);
+
+      if (!members.some(member => member.userId === call.startedBy)) return;
+      this.callers.set(call.id, memberName(members, call.startedBy));
+      this.publish();
+    } catch {
+      // The screen keeps its general text.
+    }
   }
 
   /** Stop ringing for a call that was answered or declined on this screen. */
@@ -189,7 +212,11 @@ export class Ringer {
 
     const ringing = [...this.calls]
       .filter(([, call]) => !this.handled.has(call.id) && isRinging(call, this.options.selfId))
-      .map(([groupId, call]) => ({ circle: this.circles.get(groupId)!, call }));
+      .map(([groupId, call]) => ({
+        circle: this.circles.get(groupId)!,
+        call,
+        caller: this.callers.get(call.id),
+      }));
 
     this.options.update(
       ringing,

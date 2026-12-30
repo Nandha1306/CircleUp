@@ -151,7 +151,7 @@ async function main() {
     assert.equal((await active.json()).id, call.callId);
 
     const ringing = pavi.page.getByRole('region', { name: 'Incoming calls' });
-    await ringing.getByText('CircleUp demo is starting an audio call', { exact: true }).waitFor();
+    await ringing.getByText('CircleUp demo is starting an audio call').waitFor();
     await ringing.getByRole('button', { name: 'Answer', exact: true }).click();
     await nandha.page.getByRole('button', { name: 'Join', exact: true }).click();
 

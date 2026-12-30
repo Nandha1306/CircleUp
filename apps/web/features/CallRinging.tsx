@@ -12,6 +12,7 @@ import { WorkspaceNavigation } from '../../../packages/browser/Workspace';
 import { createCallApi } from '../../../packages/calls-ui/api';
 import { IncomingCalls } from '../../../packages/calls-ui/IncomingCalls';
 import { Ringer, type Circle, type RingingCall } from '../../../packages/calls-ui/ringer';
+import type { NamedMember } from '../../../packages/member-ui/names';
 import type { MemberSessionAccess } from '../../../packages/member-ui/session';
 import { ConditionalSnapshots } from '../../../packages/realtime-client/snapshots';
 import { createWebClient } from '../../../packages/realtime-client/web';
@@ -68,6 +69,17 @@ export function CallRingingProvider({
         (
           await snapshots.json<{ items: Circle[] }>(
             (import.meta.env.VITE_GROUPS_ORIGIN ?? '') + '/v1/groups',
+            {
+              signal,
+              credentials: 'omit',
+              headers: { Authorization: 'Bearer ' + (await session.access(signal)) },
+            },
+          )
+        ).items,
+      members: async (groupId, signal) =>
+        (
+          await snapshots.json<{ items: NamedMember[] }>(
+            `${import.meta.env.VITE_GROUPS_ORIGIN ?? ''}/v1/groups/${groupId}/members`,
             {
               signal,
               credentials: 'omit',

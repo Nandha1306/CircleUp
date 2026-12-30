@@ -27,10 +27,11 @@ export function IncomingCalls({
           <p>
             <strong>{item.circle.name}</strong>
             {item.call.calleeId
-              ? `: a member is calling only you (${item.call.mode})`
+              ? `: ${item.caller ?? 'a member'} is calling only you (${item.call.mode})`
               : item.call.mode === 'video'
                 ? ' is starting a video call'
                 : ' is starting an audio call'}
+            {!item.call.calleeId && item.caller && `. ${item.caller} is calling`}
             {inCall && '. Answering leaves your current call.'}
           </p>
           {item.call.mode === 'video' ? (

@@ -360,6 +360,7 @@ describe('Ringing', () => {
     const feeds: { ids: Set<string>; closed: boolean; events: Parameters<RingerOptions['feed']>[0] }[] = [];
     let circles: Circle[] = names.map(id => ({ id, name: 'Circle ' + id, status: 'active' }));
     const update = vi.fn();
+    const members = vi.fn(async () => [{ userId: 'caller', role: 'member', displayName: 'Ana' }]);
     const watcher = new Ringer({
       selfId: 'me',
       circles: async () => circles,
@@ -368,6 +369,7 @@ describe('Ringing', () => {
         if (call instanceof Error) throw call;
         return call;
       },
+      members,
       feed: events => {
         const feed = { ids: new Set<string>(), closed: false, events };
         feeds.push(feed);
@@ -385,6 +387,7 @@ describe('Ringing', () => {
       watcher,
       calls,
       feeds,
+      members,
       update,
       setCircles: (next: Circle[]) => { circles = next; },
       /** The ids that ring now. */
@@ -432,6 +435,23 @@ describe('Ringing', () => {
     await changed('a');
     await vi.advanceTimersByTimeAsync(60_100);
     expect(ringing()).toEqual([]);
+    watcher.close();
+  });
+
+  it('names the caller after it starts to ring, and rings without a name too', async () => {
+    const { watcher, calls, changed, update, members } = ringer(['a']);
+    await watcher.check();
+    calls.set('a', ring('c1'));
+    await changed('a');
+    await vi.advanceTimersByTimeAsync(0);
+    const shown = update.mock.calls.map(([ringing]) => ringing[0]?.caller);
+    expect(shown.slice(-2)).toEqual([undefined, 'Ana']);
+
+    members.mockRejectedValueOnce(new Error('offline'));
+    calls.set('a', ring('c2'));
+    await changed('a');
+    await vi.advanceTimersByTimeAsync(0);
+    expect(update.mock.lastCall![0]).toMatchObject([{ call: { id: 'c2' }, caller: undefined }]);
     watcher.close();
   });
 
