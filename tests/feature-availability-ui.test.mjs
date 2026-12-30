@@ -244,6 +244,20 @@ describe('web and phone circle feature navigation', () => {
     expect(view.text()).toContain('chat panel retained');
   });
 
+  it('removes phone tabs from the bar when the check answers after the circle opened', async () => {
+    let bar;
+    hooks.contexts.set(PhoneShell, { creating: false, setBar(next) { bar = next; } });
+    const value = parts(undefined);
+    const view = await mount(() => createElement('screen', null, createElement(PhoneCircleLayout, value), bar));
+    const tabs = () => view.all().filter(node => node.type === 'Pressable' && node.props.accessibilityRole === 'tab')
+      .map(node => node.props.children.props.children);
+
+    expect(tabs()).toContain('Chat');
+    value.availability = disabled;
+    view.all();
+    expect(tabs()).toEqual(['Circle']);
+  });
+
   it('keeps an existing web call panel visible after Calls is disabled, then hides it when the call ends', async () => {
     globalThis.document = { getElementById: () => null };
     const value = parts(disabled);

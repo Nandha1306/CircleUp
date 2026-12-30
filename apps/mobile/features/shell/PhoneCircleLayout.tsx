@@ -78,7 +78,7 @@ export function PhoneCircleLayout(parts: CircleParts) {
     </View> : undefined);
 
     return () => setBar(undefined);
-  }, [tab, inCircle, setBar]);
+  }, [tab, inCircle, setBar, availability]);
 
   /** Keep a panel mounted while hidden, so a call or live share survives a change of tab. */
   const panel = (name: Tab, content: ReactNode) => (
