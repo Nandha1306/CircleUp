@@ -14,6 +14,38 @@ the flow and changed-file map.
 
 ## What works
 
+### P3 HTTPS invitation links
+
+Set the public build setting `EXPO_PUBLIC_CIRCLEUP_INVITE_HOST` to the approved
+DNS host only, for example `circleup.example` for an isolated test build. Do not
+include `https://`, a port, path or wildcard. The Android filter requests
+`autoVerify` for exactly `https://HOST/join`; the existing `circleup://join#TOKEN`
+scheme remains supported. The token stays in the fragment and in memory while
+signing in. HTTPS accepts existing 64-character lowercase hexadecimal personal
+tokens and `g_` circle tokens. Other hosts, paths, credentials, queries and ports
+are refused. Keep the invitation web origin aligned with the approved HTTPS host.
+
+Public association is external configuration, not completed by this code. The
+domain owner must serve `https://HOST/.well-known/assetlinks.json` associating
+`com.anonymous.circleup` with the approved Android signing SHA-256 fingerprint.
+Mohan obtains it locally with `keytool -list -v` against the approved signing key;
+do not send passwords/keys through chat. No fingerprint or ownership is invented.
+No association file is deployed before the real host and signing identity exist.
+
+After an authorized build, an approved Android 12+ test device may use the
+official plan's example-host check:
+
+```sh
+adb shell pm set-app-links --package com.anonymous.circleup 2 circleup.example
+adb shell pm get-app-links com.anonymous.circleup
+adb shell am start -a android.intent.action.VIEW -d "https://circleup.example/join#SYNTHETIC_TOKEN"
+```
+
+Use an actual synthetic token for that run. A forced `approved` state is not
+public-domain `verified` evidence. See the [Android verification guide](https://developer.android.com/training/app-links/verify-applinks).
+None of these device commands, an APK build or public-domain verification was
+performed as part of this implementation.
+
 The member flow requests an email OTP, verifies a six-digit code and opens the
 group list. Registration adds display name, birth date, region and explicit
 consent/version. Identity decides age eligibility. The controller supports
