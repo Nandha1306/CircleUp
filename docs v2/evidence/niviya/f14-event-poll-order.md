@@ -12,10 +12,10 @@
 - `services/events/src/repository.test.ts`: 19/19 passed; existing event repository coverage used a disposable PostgreSQL schema.
 - `services/events/src/polls.test.ts`: 13/13 passed after updating its microsecond cursor expectation to newest first.
 - `tests/events-order-db.test.ts`: 2/2 passed against synthetic data in a disposable PostgreSQL schema. Each 31-row fixture shares one fixed base timestamp and includes equal offsets and microsecond-separated values; traversal checks every row once in expected order.
-- Focused API/UI/route suites: 46/46 passed across five files; Polls route suite: 15/15 passed. Total selected run: 8 files, 80 tests passed, none skipped.
+- Focused API/UI/route suites: 46/46 passed across five files, including the Polls route suite (15/15). Total selected run: 8 files, 80 tests passed, none skipped.
 - Focused ESLint and `pnpm contracts` passed; `pnpm typecheck` passed.
 - Parent's actual GroupEvents browser preview passed Upcoming → Past → Upcoming with a synthetic API. The screenshot is a UI fixture, not a live service test.
-- Full `pnpm check`: pending; the Brain owns that run.
+- Final full `pnpm check`: exit 0 with `EVENTS_DB_TEST=1` and the disposable Events URL. Lint, both typechecks, contracts and server/web/admin production builds passed. **150 files passed / 63 skipped; 997 tests passed / 393 skipped**. Skips are not passes; unrelated opt-in database, deployed-browser and provider checks remain unverified locally. Latest release fetched before submission remained `03bbf67`.
 
 ## Screenshot
 
