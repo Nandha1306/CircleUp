@@ -222,6 +222,24 @@ describe.skipIf(!url)('call push delivery on disposable PostgreSQL', () => {
     expect(await sendCallPushes(sent(), f.members)).toBe(0);
   });
 
+  it('erases both parent-lock directions and call receipts while retaining unrelated privacy state', async () => {
+    const f = await fixture();
+    await receiveCallPush(f.e, f.members);
+    await getPool().query(
+      'INSERT INTO notification_parent_locks(child_id,guardian_id) VALUES($1,$2),($3,$1),($3,$4)',
+      [f.users[0], f.users[1], f.users[2], f.users[3]],
+    );
+    await eraseMember(getPool(), f.users[0]);
+    await eraseMember(getPool(), f.users[0]);
+    expect((await getPool().query('SELECT child_id,guardian_id FROM notification_parent_locks')).rows)
+      .toEqual([{ child_id: f.users[2], guardian_id: f.users[3] }]);
+    expect((await getPool().query('SELECT caller_id,ended FROM call_push_events')).rows)
+      .toEqual([{ caller_id: null, ended: true }]);
+    expect((await getPool().query('SELECT 1 FROM notification_devices WHERE user_id=$1', [f.users[0]])).rowCount).toBe(0);
+    expect(await sendCallPushes(sent(), f.members)).toBe(0);
+    expect(await receiveCallPush(f.e, f.members)).toBe(0);
+  });
+
   it('prunes only receipts outside the one-day replay window', async () => {
     const f = await fixture();
     await receiveCallPush(f.e, f.members);

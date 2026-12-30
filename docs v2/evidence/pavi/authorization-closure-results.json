@@ -1,0 +1,64 @@
+{
+  "reviewedCommit": "545b57db33170f5400550c176965b41f9b85d791",
+  "productBaseline": "250b2a19d7ed25c8ecba78f99d29fd8744b7a95d",
+  "scope": "Actual consumer/Fastify route code with mocked stream/database/relationship adapters",
+  "finalDistinctPass": 5,
+  "history": [
+    {
+      "source": "results.json",
+      "total": 5,
+      "passed": 3,
+      "failed": 2,
+      "assertions": [
+        {
+          "scenario": "keeps a partial arrival pending, rechecks live eligibility and acknowledges only after retry persistence",
+          "status": "failed",
+          "failure": "Invalid temporary event fixture: subject differed from alertId; corrected only fixture before retry."
+        },
+        {
+          "scenario": "acknowledges a withdrawn queued arrival without notifying the remaining recipient on retry",
+          "status": "failed",
+          "failure": "Invalid temporary event fixture: subject differed from alertId; corrected only fixture before retry."
+        },
+        {
+          "scenario": "denies unrelated members, teens, stale guardians and admin actors without a live child relationship before any mutation",
+          "status": "passed"
+        },
+        {
+          "scenario": "fails closed on Identity relationship lookup outage for reads and removals",
+          "status": "passed"
+        },
+        {
+          "scenario": "ignores caller-controlled child query parameters and selects only Identity-derived child identifiers",
+          "status": "passed"
+        }
+      ]
+    },
+    {
+      "source": "arrival-retry.json",
+      "total": 2,
+      "passed": 2,
+      "failed": 0,
+      "assertions": [
+        {
+          "scenario": "keeps a partial arrival pending, rechecks live eligibility and acknowledges only after retry persistence",
+          "status": "passed"
+        },
+        {
+          "scenario": "acknowledges a withdrawn queued arrival without notifying the remaining recipient on retry",
+          "status": "passed"
+        }
+      ]
+    }
+  ],
+  "promotedTests": [
+    {
+      "path": "tests/arrival-consumer-authorization.test.mjs",
+      "originalSha256": "02511cc30918f97f221450931cfb6faec1ede2961d1eede654c1f1e10071a107"
+    },
+    {
+      "path": "tests/parent-child-route-authorization.test.mjs",
+      "originalSha256": "2e675a29be9794ca060194a203e2e651199eea4a483e156489b3baa2d3122b48"
+    }
+  ]
+}
