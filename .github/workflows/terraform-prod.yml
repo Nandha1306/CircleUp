@@ -1,0 +1,72 @@
+name: Terraform production
+
+on:
+  workflow_dispatch:
+    inputs:
+      open_port_80:
+        description: Open port 80 (only while issuing the certificate)
+        type: boolean
+        default: false
+
+permissions:
+  contents: read
+  id-token: write
+
+concurrency:
+  group: terraform-prod
+  cancel-in-progress: false
+
+env:
+  TF_IN_AUTOMATION: "true"
+  TF_VAR_alarm_email: ${{ secrets.ALARM_EMAIL }}
+  TF_VAR_open_port_80: ${{ inputs.open_port_80 }}
+  PLAN_S3: s3://circleup-tfstate-601669030513/plans/${{ github.run_id }}.tfplan
+
+jobs:
+  plan:
+    if: github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    environment: production
+    defaults:
+      run:
+        working-directory: infra/prod
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: aws-actions/configure-aws-credentials@v4
+        with:
+          role-to-assume: arn:aws:iam::601669030513:role/circleup-github-terraform
+          aws-region: ap-south-1
+      - uses: hashicorp/setup-terraform@v3
+        with:
+          terraform_version: "~1.10"
+      - name: Check alert email is set
+        run: test -n "$TF_VAR_alarm_email"
+      - run: terraform init -input=false
+      - run: terraform validate
+      - run: terraform plan -input=false -out=tfplan
+      # Kept in the private bucket: the repository is public
+      - run: aws s3 cp tfplan "$PLAN_S3"
+
+  apply:
+    needs: plan
+    runs-on: ubuntu-latest
+    environment: production
+    defaults:
+      run:
+        working-directory: infra/prod
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: aws-actions/configure-aws-credentials@v4
+        with:
+          role-to-assume: arn:aws:iam::601669030513:role/circleup-github-terraform
+          aws-region: ap-south-1
+      - uses: hashicorp/setup-terraform@v3
+        with:
+          terraform_version: "~1.10"
+      - run: terraform init -input=false
+      - run: aws s3 cp "$PLAN_S3" tfplan
+      - run: terraform apply -input=false tfplan
