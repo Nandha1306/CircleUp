@@ -55,7 +55,8 @@ describe.skipIf(!url)('call push delivery on disposable PostgreSQL', () => {
     const isolated = new URL(url!); isolated.searchParams.set('options', '-c search_path=' + schema);
     vi.stubEnv('DATABASE_URL', isolated.href);
     await getPool().query('CREATE SCHEMA ' + schema);
-    for (const file of ['001_notification_foundation.sql', '002_delivery.sql', '008_phone_push.sql', '010_call_push.sql']) {
+    for (const file of ['001_notification_foundation.sql', '002_delivery.sql', '008_phone_push.sql',
+      '009_parent_notification_locks.sql', '010_call_push.sql']) {
       await getPool().query(readFileSync('services/notifications/migrations/' + file, 'utf8'));
     }
   });
