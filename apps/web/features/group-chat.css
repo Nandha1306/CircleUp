@@ -1,10 +1,10 @@
 .member-app .circle-chat {
   margin: 12px 0 28px;
   padding: clamp(16px, 3vw, 30px);
-  background: #fffaf2;
-  border: 1px solid #ded1bf;
+  background: #f2f3f7;
+  border: 1px solid #d9dbe4;
   border-radius: 20px;
-  color: #181818;
+  color: #17192f;
   overflow-wrap: anywhere;
 }
 .circle-chat h2 { margin: 0 0 14px; font-size: clamp(24px, 4vw, 30px); line-height: 1.2; letter-spacing: -.03em; }
@@ -12,12 +12,13 @@
 .circle-chat .cc-thread { display: grid; gap: 10px; max-height: 26rem; overflow-y: auto; padding: 4px; }
 .member-app .circle-chat article {
   justify-self: start; max-width: 85%; margin: 0; padding: 10px 14px;
-  background: #f5efe5; border: 0; border-radius: 14px;
+  background: #fff; border: 0; border-radius: 14px;
 }
-.member-app .circle-chat article.cc-mine { justify-self: end; background: #e1eadf; }
-.circle-chat article header { padding: 0; border: 0; font-size: 13px; color: #62594d; }
-.circle-chat article strong { color: #38533f; font-size: inherit; letter-spacing: 0; }
-.circle-chat article p { margin: 4px 0; color: #181818; white-space: pre-wrap; }
+.member-app .circle-chat article.cc-mine { justify-self: end; background: #ffcc2f; }
+.circle-chat article header { padding: 0; border: 0; font-size: 13px; color: #5a5e72; }
+.circle-chat article.cc-mine header { color: #17192f; }
+.circle-chat article strong { color: #2348d6; font-size: inherit; letter-spacing: 0; }
+.circle-chat article p { margin: 4px 0; color: #17192f; white-space: pre-wrap; }
 .member-app .circle-chat form {
   display: flex; flex-wrap: wrap; gap: 12px; align-items: end;
   max-width: none; margin: 14px 0 0; padding: 0; background: transparent;
@@ -25,7 +26,7 @@
 .member-app .circle-chat form label { flex: 1 1 14rem; margin: 0; font-weight: 600; }
 .circle-chat textarea {
   display: block; box-sizing: border-box; width: 100%; margin-top: 6px; padding: 12px;
-  border: 1px solid #b3a38b; border-radius: 10px; font: inherit; font-weight: 400; resize: vertical;
+  border: 1px solid #8b8fa3; border-radius: 10px; font: inherit; font-weight: 400; resize: vertical;
 }
 .member-app .circle-chat button { min-height: 44px; margin: 0; font-weight: 600; }
-.member-app .circle-chat button.cc-quiet { background: transparent; color: #62594d; padding: 0 8px; font-size: 13px; text-decoration: underline; }
+.member-app .circle-chat button.cc-quiet { background: transparent; color: #5a5e72; padding: 0 8px; font-size: 13px; text-decoration: underline; }
