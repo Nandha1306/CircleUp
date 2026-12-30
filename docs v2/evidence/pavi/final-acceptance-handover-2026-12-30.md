@@ -37,3 +37,36 @@ Prerequisite check this session: ADB enumeration succeeded with0devices; only kn
 ## Stop / resume
 
 All currently executable assigned local verification is complete. PR194 awaits assigned review and latest-head mandatory CI; external owners must supply inputs above. Stop without polling. Resume only the newly enabled physical/provider acceptance or a confirmed review defect. Preserve prior results and failed attempts.
+
+## Latest release delta verification - 30 December 2026
+
+New verified delta head: **62cb668ff88b5c87077c2afcf5c4934745784fa4**, compared with **edbfdd90ee39428ce9ee258ecd22e1f9f1617747**. This extends the baseline evidence only for the affected paths below; it is not fresh full acceptance of every newly merged teammate feature.
+
+Relevant changes: PR202 selects high-accuracy native positions only for consented Arrival sharing; PR199 adjusts the Android call-channel sound declaration; PR197 keeps invite previews beside the initiating control; PR196 adjusts report/delete control styling/accessibility. Nandha N2/Mohan chat photos add Groups018/019 and alter message/export/erasure paths. Phone keyboard/light-mode changes remain physical checks. No Identity,Notifications or Admin migration or private-RPC contract changed in this delta. New Groups migrations use the reserved unique018/019 numbers; message additions are optional fields. No incompatible contract or confirmed integration defect found in the inspected scope.
+
+| New-change regression | Actual result |
+| --- | --- |
+| Invitation preview beside control and stale-link reset | 1PASS |
+| Consented native Arrival high accuracy and background alert-state retention/withdrawal | 2PASS,synthetic SDK |
+| Android call-channel construction | 1PASS,synthetic SDK; actual sound remains physical acceptance |
+| Web/phone report control and retry-key behavior | 2PASS,component/SDK |
+| Current Groups own-data export | 1PASS,actual PostgreSQL |
+| Admin reported-message audit/privacy and idempotent removal | 2PASS,actual PostgreSQL/signed HTTP/mTLS |
+| Chat member/privacy/policy/export/erasure and new read/typing data | 2PASS,actual PostgreSQL |
+| School-owner and ordinary-member erasure on new schema | 2PASS,actual PostgreSQL |
+| Web/phone chat visibility guards | 2PASS,component/SDK |
+| Groups fresh1-19 and upgrade1-17 to18/19,each no-op replay | 2 migration scenarios PASS; unique reservation inventory and schema probes PASS |
+
+**15 distinct targeted tests finalPASS**,plus2 migration scenarios. No unchanged89/11/5/14 baseline suite repeated. First attempt had2 SDK test failures and mobile/Groups collection errors from missing dependency links in the new checkout; reused existing workspace links and retried only failed/uncollected files. Passing invite/export/moderation cases not repeated. Initial migration script was blocked by the configured database-name guard; documented owner-name setting corrected only for the synthetic fixture. These first attempts remain in their logs and are not first-attempt passes. No product patch was made.
+
+Evidence retained at sibling worktree .worktrees/pavi-release-delta-62cb668/.tmp/release-delta/ledger.json; per-run JSONs/ui.log/db.log/groups-retry.log/final.log/migration.log/migration-retry.log preserve results and failed-attempt history. Latest-release worktree has no tracked modifications. Reused dependencies; no runtime/tool download or APK build.
+
+CleanupPASS: only new RAM PostgreSQL circleup-pavi-release-delta-62cb668,id a5eaf88a722c297d84ff4f9ad419c72c1682118f058de40ddd489f9e89e949b5,port51839,was removed after full owner/ID/name/tmpfs checks. All7 previously running containers preserved;0volumeoperations. No existing DB/stream mutations.
+
+### Requirements and PR status reconciliation
+
+Groups/membership and school ownership retain prior evidence,with delta erasure checks above. Organization circles PR148 merge567682e50ec5d6377656dd04c31fd8852f6968c4 is reachable; current delta makes no organization-authorization change. Phone push/invitation PR146 merge78f7f665d4ed83f74d7144651e8d01b54cf8e290 and invitation-email PR147 merge46a6f6c4d316e6b857fb804cf55a73d011d68ffc are reachable. Provider email/push and physical invitation acceptance remain unverified,not missing implementation. Existing Location map/consent/privacy and Arrival evidence remain scoped; high-accuracy SDK regression adds no new tracking or parental location authority. Parent-Teen/N3 evidence remains valid for unchanged Identity and relationship contracts. Incoming-call/report changes passed targeted checks above; P5 event-call actions are unchanged. No newly discovered approved requirement lacks implementation in the inspected delta. Physical/media/performance requirements remain unverified; historical18/20 and upstream503 failures retained.
+
+PR194 status checked once: OPEN,head6fa0a05e12d3dc76d06c341352b59673fece74ad,ALL17CI PASS,no review feedback/comments,no merge. Nandha review was previously requested. This appended evidence is a documentation-only follow-up; its new head needs its own CI before any approved merge. Do not claim prior green covers a later commit.
+
+External readiness checked once: ADB0devices; known APK still27December70095207bytes; no approved integrated APK/source/hash/gateway supplied. Narrow connected-mail handoff search returned0new matches; no new authorized Firebase window,recipient scope,HTTPS host/assetlinks/signing-certificate proof supplied in checked sources. Other channels not claimed checked. No delivery or public association attempted. Remaining exact owner prerequisites above are unchanged. All currently executable assigned delta checks complete; stop pending review/device/provider inputs.
