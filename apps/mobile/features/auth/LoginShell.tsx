@@ -352,6 +352,7 @@ export function LoginShell({
                   baseUrl={config.baseUrl}
                   openInbox={openPhoneInbox}
                   visible={inboxOpen && settingsOpen}
+                  home={!inboxOpen && !communityOpen && !selected}
                 />}
                 {inboxOpen && settingsOpen ? (
                   <MobilePreferences

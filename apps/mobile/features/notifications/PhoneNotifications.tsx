@@ -9,6 +9,8 @@ import { readMemberIdentity } from '../../../../packages/member-ui/session';
 import { colours, Pill } from '../shell/phoneUi';
 
 const deviceKey = (token: string) => 'circleup-phone-notification-device.' + readMemberIdentity(token).userId;
+/** Holds the sign-in that last answered the question, so each sign-in is asked once. */
+const answerKey = 'circleup-phone-notification-answer';
 
 /**
  * Rings and vibrates for 60 seconds, as long as the call itself rings, at the phone's ringtone volume.
@@ -28,15 +30,24 @@ async function createCallChannel() {
   await Notifications.deleteNotificationChannelAsync('circleup-calls');
 }
 
+/** This is an ownership-scoped row identifier, never a credential. Sign-in and token uniqueness protect the row. */
+const newDeviceId = () => 'xxxxxxxx-xxxx-4xxx-yxxx-xxxxxxxxxxxx'.replace(/[xy]/g, character => {
+  const value = Math.floor(Math.random() * 16);
+  return (character === 'x' ? value : (value & 3) | 8).toString(16);
+});
+
 /** Explicit opt-in; registration credentials are removed before session revocation. */
-export function PhoneNotifications({ controller, baseUrl, openInbox, visible = true }: {
+export function PhoneNotifications({ controller, baseUrl, openInbox, visible = true, home = false }: {
   controller: LoginController;
   baseUrl: string;
   openInbox(): void;
   visible?: boolean;
+  /** The list of circles is on screen: the only place where the question may appear. */
+  home?: boolean;
 }) {
   const [message, say] = useState('Turn on phone notifications to hear calls and news when the app is closed.');
   const [busy, setBusy] = useState(false);
+  const [asking, ask] = useState(false);
   const mounted = useRef(true);
   const registered = useRef<string | undefined>(undefined);
   const epoch = controller.sessionEpoch;
@@ -68,11 +79,52 @@ export function PhoneNotifications({ controller, baseUrl, openInbox, visible = t
     if (await SecureStore.getItemAsync(key) === id) await SecureStore.deleteItemAsync(key);
   }
 
+  /** Send this phone's current address for notices. The server gives the phone to the member who sends it last. */
+  async function register(id: string) {
+    const device = await Notifications.getDevicePushTokenAsync();
+    // iOS requires its own APNs provider adapter; never register an APNs
+    // token with the FCM sender as if it were a Firebase registration token.
+    await request('PUT', id, { platform: 'android', token: String(device.data) });
+    registered.current = id;
+  }
+
+  /** Do not ask again until the next sign-in. */
+  async function answered() {
+    ask(false);
+    await SecureStore.setItemAsync(answerKey, readMemberIdentity(await controller.accessToken()).sessionId);
+  }
+
+  /** "Not now" means no notices on this phone, also not those of a member who used it before and never signed out. */
+  async function decline() {
+    await answered();
+    await register(await SecureStore.getItemAsync(deviceKey(await controller.accessToken())) ?? newDeviceId());
+    await unregister();
+  }
+
+  /** Renew a phone where this member turned notices on before, or find out whether to ask. */
+  async function start() {
+    const token = await controller.accessToken();
+    const id = await SecureStore.getItemAsync(deviceKey(token));
+    if (id && (await Notifications.getPermissionsAsync()).granted) {
+      // Another member may have used the phone since then, or Android may have changed its address.
+      await register(id);
+      if (mounted.current) say('Phone notifications are on.');
+      return;
+    }
+    const answer = await SecureStore.getItemAsync(answerKey);
+    if (mounted.current && controller.sessionEpoch === epoch) {
+      ask(answer !== readMemberIdentity(token).sessionId);
+    }
+  }
+
   useEffect(() => {
     mounted.current = true;
     const cleanup = controller.onBeforeLogout(unregister);
     // Channel creation does not ask for permission or register a device.
-    if (Platform.OS === 'android') void createCallChannel().catch(() => {});
+    if (Platform.OS === 'android') {
+      void createCallChannel().catch(() => {});
+      void start().catch(() => {});
+    }
     const responses = Notifications.addNotificationResponseReceivedListener(response => {
       if (controller.sessionEpoch === epoch && isFreshCallNotification(response.notification.request.content.data)) {
         refreshRingingCalls();
@@ -107,35 +159,33 @@ export function PhoneNotifications({ controller, baseUrl, openInbox, visible = t
       await createCallChannel();
       const permission = await Notifications.requestPermissionsAsync();
       if (!permission.granted) { say('Notification permission was denied.'); return; }
-      const device = await Notifications.getDevicePushTokenAsync();
-      // iOS requires its own APNs provider adapter; never register an APNs
-      // token with the FCM sender as if it were a Firebase registration token.
       const key = deviceKey(await controller.accessToken());
-      let id = await SecureStore.getItemAsync(key);
-      if (!id) {
-        // This is an ownership-scoped row identifier, never a credential.
-        // API authentication and token uniqueness supply the security boundary.
-        id = 'xxxxxxxx-xxxx-4xxx-yxxx-xxxxxxxxxxxx'.replace(/[xy]/g, character => {
-          const value = Math.floor(Math.random() * 16);
-          return (character === 'x' ? value : (value & 3) | 8).toString(16);
-        });
-      }
-      await request('PUT', id, { platform: 'android', token: String(device.data) });
-      registered.current = id;
+      const id = await SecureStore.getItemAsync(key) ?? newDeviceId();
+      await register(id);
       await SecureStore.setItemAsync(key, id);
-      if (mounted.current) say('Phone notifications are on.');
+      if (mounted.current) { ask(false); say('Phone notifications are on.'); }
     } catch { if (mounted.current) say('Phone notifications could not be turned on. Check your connection and try again.'); }
     finally { if (mounted.current) setBusy(false); }
   }
 
-  if (!visible) return null;
+  if (!visible) {
+    if (!home || !asking) return null;
+    return <View style={{ gap: 12, padding: 20, borderRadius: 24, borderWidth: 1, borderColor: colours.border }}>
+      <Text accessibilityRole="header" style={{ color: colours.navy, fontSize: 20, fontWeight: '700' }}>
+        Get calls and notices on this phone?
+      </Text>
+      <Text accessibilityLiveRegion="polite" style={{ color: colours.muted }}>{message}</Text>
+      <Pill label="Turn on" disabled={busy} press={() => void enable()} />
+      <Pill tone="grey" label="Not now" disabled={busy} press={() => void decline().catch(() => {})} />
+    </View>;
+  }
 
   return <View style={{ gap: 12 }}>
     <Text accessibilityLiveRegion="polite" style={{ color: colours.muted }}>{message}</Text>
     <Pill label="Turn on phone notifications" disabled={busy} press={() => void enable()} />
     <Pill tone="grey" label="Turn off phone notifications" disabled={busy} press={() => {
       setBusy(true);
-      void unregister().then(() => say('Phone notifications are off.'))
+      void unregister().then(answered).then(() => say('Phone notifications are off.'))
         .catch(() => say('Could not confirm removal. Retry before signing out.'))
         .finally(() => setBusy(false));
     }} />
