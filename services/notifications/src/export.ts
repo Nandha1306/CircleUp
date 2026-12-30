@@ -22,11 +22,18 @@ export interface ExportedDevice {
   updatedAt: string;
 }
 
+/** Stored locks involving this member; another guardian's identity is never included. */
+export interface ExportedParentNotificationLock {
+  childId: string;
+  createdAt: string;
+}
+
 /** Everything Notifications stores about one signed-in member for download. */
 export interface NotificationsExport {
   notifications: ExportedNotification[];
   preferences: ExportedPreferences | null;
   devices: ExportedDevice[];
+  parentNotificationLocks: ExportedParentNotificationLock[];
 }
 
 /** Read one member's notifications, preferences and device platforms without push credentials. */
@@ -72,6 +79,12 @@ export async function memberExport(db: Pool, userId: string): Promise<Notificati
     ORDER BY updated_at DESC, device_id DESC`,
     [userId],
   );
+  const locksResult = await db.query<{ childId: string; createdAt: Date }>(
+    `SELECT child_id AS "childId",created_at AS "createdAt"
+     FROM notification_parent_locks WHERE child_id=$1 OR guardian_id=$1
+     ORDER BY created_at,child_id`,
+    [userId],
+  );
 
   return {
     notifications: notificationsResult.rows.map(row => ({
@@ -85,6 +98,10 @@ export async function memberExport(db: Pool, userId: string): Promise<Notificati
     devices: devicesResult.rows.map(row => ({
       platform: row.platform,
       updatedAt: row.updatedAt.toISOString(),
+    })),
+    parentNotificationLocks: locksResult.rows.map(row => ({
+      childId: row.childId,
+      createdAt: row.createdAt.toISOString(),
     })),
   };
 }

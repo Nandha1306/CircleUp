@@ -60,6 +60,22 @@ service LocationArrivalService {
   rpc CheckArrivalEventCurrent(CheckArrivalEventCurrentRequest) returns (ArrivalEventCurrent);
 }
 
+// Groups asks Admin before releasing/removing reported message content.
+service MessageReportService {
+  rpc RecordMessageAccess(RecordMessageAccessRequest) returns (MessageReportAccess);
+}
+
+message MessageReportAccess {
+  bool allowed = 1;
+}
+
+message RecordMessageAccessRequest {
+  string message_id = 1;
+  string admin_id = 2;
+  string action = 3;
+  string reason = 4;
+}
+
 // Media asks this before it shows a reported photo to an admin whose session it has verified.
 service PhotoReportService {
   rpc RecordPhotoPreview(RecordPhotoPreviewRequest) returns (PhotoPreview);

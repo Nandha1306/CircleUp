@@ -7,7 +7,7 @@ const shown = vi.hoisted(() => ({ detail: undefined as unknown, items: [] as unk
 
 // Server rendering runs no effects, so supply the loaded data directly.
 vi.mock('../packages/events-ui/useEvents', () => ({
-  useEvents: () => ({ ...shown, rsvps: [{ userId: 'u1', choice: 'yes' }], busy: false, error: '', denied: false, notice: '' }),
+  useEvents: () => ({ ...shown, period: 'upcoming', changePeriod: () => {}, rsvps: [{ userId: 'u1', choice: 'yes' }], busy: false, error: '', denied: false, notice: '' }),
 }));
 vi.mock('../apps/web/features/CallRinging', () => ({ useCallRinging: () => ({ inCall: false }) }));
 
@@ -54,4 +54,12 @@ it('labels a cancelled event and removes every action on it', () => {
   }
   expect(html(cancelled, false)).toContain('Cancelled');
   expect(html(event, false)).not.toContain('Cancelled');
+});
+
+it('offers Upcoming and Past views only while the event list is open', () => {
+  const list = html(event, false);
+  expect(list).toContain('aria-label="Event period"');
+  expect(list).toContain('aria-pressed="true">Upcoming</button>');
+  expect(list).toContain('aria-pressed="false">Past</button>');
+  expect(html(event, true)).not.toContain('Event period');
 });

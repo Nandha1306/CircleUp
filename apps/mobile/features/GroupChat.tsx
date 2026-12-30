@@ -4,6 +4,7 @@ import { maxMessageLength, useChat, type ChatProps } from '../../../packages/cha
 import { ChatPhoto, PhotoDraft } from './ChatPhoto';
 import { memberControls } from '../MemberControls';
 import { Sheet, StateView } from './shell/phoneUi';
+import { useMessageReport } from '../../../packages/chat-ui/useMessageReport';
 
 const { Button, Line } = memberControls;
 // This is a request identifier, scoped to the signed-in sender by Groups.
@@ -12,6 +13,7 @@ const makeKey = () => 'chat-' + Date.now() + '-' + Math.random().toString(36).sl
 /** Phone chat of one circle. */
 export function GroupChat(props: ChatProps) {
   const chat = useChat(props, makeKey);
+  const report = useMessageReport(props, makeKey);
   const thread = useRef<ComponentRef<typeof ScrollView>>(null);
   const followed = useRef<string | undefined>(undefined);
   const input = useRef<ComponentRef<typeof TextInput>>(null);
@@ -20,11 +22,17 @@ export function GroupChat(props: ChatProps) {
 
   return <View style={styles.panel}>
     <Text accessibilityRole="header" style={styles.heading}>Chat</Text>
-    {chat.removed ? <StateView state="removed" text={`You left ${props.groupName} or the owner removed you.`} />
+    {chat.chatDisabled ? <StateView
+      state="error"
+      title="Chat is turned off"
+      text={chat.error}
+      action="Try again"
+      onAction={chat.retry}
+    /> : chat.removed ? <StateView state="removed" text={`You left ${props.groupName} or the owner removed you.`} />
       : chat.error && !chat.denied && !chat.messages
         ? <StateView state="error" title="We couldn’t load the chat" onAction={chat.retry} />
         : chat.error ? <Text accessibilityRole="alert" style={styles.error}>{chat.error}</Text> : null}
-    {!chat.denied && <>
+    {!chat.denied && !chat.chatDisabled && <>
       {!chat.messages && !chat.error && <StateView state="loading" title="Loading messages" />}
       {chat.messages?.length === 0 && <StateView
         state="empty"
@@ -56,6 +64,15 @@ export function GroupChat(props: ChatProps) {
             author={message.author}
           /> : null}
           {message.body ? <Text style={styles.body}>{message.body}</Text> : null}
+          {!message.mine && <Button label={`Report message from ${message.author}`} disabled={report.busy}
+            press={() => report.choose(message.id)} />}
+          {report.target === message.id && <View>
+            <Text>Reason for reporting</Text>
+            <TextInput accessibilityLabel="Reason for reporting" maxLength={1000} value={report.reason}
+              editable={!report.busy} onChangeText={report.edit} style={styles.body} />
+            <Button label="Send report" disabled={report.busy || !report.reason.trim()} press={() => void report.send()} />
+            <Button label="Cancel report" disabled={report.busy} press={() => report.choose()} />
+          </View>}
           {message.canDelete && <Text
             accessibilityRole="button"
             accessibilityLabel={message.body
@@ -68,6 +85,7 @@ export function GroupChat(props: ChatProps) {
           </Text>}
         </View>)}
       </ScrollView>
+      {report.message ? <Line text={report.message} /> : null}
       <TextInput
         ref={input}
         accessibilityLabel="Message"

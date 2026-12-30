@@ -3,6 +3,7 @@ import { Dialog, StateView } from '../../../packages/browser/ui';
 import { maxMessageLength, useChat, type ChatProps } from '../../../packages/chat-ui/useChat';
 import { ChatPhoto, PhotoDraft } from './ChatPhoto';
 import './group-chat.css';
+import { useMessageReport } from '../../../packages/chat-ui/useMessageReport';
 
 /** A new random key per message, so a retried send is not posted twice. */
 const makeKey = () => crypto.randomUUID();
@@ -10,6 +11,7 @@ const makeKey = () => crypto.randomUUID();
 /** Web chat of one circle. */
 export function GroupChat(props: ChatProps) {
   const chat = useChat(props, makeKey);
+  const report = useMessageReport(props, makeKey);
   const thread = useRef<HTMLDivElement>(null);
   const input = useRef<HTMLTextAreaElement>(null);
   const newest = chat.messages?.at(-1)?.id;
@@ -22,11 +24,17 @@ export function GroupChat(props: ChatProps) {
 
   return <section className="circle-chat" aria-label={props.groupName + ' chat'}>
     <h2>Chat</h2>
-    {chat.removed ? <StateView state="removed" text={`You left ${props.groupName} or the owner removed you.`} />
+    {chat.chatDisabled ? <StateView
+      state="error"
+      title="Chat is turned off"
+      text={chat.error}
+      action="Try again"
+      onAction={chat.retry}
+    /> : chat.removed ? <StateView state="removed" text={`You left ${props.groupName} or the owner removed you.`} />
       : chat.error && !chat.denied && !chat.messages
         ? <StateView state="error" title="We couldn’t load the chat" onAction={chat.retry} />
         : chat.error && <p role="alert">{chat.error}</p>}
-    {!chat.denied && <>
+    {!chat.denied && !chat.chatDisabled && <>
       {/* Focusable, so a keyboard can scroll it. */}
       <div ref={thread} className="cc-thread" role="log" aria-label="Messages" tabIndex={0}>
         {chat.hasOlder && <button type="button" className="cc-quiet" disabled={chat.busy} onClick={() => void chat.older()}>
@@ -51,6 +59,14 @@ export function GroupChat(props: ChatProps) {
             author={message.author}
           />}
           {message.body && <p>{message.body}</p>}
+          {!message.mine && <button type="button" className="cc-quiet" disabled={report.busy}
+            aria-label={`Report message from ${message.author}`} onClick={() => report.choose(message.id)}>Report</button>}
+          {report.target === message.id && <div role="group" aria-label="Report message">
+            <label>Reason for reporting<textarea maxLength={1000} value={report.reason}
+              disabled={report.busy} onChange={event => report.edit(event.target.value)} /></label>
+            <button type="button" disabled={report.busy || !report.reason.trim()} onClick={() => void report.send()}>Send report</button>
+            <button type="button" disabled={report.busy} onClick={() => report.choose()}>Cancel</button>
+          </div>}
           {message.canDelete && <button
             type="button"
             className="cc-quiet"
@@ -64,6 +80,7 @@ export function GroupChat(props: ChatProps) {
           </button>}
         </article>)}
       </div>
+      {report.message && <p role="status">{report.message}</p>}
       <form
         onSubmit={event => {
           event.preventDefault();

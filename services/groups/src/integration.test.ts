@@ -70,6 +70,7 @@ it.skipIf(!process.env.GROUPS_TEST_URL)(
         // 014 is left out: it moves the policy version this test starts from.
         '015_closed_groups',
         '016_chat',
+        '017_chat_policy',
         '018_chat_photos',
       ])
         await db.query(
@@ -87,6 +88,7 @@ it.skipIf(!process.env.GROUPS_TEST_URL)(
             groupMax: max_size,
             joinAgeMin: 18,
             joinAgeMax: 90,
+            chatEnabled: true,
           },
         });
       expect((await update(1)).statusCode).toBe(400);

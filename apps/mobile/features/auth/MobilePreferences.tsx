@@ -58,13 +58,13 @@ export function MobilePreferences({
   }, [form.saving, saving]);
 
   /** One labelled on/off row. */
-  function choice(label: string, value: boolean, change: (on: boolean) => void) {
+  function choice(label: string, value: boolean, change: (on: boolean) => void, locked = false) {
     return <View style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: 12 }}>
       <Text style={{ flex: 1, fontSize: 16 }}>{label}</Text>
       <Switch
         accessibilityLabel={label}
         value={value}
-        disabled={form.busy}
+        disabled={form.busy || locked}
         onValueChange={change}
       />
     </View>;
@@ -76,9 +76,12 @@ export function MobilePreferences({
     </Text>
     <Button label="Back to notifications" press={close} disabled={form.saving} />
     {form.settings && <>
-      {choice('Email', form.settings.preferences.email, on => form.setChannel('email', on))}
+      {form.settings.lockedByParent && <Text accessibilityLiveRegion="polite">
+        Locked by your parent. Email and push preferences stay on; device permission and delivery still depend on each service.
+      </Text>}
+      {choice('Email', form.settings.preferences.email, on => form.setChannel('email', on), form.settings.lockedByParent)}
       <Text>{settingsText.email}</Text>
-      {choice('Browser and phone notices', form.settings.preferences.push, on => form.setChannel('push', on))}
+      {choice('Browser and phone notices', form.settings.preferences.push, on => form.setChannel('push', on), form.settings.lockedByParent)}
       <Text>{settingsText.push}</Text>
       <Text accessibilityRole="header" style={{ fontSize: 18, fontWeight: '600' }}>
         Mute circles

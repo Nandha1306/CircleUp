@@ -28,8 +28,9 @@ async function login() {
   await button('Notifications').waitFor();
 }
 async function inbox() {
+  const loading = page.waitForResponse(r=>r.url().endsWith('/v1/notifications'));
   await click('Notifications');
-  const [response] = await Promise.all([page.waitForResponse(r=>r.url().endsWith('/v1/notifications')),click('Load inbox')]);
+  const response = await loading;
   assert.equal(response.status(),200);
   return (await response.json()).items.find(item=>item.kind==='local.demo');
 }

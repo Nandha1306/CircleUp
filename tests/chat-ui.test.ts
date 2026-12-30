@@ -8,6 +8,10 @@ const page = (ids: string, nextCursor?: string) => ({ items: [...ids].map(messag
 const ids = (loaded: { items: ChatMessage[] }) => loaded.items.map(item => item.id).join('');
 
 describe('chat pages', () => {
+  it('invalidates older cached messages after a moderation refresh', () => {
+    const loaded = { items: [...'abcd'].map(message), cursor: '2' };
+    expect(mergeNewest(loaded, page('ed', '9'), true)).toEqual({ items: [...'de'].map(message), cursor: '9' });
+  });
   it('shows the newest page oldest first and keeps the older pages it still touches', () => {
     const first = mergeNewest({ items: [] }, page('dcb', '9'));
     expect(ids(first)).toBe('bcd');
@@ -45,6 +49,11 @@ it('sends the member token and one key per message, and keeps the refusal status
   send.mockResolvedValueOnce(new Response('{}', { status: 429 }));
   await expect(api.send('Hi', 'key-2', signal)).rejects.toMatchObject({ status: 429 });
   expect(chatProblem(429)).toContain('too quickly');
+
+  send.mockResolvedValueOnce(new Response(JSON.stringify({ code: 'CHAT_DISABLED' }), { status: 403 }));
+  await expect(api.send('Hi', 'key-3', signal)).rejects.toMatchObject({ status: 403, code: 'CHAT_DISABLED' });
+  expect(chatProblem(403, 'CHAT_DISABLED')).toContain('group policy');
+  expect(chatProblem(403)).toContain('delete this message');
 
   send.mockResolvedValueOnce(new Response(null, { status: 204 }));
   await expect(api.remove('m', signal)).resolves.toBeUndefined();

@@ -64,9 +64,10 @@ export async function verifyPollInbox(p: Providers, edge: string) {
     await page.getByText('Code requested.', { exact: false }).waitFor();
     await page.getByLabel('Verification code').fill(p.mailbox.read(email).at(-1)!.code);
     await page.getByRole('button', { name: 'Verify and sign in', exact: true }).click();
+    const inboxLoad = page.waitForResponse(response => response.url().endsWith('/v1/notifications'));
     await page.getByRole('button', { name: 'Notifications', exact: true }).click();
+    assert.equal((await inboxLoad).status(), 200);
     const target = (await entries(member, manual))[0];
-    await page.getByRole('button', { name: 'Load inbox', exact: true }).click();
     await page.getByRole('article', { name: target.title, exact: true }).first()
       .getByRole('button', { name: 'Open poll', exact: true }).click();
     const panel = page.getByRole('region', { name: 'Circle polls' });
@@ -101,9 +102,10 @@ export async function verifyPollInbox(p: Providers, edge: string) {
     await page.getByText('Code requested.', { exact: false }).waitFor();
     await page.getByLabel('Verification code').fill(p.mailbox.read(email).at(-1)!.code);
     await page.getByRole('button', { name: 'Verify and sign in', exact: true }).click();
+    const inboxLoad = page.waitForResponse(response => response.url().endsWith('/v1/notifications'));
     await page.getByRole('button', { name: 'Notifications', exact: true }).click();
+    assert.equal((await inboxLoad).status(), 200);
     const target = (await entries(member, forming))[0];
-    await page.getByRole('button', { name: 'Load inbox', exact: true }).click();
     await page.getByRole('article', { name: target.title, exact: true }).first()
       .getByRole('button', { name: 'Open poll', exact: true }).click();
     const panel = page.getByRole('region', { name: 'Circle polls' });

@@ -4,6 +4,7 @@ import {
   type Choice,
   type EventInput,
   type EventItem,
+  type EventPeriod,
   type EventUpdate,
   type Rsvp,
 } from './api';
@@ -30,13 +31,14 @@ export async function refreshPages(
   list: ReturnType<typeof createEventApi>['list'],
   size: number,
   signal: AbortSignal,
+  period: EventPeriod = 'upcoming',
 ) {
   let items: EventItem[] = [];
   let nextCursor: string | undefined;
 
   for (let remaining = size; remaining > 0; remaining -= 100) {
     if (signal.aborted) break;
-    const page = await list(nextCursor, signal, Math.min(remaining, 100));
+    const page = await list(nextCursor, signal, Math.min(remaining, 100), period);
     items = combinePages(items, page.items);
     nextCursor = page.nextCursor;
     if (!nextCursor) break;
@@ -67,6 +69,7 @@ export function useEvents({ groupId, session, origin, version, makeKey }: Option
   const [detail, setDetail] = useState<EventItem>();
   const [rsvps, setRsvps] = useState<Rsvp[]>([]);
   const [cursor, setCursor] = useState<string>();
+  const [period, setPeriod] = useState<EventPeriod>('upcoming');
   const [busy, setBusy] = useState(true);
   const [error, setError] = useState('');
   const [notice, setNotice] = useState('');
@@ -101,6 +104,23 @@ export function useEvents({ groupId, session, origin, version, makeKey }: Option
         ? 'Your session has expired. Sign in again.'
         : 'You no longer have access to events in this circle.',
     );
+  }
+
+  /** Cancel in-flight pages and drop the old period before requesting the new list. */
+  function changePeriod(next: EventPeriod) {
+    if (next === period) return;
+    current.current?.abort();
+    current.current = undefined;
+    background.current?.abort();
+    background.current = undefined;
+    retry.current = undefined;
+    setItems([]);
+    setDetail(undefined);
+    setRsvps([]);
+    setCursor(undefined);
+    setError('');
+    setNotice('');
+    setPeriod(next);
   }
 
   // A synchronous lock covers two taps before React renders the disabled controls.
@@ -148,7 +168,9 @@ export function useEvents({ groupId, session, origin, version, makeKey }: Option
         setError(refusal);
       } else if (code === 'FEATURE_DISABLED') {
         // Turned off by an admin: the member still belongs here and may read existing events.
-        setError('New events, edits and announcements are turned off right now.');
+        setError(attempt?.kind === 'call'
+          ? 'Calls are turned off right now.'
+          : 'New events, edits and announcements are turned off right now.');
       } else if (status === 401 || status === 403 || code === 'GROUP_NOT_FOUND') revoke(status ?? 403);
       else if (attempt?.kind === 'notify' && status === 429) {
         setError('Please wait before notifying this circle again.');
@@ -190,7 +212,7 @@ export function useEvents({ groupId, session, origin, version, makeKey }: Option
   /** Load the first page, or the next page when a cursor is given. */
   function load(next?: string) {
     return run(
-      signal => api.list(next, signal),
+      signal => api.list(next, signal, 5, period),
       page => {
         setItems(old => combinePages(next ? old : [], page.items));
         setCursor(page.nextCursor);
@@ -208,7 +230,7 @@ export function useEvents({ groupId, session, origin, version, makeKey }: Option
       current.current?.abort();
       current.current = undefined;
     };
-  }, [api]);
+  }, [api, period]);
 
   // Group updates are hints. Event writes have no dedicated live feed, so also
   // re-read the visible data periodically. User actions always take priority.
@@ -233,7 +255,7 @@ export function useEvents({ groupId, session, origin, version, makeKey }: Option
           setDetail(selected => selected?.id === event.id ? event : selected);
           setItems(old => old.map(row => row.id === event.id ? event : row));
         } else {
-          const page = await refreshPages(api.list, pageSize, check.signal);
+          const page = await refreshPages(api.list, pageSize, check.signal, period);
           if (check.signal.aborted) return;
           setItems(page.items);
           setCursor(page.nextCursor);
@@ -269,7 +291,7 @@ export function useEvents({ groupId, session, origin, version, makeKey }: Option
       background.current?.abort();
       background.current = undefined;
     };
-  }, [api, version, denied, busy, detail?.id, items.length]);
+  }, [api, version, denied, busy, detail?.id, items.length, period]);
 
   const answered = detail && JSON.stringify([detail.id, detail.rsvpCounts]);
 
@@ -448,6 +470,8 @@ export function useEvents({ groupId, session, origin, version, makeKey }: Option
 
   return {
     items,
+    period,
+    changePeriod,
     detail,
     rsvps,
     busy,

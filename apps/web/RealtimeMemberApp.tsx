@@ -186,6 +186,14 @@ function MemberGroups({ session, token }: { session: MemberSession; token: strin
     circlesChanged={circlesChanged}
     reportOrigin=""
     origin={import.meta.env.VITE_GROUPS_ORIGIN ?? ''}
+    availabilityOrigins={{
+      calls: import.meta.env.VITE_CALLS_ORIGIN ?? '',
+      chat: import.meta.env.VITE_GROUPS_ORIGIN ?? '',
+      events: '',
+      expenses: import.meta.env.VITE_EXPENSES_ORIGIN ?? '',
+      location: import.meta.env.VITE_LOCATION_ORIGIN ?? '',
+      media: import.meta.env.VITE_MEDIA_ORIGIN ?? '',
+    }}
     webOrigin={location.origin}
     locationOrigin={import.meta.env.VITE_LOCATION_ORIGIN ?? ''}
     feed={liveFeed()}
@@ -246,6 +254,9 @@ function MemberWorkspace({ session, token }: { session: MemberSession; token: st
               Line={controls.Line}
               session={session}
               origin={import.meta.env.VITE_GROUPS_ORIGIN ?? ''}
+              notificationsOrigin={
+                import.meta.env.VITE_NOTIFICATIONS_ORIGIN ?? import.meta.env.VITE_GROUPS_ORIGIN ?? ''
+              }
               expensesOrigin={import.meta.env.VITE_EXPENSES_ORIGIN ?? ''}
             />
           </>,
@@ -269,7 +280,12 @@ function MemberWorkspace({ session, token }: { session: MemberSession; token: st
             />
           </>,
           Albums: <MemberAlbums />,
-          Inbox: <Inbox changed={refresh} />,
+          Inbox: <Inbox
+            changed={refresh}
+            sessionKey={session.identity
+              ? session.identity.userId + '/' + session.identity.sessionId
+              : ''}
+          />,
           Profile: <MemberProfile session={session} />,
         }}
       />

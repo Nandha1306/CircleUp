@@ -105,7 +105,15 @@ async function queueEvent(
     occurredAt: new Date().toISOString(),
     subject: call.id,
     requestId,
-    data: { groupId: call.group_id, callId: call.id },
+    data: {
+      groupId: call.group_id,
+      callId: call.id,
+      ...(type === 'call.ringing' ? {
+        callerId: call.started_by,
+        ...(call.callee_id ? { calleeId: call.callee_id } : {}),
+        ringsUntil: new Date(Math.min(call.created_at.getTime() + RING_SECONDS * 1000, call.expires_at.getTime())).toISOString(),
+      } : {}),
+    },
   };
 
   groupInvalidation(event);

@@ -44,6 +44,11 @@ export function circlesChanged(): void {
   for (const ringer of running) void ringer.check();
 }
 
+/** A push tap may arrive after a missed live update; reread authenticated call state. */
+export function refreshRingingCalls(): void {
+  for (const ringer of running) void ringer.refresh();
+}
+
 /** Watch every circle of one member and report the calls that should ring. */
 export class Ringer {
   private circles = new Map<string, Circle>();
@@ -69,6 +74,12 @@ export class Ringer {
     this.recheck = setInterval(() => {
       void this.check();
     }, RECHECK_MS);
+  }
+
+  /** Mark known calls unread before checking membership and authenticated call state again. */
+  async refresh(): Promise<void> {
+    for (const id of this.circles.keys()) this.unread.add(id);
+    await this.check();
   }
 
   /** Compare the circle list with what we watch, and repeat reads that failed. */

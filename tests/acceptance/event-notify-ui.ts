@@ -38,9 +38,8 @@ async function main() {
     const recipient = await login(browser, 'pavi');
     const senderInbox = sender.getByRole('article', { name: 'Group event announcement' });
     const readSenderCount = async () => {
-      await sender.getByRole('button', { name: 'Notifications', exact: true }).click();
       const loaded = sender.waitForResponse(r => r.url().includes('/v1/notifications') && r.request().method() === 'GET');
-      await sender.getByRole('button', { name: /^(Load|Refresh) inbox$/ }).click();
+      await sender.getByRole('button', { name: 'Notifications', exact: true }).click();
       const response = await loaded;
       assert.equal(response.status(), 200);
       const result = await response.json() as { items: { kind: string }[] };
@@ -49,9 +48,10 @@ async function main() {
       return senderInbox.count();
     };
     const senderBefore = await readSenderCount();
+    const recipientLoad = recipient.waitForResponse(r => r.url().includes('/v1/notifications') && r.request().method() === 'GET');
     await recipient.getByRole('button', { name: 'Notifications', exact: true }).click();
+    assert.equal((await recipientLoad).status(), 200);
     const inbox = recipient.getByRole('article', { name: 'Group event announcement' });
-    await recipient.getByRole('button', { name: 'Load inbox' }).click();
     const refresh = recipient.getByRole('button', { name: 'Refresh inbox' });
     await refresh.waitFor();
     const before = await inbox.count();

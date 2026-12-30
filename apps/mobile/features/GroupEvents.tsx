@@ -1,4 +1,4 @@
-import React from 'react';
+import React, { useContext } from 'react';
 import * as Location from 'expo-location';
 import { StyleSheet, Text, TextInput, View } from 'react-native';
 import {
@@ -12,6 +12,7 @@ import {
 } from '../../../packages/events-ui/screen';
 import { placeLabel, placeText, usePlaces } from '../../../packages/events-ui/usePlaces';
 import { memberControls } from '../MemberControls';
+import { AnsweringCall } from './calls/answering';
 
 const { Button, Line } = memberControls;
 // This is a request identifier, scoped to the signed-in organizer by Events.
@@ -48,6 +49,7 @@ function PlacePicker({ session, origin, disabled, choose }: Pick<EventProps, 'se
 /** Mobile events screen of one circle: list, detail with RSVP, and the form for new and edited events. */
 export function GroupEvents(props: EventProps) {
   const ui = useEventScreen(props, makeKey);
+  const calls = useContext(AnsweringCall);
   const { busy, detail, denied, editing } = ui;
 
   return <View style={styles.panel}>
@@ -62,6 +64,8 @@ export function GroupEvents(props: EventProps) {
       <Button label="Try again" disabled={busy} press={ui.retry} />}
     {ui.starting === 'notify'
       ? <Line text="Sending notification…" />
+      : ui.starting === 'audio' || ui.starting === 'video'
+        ? <Line text={'Starting ' + ui.starting + ' call…'} />
       : busy
         ? <Line text="Updating events…" />
         : !denied && !editing && ui.notice ? <Line text={ui.notice} /> : null}
@@ -121,6 +125,14 @@ export function GroupEvents(props: EventProps) {
           disabled={busy}
           press={() => ui.answer(choice)}
         />)}
+        {calls.joinStarted && !detail.cancelledAt && <View>
+          <Text style={styles.label}>Start call</Text>
+          {(['audio', 'video'] as const).map(mode => <Button key={mode}
+            label={'Start ' + mode + ' call'}
+            disabled={busy || Boolean(calls.inCall) || Boolean(calls.call)}
+            press={() => ui.startCall(mode, id => calls.joinStarted!(props.groupId, id))} />)}
+          <Text>{calls.inCall ? 'Use the Call tab to manage your call.' : 'Rings the members of this circle.'}</Text>
+        </View>}
         {detail.cancelledAt ? null : !ui.confirmingNotify
           ? <Button label="Notify everyone" disabled={busy} press={ui.requestNotify} />
           : <View
@@ -150,6 +162,11 @@ export function GroupEvents(props: EventProps) {
           </View>)}
         <Button label="Back to events" disabled={busy} press={ui.back} />
       </> : <>
+        <View style={styles.formRow} accessibilityRole="group" accessibilityLabel="Event period">
+          <Button label="Upcoming" disabled={busy} press={() => ui.changePeriod('upcoming')} />
+          <Button label="Past" disabled={busy} press={() => ui.changePeriod('past')} />
+        </View>
+        <Line text={`Showing ${ui.period} events.`} />
         <Button label="New event" disabled={busy} press={() => ui.edit(true)} />
         <Button label="Refresh events" disabled={busy} press={ui.refresh} />
         {!busy && !ui.error && !ui.items.length && <Line text="No events yet" />}

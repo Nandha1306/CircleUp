@@ -188,6 +188,12 @@ jobs:
         run: pnpm exec vitest run tests/realtime-replay.test.ts tests/realtime-client.test.ts tests/realtime-replay-integration.test.ts --maxWorkers=2
       - name: Install disposable browser runtime
         run: pnpm exec playwright-core install --with-deps chromium
+      - name: School ownership privacy regressions
+        env:
+          SCHOOL_OWNER_TEST_URL: postgres://event_test:local-events-only@127.0.0.1:5432/pavi_school_owner_test_ci
+        run: |
+          node -e "const {Pool}=require('pg');const p=new Pool({connectionString:process.env.IDENTITY_DATABASE_URL});p.query('CREATE DATABASE pavi_school_owner_test_ci').finally(()=>p.end())"
+          pnpm exec vitest run tests/school-owner-db.test.ts --maxWorkers=1
       - name: Groups screen in a browser
         env:
           GROUPS_WEB_TEST: '1'
@@ -230,6 +236,13 @@ jobs:
         env:
           CU059_TEST_URL: postgres://event_test:local-events-only@127.0.0.1:5432/circleup_inbox
         run: pnpm exec vitest run tests/notification-preferences-db.test.ts --maxWorkers=1
+      - name: Phone and call push batches with fake Firebase
+        env:
+          PHONE_PUSH_TEST_URL: postgres://event_test:local-events-only@127.0.0.1:5432/pavi_phone_push_test_ci
+          CALL_PUSH_TEST_VALKEY_URL: redis://127.0.0.1:6379/15
+        run: |
+          node -e "const {Pool}=require('pg');const p=new Pool({connectionString:process.env.IDENTITY_DATABASE_URL});p.query('CREATE DATABASE pavi_phone_push_test_ci').finally(()=>p.end())"
+          pnpm exec vitest run tests/phone-push.test.ts tests/phone-push-batch.test.ts tests/call-push.test.ts tests/call-push-stream.test.ts tests/call-push-phone.test.mjs --maxWorkers=1
       - name: Expense, payment and photo notices
         env:
           CU059_TEST_URL: postgres://event_test:local-events-only@127.0.0.1:5432/circleup_inbox
@@ -258,6 +271,12 @@ jobs:
         run: |
           node -e "const {Pool}=require('pg');const p=new Pool({connectionString:process.env.IDENTITY_DATABASE_URL});p.query('CREATE DATABASE circleup_notices').catch(()=>{process.exitCode=1}).finally(()=>p.end())"
           pnpm exec vitest run tests/announcement-inbox.test.ts tests/poll-inbox-db.test.ts --maxWorkers=1
+      - name: Reported messages with signed admins and private mTLS
+        env:
+          MESSAGE_REPORT_TEST_URL: postgres://event_test:local-events-only@127.0.0.1:5432/pavi_message_reports_test_ci
+        run: |
+          node -e "const {Pool}=require('pg');const p=new Pool({connectionString:process.env.IDENTITY_DATABASE_URL});p.query('CREATE DATABASE pavi_message_reports_test_ci').catch(()=>{process.exitCode=1}).finally(()=>p.end())"
+          pnpm exec vitest run tests/message-reports-db.test.ts tests/message-report-ui.test.mjs tests/chat-ui.test.ts --maxWorkers=1
       - name: Account deletion across services
         env:
           # The test creates and drops one database per service through this connection.

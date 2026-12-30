@@ -7,8 +7,14 @@ import { getPool } from './db.js';
 /** What a policy applies to: everyone, one region, or one organization. */
 type Scope = { type: 'global' | 'region' | 'organization'; id?: string };
 
-/** Group size limits and the age range allowed to join. */
-type Values = { groupMin: number; groupMax: number; joinAgeMin: number; joinAgeMax: number };
+/** Group size and join-age limits plus the chat feature switch. */
+export type Values = {
+  groupMin: number;
+  groupMax: number;
+  joinAgeMin: number;
+  joinAgeMax: number;
+  chatEnabled: boolean;
+};
 // Under-18 members are safe here because Identity gives a normal login only after a parent approves.
 const YOUNGEST_JOIN_AGE = 13;
 
@@ -44,10 +50,17 @@ function authorize(request: FastifyRequest, scope: Scope) {
 /** The single database key for a scope, for example "region:IN". */
 const keyOf = (scope: Scope) => scope.type === 'global' ? 'global' : scope.type + ':' + scope.id;
 
-/** Check the four limits are whole numbers, correctly ordered and within bounds. */
-function valuesOf(input: Values): Values {
-  if (!input || Object.keys(input).length !== 4) return fail(400);
-  const { groupMin, groupMax, joinAgeMin, joinAgeMax } = input;
+/** Validate current values; a missing legacy chat field alone defaults on for rollback. */
+export function valuesOf(input: unknown, allowLegacyChat = false): Values {
+  if (!input || typeof input !== 'object' || Array.isArray(input)) return fail(400);
+  const raw = input as Record<string, unknown>;
+  const names = Object.keys(raw);
+  const legacy = allowLegacyChat && !Object.hasOwn(raw, 'chatEnabled');
+  if (names.length !== (legacy ? 4 : 5) || names.some(name => ![
+    'groupMin', 'groupMax', 'joinAgeMin', 'joinAgeMax', 'chatEnabled',
+  ].includes(name))) return fail(400);
+  const { groupMin, groupMax, joinAgeMin, joinAgeMax } = raw as unknown as Omit<Values, 'chatEnabled'>;
+  const chatEnabled = legacy ? true : raw.chatEnabled;
 
   if (
     ![groupMin, groupMax, joinAgeMin, joinAgeMax].every(Number.isSafeInteger) ||
@@ -56,12 +69,13 @@ function valuesOf(input: Values): Values {
     groupMax > 2147483647 ||
     joinAgeMin < YOUNGEST_JOIN_AGE ||
     joinAgeMax < joinAgeMin ||
-    joinAgeMax > 120
+    joinAgeMax > 120 ||
+    typeof chatEnabled !== 'boolean'
   ) {
     return fail(400);
   }
 
-  return { groupMin, groupMax, joinAgeMin, joinAgeMax };
+  return { groupMin, groupMax, joinAgeMin, joinAgeMax, chatEnabled };
 }
 
 /** Admin endpoints to read, update, roll back and audit the group policy. */
@@ -180,7 +194,7 @@ export function groupPolicyRoutes(app: FastifyInstance) {
         ).rows[0];
 
         if (!old) return fail(404);
-        next = valuesOf(old.after_values.values);
+        next = valuesOf(old.after_values.values, true);
       }
 
       const revision = (await db.query("SELECT nextval('group_policy_revision_seq') AS revision"))

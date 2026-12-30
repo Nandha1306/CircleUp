@@ -5,6 +5,9 @@ export type NotificationPreferences = {
   mutedGroupIds: string[];
 };
 
+/** Preference response metadata is read-only and is never part of a PUT body. */
+export type PreferenceResponse = NotificationPreferences & { lockedByParent?: boolean };
+
 /** The part of a circle that the settings screens show. */
 export type PreferenceCircle = { id: string; name: string };
 
@@ -19,6 +22,8 @@ export interface PreferencesApi {
 export type LoadedSettings = {
   preferences: NotificationPreferences;
   circles: PreferenceCircle[];
+  /** Present and true only while Identity confirms at least one parent lock. */
+  lockedByParent: boolean;
 };
 
 /** Shared words, so both screens describe the same behavior. */
@@ -55,7 +60,12 @@ export function checkPreferences(value: unknown): NotificationPreferences {
 
 /** Read the saved choices and the member's circles. One failure fails the whole load. */
 export async function loadSettings(api: PreferencesApi): Promise<LoadedSettings> {
-  const preferences = checkPreferences(await api.read());
+  const response = await api.read();
+  const preferences = checkPreferences(response);
+  const lockedByParent = Boolean(
+    response && typeof response === 'object' &&
+    (response as { lockedByParent?: unknown }).lockedByParent === true,
+  );
   const circles = new Map<string, PreferenceCircle>();
   let cursor: string | undefined;
 
@@ -68,7 +78,7 @@ export async function loadSettings(api: PreferencesApi): Promise<LoadedSettings>
     if (!cursor) break;
   }
 
-  return { preferences, circles: [...circles.values()] };
+  return { preferences, circles: [...circles.values()], lockedByParent };
 }
 
 /** Mute or unmute one circle and leave every other id alone, including ids we cannot name. */

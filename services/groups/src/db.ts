@@ -31,6 +31,14 @@ export async function checkDatabaseConnection() {
   );
 
   await policy();
+
+  const { rows: [chat] } = await getPool().query(
+    `SELECT settings->>'chatEnabled' AS enabled FROM group_effective_policy(NULL,NULL)`,
+  );
+
+  if (chat?.enabled !== 'true' && chat?.enabled !== 'false') {
+    throw new Error('Group chat policy migration is unavailable');
+  }
 }
 
 /** The size and age limits in force for a region and organization. */
