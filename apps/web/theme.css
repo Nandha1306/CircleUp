@@ -48,6 +48,10 @@ body:has(.member-app) { margin: 0; background: #fff; color: #17192f; }
 .cu-shell.member-app .circle-tabs button[aria-selected=true] { background: #f2f3f7; color: #17192f; font-weight: 700; }
 .cu-shell.member-app .circle-head .circle-call { margin: 0; padding: .9rem 1.5rem; }
 .circle-panel[hidden] { display: none; }
+.member-workspace > section { min-width: 0; }
+.member-app :is(.circle-chat, .circle-events, .circle-polls, .call-panel) { min-width: 0; max-width: 100%; }
+.member-app :is(.circle-chat, .circle-events, .circle-polls) :is(input, select, textarea) { min-width: 0; max-width: 100%; box-sizing: border-box; }
+.member-app .circle-tabs button:focus-visible { outline: 3px solid #2348d6; outline-offset: 3px; }
 .circle-note { background: #fff4cc; border-radius: 16px; padding: 14px 18px; }
 
 /* Circle and Members: people around the yellow circle */
