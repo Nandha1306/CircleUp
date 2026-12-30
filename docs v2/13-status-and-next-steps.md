@@ -1,10 +1,10 @@
 # Status and next steps
 
-**Updated:** 30 December 2026, afternoon · `release` at `8c70b77` · **Demo:** about 31 December 2026
+**Updated:** 30 December 2026, 15:45 · `release` at `c34e35d` · **Demo:** about 31 December 2026
 
-The planned stories are built, and chat is added. Some things in the newer design are not (see [Marked for future](#marked-for-future)). Pull requests [#163](https://github.com/Nandha1306/CircleUp/pull/163) to [#193](https://github.com/Nandha1306/CircleUp/pull/193) are all merged into `release`. The GitHub check of `release` at `8c70b77` passed, including the ten Docker images.
+The planned stories are built, and chat is added. Some things in the newer design are not (see [Marked for future](#marked-for-future)). Pull requests [#163](https://github.com/Nandha1306/CircleUp/pull/163) to [#193](https://github.com/Nandha1306/CircleUp/pull/193), and [#195](https://github.com/Nandha1306/CircleUp/pull/195) to [#197](https://github.com/Nandha1306/CircleUp/pull/197), are merged into `release`. The GitHub check of `8c70b77` passed, including the ten Docker images.
 
-Most of this work has **not been tried by a person**. Nothing has run in staging.
+The main journeys were tried on two Android phones and in Chrome on 30 December (see [Checks](#checks)). Nothing has run in staging.
 
 ## Built and merged, not all checked
 
@@ -49,7 +49,7 @@ These are in the design and are **not built**. Most need a new server route, fie
 
 ## Do next, in this order
 
-1. Continue the phone tests (see below). Report each problem to the owner of that feature the same day.
+1. Merge the four fixes listed under [Checks](#checks).
 2. Get Pavi's Firebase file, then build again and test ringing and Android notices.
 3. Small fixes, only if there is time: F17 to F19 in [Niviya's list](remaining-work/niviya.md#fixes-found-in-the-code-scan-29-december) are not built.
 4. **Feature freeze: Thursday 31 December, 12:00.** Only bug fixes after that.
@@ -63,13 +63,34 @@ These are in the design and are **not built**. Most need a new server route, fie
 
 ## Checks
 
-**Started:** phone tests began on 30 December at 14:00 on one Android 16 phone. The app from `8c70b77` was built and installed, and it signs in over HTTPS to a local test server. Nothing else is confirmed on a phone yet.
+**Two Android phones, 30 December**, against a local test server with made-up accounts (Android 16 over USB, Android 15 over Wi-Fi):
+
+| Tried | Result |
+| --- | --- |
+| Sign-in, joining by link, chat both ways, "Seen by", photo in chat, expense with the number keyboard | Passed |
+| Call: rings within 5 s, answer, mute shown on the other phone, video, call nobody answers, "End for everyone" asks first | Passed |
+| Live location with the app open and in the background, seen on the other phone | Passed |
+| A 9.9 MB photo while changing tabs | Passed, 5.4 s on the local network, not 4G |
+| Arrival alert | Passed only with [#202](https://github.com/Nandha1306/CircleUp/pull/202) |
+| Ringing on a locked phone | Not possible yet, see above |
+
+**Chrome, 30 December:** US-025 to US-035, inbox notices, and the fixes F1 to F3 and F13 passed.
+
+**Faults found and fixed in open pull requests:**
+
+| Fault | Pull request |
+| --- | --- |
+| Every 15 minutes an open circle closed with "You are no longer a member", and a running call dropped. Web and phone | [#198](https://github.com/Nandha1306/CircleUp/pull/198) |
+| Error message about a notification sound | [#199](https://github.com/Nandha1306/CircleUp/pull/199) |
+| Arrival alerts often did not come | [#202](https://github.com/Nandha1306/CircleUp/pull/202) |
+| Hints in empty fields invisible in dark mode | [#203](https://github.com/Nandha1306/CircleUp/pull/203) |
+
+**Not fixed:** a debt can be recorded and confirmed twice, because the receiver confirms each payment. Changing the phone's text size signs the member out.
 
 Each person's hand tests are at the end of their list in [Remaining work](remaining-work/README.md). The shared checks are [here](remaining-work/README.md#other-checks-on-thursday). Also open:
 
 | Check | Owner |
 | --- | --- |
-| Two phones: chat, calls, live location, arrival alert | Mohan, Pavi |
 | Sign-in and invitation emails to a real address | Nandha, Pavi |
 | Android notices with a real Firebase project | Niviya, with Pavi's project |
 | Screen reader and keyboard-only use | Niviya |
