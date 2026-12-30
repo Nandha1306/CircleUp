@@ -1,79 +1,108 @@
 # Status and next steps
 
-**Updated:** 29 December 2026 · **Demo:** about 31 December 2026
+**Updated:** 30 December 2026, 15:45 · `release` at `fa73a30` · **Demo:** about 31 December 2026
 
-The planned stories are built, and chat is added. Some screens in the newer design are not (see [Marked for future](#marked-for-future)). The newest work is on the local branch `docs/audit-learning-cleanup`: it is **not committed, reviewed or merged**. Nothing in it has run in staging or on a phone.
+The planned stories are built, and chat is added. Some things in the newer design are not (see [Marked for future](#marked-for-future)). Pull requests [#163](https://github.com/Nandha1306/CircleUp/pull/163) to [#193](https://github.com/Nandha1306/CircleUp/pull/193), [#195](https://github.com/Nandha1306/CircleUp/pull/195) to [#199](https://github.com/Nandha1306/CircleUp/pull/199), [#202](https://github.com/Nandha1306/CircleUp/pull/202) and [#203](https://github.com/Nandha1306/CircleUp/pull/203) are merged into `release`. The GitHub check of `8c70b77` passed, including the ten Docker images.
 
-## Built, but not merged yet
+The main journeys were tried on two Android phones and in Chrome on 30 December (see [Checks](#checks)). Nothing has run in staging.
 
-| Work | What works | What is left |
+## Built and merged, not all checked
+
+| Work | What is in `release` | Still to check |
 | --- | --- | --- |
-| New design from the UI PDF (29 December) | Web, admin and phone screens are redesigned, with some differences. Unit tests, type check and lint pass | Phone screens have not been seen on a device; browser journey tests not run since the change; several design details need new server routes (profile pictures, cancel invite, storage used) |
-| Chat on web and phone | Server and screens. The database and screen tests pass | One browser test step fails: it finds no message right after sending. The test may be checking too early; the cause is not confirmed. No phone check |
-| Unread count on the Notifications menu | Web and phone | A hand check |
-| Names of people who answered an event | Web and phone | A hand check |
-| More inbox notices, and names in the admin site | Server and screens | A hand check |
-| "Is this feature on?" routes for five features | Server only | No screen uses them yet |
-| Missing workers and migration commands for staging | Code and Dockerfiles | The Docker images were not built |
+| New design | Web, admin and phone screens are redesigned, with some differences | Phone screens, large text, keyboard only, screen reader |
+| Chat | Messages, photos, typing and read marks, message reports, admin on/off switch | By hand on web and phone |
+| Calls | Android notice for a closed or locked phone, start a call from a phone event, ask before "End for everyone" | Needs real phones. Ringing also needs Firebase |
+| Safety and accounts | Confirm before remove, transfer and leave; a parent hands a teen to another parent; parent lock on a teen's notices; a student cannot become owner of a school class | By hand |
+| Features switched off | Their tabs are hidden on web and phone | By hand |
+| Fixes | Chat opens at the newest message, Home reloads, upcoming events and newest polls first, inbox loads on opening, phone map and photo upload fixes | By hand |
+| Builds | `https` invite links in the Android app; iPhone simulator build | Links need the real web address. iPhone is not tested on one |
 
-[Pull request #162](https://github.com/Nandha1306/CircleUp/pull/162) (announcement delivery) was merged on 29 December. The rest of this work is not merged.
+The "failing chat step" in the release journey test was changed in [#163](https://github.com/Nandha1306/CircleUp/pull/163). The journey itself has not been run on the final `release` (`pnpm integration:verify`).
 
-## Screen design (188 pages), 29 December
+Some optional browser scripts in `tests/acceptance` were failing when last run, and CI does not run them: `expenses-browser` ([#185](https://github.com/Nandha1306/CircleUp/pull/185)), `groups-shell` and `browser.mjs` ([#163](https://github.com/Nandha1306/CircleUp/pull/163)).
 
-From branch `feat/design-screens`. Gaps that need only app code were added; the phone circle home summary is app-only work that is **still missing**.
+The task ticks for Nandha and Mohan are in [Remaining work](remaining-work/README.md). The lists for Pavi and Niviya are not fully ticked, although most of their work is merged.
 
-| Area | Added (web and phone unless said) |
+## Not possible yet
+
+| What | Waiting for |
 | --- | --- |
-| Sign-in | Web: separate email and code steps, resend countdown, terms checkbox |
-| Circle tabs | Polls tab on web; Chat and Polls tabs on phone |
-| Chat and polls | Character counter, delete confirm, open and closed polls, winner headline, ask or vote again |
-| Money | Expense detail (web and phone use the shared screen), clearer confirms, retry, split preview |
-| Photos and map | Upload queue with retry, photo view, send my spot once, 2 or 15 minute choice on web |
-| Safety and account | Block confirm, report reasons, delete-account consequences, phone profile, mark all loaded notices read, join panel shown to existing members on web |
-| Admin | Empty states, restore-rules confirm, "needs an answer" and "changed lately" |
-
-Lint, type check, contracts and build pass. In the full unit run, 2 of 144 test files timed out under load and passed when run alone. Of seven self-contained browser scripts, four pass (album delete, folder cover, polls, winner event). `expenses` and `groups-shell` fail the same way as before this work, and `browser.mjs` looks for a `New member` checkbox that the code no longer has. The live journeys were **not run**, and nothing was seen on a phone or compared by eye with the design. Loading, error and removed-member states are not the full design layout on every screen.
+| Ringing on a locked phone | Pavi's Firebase file |
+| `https` invite links opening the app | The real web address |
+| iPhone | It builds for the simulator. Never tested on one |
+| 5,000 people online | Staging |
 
 ## Marked for future
 
-These are in the design and are **not built**. Each needs a new server route, field or rule.
+These are in the design and are **not built**. Most need a new server route, field or rule.
 
 | Area | Not built |
 | --- | --- |
-| Under-18 and family | Emailing a parent and "Send again"; parent links a child by code or email; child's age, past requests; opened-invite tracking and adding students to a class |
-| Groups | Invitation preview details; cancel a pending invite; joined date; extra approval details |
-| Chat, polls, events, calls | Pick a tie winner (rejected by an earlier decision); delete a poll; poll creator name; mark voters as going; call or notify when an event starts; turning chat or polls off; caller and event name on a ringing call |
+| Under-18 and family | Emailing a parent and "Send again"; parent links a child by code or email; child's age, past requests; opened-invite tracking and adding students to an existing class |
+| Groups | Invitation preview details; cancel a pending invite; joined date; extra approval details; circle home summary on the phone |
+| Chat, polls, events, calls | Pick a tie winner (rejected by an earlier decision); delete a poll; poll creator name; mark voters as going; start a call by itself when an event starts (an "At start" reminder already exists); a separate on/off switch for polls; caller name on the phone's ringing bar, and event name on a ringing call |
 | Money | Edit and schedule a reminder; note to a parent |
 | Photos and location | Uploader and date; folder counts; storage used; upload into a folder by any member; 1 and 8 hour sharing |
-| Account and safety | Blocked people page; own report list and outcome notice; notice categories and quiet hours; emailed data export; automatic owner transfer |
+| Account and safety | Profile pictures; blocked people page; own report list and outcome notice; notice categories and quiet hours; emailed data export; automatic owner transfer (today only when an owner's account is deleted) |
 | Admin | Extra columns on reports, users and groups; teacher, place and organization details; audit filters and download; combined rule history; recover a lost authenticator |
 
 ## Do next, in this order
 
-1. Fix or explain the failing chat step in [release-member-integration.test.ts](../tests/release-member-integration.test.ts).
-2. Run `pnpm check` and `pnpm integration:verify` once on the final code. The full unit run passed on 29 December after the redesign started: 924 passed, 449 skipped (database tests).
-3. Build all ten Docker images.
-4. Commit by area and open the pull request to `release`.
-5. Build a new Android app and test chat, calls, location and arrival alerts on two phones.
-6. Rehearse the demo.
-7. Deploy every service together, using [Staging](12-staging.md). Set up automatic deployment after that works.
+1. Do the hand tests that are still open in [Remaining work](remaining-work/README.md).
+2. Get Pavi's Firebase file, then build again and test ringing and Android notices.
+3. Small fixes, only if there is time: F17 to F19 in [Niviya's list](remaining-work/niviya.md#fixes-found-in-the-code-scan-29-december) are not built.
+4. **Feature freeze: Thursday 31 December, 12:00.** Only bug fixes after that.
+5. Run `pnpm check` and `pnpm integration:verify` on the final `release`.
+6. Make the final phone build and do the hand tests.
+7. Fix what they find, then rehearse the demo.
+8. Deploy all services from one commit, using [Staging](12-staging.md):
+   - Run the new migrations before the new services: Groups `017` to `019`, Admin `004`, Identity `011`, Notifications `009` and `010`.
+   - Deploy Realtime before Calls.
+   - Build the gateway routes again from [openapi.json](openapi.json).
 
-## Checks nobody has done yet
+## Checks
+
+**Two Android phones, 30 December**, against a local test server with made-up accounts (Android 16 over USB, Android 15 over Wi-Fi):
+
+| Tried | Result |
+| --- | --- |
+| Sign-in, joining by link, chat both ways, "Seen by", photo in chat, expense with the number keyboard | Passed |
+| Call: rings within 5 s, answer, mute shown on the other phone, video, call nobody answers, "End for everyone" asks first | Passed |
+| Live location with the app open and in the background, seen on the other phone | Passed |
+| A 9.9 MB photo while changing tabs | Passed, 5.4 s on the local network, not 4G |
+| Arrival alert | Passed, after the fix in [#202](https://github.com/Nandha1306/CircleUp/pull/202) |
+| Ringing on a locked phone | Not possible yet, see above |
+
+**Chrome, 30 December:** US-025 to US-035, inbox notices, and the fixes F1 to F3 and F13 passed.
+
+**Faults found that day, fixed and merged:**
+
+| Fault | Pull request |
+| --- | --- |
+| Every 15 minutes an open circle closed with "You are no longer a member", and a running call dropped. Web and phone. Checked again: a call stayed up while both sign-ins renewed | [#198](https://github.com/Nandha1306/CircleUp/pull/198) |
+| Error message about a notification sound | [#199](https://github.com/Nandha1306/CircleUp/pull/199) |
+| Arrival alerts often did not come | [#202](https://github.com/Nandha1306/CircleUp/pull/202) |
+| Hints in empty fields invisible in dark mode | [#203](https://github.com/Nandha1306/CircleUp/pull/203) |
+
+**Not fixed:** a debt can be recorded and confirmed twice, because the receiver confirms each payment. Changing the phone's text size signs the member out.
+
+Each person's hand tests are at the end of their list in [Remaining work](remaining-work/README.md). The shared checks are [here](remaining-work/README.md#other-checks-on-thursday). Also open:
 
 | Check | Owner |
 | --- | --- |
-| The newest version on real phones: chat, ringing, location, arrival alert | Mohan, Pavi |
 | Sign-in and invitation emails to a real address | Nandha, Pavi |
-| Android notices with a real Firebase project | Niviya |
+| Android notices with a real Firebase project | Niviya, with Pavi's project |
 | Screen reader and keyboard-only use | Niviya |
 | Speed targets: join under 2 s, location under 3 s, call under 5 s, a 10 MB photo under 5 s on 4G | Owner of each feature |
+| Production: the `production` environment in GitHub with a required reviewer, before the Terraform workflow runs | Nandha |
 | 8 people in one call; 5,000 people online and 500 calls | Everyone; the load test needs staging |
 
 [scripts/load](../scripts/load/README.md) measures up to 200 users on one computer. It does not prove the last target.
 
-## Features still to build
+## Known gaps
 
-These are planned for this week, no longer for later. Owners, steps and dates are in [Remaining work](remaining-work/README.md). If an owner here differs, that plan is right.
+See [known gaps with no owner](remaining-work/README.md#known-gaps-with-no-owner-yet). Nandha decides whether any must be fixed this week.
 
 ## Decisions
 

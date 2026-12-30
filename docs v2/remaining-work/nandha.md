@@ -82,17 +82,19 @@ Found by reading the code. All three are merged, each with a test.
 
 You test Mohan's area, with two accounts, on web and phone.
 
-- [ ] US-025 Upload photos, including a 10 MB one
-- [ ] US-026 Browse and download
-- [ ] US-027 Folders and cover
-- [ ] US-028 Delete and report a photo
-- [ ] US-029 Add an expense: equal, exact amounts and percentages
-- [ ] US-030 Balances
-- [ ] US-031 Settle up
-- [ ] US-032 Edit and delete an expense
-- [ ] US-033 Parent payment request
-- [ ] US-034 Teacher split
-- [ ] US-035 Payment reminder
+**30 December:** a tick here means it passed in Chrome with made-up accounts. The phone part is still open, except where noted.
+
+- [x] US-025 Upload photos, including a 10 MB one — also on a phone
+- [x] US-026 Browse and download
+- [ ] US-027 Folders and cover. Create, fill and cover passed; rename and delete a folder were not tried
+- [ ] US-028 Delete and report a photo. Passed for members; the admin side was not tried
+- [x] US-029 Add an expense: equal, exact amounts and percentages — an equal split also on a phone
+- [x] US-030 Balances
+- [x] US-031 Settle up
+- [x] US-032 Edit and delete an expense
+- [x] US-033 Parent payment request
+- [x] US-034 Teacher split
+- [x] US-035 Payment reminder
 - [ ] A sign-in code reaches a real email address (with Pavi)
 
 ## Final check (Thursday 13:00, after the last merge)

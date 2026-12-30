@@ -4,28 +4,28 @@ Read [the shared plan](README.md) first. Your past work here: Photos, Expenses, 
 
 ## State on 30 December
 
-M2, M3, M4 and F8 to F13 are merged into `release`. A tick below means **merged with passing tests**, not tried by a person. Nobody has seen this work on a real phone yet.
+M2, M3, M4 and F8 to F13 are merged into `release`. A tick below means **merged with passing tests**, not tried by a person. The main journeys were tried on two Android phones on 30 December.
 
 **Still to do:**
 
-- [ ] M1: the phone builds and two-phone checks. They need Pavi's `google-services.json`, sent privately.
+- [ ] M1: ringing on a locked phone. It needs Pavi's `google-services.json`, sent privately. Then the final build.
 - [ ] M3: look at the changed screens on a small phone and with large text.
 - [ ] The hand tests at the end of this page.
 
 ## M1. Phone builds and two-phone checks
 
-**Status, 30 December:** not done. It needs real phones.
+**Status, 30 December:** done on two Android phones (Android 15 and 16), except a locked phone. Results and faults: [Status and next steps](../13-status-and-next-steps.md#checks).
 
 **Tonight, without Nandha's branch:**
 
-- [ ] Install the current `release` app on two real phones, using the [mobile guide](../../apps/mobile/README.md). This finds computer and cable problems early.
-- [ ] Only one phone works? Use it with the Android emulator or the web app.
+- [x] Install the current `release` app on two real phones, using the [mobile guide](../../apps/mobile/README.md). This finds computer and cable problems early.
+- [x] No longer needed. Only one phone works? Use it with the Android emulator or the web app.
 - [ ] Add Pavi's `google-services.json` to your build when it is ready. The app also builds without it.
 
 **Wednesday, from Nandha's pushed branch:**
 
-- [ ] Build again. The older app does not know the chat signal.
-- [ ] On both phones, check: chat, a call, live location, an arrival alert.
+- [x] Build again. The older app does not know the chat signal.
+- [x] On both phones, check: chat, a call, live location, an arrival alert.
 - [ ] Report each problem to the owner of that feature the same day.
 
 **Thursday 13:00, after the last merge:**
@@ -105,16 +105,18 @@ No Apple account and no Mac needed. Do it after M2, M3 and your **Must** fixes.
 
 You test Groups, Location and chat, mostly on the two phones.
 
+**30 December:** a tick here means it passed on two Android phones with made-up accounts.
+
 - [ ] US-013 Create a circle
 - [ ] US-014 Invite by email, by link, and by phone number through SMS or WhatsApp
 - [ ] US-015 Accept and decline
 - [ ] US-016 Remove a member. They must lose access at once
 - [ ] US-017 Transfer ownership
 - [ ] US-018 Leave a circle
-- [ ] US-020 Share live location with real GPS
-- [ ] US-021 Share a pin
-- [ ] US-022 See members on the map
+- [x] US-020 Share live location with real GPS — indoors
+- [x] US-021 Share a pin
+- [x] US-022 See members on the map
 - [ ] US-023 Teacher sees students, only with consent
-- [ ] US-024 Arrival notice
-- [ ] Chat: send, delete, older messages, a blocked person, no internet, photo, typing, seen
-- [ ] Speed: join under 2 s, location under 3 s, call under 5 s. Write down the numbers, including the bad ones
+- [x] US-024 Arrival notice — with [#202](https://github.com/Nandha1306/CircleUp/pull/202)
+- [ ] Chat: send, delete, older messages, a blocked person, no internet, photo, typing, seen. Send, photo, typing and seen passed
+- [ ] Speed: join under 2 s, location under 3 s, call under 5 s. Write down the numbers, including the bad ones. On a local network: call rings within 5 s, location about 6 s, a 9.9 MB photo 5.4 s
