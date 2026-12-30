@@ -1,6 +1,7 @@
 import type { FastifyInstance, FastifyRequest } from 'fastify';
 import type { Pool, PoolClient } from 'pg';
 import { queueGroupNotice } from './activity-events.js';
+import { chatDisabled, chatIsEnabled } from './chat-policy.js';
 import { getPool } from './db.js';
 import { fail, transaction } from './joining.js';
 
@@ -58,6 +59,8 @@ export function messageRoutes(
 
       await requireMember(getPool(), groupId, userId);
 
+      if (!(await chatIsEnabled(getPool(), groupId))) return chatDisabled(reply, request.id);
+
       const { rows } = await getPool().query<ChatMessage & { seq: string }>(
         `SELECT ${fields},seq FROM group_messages
          WHERE group_id=$1 AND ($2::bigint IS NULL OR seq<$2)
@@ -73,6 +76,19 @@ export function messageRoutes(
         // One extra row was read only to learn whether an older page exists.
         ...(rows.length > PAGE_SIZE ? { nextCursor: page[PAGE_SIZE - 1].seq } : {}),
       });
+    },
+  );
+
+  app.get<{ Params: { groupId: string } }>(
+    path + '/availability',
+    { schema: { params } },
+    async (request, reply) => {
+      const userId = options.userId(request);
+      const { groupId } = request.params;
+
+      await requireMember(getPool(), groupId, userId);
+
+      return reply.header('cache-control', 'no-store').send({ enabled: await chatIsEnabled(getPool(), groupId) });
     },
   );
 
@@ -103,9 +119,12 @@ export function messageRoutes(
       if (!text || text.includes('\0')) fail(400);
 
       const saved = await transaction(async db => {
+        // Policy writers take this lock exclusively, so an in-flight send cannot cross a switch-off.
+        await db.query("SELECT pg_advisory_xact_lock_shared(hashtext('groups:scoped-policy'))");
         // Two sends by one person wait for each other, so neither can slip past the limit or the key.
         await db.query('SELECT pg_advisory_xact_lock(hashtext($1))', ['chat:' + userId]);
         await requireMember(db, groupId, userId);
+        if (!(await chatIsEnabled(db, groupId))) return null;
 
         const { rows: [earlier] } = await db.query<ChatMessage>(
           `SELECT ${fields} FROM group_messages WHERE group_id=$1 AND sender_id=$2 AND request_key=$3`,
@@ -136,6 +155,8 @@ export function messageRoutes(
         return message;
       });
 
+      if (!saved) return chatDisabled(reply, request.id);
+
       return reply.code(201).send(saved);
     },
   );
@@ -156,8 +177,10 @@ export function messageRoutes(
       const userId = options.userId(request);
       const { groupId, messageId } = request.params;
 
-      await transaction(async db => {
+      const enabled = await transaction(async db => {
+        await db.query("SELECT pg_advisory_xact_lock_shared(hashtext('groups:scoped-policy'))");
         const role = await requireMember(db, groupId, userId);
+        if (!(await chatIsEnabled(db, groupId))) return false;
 
         const { rows: [message] } = await db.query<{ sender_id: string }>(
           'SELECT sender_id FROM group_messages WHERE id=$1 AND group_id=$2 FOR UPDATE',
@@ -165,12 +188,15 @@ export function messageRoutes(
         );
 
         // Already gone is the result the caller wanted, so repeating a delete is harmless.
-        if (!message) return;
+        if (!message) return true;
         if (message.sender_id !== userId && role !== 'owner') fail(403);
 
         await db.query('DELETE FROM group_messages WHERE id=$1', [messageId]);
         await queueGroupNotice(db, { type: 'chat.changed', groupId });
+        return true;
       });
+
+      if (!enabled) return chatDisabled(reply, request.id);
 
       return reply.code(204).send();
     },

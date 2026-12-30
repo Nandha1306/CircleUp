@@ -21,11 +21,17 @@ export function GroupChat(props: ChatProps) {
 
   return <View style={styles.panel}>
     <Text accessibilityRole="header" style={styles.heading}>Chat</Text>
-    {chat.removed ? <StateView state="removed" text={`You left ${props.groupName} or the owner removed you.`} />
+    {chat.chatDisabled ? <StateView
+      state="error"
+      title="Chat is turned off"
+      text={chat.error}
+      action="Try again"
+      onAction={chat.retry}
+    /> : chat.removed ? <StateView state="removed" text={`You left ${props.groupName} or the owner removed you.`} />
       : chat.error && !chat.denied && !chat.messages
         ? <StateView state="error" title="We couldn’t load the chat" onAction={chat.retry} />
         : chat.error ? <Text accessibilityRole="alert" style={styles.error}>{chat.error}</Text> : null}
-    {!chat.denied && <>
+    {!chat.denied && !chat.chatDisabled && <>
       {!chat.messages && !chat.error && <StateView state="loading" title="Loading messages" />}
       {chat.messages?.length === 0 && <StateView
         state="empty"

@@ -9775,7 +9775,8 @@
                     "groupMin": 2,
                     "groupMax": 12,
                     "joinAgeMin": 18,
-                    "joinAgeMax": 90
+                    "joinAgeMax": 90,
+                    "chatEnabled": true
                   }
                 }
               }
@@ -9877,7 +9878,8 @@
                     "groupMin": 2,
                     "groupMax": 12,
                     "joinAgeMin": 18,
-                    "joinAgeMax": 90
+                    "joinAgeMax": 90,
+                    "chatEnabled": true
                   }
                 }
               }
@@ -9921,7 +9923,8 @@
                   "groupMin": 2,
                   "groupMax": 12,
                   "joinAgeMin": 18,
-                  "joinAgeMax": 90
+                  "joinAgeMax": 90,
+                  "chatEnabled": true
                 },
                 "reason": "Synthetic policy editor example"
               }
@@ -11468,10 +11471,10 @@
                             "type": "string"
                           },
                           "before": {
-                            "$ref": "#/components/schemas/GroupsPolicyView"
+                            "$ref": "#/components/schemas/GroupsPolicyHistoricalView"
                           },
                           "after": {
-                            "$ref": "#/components/schemas/GroupsPolicyView"
+                            "$ref": "#/components/schemas/GroupsPolicyHistoricalView"
                           },
                           "createdAt": {
                             "type": "string",
@@ -16053,7 +16056,7 @@
           "Groups"
         ],
         "x-upstream-port": 8102,
-        "description": "Active members only. Messages from people the caller blocked are left out. Responses are no-store.",
+        "description": "Active members only. Messages from people the caller blocked are left out. Effective organization, region, then global policy must enable chat. Responses are no-store.",
         "parameters": [
           {
             "name": "groupId",
@@ -16120,6 +16123,9 @@
           "401": {
             "$ref": "#/components/responses/Error401"
           },
+          "403": {
+            "$ref": "#/components/responses/ChatDisabled"
+          },
           "404": {
             "$ref": "#/components/responses/Error404"
           },
@@ -16138,7 +16144,7 @@
           "Groups"
         ],
         "x-upstream-port": 8102,
-        "description": "Active members only, at most 20 messages a minute. Repeating a key with the same text returns the first message; with different text it is refused.",
+        "description": "Active members only, at most 20 messages a minute. Effective organization, region, then global policy must enable chat. Repeating a key with the same text returns the first message; with different text it is refused.",
         "parameters": [
           {
             "name": "groupId",
@@ -16201,6 +16207,9 @@
           "401": {
             "$ref": "#/components/responses/Error401"
           },
+          "403": {
+            "$ref": "#/components/responses/ChatDisabled"
+          },
           "404": {
             "$ref": "#/components/responses/Error404"
           },
@@ -16216,6 +16225,44 @@
         }
       }
     },
+    "/groups/{groupId}/messages/availability": {
+      "get": {
+        "operationId": "getChatAvailability",
+        "summary": "Check whether chat is enabled for a circle",
+        "tags": ["Groups"],
+        "x-upstream-port": 8102,
+        "description": "Requires active membership even when chat is off. Resolves organization, then region, then global policy. This endpoint never exposes message content.",
+        "parameters": [
+          {
+            "name": "groupId",
+            "in": "path",
+            "required": true,
+            "schema": { "type": "string", "format": "uuid" },
+            "example": "00000000-0000-4000-8000-000000000003"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Effective chat setting",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "additionalProperties": false,
+                  "required": ["enabled"],
+                  "properties": { "enabled": { "type": "boolean" } }
+                },
+                "example": { "enabled": false }
+              }
+            }
+          },
+          "400": { "$ref": "#/components/responses/Error400" },
+          "401": { "$ref": "#/components/responses/Error401" },
+          "404": { "$ref": "#/components/responses/Error404" },
+          "503": { "$ref": "#/components/responses/Error503" }
+        }
+      }
+    },
     "/groups/{groupId}/messages/{messageId}": {
       "delete": {
         "operationId": "deleteChatMessage",
@@ -16224,7 +16271,7 @@
           "Groups"
         ],
         "x-upstream-port": 8102,
-        "description": "The sender deletes their own message; the circle owner may delete anyone's. Repeating it is harmless.",
+        "description": "Active members only, and effective group policy must enable chat. The sender deletes their own message; the circle owner may delete anyone's. Repeating it is harmless.",
         "parameters": [
           {
             "name": "groupId",
@@ -16258,7 +16305,8 @@
             "$ref": "#/components/responses/Error401"
           },
           "403": {
-            "$ref": "#/components/responses/Error403"
+            "$ref": "#/components/responses/Error403",
+            "description": "Either the sender/owner delete permission denied the action, or effective policy is off and the response uses code CHAT_DISABLED (see ChatDisabled). A generic delete permission denial does not use CHAT_DISABLED."
           },
           "404": {
             "$ref": "#/components/responses/Error404"
@@ -18678,7 +18726,8 @@
           "groupMin",
           "groupMax",
           "joinAgeMin",
-          "joinAgeMax"
+          "joinAgeMax",
+          "chatEnabled"
         ],
         "properties": {
           "groupMin": {
@@ -18696,8 +18745,62 @@
           "joinAgeMax": {
             "type": "integer",
             "minimum": 1
+          },
+          "chatEnabled": {
+            "type": "boolean",
+            "description": "Whether members may read, send, and delete chat messages in this scope."
           }
         }
+      },
+      "GroupsPolicyHistoricalView": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "scope",
+          "version",
+          "values"
+        ],
+        "properties": {
+          "scope": {
+            "$ref": "#/components/schemas/Scope"
+          },
+          "version": {
+            "type": "string"
+          },
+          "values": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": [
+              "groupMin",
+              "groupMax",
+              "joinAgeMin",
+              "joinAgeMax"
+            ],
+            "properties": {
+              "groupMin": {
+                "type": "integer",
+                "minimum": 1
+              },
+              "groupMax": {
+                "type": "integer",
+                "minimum": 1
+              },
+              "joinAgeMin": {
+                "type": "integer",
+                "minimum": 13
+              },
+              "joinAgeMax": {
+                "type": "integer",
+                "minimum": 1
+              },
+              "chatEnabled": {
+                "type": "boolean",
+                "description": "Whether members may read, send, and delete chat messages in this scope."
+              }
+            }
+          }
+        },
+        "description": "Archived policy snapshots may predate chatEnabled. Restoring a snapshot with that field absent defaults chat to on; current reads and writes require the field."
       },
       "GroupsPolicyView": {
         "type": "object",
@@ -20460,6 +20563,21 @@
               "title": "Blocked by role or policy",
               "status": 403,
               "code": "HTTP_403",
+              "requestId": "demo-123"
+            }
+          }
+        }
+      },
+      "ChatDisabled": {
+        "description": "The caller is an active member, but effective group policy currently has chatEnabled=false.",
+        "content": {
+          "application/problem+json": {
+            "schema": { "$ref": "#/components/schemas/Problem" },
+            "example": {
+              "type": "urn:circleup:error:chat-disabled",
+              "title": "Chat is disabled by policy",
+              "status": 403,
+              "code": "CHAT_DISABLED",
               "requestId": "demo-123"
             }
           }

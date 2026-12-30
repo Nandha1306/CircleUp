@@ -53,7 +53,16 @@ export function createChatApi({ origin, groupId, session, fetch: send }: {
         body: body ? JSON.stringify(body) : undefined,
       });
 
-      if (!response.ok) throw Object.assign(new Error('Chat request failed'), { status: response.status });
+      if (!response.ok) {
+        let code: string | undefined;
+        try {
+          const problem = await response.json() as { code?: unknown };
+          if (typeof problem.code === 'string') code = problem.code;
+        } catch {
+          // Older gateways may return an empty or non-JSON error body.
+        }
+        throw Object.assign(new Error('Chat request failed'), { status: response.status, code });
+      }
 
       return (response.status === 204 ? undefined : await response.json()) as T;
     } finally {
