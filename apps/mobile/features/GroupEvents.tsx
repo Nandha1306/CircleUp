@@ -51,17 +51,21 @@ export function GroupEvents(props: EventProps) {
   const ui = useEventScreen(props, makeKey);
   const calls = useContext(AnsweringCall);
   const { busy, detail, denied, editing } = ui;
+  const problem = ui.validation || ui.error || (denied ? 'You no longer have access to these events.' : '');
+  const alert = problem ? <>
+    <Text accessibilityRole="alert" style={styles.error}>{problem}</Text>
+    {!denied && !editing && ui.canRetry && !!ui.error &&
+      <Button label="Try again" disabled={busy} press={ui.retry} />}
+  </> : null;
+  // The buttons of a form or an event are low on the screen. A message at the top would be out of sight.
+  const alertInPlace = !denied && (editing || !!detail);
 
   return <View style={styles.panel}>
     <Text style={styles.circle}>{props.groupName}</Text>
     <Text accessibilityRole="header" style={styles.heading}>
       {denied ? 'Events unavailable' : editing ? ui.editingSaved ? 'Edit event' : 'New event' : detail?.details.title ?? 'Events'}
     </Text>
-    {(ui.validation || ui.error || denied) ? <Text accessibilityRole="alert" style={styles.error}>
-      {ui.validation || ui.error || 'You no longer have access to these events.'}
-    </Text> : null}
-    {!denied && !editing && ui.canRetry && !!ui.error &&
-      <Button label="Try again" disabled={busy} press={ui.retry} />}
+    {!alertInPlace && alert}
     {ui.starting === 'notify'
       ? <Line text="Sending notification…" />
       : ui.starting === 'audio' || ui.starting === 'video'
@@ -106,6 +110,7 @@ export function GroupEvents(props: EventProps) {
           press={() => ui.toggleReminder(option.minutes)}
         />)}
         <Text>{ui.editingSaved ? 'Event time zone' : 'Local time'} · {ui.formTimeZone}</Text>
+        {alert}
         <Button
           disabled={busy}
           label={ui.editingSaved ? 'Save changes' : 'Create event'}
@@ -133,6 +138,7 @@ export function GroupEvents(props: EventProps) {
             press={() => ui.startCall(mode, id => calls.joinStarted!(props.groupId, id))} />)}
           <Text>{calls.inCall ? 'Use the Call tab to manage your call.' : 'Rings the members of this circle.'}</Text>
         </View>}
+        {alert}
         {detail.cancelledAt ? null : !ui.confirmingNotify
           ? <Button label="Notify everyone" disabled={busy} press={ui.requestNotify} />
           : <View
