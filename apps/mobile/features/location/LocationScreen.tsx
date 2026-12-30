@@ -10,6 +10,8 @@ import {
 } from './arrival-consent';
 import type { SavedLocationPin } from './transport';
 
+const PIN_REFRESH_MS = 10_000;
+
 /** The Map tab: choose a duration, consent, and start or stop sharing your location. */
 export function LocationScreen({
   sharing,
@@ -36,19 +38,26 @@ export function LocationScreen({
   const [selectedPinId, setSelectedPinId] = useState('');
   const alive = useRef(true);
   const pinGeneration = useRef(0);
+  const pinReads = useRef(0);
   const confirmation = useRef(new ShareConfirmation());
   const starting = useRef(false);
   const selectedPin = pins.find(pin => pin.id === selectedPinId);
 
-  const refreshPins = useCallback(async () => {
+  /** Read the active pins. A quiet read shows no loading text and keeps the old list when it fails. */
+  const refreshPins = useCallback(async (quiet = false) => {
+    // A quiet read must not replace a read that is still running, or a slow one would never finish.
+    if (quiet && pinReads.current) return;
     const request = ++pinGeneration.current;
     if (!sharing.enabled) {
       setPinsLoading(false);
       return;
     }
 
-    setPinsLoading(true);
-    setPinsError('');
+    if (!quiet) {
+      setPinsLoading(true);
+      setPinsError('');
+    }
+    pinReads.current++;
 
     try {
       const { school: isClass, pins: saved } = await sharing.savedPins(group);
@@ -58,12 +67,13 @@ export function LocationScreen({
 
       setSchool(isClass);
       setPins(available);
+      setPinsError('');
       setSelectedPinId(current =>
         current && available.some(pin => pin.id === current) ? current : '',
       );
       if (!available.length) setArrivalAlerts(false);
     } catch {
-      if (alive.current && request === pinGeneration.current) {
+      if (!quiet && alive.current && request === pinGeneration.current) {
         setSchool(undefined);
         setPins([]);
         setSelectedPinId('');
@@ -71,6 +81,7 @@ export function LocationScreen({
         setPinsError('Saved pins could not be loaded. Arrival alerts are unavailable.');
       }
     } finally {
+      pinReads.current--;
       if (alive.current && request === pinGeneration.current) setPinsLoading(false);
     }
   }, [sharing, group]);
@@ -110,11 +121,17 @@ export function LocationScreen({
       if (AppState.currentState === 'active') void check();
     }, 2000);
 
+    // Somebody else can save or remove a pin while this screen is open.
+    const pinTimer = setInterval(() => {
+      if (AppState.currentState === 'active') void refreshPins(true);
+    }, PIN_REFRESH_MS);
+
     return () => {
       alive.current = false;
       pinGeneration.current++;
       confirmation.current.cancel();
       clearInterval(timer);
+      clearInterval(pinTimer);
       subscription.remove();
       // Leaving a group/tab invalidates callbacks immediately; cancellation can
       // finish in the application-scoped runtime after this screen unmounts.
@@ -226,7 +243,10 @@ export function LocationScreen({
 
     try {
       await sharing.sendSpot(group);
-      if (alive.current) setNotice('Your spot was sent.');
+      if (alive.current) {
+        setNotice('Your spot was sent.');
+        void refreshPins(true);
+      }
     } catch {
       if (alive.current) setError('Could not send your spot.');
     } finally {
