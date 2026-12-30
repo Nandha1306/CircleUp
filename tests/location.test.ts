@@ -644,6 +644,32 @@ it.skipIf(!process.env.GROUPS_TEST_URL)(
       await db.query("UPDATE memberships SET status='removed' WHERE role='owner'");
       expect((await write(revoked, 1)).statusCode).toBe(403);
       expect((await db.query('SELECT * FROM location_shares WHERE NOT stopped')).rowCount).toBe(0);
+
+      // More than two owner-check batches must still hide and revoke a removed member.
+      const batchCircle = randomUUID();
+      const owners = Array.from({ length: 17 }, () => randomUUID());
+      const viewer = '22222222-2222-4222-8222-222222222222';
+      await db.query("INSERT INTO groups(id,name,region) VALUES($1,'Synthetic batch circle','IN')", [batchCircle]);
+      await db.query(`INSERT INTO memberships(group_id,user_id,role,status)
+        SELECT $1,id,CASE WHEN id=$3 THEN 'owner' ELSE 'member' END,
+          CASE WHEN id=$4 THEN 'removed' ELSE 'active' END
+        FROM unnest($2::uuid[]) id`, [batchCircle, [...owners, viewer], owners[0], owners[16]]);
+      await db.query(`INSERT INTO location_shares(gid,uid,region,ends)
+        SELECT $1,id,'IN',clock_timestamp()+interval '2 minutes' FROM unnest($2::uuid[]) id`,
+      [batchCircle, owners]);
+      await db.query(`INSERT INTO location_pins(gid,uid,position,expires)
+        SELECT $1,id,'{"latitude":0,"longitude":0}'::jsonb,clock_timestamp()+interval '2 minutes'
+        FROM unnest($2::uuid[]) id`, [batchCircle, owners]);
+      const batched = await call('GET', '/v1/groups/' + batchCircle + '/location', undefined, '2');
+      expect(batched.statusCode, batched.body).toBe(200);
+      for (const kind of ['shares', 'pins']) {
+        expect(batched.json()[kind].map((row: { userId: string }) => row.userId).sort())
+          .toEqual(owners.slice(0, 16).sort());
+      }
+      expect((await db.query('SELECT stopped FROM location_shares WHERE gid=$1 AND uid=$2',
+        [batchCircle, owners[16]])).rows[0].stopped).toBe(true);
+      expect((await db.query('SELECT 1 FROM location_pins WHERE gid=$1 AND uid=$2',
+        [batchCircle, owners[16]])).rowCount).toBe(0);
     } finally {
       await app.close();
       arrivalClient.close();
