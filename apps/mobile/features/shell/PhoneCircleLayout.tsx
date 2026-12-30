@@ -1,12 +1,16 @@
 import React, { createContext, useContext, useEffect, useState, type ReactNode } from 'react';
 import { BackHandler, Pressable, StyleSheet, Text, View } from 'react-native';
 import type { CircleParts } from '../../../../packages/groups-ui/Groups';
+import { allFeaturesAvailable, type CircleFeature } from '../../../../packages/groups-ui/feature-availability';
 import { AnsweringCall } from '../calls/answering';
 import { Bubbles, colours, Pill, PhoneShell, Ring } from './phoneUi';
 
 type Tab = 'Circle' | 'Chat' | 'Map' | 'Money' | 'Photos' | 'Polls' | 'Events' | 'Members' | 'Call';
 const barTabs = ['Circle', 'Chat', 'Map', 'Money', 'Photos', 'Polls', 'Events'] as const;
 type Active = NonNullable<CircleParts['active']>;
+const tabFeature: Partial<Record<Tab, CircleFeature>> = {
+  Chat: 'chat', Map: 'location', Money: 'expenses', Photos: 'media', Polls: 'events', Events: 'events', Call: 'calls',
+};
 
 /** The phone-only screens and account tools the shared circle pieces do not know about. */
 export const PhoneCircle = createContext<{
@@ -18,6 +22,7 @@ export const PhoneCircle = createContext<{
 /** The phone circle screen: bubbles home, new group, and one circle with a bottom tab bar. */
 export function PhoneCircleLayout(parts: CircleParts) {
   const { groups, active, people, busy, open } = parts;
+  const availability = parts.availability ?? allFeaturesAvailable;
   const { photos, location, footer } = useContext(PhoneCircle);
   const { setBar, creating } = useContext(PhoneShell);
   const { call } = useContext(AnsweringCall);
@@ -25,6 +30,7 @@ export function PhoneCircleLayout(parts: CircleParts) {
   const [adding, setAdding] = useState(creating);
   const [mapOpened, setMapOpened] = useState(false);
   const [photosOpened, setPhotosOpened] = useState(false);
+  const shownTabs = barTabs.filter(name => !tabFeature[name] || availability[tabFeature[name]!]);
   const showNew = adding;
   const inCircle = Boolean(active) && !showNew;
   const ready = active?.status === 'active';
@@ -39,8 +45,13 @@ export function PhoneCircleLayout(parts: CircleParts) {
 
   // An answered call opens on its own tab. Declared after the reset so it wins.
   useEffect(() => {
-    if (call && call.groupId === active?.id) setTab('Call');
-  }, [call, active?.id]);
+    if (call && call.groupId === active?.id && availability.calls) setTab('Call');
+  }, [call, active?.id, availability.calls]);
+
+  useEffect(() => {
+    const feature = tabFeature[tab];
+    if (feature && !availability[feature]) setTab('Circle');
+  }, [availability, tab]);
 
   useEffect(() => {
     if (tab === 'Map') setMapOpened(true);
@@ -58,7 +69,7 @@ export function PhoneCircleLayout(parts: CircleParts) {
 
   useEffect(() => {
     setBar(inCircle ? <View style={styles.bar} accessibilityRole="tablist">
-      {barTabs.map(name => <Pressable
+      {shownTabs.map(name => <Pressable
         key={name}
         accessibilityRole="tab"
         accessibilityState={{ selected: tab === name }}
@@ -70,11 +81,18 @@ export function PhoneCircleLayout(parts: CircleParts) {
     </View> : undefined);
 
     return () => setBar(undefined);
-  }, [tab, inCircle, setBar]);
+  }, [tab, inCircle, setBar, availability]);
 
   /** Keep a panel mounted while hidden, so a call or live share survives a change of tab. */
   const panel = (name: Tab, content: ReactNode) => (
-    <View style={[styles.panel, (showNew || tab !== name) && styles.hidden]}>{content}</View>
+    <View style={[
+      styles.panel,
+      (showNew || (
+        tab !== name && !(name === 'Call' && parts.callActive && !availability.calls)
+      )) && styles.hidden,
+    ]}>
+      {content}
+    </View>
   );
 
   return <View style={styles.stack}>
@@ -96,7 +114,7 @@ export function PhoneCircleLayout(parts: CircleParts) {
     {active && <>
       {!showNew && <View style={styles.head}>
         <Text accessibilityRole="header" style={styles.title}>{active.name}</Text>
-        {ready && <Pill label="Call" press={() => setTab('Call')} />}
+        {ready && availability.calls && <Pill label="Call" press={() => setTab('Call')} />}
       </View>}
       {!showNew && !ready && <Text style={styles.note}>
         This circle needs more members before the map, money, chat, events and calls open. Invite people under Members.
@@ -108,7 +126,8 @@ export function PhoneCircleLayout(parts: CircleParts) {
           ['Map', 'Who is sharing', 'Map'],
           ['Money', 'Shared expenses', 'Money'],
           ['Members', `${active.memberCount} members`, 'Manage'],
-        ] as const).map(([name, text, link]) => <Pressable
+        ] as const).filter(([name]) => !tabFeature[name] || availability[tabFeature[name]!])
+          .map(([name, text, link]) => <Pressable
           key={name}
           accessibilityRole="button"
           accessibilityLabel={`${text}: ${link}`}

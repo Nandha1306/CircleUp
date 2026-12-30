@@ -101,6 +101,7 @@ export function ConnectedGroups({
       Line={memberControls.Line}
       session={session}
       origin={origin}
+      notificationsOrigin={process.env.EXPO_PUBLIC_NOTIFICATIONS_ORIGIN ?? origin}
       expensesOrigin={process.env.EXPO_PUBLIC_EXPENSES_ORIGIN ?? origin}
     />
     <Classes
@@ -137,6 +138,14 @@ export function ConnectedGroups({
       origin={origin}
       webOrigin={process.env.EXPO_PUBLIC_WEB_ORIGIN}
       locationOrigin={origin}
+      availabilityOrigins={{
+        calls: process.env.EXPO_PUBLIC_CALLS_ORIGIN ?? origin,
+        chat: origin,
+        events: process.env.EXPO_PUBLIC_EVENTS_ORIGIN ?? origin,
+        expenses: process.env.EXPO_PUBLIC_EXPENSES_ORIGIN ?? origin,
+        location: process.env.EXPO_PUBLIC_LOCATION_ORIGIN ?? origin,
+        media: process.env.EXPO_PUBLIC_MEDIA_ORIGIN ?? origin,
+      }}
       feed={{
         platform: 'mobile',
         origin,

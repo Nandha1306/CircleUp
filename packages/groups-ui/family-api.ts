@@ -30,10 +30,12 @@ const messages: Record<number, string> = {
 /** Talk to Groups as the signed-in parent. */
 export function createFamilyApi({
   origin,
+  notificationsOrigin = origin,
   session,
   fetch: send,
 }: {
   origin: string;
+  notificationsOrigin?: string;
   session: MemberSessionAccess;
   fetch?: typeof fetch;
 }) {
@@ -58,6 +60,45 @@ export function createFamilyApi({
     return (response.status === 204 ? undefined : await response.json()) as T;
   }
 
+  async function lockRequest<T>(childId: string, method = 'GET'): Promise<T> {
+    const identity = session.identity;
+    if (!identity) throw new Error('Sign in again to manage notification settings.');
+    const token = await session.access();
+    if (
+      !session.identity ||
+      session.identity.userId !== identity.userId ||
+      session.identity.sessionId !== identity.sessionId
+    ) {
+      throw new Error('Your signed-in account changed. Try again.');
+    }
+
+    const response = await (send ?? fetch)(
+      notificationsOrigin + '/v1/notifications/children/' + encodeURIComponent(childId) + '/parent-lock',
+      {
+        method,
+        credentials: 'omit',
+        cache: 'no-store',
+        signal: AbortSignal.timeout(10_000),
+        headers: { Authorization: 'Bearer ' + token },
+      },
+    );
+
+    if (!response.ok) {
+      if (response.status === 403) throw new Error('Only a current parent can change this notice lock.');
+      throw new Error('Notification lock could not be checked. Try again shortly.');
+    }
+
+    if (
+      !session.identity ||
+      session.identity.userId !== identity.userId ||
+      session.identity.sessionId !== identity.sessionId
+    ) {
+      throw new Error('Your signed-in account changed. Try again.');
+    }
+
+    return await response.json() as T;
+  }
+
   return {
     /** List the linked teens and their circles. */
     children: async () => (await request<{ items: FamilyChild[] }>('/children')).items,
@@ -76,5 +117,13 @@ export function createFamilyApi({
     /** Remove a teen from a circle. */
     remove: (childId: string, groupId: string) =>
       request<void>(`/children/${childId}/groups/${groupId}`, 'DELETE'),
+
+    /** Read the caller's switch without exposing another parent's identity. */
+    notificationLock: (childId: string) =>
+      lockRequest<{ enabledByMe: boolean; enabled: boolean }>(childId),
+
+    /** Toggle only the caller's own lock row. */
+    setNotificationLock: (childId: string, enabled: boolean) =>
+      lockRequest<{ enabledByMe: boolean; enabled: boolean }>(childId, enabled ? 'PUT' : 'DELETE'),
   };
 }

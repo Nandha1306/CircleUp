@@ -12,6 +12,7 @@ import { actor, registerActions } from './actions.js';
 import { registerAdminGroupRoutes } from './admin-groups.js';
 import { identityClients } from './eligibility.js';
 import type { OrganizationCatalog } from './organization-catalog.js';
+import { messageReportRoutes } from './message-reports.js';
 import { installMembers, memberMode } from '../../../packages/member-auth/requests.js';
 import { producerEnabled } from '../../../packages/events/producer.js';
 
@@ -84,6 +85,7 @@ export function register(
     organizations: dependencies.organizations,
   });
   registerActions(app, identity);
+  messageReportRoutes(app);
   startErasure(app, 'groups', member => eraseMember(getPool(), member.userId, member.email));
 
   // 1. Create Group

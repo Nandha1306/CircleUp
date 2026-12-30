@@ -136,8 +136,8 @@ export class PollRepository {
     const result = await this.pool.query<PollRow>(selection + `
       WHERE p.group_id=$1
         AND (NOT $6::boolean OR p.closed_at IS NOT NULL)
-        AND ($3::timestamptz IS NULL OR (p.created_at,p.id)>($3::timestamptz,$4::uuid))
-      ORDER BY p.created_at,p.id LIMIT $5`, [groupId, userId, time, id, limit + 1, closedOnly]);
+        AND ($3::timestamptz IS NULL OR (p.created_at,p.id)<($3::timestamptz,$4::uuid))
+      ORDER BY p.created_at DESC,p.id DESC LIMIT $5`, [groupId, userId, time, id, limit + 1, closedOnly]);
     const rows = result.rows.slice(0, limit);
     const last = rows.at(-1);
     return {

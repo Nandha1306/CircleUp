@@ -145,7 +145,7 @@ export function registerActions(
 
         const invite = await transaction(async (db) => {
           // Lock the group so two membership changes cannot run at once.
-          await lock(db, id);
+          const group = await lock(db, id);
 
           const {
             rows: [m],
@@ -156,6 +156,9 @@ export function registerActions(
 
           if (!m) fail(404);
           if (path !== 'membership' && m.role !== 'owner') fail(403);
+
+          // Class ownership grants teacher location access; it cannot be handed to a student.
+          if (path === 'owner' && group.is_school) fail(403);
 
           if (path === 'invites') {
             const { channel, email, phone } = body;

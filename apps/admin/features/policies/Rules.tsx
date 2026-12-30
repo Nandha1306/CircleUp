@@ -29,7 +29,8 @@ const sections: { title: string; column: number; rules: Rule[] }[] = [
   ] },
 ];
 
-const features: { domain: Domain; label: string; chip: string }[] = [
+const features: { domain: Domain; label: string; chip: string; valueField?: string }[] = [
+  { domain: 'groups', label: 'Chat', chip: 'Chat', valueField: 'chatEnabled' },
   { domain: 'location', label: 'Location', chip: 'Map' },
   { domain: 'expenses', label: 'Money', chip: 'Money' },
   { domain: 'media', label: 'Photos', chip: 'Photos' },
@@ -166,15 +167,15 @@ export function Rules() {
         {column === 2 && <>
           <h3>Features</h3>
           <ul>
-            {features.map(({ domain, label }) => <li key={domain}>
+            {features.map(({ domain, label, valueField = 'enabled' }) => <li key={domain}>
               <span>{label}</span>
               <input
                 type="checkbox"
                 role="switch"
                 aria-label={label}
-                disabled={busy || rules[domain]?.values?.enabled === undefined}
-                checked={rules[domain]?.values?.enabled === true}
-                onChange={event => edit(domain, 'enabled', event.target.checked)}
+                disabled={busy || rules[domain]?.values?.[valueField] === undefined}
+                checked={rules[domain]?.values?.[valueField] === true}
+                onChange={event => edit(domain, valueField, event.target.checked)}
               />
             </li>)}
           </ul>
@@ -197,7 +198,7 @@ export function Rules() {
         </div>
         <p className="admin-chips">
           <span>Circle</span>
-          {features.filter(({ domain }) => rules[domain]?.values?.enabled === true).map(({ chip }) => <span key={chip}>{chip}</span>)}
+          {features.filter(({ domain, valueField = 'enabled' }) => rules[domain]?.values?.[valueField] === true).map(({ chip }) => <span key={chip}>{chip}</span>)}
         </p>
         <p><strong>{dirty.length ? 'Not live yet' : 'Live now'}</strong></p>
         {dirty.length > 0 && <label>

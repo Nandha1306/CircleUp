@@ -22,19 +22,21 @@ type Loaded = { items: ChatMessage[]; cursor?: string };
  * Put a fresh newest page over what is on screen, oldest first.
  * Older pages stay only when the new page still touches them; otherwise messages would be missing between.
  */
-export function mergeNewest(previous: Loaded, page: ChatPage): Loaded {
+export function mergeNewest(previous: Loaded, page: ChatPage, authoritative = false): Loaded {
   const newest = [...page.items].reverse();
+  // A chat.changed refresh cannot retain older, potentially moderated messages.
+  if (authoritative) return { items: newest, cursor: page.nextCursor };
   const join = newest.length ? previous.items.findIndex(item => item.id === newest[0].id) : -1;
 
-  // shortcut: a message someone else deleted in an older page stays until the chat is reopened;
-  // re-read the older pages here too if members complain.
+  // Legacy merge callers may keep overlapping pages; live refreshes use authoritative mode.
   return join > 0
     ? { items: [...previous.items.slice(0, join), ...newest], cursor: previous.cursor }
     : { items: newest, cursor: page.nextCursor };
 }
 
 /** A sentence for each refusal a member can meet. */
-export function chatProblem(status?: number): string {
+export function chatProblem(status?: number, code?: string): string {
+  if (status === 403 && code === 'CHAT_DISABLED') return 'Chat is turned off by the current group policy.';
   if (status === 401) return 'Your session has expired. Sign in again.';
   if (status === 403) return 'Only the sender or the circle owner can delete this message.';
   if (status === 404) return 'You no longer have access to this chat.';
@@ -51,18 +53,28 @@ export function useChat({ origin, groupId, session, members, version }: ChatProp
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
   const [denied, setDenied] = useState(false);
+  const [chatDisabled, setChatDisabled] = useState(false);
   const [confirming, confirm] = useState<string>();
   const [removeFailed, setRemoveFailed] = useState(false);
   const [removed, setRemoved] = useState(false);
   const [attempt, setAttempt] = useState(0);
   const closed = useRef(new AbortController());
   const acting = useRef(false);
+  const pageGeneration = useRef(0);
   // The key stays with its text until the send succeeds, so a retry cannot post it twice.
   const unsent = useRef<{ text: string; key: string } | undefined>(undefined);
 
   /** Show a failure; losing access also takes the messages off the screen. */
   function failed(reason: unknown) {
-    const { status } = (reason ?? {}) as { status?: number };
+    const { status, code } = (reason ?? {}) as { status?: number; code?: string };
+
+    if (status === 403 && code === 'CHAT_DISABLED') {
+      setChatDisabled(true);
+      setLoaded(undefined);
+      confirm(undefined);
+      setError(chatProblem(status, code));
+      return;
+    }
 
     if (status === 401 || status === 404) {
       setDenied(true);
@@ -73,7 +85,7 @@ export function useChat({ origin, groupId, session, members, version }: ChatProp
     // 404 means the reader left or was removed; 401 is only an expired session.
     if (status === 404) setRemoved(true);
 
-    setError(chatProblem(status));
+    setError(chatProblem(status, code));
   }
 
   useEffect(() => {
@@ -84,12 +96,14 @@ export function useChat({ origin, groupId, session, members, version }: ChatProp
   // Read the newest page now and after every change; a newer change replaces an unfinished read.
   useEffect(() => {
     if (denied) return;
+    pageGeneration.current++;
     const reading = new AbortController();
 
     void api.list(reading.signal).then(
       page => {
         if (reading.signal.aborted) return;
-        setLoaded(previous => mergeNewest(previous ?? { items: [] }, page));
+        setLoaded(previous => mergeNewest(previous ?? { items: [] }, page, true));
+        setChatDisabled(false);
         setError('');
       },
       reason => {
@@ -102,7 +116,7 @@ export function useChat({ origin, groupId, session, members, version }: ChatProp
 
   /** Run one action at a time; two quick taps count once. */
   async function run(work: (signal: AbortSignal) => Promise<void>) {
-    if (acting.current || denied) return;
+    if (acting.current || denied || chatDisabled) return;
     const { signal } = closed.current;
 
     acting.current = true;
@@ -170,11 +184,12 @@ export function useChat({ origin, groupId, session, members, version }: ChatProp
   /** Put the page before the oldest loaded message on top. */
   function older() {
     const cursor = loaded?.cursor;
+    const generation = pageGeneration.current;
     if (!cursor) return;
 
     return run(async signal => {
       const page = await api.list(signal, cursor);
-      if (signal.aborted) return;
+      if (signal.aborted || generation !== pageGeneration.current) return;
 
       setLoaded(previous => {
         // A refresh replaced the pages meanwhile, so this older page no longer fits on top.
@@ -201,6 +216,7 @@ export function useChat({ origin, groupId, session, members, version }: ChatProp
     busy,
     error,
     denied,
+    chatDisabled,
     removed,
     removeFailed,
     confirming,
@@ -209,7 +225,7 @@ export function useChat({ origin, groupId, session, members, version }: ChatProp
     remove,
     older,
     retry: () => {
-      setError('');
+      if (!chatDisabled) setError('');
       setAttempt(value => value + 1);
     },
   };

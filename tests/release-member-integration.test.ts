@@ -670,8 +670,9 @@ describe.skipIf(process.env.RELEASE_MEMBER_TEST !== '1')('release member integra
       await page.screenshot({ path: '.tmp/release-connected-web.png', fullPage: true });
       await page.getByRole('button', { name: 'Memories', exact: true }).click();
       await page.getByLabel('Choose group').selectOption({ label: 'Browser circle' });
+      const inboxLoad = page.waitForResponse(response => response.url().endsWith('/v1/notifications'));
       await page.getByRole('button', { name: 'Notifications', exact: true }).click();
-      await page.getByRole('button', { name: 'Load inbox', exact: true }).click();
+      expect((await inboxLoad).status()).toBe(200);
       await page.getByText('No notifications yet.', { exact: true }).waitFor();
 
       const account = await env.identityPool.query(

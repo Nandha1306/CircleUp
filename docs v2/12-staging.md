@@ -4,10 +4,12 @@ For whoever deploys CircleUp: what must run so that **every** feature works. Rea
 
 ## Rules
 
-1. Deploy **all services together**, from one commit. Chat adds a new event and a new live signal that older versions reject.
-2. For each service: run the migration, then start the API, then its workers.
+1. Deploy **all services together**, from one commit. Basic chat adds a live signal that phone builds from before chat reject. V1 uses the existing message and snapshot signals and adds no further signal.
+2. For each service: run the migration, then start the API, then its workers. Groups migration 017 adds `chatEnabled` to all existing policy scopes with chat enabled by default; do not start the new Groups API before it succeeds.
 3. Never set `CIRCLEUP_LOCAL`, `CIRCLEUP_LOCAL_MTLS`, `IDENTITY_DEMO_MODE`, `MEDIA_DEMO_MODE` or `REALTIME_LOCAL_FIXTURE`.
-4. Build and install a new phone app after this deployment. Older ones do not know the chat signal.
+4. Build and install the matching phone app after deployment; builds from before chat do not know its signal. Ship the matching web/admin clients for the switch and disabled-chat feedback.
+
+After updating [OpenAPI](openapi.json), regenerate and redeploy the gateway route configuration so the new chat availability endpoint is forwarded to Groups. The Groups API checks membership before returning its enabled state, including when chat is off.
 
 ## Processes
 
@@ -20,7 +22,7 @@ Each service has one image. A worker is the same image with another command. The
 | realtime | `node migrate.mjs` | `consumer.mjs` (sign-outs), `group-feed.mjs` (live updates) |
 | location | `node migrate.mjs location` | `publisher.mjs location` |
 | media | `node migrate.mjs` | `worker.mjs` (photos) |
-| notifications | `node migrate.mjs notifications` | All nine in the next table |
+| notifications | `node migrate.mjs notifications` | All ten in the next table |
 | expenses | `node migrate.mjs` | `producer-worker.mjs expenses` |
 | calls | `node migrate.mjs calls` | `publisher.mjs calls` |
 | events | `node migrate.mjs events` | `announcement-publisher.mjs`, `closure-worker.mjs` |
@@ -48,7 +50,8 @@ Use the real name of the last applied file. Naming a file that was **not** appli
 | `adult-notice-worker.mjs` | No "you are now 18" notice |
 | `invite-email-worker.mjs` | No invitation emails |
 | `browser-push-worker.mjs` | No browser notices |
-| `phone-push-worker.mjs` | No Android notices |
+| `phone-push-worker.mjs` | No Android inbox notices |
+| `call-push-worker.mjs` | No closed/locked Android call notices |
 
 ## Settings
 
@@ -90,6 +93,10 @@ Realtime uses its own `REALTIME_*` names. The key file setting is what turns on 
 | Events | `EVENTS_GROUPS_GRPC_ADDRESS`, `EVENTS_CALLS_GRPC_ADDRESS` and their `_CA/_CERT/_KEY_FILE` |
 | Admin | `ADMIN_ORGANIZATION_RPC_ENABLED=1`, `ADMIN_ORGANIZATION_RPC_TLS_DIR`, `ADMIN_PHOTO_PREVIEW_TLS_DIR` |
 
+Notifications runs migration `009_parent_notification_locks.sql` before starting the API. The API uses `MEMBER_IDENTITY_TARGET` and the client certificate files in `IDENTITY_NOTIFICATION_TLS_DIR` for `CheckGuardian`; Identity must include that certificate in `IDENTITY_GUARDIAN_CLIENT_FINGERPRINTS`. Without that RPC path, parent-lock changes return 503. Preference reads also return 503 when stored lock rows cannot be checked, and those rows are left intact.
+
+The OpenAPI contract adds GET, PUT and DELETE routes under `/notifications/children/{childId}/parent-lock`. Regenerate the gateway route catalog from the updated OpenAPI file and deploy those routes with the Notifications API.
+
 ### Features that stay off, without an error, until you set them
 
 | Setting | Feature |
@@ -116,11 +123,37 @@ Private calls also check **who** is calling, by certificate fingerprint. Use one
 | Location | `LOCATION_ARRIVAL_CHECK_CURRENT_CLIENT_FINGERPRINTS` | Notifications |
 | Calls | `CALLS_CONTROL_EVENTS_FINGERPRINT` | Events |
 | Admin | `ADMIN_PHOTO_PREVIEW_CLIENT_FINGERPRINTS` | Media |
+| Admin | `ADMIN_MESSAGE_REPORT_CLIENT_FINGERPRINTS` | Groups |
 | Admin | `ADMIN_ORGANIZATION_GROUPS_CLIENT_FINGERPRINTS` | Groups |
 
 A missing fingerprint looks like a "permission denied" error in the caller's log and a 503 in the app.
 
 ## Outside services
+
+### P2 reported messages
+
+Apply Admin migration `004_message_reports.sql` before starting the updated
+Admin report listener. Existing migrations and the photo RPC remain compatible.
+Set `ADMIN_MESSAGE_REPORT_CLIENT_FINGERPRINTS` on Admin to the Groups workload's
+client certificate fingerprint. This is separate from the Media photo allowlist.
+The existing `ADMIN_PHOTO_PREVIEW_TLS_DIR`/`ADMIN_PHOTO_PREVIEW_PORT` configure
+the shared private listener (default 9111). Groups uses
+`GROUPS_ADMIN_REPORT_ADDRESS` and `GROUPS_ADMIN_REPORT_TLS_DIR` (`ca.pem`,
+`cert.pem`, `key.pem`). An absent/unreachable gate denies content access.
+
+Both new HTTP paths, `/v1/admin/messages/{messageId}/preview` and `/remove`,
+route to Groups (8102) through the OpenAPI gateway inventory. They require a live
+admin session and the global reports grant. Admin confirms an open message report
+and persists each access receipt before Groups releases content. Removal requires
+a reason and uses the existing `chat.changed` outbox signal. The UI then closes
+the selected report through the existing Admin decision endpoint. A receipt named
+`message.removal_requested` audits authorization, not a claim that a cross-service
+deletion has already succeeded. Retrying an already removed message is harmless.
+
+No reporter identity or sender ID is returned in message previews. Cached older
+chat pages are invalidated on live refresh so moderated messages do not remain
+visible. Local launcher wiring is prepared separately for review; no existing
+runtime or database is changed by deploying source changes alone.
 
 | Service | Needed for |
 | --- | --- |
@@ -146,3 +179,62 @@ A missing fingerprint looks like a "permission denied" error in the caller's log
 10. In the admin site: report and preview a photo, change a rule, assign an organization to a circle.
 
 If a step works except for its notice or live update, a worker, a Valkey address or a fingerprint is missing.
+
+
+## P1 Android call push
+
+Apply Notifications migration `010_call_push.sql` through the migration command
+before starting `node call-push-worker.mjs`. The reserved number is needed for
+separate durable logical-call and per-device receipts; the existing email and
+inbox receipt formats cannot represent them. No other reservation is consumed.
+
+The worker requires `DATABASE_URL` for Notifications, `EVENTS_VALKEY_URL`,
+`GROUPS_MEMBERSHIP_ADDRESS` and `GROUPS_MEMBERSHIP_TLS_DIR` containing `ca.pem`,
+`cert.pem` and `key.pem`. Allowlist that workload in Groups' eligible-member RPC.
+Broker TLS and certificates follow the existing worker settings; never disable
+transport verification outside explicit local fixtures.
+
+`PHONE_PUSH_ENABLED=1` and server-only `FIREBASE_SERVICE_ACCOUNT_FILE` explicitly
+enable Firebase delivery. Without them, the local launcher starts no call-push
+consumer and the standalone worker fails closed. This preparation does not enable
+an existing deployment. Local app startup automatically includes the opted-in
+worker, independent of the inbox stream cursors.
+
+Calls now adds optional `callerId`, `calleeId` and `ringsUntil` to `call.ringing`.
+Deploy the updated Realtime consumer/schema **before Calls**: old strict schemas
+reject these extra fields and can prevent in-app ringing. Then deploy Calls and
+the Notifications call worker; older caller-less events are ignored. No new
+Realtime signal is added. The call consumer owns
+`notifications-call-push-v1` on `calls.events`. It checks current active-circle
+eligibility/blocking and preferences, targets only the callee for direct calls,
+excludes the caller, skips events with fewer than five seconds left and retains
+retryable service failures. Invalid JSON/schema entries are dead-lettered before
+ACK; dependency failures remain pending for five-second reclaim. Start the source
+worker with `pnpm notifications:calls` (the older `notifications:call-push` alias
+also remains available).
+
+Push content contains only generic text, `kind=call` and the expiry. There are no
+names, circle IDs, coordinates or invitation tokens. Android uses high priority,
+channel `circleup-calls`, default sound and maximum importance, subject to OS/user
+notification and silent-mode settings. A tap reloads authenticated call state;
+it does not accept/join a call or authorize access. Provision the Android client
+JSON through `CIRCLEUP_FIREBASE_ANDROID_CONFIG` for Mohan's next authorized build.
+
+Up to 20 device claims are committed before parallel provider requests. A crash
+after claiming deliberately misses a ring rather than risking a second ring;
+only confirmed dependency/provider failures reset their own pending receipts.
+Failure to record an accepted send does not reset that claim. Device removal
+cascades its receipts. Account erasure anonymizes/ends the call tombstone to block
+replay; a once-per-minute sweep removes call headers and receipts older than one
+day. Rejected registrations are retained and logged only as a count, never tokens.
+Migration 010 has not been applied to existing environments by this work.
+
+Receipts prevent replay of completed call/device deliveries. A network timeout
+following provider acceptance can still cause a retry; no exactly-once external
+push guarantee is claimed. A notification already dispatched cannot be recalled
+when a call ends. End events cancel queued work; TTL never exceeds the remaining
+ring window (at most 60 seconds). Physical locked-phone audibility and taps still
+require device acceptance; fake Firebase tests are not that acceptance.
+
+Implementation and synthetic verification:
+[Pavi P1/F6 evidence](evidence/pavi/p1-f6-2026-12-29.md).

@@ -48,6 +48,8 @@ export type EventUpdate = Omit<EventInput, 'sourcePollId'> & {
   version: number;
 };
 
+export type EventPeriod = 'upcoming' | 'past';
+
 /**
  * Check the event form and turn its date and time into one exact UTC instant.
  * A new event uses the device's time zone; an edit passes the event's own `timeZone`.
@@ -230,9 +232,9 @@ export function createEventApi({ origin, groupId, session, fetch: send }: {
     },
 
     /** Read one page of events; the cursor continues after the previous page. */
-    list: (cursor?: string, signal?: AbortSignal, limit = 5) =>
+    list: (cursor?: string, signal?: AbortSignal, limit = 5, period: EventPeriod = 'upcoming') =>
       request<{ items: EventItem[]; nextCursor?: string }>(
-        `?limit=${limit}${cursor ? `&cursor=${encodeURIComponent(cursor)}` : ''}`,
+        `?limit=${limit}${period === 'past' ? '&period=past' : ''}${cursor ? `&cursor=${encodeURIComponent(cursor)}` : ''}`,
         'GET',
         undefined,
         undefined,

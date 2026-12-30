@@ -186,6 +186,17 @@ describe.skipIf(!process.env.CALLS_TEST_URL)('Calls on PostgreSQL', () => {
     }
   });
 
+  it('publishes optional caller, direct callee and the actual ringing deadline', async () => {
+    const groupId = randomUUID();
+    const made = await call(1, 'POST', `groups/${groupId}/calls`, { mode: 'audio', calleeId: user(2) });
+    expect(made.status).toBe(201);
+    const events = await db.query("SELECT payload FROM call_event_outbox WHERE payload->'data'->>'callId'=$1", [made.body.id]);
+    const ringing = events.rows.find(row => row.payload.type === 'call.ringing').payload;
+    expect(ringing.data).toMatchObject({ groupId, callId: made.body.id, callerId: user(1), calleeId: user(2) });
+    expect(Date.parse(ringing.data.ringsUntil)).toBeLessThanOrEqual(Date.parse(ringing.occurredAt) + 60_000);
+    validateEventEnvelope(ringing);
+  });
+
   it('runs start, join, leave and end', async () => {
     const { groupId, id, path } = await started(2);
 

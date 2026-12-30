@@ -38,8 +38,8 @@ describe('events UI API', () => {
     expect(await refreshPages(list, 105, signal)).toEqual({ items: [newer], nextCursor: 'last' });
 
     expect(list.mock.calls).toEqual([
-      [undefined, signal, 100],
-      ['next', signal, 5],
+      [undefined, signal, 100, 'upcoming'],
+      ['next', signal, 5, 'upcoming'],
     ]);
   });
 
@@ -114,6 +114,7 @@ describe('events UI API', () => {
 
     await api.list();
     await api.list('a+b');
+    await api.list(undefined, undefined, 5, 'past');
     await api.detail('e1');
     await api.create(event.details, 'retry-key');
     await api.answer('e1', 'maybe');
@@ -122,14 +123,15 @@ describe('events UI API', () => {
     expect(send.mock.calls.map(([url, init]) => [url, init?.method])).toEqual([
       [base + '?limit=5', 'GET'],
       [base + '?limit=5&cursor=a%2Bb', 'GET'],
+      [base + '?limit=5&period=past', 'GET'],
       [base + '/e1', 'GET'],
       [base, 'POST'],
       [base + '/e1/rsvp', 'PUT'],
     ]);
 
-    expect(send.mock.calls[3][1]?.headers).toMatchObject({ 'Idempotency-Key': 'retry-key' });
-    expect(send.mock.calls[3][1]?.body).toBe(JSON.stringify(event.details));
-    expect(send.mock.calls[4][1]?.body).toBe(JSON.stringify({ choice: 'maybe' }));
+    expect(send.mock.calls[4][1]?.headers).toMatchObject({ 'Idempotency-Key': 'retry-key' });
+    expect(send.mock.calls[4][1]?.body).toBe(JSON.stringify(event.details));
+    expect(send.mock.calls[5][1]?.body).toBe(JSON.stringify({ choice: 'maybe' }));
     expect(send.mock.calls[0][0]).toBe('https://gateway.test/v1/groups/g1/events?limit=5');
 
     expect((send.mock.calls[0][1] as RequestInit).headers).toMatchObject({

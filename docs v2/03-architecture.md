@@ -73,6 +73,8 @@ Chat is part of Groups, because Groups already knows the members, the owner and 
 | --- | --- |
 | Table `group_messages`, ordered by a sequence number | [016_chat.sql](../services/groups/migrations/016_chat.sql) |
 | Read a page of 50, send, delete | [messages.ts](../services/groups/src/messages.ts) |
+| Effective organization, region, then global switch | [chat-policy.ts](../services/groups/src/chat-policy.ts), [017_chat_policy.sql](../services/groups/migrations/017_chat_policy.sql) |
+| Check availability while chat is off | `GET /v1/groups/:groupId/messages/availability` in [messages.ts](../services/groups/src/messages.ts) |
 | Shared web and phone logic | [chat-ui](../packages/chat-ui) |
 | Screens | [web](../apps/web/features/GroupChat.tsx), [phone](../apps/mobile/features/GroupChat.tsx) |
 
@@ -80,7 +82,8 @@ Chat is part of Groups, because Groups already knows the members, the owner and 
 - The sender or the circle owner can delete a message. It is really deleted, not hidden.
 - If you block someone, you stop seeing their messages. They are not told and still see yours.
 - "Download my data" includes your messages, and deleting the account removes them.
-- Not built: photos in chat, editing, typing and read marks, a push notice for each message, an admin switch, reporting a single message.
+- The admin can disable chat for an organization, region or everyone. Turning it off blocks reading, sending and deleting, but leaves stored messages in place so they return when chat is enabled again.
+- Not built: photos in chat, editing, typing and read marks, a push notice for each message, reporting a single message.
 
 ## Clients
 

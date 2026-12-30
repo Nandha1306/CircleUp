@@ -98,9 +98,9 @@ describe.skipIf(process.env.EVENTS_DB_TEST !== '1')('polls PostgreSQL transactio
     await pool.query("UPDATE group_polls SET created_at='2027-01-01T00:00:00.123001Z' WHERE id=$1", [one.id]);
     await pool.query("UPDATE group_polls SET created_at='2027-01-01T00:00:00.123002Z' WHERE id=$1", [two.id]);
     const first = await repo.list(pageGroup, creator, 1);
-    expect(first.items[0].id).toBe(one.id);
+    expect(first.items[0].id).toBe(two.id);
     expect(first.nextCursor).toBeTruthy();
-    expect((await repo.list(pageGroup, creator, 1, first.nextCursor)).items[0].id).toBe(two.id);
+    expect((await repo.list(pageGroup, creator, 1, first.nextCursor)).items[0].id).toBe(one.id);
     await expect(repo.list(group, creator, 1, first.nextCursor)).rejects.toThrow('invalid_cursor');
     await expect(repo.list(pageGroup, creator, 1, first.nextCursor + '=')).rejects.toThrow('invalid_cursor');
     await expect(repo.list(pageGroup, creator, 1, 'e30')).rejects.toThrow('invalid_cursor');
