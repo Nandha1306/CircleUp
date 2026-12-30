@@ -152,7 +152,8 @@ import { ParentLinking } from './packages/member-ui/guardians';
 
 const link = { id: 'link', status: 'ACTIVE', createdAt: '2026-12-24T00:00:00.000Z' };
 const child = { ...link, child: { id: 'teen', displayName: 'Mia', email: 'teen@example.test' } };
-let data = { accountState: 'ACTIVE', guardians: [], requests: [], children: [child] };
+const request = { ...child, id: 'request', status: 'PENDING', expiresAt: '2027-01-06T12:00:00.000Z' };
+let data = { accountState: 'ACTIVE', guardians: [], requests: [request], children: [child] };
 const api = {
   overview: async () => data,
   replace: async (id, email) => {
@@ -186,6 +187,9 @@ describe.skipIf(process.env.CU113_BROWSER_TEST !== '1')('parent handover screen'
       page.on('pageerror', error => errors.push(error.message));
       await page.setContent('<div id="root"></div>');
       await page.addScriptTag({ content: bundle.outputFiles[0].text });
+
+      const day = await page.evaluate(() => new Date('2027-01-06T12:00:00.000Z').toLocaleDateString());
+      await page.getByText(`Request from Mia · expires ${day}`, { exact: true }).waitFor();
 
       await page.getByRole('button', { name: 'Hand over to another parent', exact: true }).click();
       await page.getByText('You stay linked until the new parent accepts.', { exact: true }).waitFor();
