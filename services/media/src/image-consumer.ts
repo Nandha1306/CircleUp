@@ -104,10 +104,12 @@ export class ImageConsumer {
 
   /** Process one message, and set it aside after five failed attempts. */
   private async handle(id: string, fields: string[]) {
+    let job: PhotoJob | undefined;
+
     try {
       const index = fields.indexOf('event');
       if (index < 0 || !fields[index + 1]) throw new Error('Missing event');
-      const job = parsePhotoJob(fields[index + 1]);
+      job = parsePhotoJob(fields[index + 1]);
       if (job) await this.worker.process(job);
     } catch {
       // Persist attempts across restarts without copying image data, tokens or
@@ -133,6 +135,9 @@ export class ImageConsumer {
         'attempts',
         String(failure.rows[0].attempts),
       ]);
+
+      // Before the ACK: if this fails, the message stays pending and is tried again.
+      if (job) await this.worker.fail(job);
 
       await this.pool.query(
         'UPDATE media.worker_failures SET dead_lettered=true WHERE message_id=$1',
