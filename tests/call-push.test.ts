@@ -2,7 +2,7 @@ import { randomUUID, generateKeyPairSync } from 'node:crypto';
 import { readFileSync } from 'node:fs';
 import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 import { getPool, closePool } from '../services/notifications/src/db.js';
-import { callPushDeadline, pruneCallPushes, receiveCallPush, sendCallPushes } from '../services/notifications/src/call-push.js';
+import { callPushDeadline, pruneCallPushes, receiveCallPush, sendCallPushes, sendMissedCalls } from '../services/notifications/src/call-push.js';
 import { eraseMember } from '../services/notifications/src/erasure.js';
 import { PhonePush } from '../services/notifications/src/phone-push.js';
 import { isFreshCallNotification } from '../apps/mobile/features/notifications/call-notification.js';
@@ -44,6 +44,15 @@ describe('call message freshness and privacy', () => {
     expect(await sender.notifyCall('synthetic-device', Date.now() - 1)).toBe('expired');
     expect(await sender.notifyCall('synthetic-device', Date.now() + 4000)).toBe('expired');
     expect(payloads).toHaveLength(1);
+
+    // "Missed call" must take the place of the ringing notice and must not ring again.
+    expect(await sender.notifyMissedCall('synthetic-device')).toBe('sent');
+    const android = (payload: unknown) =>
+      (payload as { message: { android: { notification: Record<string, string> } } }).message.android.notification;
+    expect(payloads[1]).toMatchObject({ message: { notification: { title: 'Missed call' }, data: { kind: 'call-missed' } } });
+    expect(android(payloads[1]).tag).toBe(android(payloads[0]).tag);
+    expect(android(payloads[1]).channel_id).toBe('circleup-inbox');
+    expect(JSON.stringify(payloads[1])).not.toMatch(/groupId|callerId|calleeId|callId|latitude|longitude/);
   });
 });
 
@@ -108,6 +117,68 @@ describe.skipIf(!url)('call push delivery on disposable PostgreSQL', () => {
     await receiveCallPush({ ...f.e, id: randomUUID(), type: 'call.ended', data: { groupId: f.e.data.groupId, callId: f.e.data.callId } }, f.members);
     expect(await receiveCallPush(f.e, f.members)).toBe(0);
     expect(await sendCallPushes(sent(), f.members)).toBe(0);
+  });
+  const ended = (e: ReturnType<typeof ringing>, answeredIds?: string[]) => ({
+    ...e, id: randomUUID(), type: 'call.ended',
+    data: { groupId: e.data.groupId, callId: e.data.callId, ...(answeredIds ? { answeredIds } : {}) },
+  });
+  const missed = () => ({ notifyMissedCall: vi.fn(async () => 'sent' as const) });
+
+  it('tells only the people who were rung and did not answer, once', async () => {
+    const f = await fixture();
+    await receiveCallPush(f.e, f.members);
+    await sendCallPushes(sent(), f.members);
+
+    // The call still rings, so nobody has missed it yet.
+    expect(await sendMissedCalls(missed())).toBe(0);
+
+    await receiveCallPush(ended(f.e, [f.users[0], f.users[1]]), f.members);
+    const sender = missed();
+    expect(await sendMissedCalls(sender)).toBe(3);
+    const tokens = sender.notifyMissedCall.mock.calls.map(call => (call as unknown[])[0]);
+    expect(new Set(tokens)).toEqual(new Set(f.devices.slice(2).map(id => 'synthetic-device-' + id)));
+
+    // The same event again, or another worker, changes nothing.
+    await receiveCallPush(ended(f.e, [f.users[0], f.users[1]]), f.members);
+    expect(await sendMissedCalls(missed())).toBe(0);
+  });
+  it('tells nobody without the list of answers, without a ring, or after they turned notices off', async () => {
+    const f = await fixture();
+    await receiveCallPush(f.e, f.members);
+    await sendCallPushes(sent(), f.members);
+    await receiveCallPush(ended(f.e), f.members);
+    expect(await sendMissedCalls(missed())).toBe(0);
+
+    const neverRang = ringing();
+    await receiveCallPush(neverRang, f.members);
+    await receiveCallPush(ended(neverRang, []), f.members);
+    await sendCallPushes(sent(), f.members);
+    expect(await sendMissedCalls(missed())).toBe(0);
+
+    const quiet = ringing();
+    await receiveCallPush(quiet, f.members);
+    await sendCallPushes(sent(), f.members);
+    await getPool().query('INSERT INTO notification_preferences(user_id,push_enabled) SELECT unnest($1::uuid[]),false', [f.users]);
+    await receiveCallPush(ended(quiet, []), f.members);
+    expect(await sendMissedCalls(missed())).toBe(0);
+  });
+  it('waits while a newer call rings on the same phone, and tries again after an outage', async () => {
+    const f = await fixture();
+    const members = async () => [f.e.data.callerId, f.users[1]];
+    await receiveCallPush(f.e, members);
+    await sendCallPushes(sent(), members);
+    const newer = { ...ringing() };
+    newer.data = { ...newer.data, callerId: f.e.data.callerId };
+    await receiveCallPush(newer, members);
+    await sendCallPushes(sent(), members);
+
+    await receiveCallPush(ended(f.e, []), members);
+    expect(await sendMissedCalls(missed())).toBe(0);
+
+    await receiveCallPush(ended(newer, [f.users[1]]), members);
+    await expect(sendMissedCalls({ notifyMissedCall: async () => { throw Error('Synthetic outage'); } }))
+      .rejects.toThrow('Missed call push pending retry');
+    expect(await sendMissedCalls(missed())).toBe(1);
   });
   it('rechecks caller membership and suppresses pending work after removal', async () => {
     const f = await fixture(); await receiveCallPush(f.e, f.members);

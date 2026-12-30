@@ -1,6 +1,6 @@
 import { join } from 'node:path';
 import { runWorker } from '../../../packages/events/worker.js';
-import { CallPushConsumer, sendCallPushes } from './call-push.js';
+import { CallPushConsumer, sendCallPushes, sendMissedCalls } from './call-push.js';
 import { phonePush } from './phone-push.js';
 import { closePool, getPool } from './db.js';
 import { EligibleMembersGrpc } from './eligible-members-grpc.js';
@@ -28,7 +28,9 @@ async function main() {
     await getPool().query('SELECT call_id FROM call_push_deliveries LIMIT 0');
   }, async () => {
     await consumer.tick();
-    return sendCallPushes(sender, members);
+    // New calls ring first; a missed call is less urgent.
+    const rung = await sendCallPushes(sender, members);
+    return rung + await sendMissedCalls(sender);
   }, async () => {
     consumer.close();
     groups.close();

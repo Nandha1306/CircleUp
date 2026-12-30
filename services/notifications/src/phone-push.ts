@@ -88,6 +88,27 @@ export class PhonePush {
     const body = await response.json().catch(() => undefined) as { error?: { details?: { errorCode?: string }[] } } | undefined;
     return phonePushFailure(response.status, body?.error?.details ?? []);
   }
+
+  /** Takes the place of the ringing notice, because it uses the same tag. It names nobody. */
+  async notifyMissedCall(deviceToken: string): Promise<'sent' | 'gone' | 'rejected' | 'retry'> {
+    const token = await this.token();
+    const response = await this.send(`https://fcm.googleapis.com/v1/projects/${this.account.project_id}/messages:send`, {
+      method: 'POST', redirect: 'error', signal: AbortSignal.timeout(5000),
+      headers: { Authorization: 'Bearer ' + token, 'Content-Type': 'application/json' },
+      body: JSON.stringify({ message: {
+        token: deviceToken,
+        notification: { title: 'Missed call', body: 'Open CircleUp to see your circle.' },
+        data: { kind: 'call-missed' },
+        // High priority, because the phone may still be ringing for a call that is over.
+        android: { priority: 'high', ttl: '86400s', notification: {
+          channel_id: 'circleup-inbox', tag: 'circleup-call', visibility: 'PRIVATE',
+        } },
+      } }),
+    });
+    if (response.ok) return 'sent';
+    const body = await response.json().catch(() => undefined) as { error?: { details?: { errorCode?: string }[] } } | undefined;
+    return phonePushFailure(response.status, body?.error?.details ?? []);
+  }
 }
 
 /** Delete only proven expired registrations; reject bad devices without retrying the batch. */

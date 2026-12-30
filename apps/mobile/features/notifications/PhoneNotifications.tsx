@@ -1,5 +1,5 @@
 import React, { useEffect, useRef, useState } from 'react';
-import { Platform, Text, View } from 'react-native';
+import { AppState, Platform, Text, View } from 'react-native';
 import * as Notifications from 'expo-notifications';
 import * as SecureStore from 'expo-secure-store';
 import type { LoginController } from '../auth/controller';
@@ -26,6 +26,16 @@ async function createCallChannel() {
   });
   // The first version only made one short sound.
   await Notifications.deleteNotificationChannelAsync('circleup-calls');
+}
+
+/** Remove the ringing notice once the app is open, because the app then rings by itself. */
+async function clearRingingNotice() {
+  for (const { request } of await Notifications.getPresentedNotificationsAsync()) {
+    // "Missed call" takes the same place on the phone, and stays until the member has seen it.
+    if (request.identifier.includes('tag=circleup-call') && request.content.title !== 'Missed call') {
+      await Notifications.dismissNotificationAsync(request.identifier);
+    }
+  }
 }
 
 /** Explicit opt-in; registration credentials are removed before session revocation. */
@@ -93,7 +103,11 @@ export function PhoneNotifications({ controller, baseUrl, openInbox, visible = t
         void Notifications.clearLastNotificationResponseAsync();
       }
     }).catch(() => {});
-    return () => { mounted.current = false; cleanup(); responses.remove(); };
+    const opened = AppState.addEventListener('change', state => {
+      if (state === 'active') void clearRingingNotice().catch(() => {});
+    });
+    void clearRingingNotice().catch(() => {});
+    return () => { mounted.current = false; cleanup(); responses.remove(); opened.remove(); };
   }, [controller, epoch, baseUrl, openInbox]);
 
   async function enable() {
