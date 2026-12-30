@@ -18,6 +18,12 @@
 .circle-chat article header { padding: 0; border: 0; font-size: 13px; color: #62594d; }
 .circle-chat article strong { color: #38533f; font-size: inherit; letter-spacing: 0; }
 .circle-chat article p { margin: 4px 0; color: #181818; white-space: pre-wrap; }
+/* A fixed size, so the thread does not move when a photo finishes loading. */
+.circle-chat .cc-photo { display: block; width: 240px; max-width: 100%; height: 180px; object-fit: contain; }
+.circle-chat .cc-draft { display: flex; flex-basis: 100%; flex-wrap: wrap; gap: 8px; align-items: center; }
+.member-app .circle-chat .cc-draft label { flex: 0 1 auto; }
+.circle-chat .cc-draft p { flex-basis: 100%; margin: 0; }
+.circle-chat .cc-problem { color: #8d2922; }
 .member-app .circle-chat form {
   display: flex; flex-wrap: wrap; gap: 12px; align-items: end;
   max-width: none; margin: 14px 0 0; padding: 0; background: transparent;

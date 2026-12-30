@@ -2,6 +2,7 @@ import { useEffect, useMemo, useRef, useState } from 'react';
 import { memberName, type NamedMember } from '../member-ui/names';
 import type { MemberSessionAccess } from '../member-ui/session';
 import { createChatApi, type ChatMessage, type ChatPage } from './api';
+import { useChatPhoto } from './useChatPhoto';
 
 /** What the web and mobile chat screens receive from the circle page. */
 export type ChatProps = {
@@ -46,6 +47,7 @@ export function chatProblem(status?: number): string {
 /** Chat of one circle: messages, older pages, the draft, sending and deleting. */
 export function useChat({ origin, groupId, session, members, version }: ChatProps, makeKey: () => string) {
   const api = useMemo(() => createChatApi({ origin, groupId, session }), [origin, groupId, session]);
+  const photo = useChatPhoto({ origin, groupId, session });
   const [loaded, setLoaded] = useState<Loaded>();
   const [draft, setDraft] = useState('');
   const [busy, setBusy] = useState(false);
@@ -57,8 +59,8 @@ export function useChat({ origin, groupId, session, members, version }: ChatProp
   const [attempt, setAttempt] = useState(0);
   const closed = useRef(new AbortController());
   const acting = useRef(false);
-  // The key stays with its text until the send succeeds, so a retry cannot post it twice.
-  const unsent = useRef<{ text: string; key: string } | undefined>(undefined);
+  // The key stays with its text and photo until the send succeeds, so a retry cannot post it twice.
+  const unsent = useRef<{ text: string; photoId?: string; key: string } | undefined>(undefined);
 
   /** Show a failure; losing access also takes the messages off the screen. */
   function failed(reason: unknown) {
@@ -68,6 +70,7 @@ export function useChat({ origin, groupId, session, members, version }: ChatProp
       setDenied(true);
       setLoaded(undefined);
       setDraft('');
+      photo.remove();
       confirm(undefined);
     }
     // 404 means the reader left or was removed; 401 is only an expired session.
@@ -119,19 +122,26 @@ export function useChat({ origin, groupId, session, members, version }: ChatProp
     }
   }
 
-  /** Send the draft; it stays in the box when sending fails. */
+  /** Send the draft and the photo; both stay when sending fails. */
   function send() {
     const text = draft.trim();
-    if (!text) return;
+    const { chosen } = photo;
+    if (!text && !chosen) return;
 
     return run(async signal => {
-      if (unsent.current?.text !== text) unsent.current = { text, key: makeKey() };
-      const saved = await api.send(text, unsent.current.key, signal);
+      if (chosen && !await photo.prepare(chosen, signal)) return;
+      const photoId = chosen?.id;
+
+      if (unsent.current?.text !== text || unsent.current.photoId !== photoId) {
+        unsent.current = { text, photoId, key: makeKey() };
+      }
+      const saved = await api.send(text, unsent.current.key, signal, photoId);
 
       unsent.current = undefined;
       if (signal.aborted) return;
       // Keep anything typed while the message was on its way.
       setDraft(current => current.trim() === text ? '' : current);
+      if (chosen) photo.sent(chosen);
       setLoaded(previous => previous?.items.some(item => item.id === saved.id)
         ? previous
         : { ...previous, items: [...previous?.items ?? [], saved] });
@@ -198,6 +208,7 @@ export function useChat({ origin, groupId, session, members, version }: ChatProp
     hasOlder: Boolean(loaded?.cursor),
     draft,
     setDraft,
+    photo,
     busy,
     error,
     denied,

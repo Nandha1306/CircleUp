@@ -1,6 +1,7 @@
 import React, { useLayoutEffect, useRef } from 'react';
 import { Dialog, StateView } from '../../../packages/browser/ui';
 import { maxMessageLength, useChat, type ChatProps } from '../../../packages/chat-ui/useChat';
+import { ChatPhoto, PhotoDraft } from './ChatPhoto';
 import './group-chat.css';
 
 /** A new random key per message, so a retried send is not posted twice. */
@@ -43,12 +44,20 @@ export function GroupChat(props: ChatProps) {
           <header>
             <strong>{message.author}</strong> <time dateTime={message.createdAt}>{message.time}</time>
           </header>
-          <p>{message.body}</p>
+          {message.photoId && <ChatPhoto
+            client={chat.photo.client}
+            groupId={props.groupId}
+            photoId={message.photoId}
+            author={message.author}
+          />}
+          {message.body && <p>{message.body}</p>}
           {message.canDelete && <button
             type="button"
             className="cc-quiet"
             disabled={chat.busy}
-            aria-label={`Delete message from ${message.author}: ${message.body.slice(0, 40)}`}
+            aria-label={message.body
+              ? `Delete message from ${message.author}: ${message.body.slice(0, 40)}`
+              : `Delete photo from ${message.author}`}
             onClick={() => chat.setConfirming(message.id)}
           >
             Delete
@@ -77,16 +86,19 @@ export function GroupChat(props: ChatProps) {
             }}
           />
         </label>
-        <button type="submit" disabled={chat.busy || !chat.draft.trim()}>Send</button>
+        <button type="submit" disabled={chat.busy || (!chat.draft.trim() && !chat.photo.chosen)}>Send</button>
+        <PhotoDraft photo={chat.photo} />
       </form>
       <small>{chat.draft.length.toLocaleString('en-US')} of {maxMessageLength.toLocaleString('en-US')}</small>
       {chat.confirming && chat.messages && <Dialog
         title={!target ? 'This message is already gone'
-          : chat.removeFailed ? 'We couldn’t delete the message' : 'Delete this message?'}
+          : chat.removeFailed ? 'We couldn’t delete the message'
+            : target.body ? 'Delete this message?' : 'Delete this photo?'}
         onClose={() => chat.setConfirming(undefined)}
       >
         {!target ? <p>Someone deleted it before you did.</p> : <>
-          <blockquote>{target.body}</blockquote>
+          {target.body && <blockquote>{target.body}</blockquote>}
+          {target.photoId && <p>The photo stays in the circle’s album.</p>}
           <p role="status">{chat.busy ? 'Deleting the message…'
             : chat.removeFailed ? 'Check your connection. Nothing you did is lost.'
               : `Everyone in ${props.groupName} will stop seeing it. You can’t undo this.`}</p>
