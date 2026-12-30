@@ -282,10 +282,8 @@ export function LoginShell({
     <AnsweringCall.Provider value={answeringCall}>
     <SafeAreaView style={styles.safe}>
       <StatusBar barStyle="dark-content" />
-      <KeyboardAvoidingView
-        style={styles.flex}
-        behavior={Platform.OS === 'ios' ? 'padding' : undefined}
-      >
+      {/* Android does not shrink an edge-to-edge window for the keyboard, so both systems need this. */}
+      <KeyboardAvoidingView style={styles.flex} behavior="padding">
         {/* Outside the scrolling page, so a call is visible wherever the person has scrolled. */}
         {state.screen === 'groups' && config.mode === 'gateway' && (
           <PhoneRinging
