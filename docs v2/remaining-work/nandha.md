@@ -10,7 +10,7 @@ N1, N2, N3 and F1 to F3 are merged into `release`. Mohan built N2, N3 and F1 to 
 
 - [ ] `pnpm integration:verify` on the final `release`. It passed on 30 December after #220. Look at it again after the last merge.
 - [ ] The hand tests and the final check at the end of this page.
-- [ ] N3: Pavi can now run the hand test for US-012, changing a teen's parent.
+- [x] N3: the hand test for US-012, changing a teen's parent, passed in Chrome and on an Android phone.
 
 ## N1. Publish the newest work (tonight)
 

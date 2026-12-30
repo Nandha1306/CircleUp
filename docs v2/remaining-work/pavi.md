@@ -103,7 +103,7 @@ You test Identity, Calls and admin rules, on web and phone.
 - [ ] US-008 Download my data, delete my account
 - [ ] US-009 Parent dashboard
 - [ ] US-010 Parent approves a circle
-- [ ] US-012 Change parent links, including Nandha's new swap
+- [x] US-012 Change parent links, including Nandha's new swap — Chrome and one phone
 - [ ] US-036 Group call, with as many of us as possible (the target is 8 people)
 - [ ] US-038 One-to-one call
 - [ ] US-039 Turn Wi-Fi off and on during a call
