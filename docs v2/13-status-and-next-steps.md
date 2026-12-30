@@ -1,6 +1,6 @@
 # Status and next steps
 
-**Updated:** 30 December 2026, night · `release` after [#222](https://github.com/Nandha1306/CircleUp/pull/222) · **Demo:** about 31 December 2026
+**Updated:** 30 December 2026, night · `release` after [#229](https://github.com/Nandha1306/CircleUp/pull/229) and [#224](https://github.com/Nandha1306/CircleUp/pull/224) · **Demo:** about 31 December 2026
 
 The planned stories are built, and chat is added. Some things in the newer design are not (see [Marked for future](#marked-for-future)). Pull requests [#163](https://github.com/Nandha1306/CircleUp/pull/163) to [#193](https://github.com/Nandha1306/CircleUp/pull/193), [#195](https://github.com/Nandha1306/CircleUp/pull/195) to [#199](https://github.com/Nandha1306/CircleUp/pull/199), [#202](https://github.com/Nandha1306/CircleUp/pull/202) to [#220](https://github.com/Nandha1306/CircleUp/pull/220) are merged into `release`. All 17 GitHub checks passed on [#214](https://github.com/Nandha1306/CircleUp/pull/214) to [#220](https://github.com/Nandha1306/CircleUp/pull/220), the newest seven.
 
@@ -12,13 +12,13 @@ The main journeys were tried on Android phones and in Chrome on 30 December (see
 | --- | --- | --- |
 | New design | Web, admin and phone screens are redesigned, with some differences | Phone screens, large text, keyboard only, screen reader |
 | Chat | Messages, photos, typing and read marks, message reports, admin on/off switch | By hand on web and phone |
-| Calls | A locked phone rings, shows who is calling, and shows a missed call afterwards; it vibrates only while the app is open; start a call from a phone event; ask before "End for everyone" | Android 15; more than two people in one call |
+| Calls | A locked phone wakes up, rings, vibrates and shows a call page with Answer and Decline, without names, and a missed call afterwards; the page also opens over other apps if the member allows it; start a call from a phone event; ask before "End for everyone" | Android 15; more than two people in one call |
 | Safety and accounts | Confirm before remove, transfer and leave; a parent hands a teen to another parent; parent lock on a teen's notices; a student cannot become owner of a school class | By hand |
 | Features switched off | Their tabs are hidden on web and phone | By hand |
 | Fixes | Chat opens at the newest message, Home reloads, upcoming events and newest polls first, inbox loads on opening, phone map and photo upload fixes | By hand |
 | Builds | `https` invite links in the Android app; iPhone simulator build | Links need the real web address. iPhone is not tested on one |
 
-The "failing chat step" in the release journey test was changed in [#163](https://github.com/Nandha1306/CircleUp/pull/163). The whole journey (`pnpm integration:verify`) passed on GitHub with `release` after #220: [CI run of `74e9641`](https://github.com/Nandha1306/CircleUp/actions/runs/52779661537). Run it again after the last merge.
+The "failing chat step" in the release journey test was changed in [#163](https://github.com/Nandha1306/CircleUp/pull/163). The whole journey (`pnpm integration:verify`) passed on GitHub with `release` after [#224](https://github.com/Nandha1306/CircleUp/pull/224): [CI run of `981455c`](https://github.com/Nandha1306/CircleUp/actions/runs/52808591207). Look at it again after the last merge.
 
 Some optional browser scripts in `tests/acceptance` were failing when last run, and CI does not run them: `expenses-browser` ([#185](https://github.com/Nandha1306/CircleUp/pull/185)), `groups-shell` and `browser.mjs` ([#163](https://github.com/Nandha1306/CircleUp/pull/163)).
 
@@ -71,7 +71,9 @@ These are in the design and are **not built**. Most need a new server route, fie
 | Live location with the app open and in the background, seen on the other phone | Passed |
 | A 9.9 MB photo while changing tabs | Passed, 5.4 s on the local network, not 4G |
 | Arrival alert | Passed, after the fix in [#202](https://github.com/Nandha1306/CircleUp/pull/202) |
-| Ringing on a locked phone (Android 16, real Firebase) | Passed, after [#206](https://github.com/Nandha1306/CircleUp/pull/206), [#212](https://github.com/Nandha1306/CircleUp/pull/212) and [#213](https://github.com/Nandha1306/CircleUp/pull/213). The sound stops with the call, and "Missed call" follows about 1 s later. **Vibration came only with the app open.** Locked, or in another app, the phone rang without vibrating, because its own setting for notice vibration was off. A call page with its own vibration is in review: [#224](https://github.com/Nandha1306/CircleUp/pull/224) |er hangs up |
+| Ringing on a locked phone (Android 16, real Firebase) | Passed, after [#206](https://github.com/Nandha1306/CircleUp/pull/206), [#212](https://github.com/Nandha1306/CircleUp/pull/212) and [#213](https://github.com/Nandha1306/CircleUp/pull/213). The sound stops with the call, and "Missed call" follows about 1 s later. At first it vibrated only with the app open |
+| Call page over the lock screen and over other apps ([#224](https://github.com/Nandha1306/CircleUp/pull/224)) | Passed: page, sound and vibration; Answer asks for the phone's code and joins within about a second; Decline tells the caller. **Limits:** if the app is closed, Decline only silences this phone and the caller is not told. On the test phone the page sometimes opened only with the permission "Display over other apps"; the app asks for it once. Phones of other makers are not tested |
+| Screen of 360 × 640: circle list and all seven tabs | Passed, nothing cut off |
 | Name of the caller on the ringing screen | Passed ([#220](https://github.com/Nandha1306/CircleUp/pull/220)) |
 | US-012 on the phone (Android 16): a parent accepts a teen, hands the teen over, and declines a handover from someone else | Passed |
 | US-014: invite by link, email and phone number (Android 16). The SMS button opened the choice of apps, the WhatsApp button opened WhatsApp. No message was sent | Passed |
@@ -109,6 +111,9 @@ These are in the design and are **not built**. Most need a new server route, fie
 | Empty admin pages and a hidden group form (F17, F18) | [#218](https://github.com/Nandha1306/CircleUp/pull/218) |
 | Event and poll errors far from the button on the phone (F19) | [#219](https://github.com/Nandha1306/CircleUp/pull/219) |
 | After a sign-in, nothing said that notices and ringing were off | [#222](https://github.com/Nandha1306/CircleUp/pull/222) |
+| Web on small screens: stacked tabs, broken words, long circle names wider than the page | [#223](https://github.com/Nandha1306/CircleUp/pull/223), [#226](https://github.com/Nandha1306/CircleUp/pull/226) |
+| A locked phone rang without vibrating and without a page to answer | [#224](https://github.com/Nandha1306/CircleUp/pull/224) |
+| Raw date on parent requests; the result of an invitation far from its button; parent links hidden behind "Invitations and join links" on the phone | [#225](https://github.com/Nandha1306/CircleUp/pull/225), [#227](https://github.com/Nandha1306/CircleUp/pull/227), [#228](https://github.com/Nandha1306/CircleUp/pull/228) |
 
 **Not fixed:** by hand, a member can still record a payment that is already waiting. The form now warns first.
 
