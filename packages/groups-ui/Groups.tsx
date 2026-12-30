@@ -257,6 +257,8 @@ function Panel({
   const [id, select] = useState('');
   const [name, setName] = useState('');
   const [contact, setContact] = useState('');
+  // The invitation form is far below the message line, so it repeats its own result.
+  const [inviting, setInviting] = useState(false);
   const [inviteShare, setInviteShare] = useState<{
     groupId: string;
     links: { label: string; url: string }[];
@@ -434,6 +436,7 @@ function Panel({
   /** Run one action with the busy indicator, showing its error message. */
   async function run(fn: () => Promise<void>) {
     setBusy(true);
+    setInviting(false);
     say('');
 
     try {
@@ -573,7 +576,7 @@ function Panel({
     <Button disabled={busy} label={label} press={() => void run(fn)} />
   );
 
-  useEffect(() => { setConfirmation(undefined); }, [id]);
+  useEffect(() => { setConfirmation(undefined); setInviting(false); }, [id]);
 
   async function confirmMembership() {
     const pending = confirmation;
@@ -911,6 +914,7 @@ function Panel({
                 }}
               />
               {action('Create invitation', async () => {
+                setInviting(true);
                 setInviteShare(undefined);
 
                 if (!session) {
@@ -967,6 +971,7 @@ function Panel({
                     : 'Invitation ready. Choose an app below to send it. CircleUp sends nothing itself.',
                 );
               })}
+              {Layout && inviting && <Line text={busy ? 'Working…' : message} />}
               {/* The join field is on another panel in a layout, so repeat the new link here. */}
               {Layout && created?.groupId === id && (
                 <Field label="Invitation link or token" value={created.link} change={() => {}} />

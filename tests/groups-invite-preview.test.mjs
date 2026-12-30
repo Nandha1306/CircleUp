@@ -82,3 +82,51 @@ it('answers a preview beside its button and forgets it with the link', async () 
 
   vi.unstubAllGlobals();
 });
+
+it('tells the owner beside the invitation button what happened', async () => {
+  hooks.slots.length = 0;
+  let offline = false;
+  const circle = { id: 'circle', name: 'Synthetic circle', status: 'active', ownerId: 'me', memberCount: 1 };
+  vi.stubGlobal('fetch', vi.fn(async url => {
+    if (offline) throw new TypeError('fetch failed');
+    if (String(url).endsWith('/invites')) return Response.json({ link: '/join#token', emailStatus: 'queued' });
+    if (String(url).endsWith('/members')) return Response.json({ items: [{ userId: 'me', name: 'Me' }] });
+    return String(url).endsWith('/v1/groups') ? Response.json({ items: [circle] }) : Response.json({ items: [] });
+  }));
+  const props = { origin: 'https://synthetic.invalid', Button: 'Button', Field: 'Field', Line: 'Line',
+    MapView: 'Map', Layout: 'Layout', session: { identity: { userId: 'me', sessionId: 'session' }, access: async () => 'synthetic-token' } };
+
+  function draw() {
+    hooks.cursor = 0;
+    const panel = Groups(props);
+    const parts = panel.type(panel.props).props;
+    const nodes = node => [node].flat(Infinity).filter(isValidElement)
+      .flatMap(child => [child, ...nodes(child.props.children)]);
+    const members = nodes(parts.members);
+    const button = members.findIndex(node => node.props.label === 'Create invitation');
+    return { parts, members, button: members[button], after: members[button + 1]?.props.text };
+  }
+  const idle = () => vi.waitFor(() => expect(draw().parts.busy).toBe(false));
+  async function invite(contact) {
+    draw().members.find(node => node.props.label?.startsWith('Email or phone')).props.change(contact);
+    draw().button.props.press();
+    await idle();
+  }
+
+  draw().parts.open(circle.id);
+  await idle();
+  expect(draw().after).toBeUndefined();
+  expect(draw().button).toBeDefined();
+
+  await invite('friend@example.test');
+  expect(draw().after).toContain('An email will be sent to friend@example.test.');
+
+  await invite('12345');
+  expect(draw().after).toContain('Enter an email address, or a phone number with its country code');
+
+  offline = true;
+  await invite('friend@example.test');
+  expect(draw().after).toBe('Cannot connect. Check your connection and try again.');
+
+  vi.unstubAllGlobals();
+});
