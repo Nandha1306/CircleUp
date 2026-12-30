@@ -2778,6 +2778,10 @@
                           "createdAt": {
                             "type": "string",
                             "format": "date-time"
+                          },
+                          "photoId": {
+                            "type": "string",
+                            "format": "uuid"
                           }
                         }
                       }
@@ -16265,7 +16269,7 @@
           "Groups"
         ],
         "x-upstream-port": 8102,
-        "description": "Active members only, at most 20 messages a minute. Effective organization, region, then global policy must enable chat. Repeating a key with the same text returns the first message; with different text it is refused.",
+        "description": "Active members only, at most 20 messages a minute. Effective organization, region, then global policy must enable chat. A message needs text, a photo of the circle's album, or both. Repeating a key with the same text and photo returns the first message; with different text or photo it is refused.",
         "parameters": [
           {
             "name": "groupId",
@@ -16288,14 +16292,26 @@
               "schema": {
                 "type": "object",
                 "additionalProperties": false,
-                "required": [
-                  "body"
+                "anyOf": [
+                  {
+                    "required": [
+                      "body"
+                    ]
+                  },
+                  {
+                    "required": [
+                      "photoId"
+                    ]
+                  }
                 ],
                 "properties": {
                   "body": {
                     "type": "string",
-                    "minLength": 1,
                     "maxLength": 2000
+                  },
+                  "photoId": {
+                    "type": "string",
+                    "format": "uuid"
                   }
                 }
               },
@@ -20639,12 +20655,16 @@
           },
           "body": {
             "type": "string",
-            "minLength": 1,
+            "minLength": 0,
             "maxLength": 2000
           },
           "createdAt": {
             "type": "string",
             "format": "date-time"
+          },
+          "photoId": {
+            "type": "string",
+            "format": "uuid"
           }
         }
       }

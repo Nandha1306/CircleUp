@@ -11,11 +11,17 @@ interface ChatMessage {
   senderId: string;
   body: string;
   createdAt: Date;
+  photoId: string | null;
 }
 
 const PAGE_SIZE = 50;
 const SENDS_PER_MINUTE = 20;
-const fields = 'id,sender_id AS "senderId",body,created_at AS "createdAt"';
+const fields = 'id,sender_id AS "senderId",body,created_at AS "createdAt",photo_id AS "photoId"';
+
+/** The message as it is answered: photoId appears only when there is a photo. */
+function view({ id, senderId, body, createdAt, photoId }: ChatMessage) {
+  return { id, senderId, body, createdAt, ...(photoId ? { photoId } : {}) };
+}
 
 const uuid = { type: 'string', format: 'uuid' };
 const params = { type: 'object', required: ['groupId'], properties: { groupId: uuid } };
@@ -72,7 +78,7 @@ export function messageRoutes(
       const page = rows.slice(0, PAGE_SIZE);
 
       return reply.header('cache-control', 'no-store').send({
-        items: page.map(({ id, senderId, body, createdAt }) => ({ id, senderId, body, createdAt })),
+        items: page.map(view),
         // One extra row was read only to learn whether an older page exists.
         ...(rows.length > PAGE_SIZE ? { nextCursor: page[PAGE_SIZE - 1].seq } : {}),
       });
@@ -92,7 +98,11 @@ export function messageRoutes(
     },
   );
 
-  app.post<{ Params: { groupId: string }; Body: { body: string }; Headers: { 'idempotency-key': string } }>(
+  app.post<{
+    Params: { groupId: string };
+    Body: { body?: string; photoId?: string };
+    Headers: { 'idempotency-key': string };
+  }>(
     path,
     {
       schema: {
@@ -105,18 +115,23 @@ export function messageRoutes(
         body: {
           type: 'object',
           additionalProperties: false,
-          required: ['body'],
-          properties: { body: { type: 'string', minLength: 1, maxLength: 2000 } },
+          properties: {
+            body: { type: 'string', maxLength: 2000 },
+            // The length refuses the "urn:uuid:" form, which the database cannot read.
+            photoId: { ...uuid, maxLength: 36 },
+          },
         },
       },
     },
     async (request, reply) => {
       const userId = options.userId(request);
       const { groupId } = request.params;
-      const text = request.body.body.trim();
+      const text = (request.body.body ?? '').trim();
+      // The database answers IDs in lowercase, so a repeated request is compared that way.
+      const photoId = request.body.photoId?.toLowerCase() ?? null;
 
       // PostgreSQL text cannot store the \0 character, so it is refused here.
-      if (!text || text.includes('\0')) fail(400);
+      if ((!text && !photoId) || text.includes('\0')) fail(400);
 
       const saved = await transaction(async db => {
         // Policy writers take this lock exclusively, so an in-flight send cannot cross a switch-off.
@@ -132,7 +147,7 @@ export function messageRoutes(
         );
 
         if (earlier) {
-          if (earlier.body !== text) fail(409);
+          if (earlier.body !== text || earlier.photoId !== photoId) fail(409);
           return earlier;
         }
 
@@ -145,9 +160,9 @@ export function messageRoutes(
         if (recent.count >= SENDS_PER_MINUTE) fail(429);
 
         const { rows: [message] } = await db.query<ChatMessage>(
-          `INSERT INTO group_messages(group_id,sender_id,body,request_key) VALUES($1,$2,$3,$4)
+          `INSERT INTO group_messages(group_id,sender_id,body,request_key,photo_id) VALUES($1,$2,$3,$4,$5)
            RETURNING ${fields}`,
-          [groupId, userId, text, request.headers['idempotency-key']],
+          [groupId, userId, text, request.headers['idempotency-key'], photoId],
         );
 
         await queueGroupNotice(db, { type: 'chat.changed', groupId });
@@ -157,7 +172,7 @@ export function messageRoutes(
 
       if (!saved) return chatDisabled(reply, request.id);
 
-      return reply.code(201).send(saved);
+      return reply.code(201).send(view(saved));
     },
   );
 
