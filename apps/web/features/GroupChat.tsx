@@ -3,6 +3,7 @@ import { Dialog, StateView } from '../../../packages/browser/ui';
 import { maxMessageLength, useChat, type ChatProps } from '../../../packages/chat-ui/useChat';
 import { ChatPhoto, PhotoDraft } from './ChatPhoto';
 import './group-chat.css';
+import { useChatShown } from './useChatShown';
 import { useMessageReport } from '../../../packages/chat-ui/useMessageReport';
 
 /** A new random key per message, so a retried send is not posted twice. */
@@ -10,7 +11,7 @@ const makeKey = () => crypto.randomUUID();
 
 /** Web chat of one circle. */
 export function GroupChat(props: ChatProps) {
-  const chat = useChat(props, makeKey);
+  const chat = useChat(props, makeKey, useChatShown);
   const report = useMessageReport(props, makeKey);
   const thread = useRef<HTMLDivElement>(null);
   const input = useRef<HTMLTextAreaElement>(null);
@@ -77,6 +78,7 @@ export function GroupChat(props: ChatProps) {
             author={message.author}
           />}
           {message.body && <p>{message.body}</p>}
+          {message.seenBy ? <small>Seen by {message.seenBy}</small> : null}
           {!message.mine && <button type="button" className="cc-quiet" disabled={report.busy}
             aria-label={`Report message from ${message.author}`} onClick={() => report.choose(message.id)}>Report</button>}
           {report.target === message.id && <div role="group" aria-label="Report message">
@@ -98,6 +100,8 @@ export function GroupChat(props: ChatProps) {
           </button>}
         </article>)}
       </div>
+      {/* Always present, so the page does not jump and a screen reader hears the change. */}
+      <p className="cc-typing" aria-live="polite">{chat.typingText}</p>
       {report.message && <p role="status">{report.message}</p>}
       <form
         onSubmit={event => {

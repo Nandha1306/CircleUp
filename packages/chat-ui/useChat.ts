@@ -1,7 +1,9 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { memberName, type NamedMember } from '../member-ui/names';
 import type { MemberSessionAccess } from '../member-ui/session';
-import { createChatApi, type ChatMessage, type ChatPage } from './api';
+import { createChatApi, type ChatMessage, type ChatPage, type ChatRead } from './api';
+import { seenBy, typingText, useChatMarks } from './marks';
+import { oneAtATime, readPages } from './refresh';
 import { useChatPhoto } from './useChatPhoto';
 
 /** What the web and mobile chat screens receive from the circle page. */
@@ -18,6 +20,9 @@ export type ChatProps = {
 export const maxMessageLength = 2000;
 
 type Loaded = { items: ChatMessage[]; cursor?: string };
+
+/** What is on screen, and the API it came from: another circle's or account's is never shown. */
+type Held = Loaded & { from: object; typing?: string[]; readBy?: ChatRead[] };
 
 /**
  * Put a fresh newest page over what is on screen, oldest first.
@@ -47,10 +52,15 @@ export function chatProblem(status?: number, code?: string): string {
 }
 
 /** Chat of one circle: messages, older pages, the draft, sending and deleting. */
-export function useChat({ origin, groupId, session, members, version }: ChatProps, makeKey: () => string) {
+export function useChat(
+  { origin, groupId, session, members, version }: ChatProps,
+  makeKey: () => string,
+  useShown: () => boolean,
+) {
   const api = useMemo(() => createChatApi({ origin, groupId, session }), [origin, groupId, session]);
   const photo = useChatPhoto({ origin, groupId, session });
-  const [loaded, setLoaded] = useState<Loaded>();
+  const [held, setLoaded] = useState<Held>();
+  const loaded = held?.from === api ? held : undefined;
   const [draft, setDraft] = useState('');
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
@@ -62,7 +72,12 @@ export function useChat({ origin, groupId, session, members, version }: ChatProp
   const [attempt, setAttempt] = useState(0);
   const closed = useRef(new AbortController());
   const acting = useRef(false);
-  const pageGeneration = useRef(0);
+  // Pages wanted on the next read, and pages on screen.
+  const wantedPages = useRef(1);
+  const shownPages = useRef(1);
+  const refresh = useRef<() => Promise<void>>(undefined);
+  // Counts my own sends and deletes, so a read that started before one is not shown over it.
+  const edits = useRef(0);
   // The key stays with its text and photo until the send succeeds, so a retry cannot post it twice.
   const unsent = useRef<{ text: string; photoId?: string; key: string } | undefined>(undefined);
 
@@ -96,26 +111,59 @@ export function useChat({ origin, groupId, session, members, version }: ChatProp
     return () => closed.current.abort();
   }, [api]);
 
-  // Read the newest page now and after every change; a newer change replaces an unfinished read.
+  // Reads every page on screen again and replaces them together, so removed messages cannot stay.
   useEffect(() => {
     if (denied) return;
-    pageGeneration.current++;
     const reading = new AbortController();
+    wantedPages.current = 1;
+    shownPages.current = 1;
 
-    void api.list(reading.signal).then(
-      page => {
+    // A change during a read waits for it, so frequent typing signals cannot keep cancelling a long one.
+    refresh.current = oneAtATime(async () => {
+      if (reading.signal.aborted) return;
+      const before = edits.current;
+      const count = wantedPages.current;
+
+      try {
+        const page = await readPages(cursor => api.list(reading.signal, cursor), count);
         if (reading.signal.aborted) return;
-        setLoaded(previous => mergeNewest(previous ?? { items: [] }, page, true));
+        if (before !== edits.current) return void refresh.current?.();
+
+        shownPages.current = page.pages;
+        // "Older messages" may have asked for one more while this read was running.
+        if (wantedPages.current === count) wantedPages.current = page.pages;
+        setLoaded(previous => ({
+          ...mergeNewest(previous ?? { items: [] }, page, true),
+          from: api,
+          typing: page.typing,
+          readBy: page.readBy,
+        }));
         setChatDisabled(false);
         setError('');
-      },
-      reason => {
-        if (!reading.signal.aborted) failed(reason);
-      },
-    );
+      } catch (reason) {
+        if (reading.signal.aborted) return;
+        if (wantedPages.current === count) wantedPages.current = shownPages.current;
+        failed(reason);
+      }
+    });
 
     return () => reading.abort();
+  }, [api, denied]);
+
+  // Read now and after every change.
+  useEffect(() => {
+    if (!denied) void refresh.current?.();
   }, [api, version, attempt, denied]);
+
+  useChatMarks({
+    api,
+    shown: useShown(),
+    draft,
+    off: denied || chatDisabled,
+    loaded,
+    signal: () => closed.current.signal,
+    forgetTyping: () => setLoaded(previous => previous && { ...previous, typing: undefined }),
+  });
 
   /** Run one action at a time; two quick taps count once. */
   async function run(work: (signal: AbortSignal) => Promise<void>) {
@@ -156,9 +204,14 @@ export function useChat({ origin, groupId, session, members, version }: ChatProp
       // Keep anything typed while the message was on its way.
       setDraft(current => current.trim() === text ? '' : current);
       if (chosen) photo.sent(chosen);
-      setLoaded(previous => previous?.items.some(item => item.id === saved.id)
-        ? previous
-        : { ...previous, items: [...previous?.items ?? [], saved] });
+      edits.current++;
+      setLoaded(previous => {
+        const here = previous?.from === api ? previous : undefined;
+
+        return here?.items.some(item => item.id === saved.id)
+          ? here
+          : { ...here, from: api, items: [...here?.items ?? [], saved] };
+      });
     });
   }
 
@@ -187,30 +240,24 @@ export function useChat({ origin, groupId, session, members, version }: ChatProp
 
       if (signal.aborted) return;
       confirm(undefined);
+      edits.current++;
       setLoaded(previous => previous && { ...previous, items: previous.items.filter(item => item.id !== id) });
     });
   }
 
-  /** Put the page before the oldest loaded message on top. */
+  /** Add the page before the oldest loaded message, by reading one page more. */
   function older() {
-    const cursor = loaded?.cursor;
-    const generation = pageGeneration.current;
-    if (!cursor) return;
+    if (!loaded?.cursor) return;
 
-    return run(async signal => {
-      const page = await api.list(signal, cursor);
-      if (signal.aborted || generation !== pageGeneration.current) return;
-
-      setLoaded(previous => {
-        // A refresh replaced the pages meanwhile, so this older page no longer fits on top.
-        if (previous?.cursor !== cursor) return previous;
-        return { items: [...page.items].reverse().concat(previous.items), cursor: page.nextCursor };
-      });
+    return run(async () => {
+      wantedPages.current = shownPages.current + 1;
+      await refresh.current?.();
     });
   }
 
   const me = session.identity?.userId;
   const owner = members.some(member => member.userId === me && member.role === 'owner');
+  const seen = seenBy(loaded?.items ?? [], loaded?.readBy, me);
 
   return {
     messages: loaded?.items.map(message => ({
@@ -219,7 +266,9 @@ export function useChat({ origin, groupId, session, members, version }: ChatProp
       author: message.senderId === me ? 'You' : memberName(members, message.senderId),
       time: new Date(message.createdAt).toLocaleString(undefined, { dateStyle: 'medium', timeStyle: 'short' }),
       canDelete: message.senderId === me || owner,
+      seenBy: message.id === seen?.messageId ? seen.count : 0,
     })),
+    typingText: typingText((loaded?.typing ?? []).map(id => memberName(members, id))),
     hasOlder: Boolean(loaded?.cursor),
     draft,
     setDraft,

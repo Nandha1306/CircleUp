@@ -5,6 +5,7 @@ import { ChatPhoto, PhotoDraft } from './ChatPhoto';
 import { memberControls } from '../MemberControls';
 import { Sheet, StateView } from './shell/phoneUi';
 import { useMessageReport } from '../../../packages/chat-ui/useMessageReport';
+import { useChatShown } from './useChatShown';
 
 const { Button, Line } = memberControls;
 // This is a request identifier, scoped to the signed-in sender by Groups.
@@ -12,7 +13,7 @@ const makeKey = () => 'chat-' + Date.now() + '-' + Math.random().toString(36).sl
 
 /** Phone chat of one circle. */
 export function GroupChat(props: ChatProps) {
-  const chat = useChat(props, makeKey);
+  const chat = useChat(props, makeKey, useChatShown);
   const report = useMessageReport(props, makeKey);
   const thread = useRef<ComponentRef<typeof ScrollView>>(null);
   const followed = useRef<string | undefined>(undefined);
@@ -64,6 +65,7 @@ export function GroupChat(props: ChatProps) {
             author={message.author}
           /> : null}
           {message.body ? <Text style={styles.body}>{message.body}</Text> : null}
+          {message.seenBy ? <Text style={styles.count}>Seen by {message.seenBy}</Text> : null}
           {!message.mine && <Button label={`Report message from ${message.author}`} disabled={report.busy}
             press={() => report.choose(message.id)} />}
           {report.target === message.id && <View>
@@ -85,6 +87,7 @@ export function GroupChat(props: ChatProps) {
           </Text>}
         </View>)}
       </ScrollView>
+      <Text accessibilityLiveRegion="polite" style={styles.typing}>{chat.typingText}</Text>
       {report.message ? <Line text={report.message} /> : null}
       <TextInput
         ref={input}
@@ -131,6 +134,7 @@ const styles = StyleSheet.create({
   heading: { color: '#17192f', fontSize: 24, fontWeight: '700' },
   error: { color: '#8d2922' },
   count: { color: '#62594d', fontSize: 13 },
+  typing: { color: '#62594d', fontSize: 13, minHeight: 18 },
   thread: { maxHeight: 420 },
   messages: { gap: 10 },
   message: { alignSelf: 'flex-start', maxWidth: '85%', padding: 12, borderRadius: 14, backgroundColor: '#ffffff' },

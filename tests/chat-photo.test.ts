@@ -49,6 +49,7 @@ function render() {
   return useChat(
     { origin: 'https://api.test', groupId: 'g', groupName: 'Friends', session, members: [], version: 0 },
     () => 'key-' + post.mock.calls.length,
+    () => false,
   );
 }
 

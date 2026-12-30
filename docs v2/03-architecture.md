@@ -84,7 +84,9 @@ Chat is part of Groups, because Groups already knows the members, the owner and 
 - "Download my data" includes your messages, and deleting the account removes them.
 - The admin can disable chat for an organization, region or everyone. Turning it off blocks reading, sending and deleting, but leaves stored messages in place so they return when chat is enabled again.
 - A message can carry one photo ([018_chat_photos.sql](../services/groups/migrations/018_chat_photos.sql)). The app uploads it to the circle's album, waits until it is checked, then sends its ID. Media checks membership each time it is opened. Deleting the message keeps the photo in the album.
-- Not built: editing, typing and read marks, a push notice for each message.
+- Typing and read marks ([chat-marks.ts](../services/groups/src/chat-marks.ts), [019_chat_marks.sql](../services/groups/migrations/019_chat_marks.sql)): the newest page also says who is typing and how far each person has read. Both use the `chat.changed` signal; there is no new one.
+- A refresh reads as many pages again as are on screen, then replaces them together, so removed messages disappear.
+- Not built: editing, a push notice for each message.
 
 ## Clients
 

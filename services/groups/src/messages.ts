@@ -1,6 +1,7 @@
 import type { FastifyInstance, FastifyRequest } from 'fastify';
 import type { Pool, PoolClient } from 'pg';
 import { queueGroupNotice } from './activity-events.js';
+import { chatMarks } from './chat-marks.js';
 import { chatDisabled, chatIsEnabled } from './chat-policy.js';
 import { getPool } from './db.js';
 import { fail, transaction } from './joining.js';
@@ -27,7 +28,7 @@ const uuid = { type: 'string', format: 'uuid' };
 const params = { type: 'object', required: ['groupId'], properties: { groupId: uuid } };
 
 /** Answer 404 unless the caller is an active member of an open circle; returns their role. */
-async function requireMember(db: Pool | PoolClient, groupId: string, userId: string): Promise<string> {
+export async function requireMember(db: Pool | PoolClient, groupId: string, userId: string): Promise<string> {
   const { rows } = await db.query<{ role: string }>(
     `SELECT m.role FROM memberships m JOIN groups g ON g.id=m.group_id
      WHERE m.group_id=$1 AND m.user_id=$2 AND m.status='active'
@@ -81,6 +82,7 @@ export function messageRoutes(
         items: page.map(view),
         // One extra row was read only to learn whether an older page exists.
         ...(rows.length > PAGE_SIZE ? { nextCursor: page[PAGE_SIZE - 1].seq } : {}),
+        ...(request.query.cursor ? {} : await chatMarks(getPool(), groupId, userId, page)),
       });
     },
   );
@@ -165,6 +167,7 @@ export function messageRoutes(
           [groupId, userId, text, request.headers['idempotency-key'], photoId],
         );
 
+        await db.query('DELETE FROM chat_typing WHERE group_id=$1 AND user_id=$2', [groupId, userId]);
         await queueGroupNotice(db, { type: 'chat.changed', groupId });
 
         return message;

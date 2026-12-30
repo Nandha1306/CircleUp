@@ -38,6 +38,7 @@ vi.mock('../apps/mobile/node_modules/react', reactMock);
 vi.mock('../apps/mobile/node_modules/react-native', () => ({
   Text: 'Text', TextInput: 'TextInput', View: 'View', Pressable: 'Pressable',
   ScrollView: 'ScrollView', ActivityIndicator: 'ActivityIndicator', StyleSheet: { create: styles => styles },
+  AppState: { currentState: 'active', addEventListener: () => ({ remove() {} }) },
 }));
 // The photo part loads Expo, which cannot run in Node.
 vi.mock('../apps/mobile/features/ChatPhoto', () => ({ ChatPhoto: () => null, PhotoDraft: () => null }));

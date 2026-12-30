@@ -5,6 +5,7 @@ import type { CircleParts } from '../../../packages/groups-ui/Groups';
 import { MemberAlbums } from './MemberAlbums';
 import { CircleSummary } from './CircleSummary';
 import { useCallRinging } from './CallRinging';
+import { ChatOnScreen } from '../../../packages/chat-ui/visibility';
 import { allFeaturesAvailable, type CircleFeature } from '../../../packages/groups-ui/feature-availability';
 
 const tabs = ['Circle', 'Chat', 'Map', 'Money', 'Photos', 'Polls', 'Events', 'Members'] as const;
@@ -166,7 +167,7 @@ export function CircleLayout(parts: CircleParts) {
           availability={availability}
         />}
       </div>)}
-      {panel('Chat', parts.chat)}
+      {panel('Chat', <ChatOnScreen.Provider value={tab === 'Chat' && !showNew}>{parts.chat}</ChatOnScreen.Provider>)}
       {panel('Map', parts.map)}
       {panel('Money', parts.money)}
       {/* The album loads photos, so it is only mounted while it is on screen. */}

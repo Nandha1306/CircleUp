@@ -13,6 +13,15 @@ export interface ChatMessage {
 export interface ChatPage {
   items: ChatMessage[];
   nextCursor?: string;
+  /** Who is typing and how far others have read; newest page only, and missing from older servers. */
+  typing?: string[];
+  readBy?: ChatRead[];
+}
+
+/** The newest message on a page that one person has read. */
+export interface ChatRead {
+  userId: string;
+  messageId: string;
 }
 
 /** Create the chat API client for one circle. */
@@ -85,5 +94,12 @@ export function createChatApi({ origin, groupId, session, fetch: send }: {
     /** Delete a message for everyone. */
     remove: (id: string, signal: AbortSignal) =>
       request<void>(signal, { path: '/' + encodeURIComponent(id), method: 'DELETE' }),
+
+    /** Remember that the chat was read up to this message. */
+    markRead: (messageId: string, signal: AbortSignal) =>
+      request<void>(signal, { path: '/read', method: 'PUT', body: { messageId } }),
+
+    /** Say that this member is typing. */
+    typing: (signal: AbortSignal) => request<void>(signal, { path: '/typing', method: 'POST' }),
   };
 }

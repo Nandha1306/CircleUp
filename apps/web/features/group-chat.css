@@ -36,3 +36,4 @@
 }
 .member-app .circle-chat button { min-height: 44px; margin: 0; font-weight: 600; }
 .member-app .circle-chat button.cc-quiet { background: transparent; color: #5a5e72; padding: 0 8px; font-size: 13px; text-decoration: underline; }
+.member-app .circle-chat p.cc-typing { min-height: 1.4em; margin: 6px 0 0; line-height: 1.4; font-size: 13px; color: #5a5e72; }
