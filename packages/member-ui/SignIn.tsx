@@ -12,6 +12,8 @@ export interface SignInControls {
     value: string;
     change(value: string): void;
     multiline?: boolean;
+    /** Ask for the digits keyboard; the value stays the typed text. */
+    numeric?: boolean;
   }>;
   Button: React.ComponentType<{ label: string; disabled: boolean; press(): void }>;
 }

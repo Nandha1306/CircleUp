@@ -1,6 +1,7 @@
 import React, { useLayoutEffect, useRef } from 'react';
 import { Dialog, StateView } from '../../../packages/browser/ui';
 import { maxMessageLength, useChat, type ChatProps } from '../../../packages/chat-ui/useChat';
+import { ChatPhoto, PhotoDraft } from './ChatPhoto';
 import './group-chat.css';
 import { useChatShown } from './useChatShown';
 import { useMessageReport } from '../../../packages/chat-ui/useMessageReport';
@@ -16,11 +17,29 @@ export function GroupChat(props: ChatProps) {
   const input = useRef<HTMLTextAreaElement>(null);
   const newest = chat.messages?.at(-1)?.id;
   const target = chat.messages?.find(message => message.id === chat.confirming);
+  const threadShown = !chat.denied && !chat.chatDisabled;
 
   // Follow the conversation only when a new message arrives, not when older ones are loaded on top.
   useLayoutEffect(() => {
     thread.current?.scrollTo({ top: thread.current.scrollHeight });
   }, [newest]);
+
+  // The chat tab stays mounted while hidden, so messages can arrive in a thread with no height,
+  // where scrolling does nothing. Scroll when it appears, but not on other size changes: the
+  // member may be reading older messages.
+  useLayoutEffect(() => {
+    const element = thread.current;
+    if (!element || typeof ResizeObserver === 'undefined') return;
+
+    let hidden = element.clientHeight === 0;
+    const observer = new ResizeObserver(() => {
+      if (hidden && element.clientHeight > 0) element.scrollTo({ top: element.scrollHeight });
+      hidden = element.clientHeight === 0;
+    });
+
+    observer.observe(element);
+    return () => observer.disconnect();
+  }, [threadShown]);
 
   return <section className="circle-chat" aria-label={props.groupName + ' chat'}>
     <h2>Chat</h2>
@@ -34,7 +53,7 @@ export function GroupChat(props: ChatProps) {
       : chat.error && !chat.denied && !chat.messages
         ? <StateView state="error" title="We couldn’t load the chat" onAction={chat.retry} />
         : chat.error && <p role="alert">{chat.error}</p>}
-    {!chat.denied && !chat.chatDisabled && <>
+    {threadShown && <>
       {/* Focusable, so a keyboard can scroll it. */}
       <div ref={thread} className="cc-thread" role="log" aria-label="Messages" tabIndex={0}>
         {chat.hasOlder && <button type="button" className="cc-quiet" disabled={chat.busy} onClick={() => void chat.older()}>
@@ -52,7 +71,13 @@ export function GroupChat(props: ChatProps) {
           <header>
             <strong>{message.author}</strong> <time dateTime={message.createdAt}>{message.time}</time>
           </header>
-          <p>{message.body}</p>
+          {message.photoId && <ChatPhoto
+            client={chat.photo.client}
+            groupId={props.groupId}
+            photoId={message.photoId}
+            author={message.author}
+          />}
+          {message.body && <p>{message.body}</p>}
           {message.seenBy ? <small>Seen by {message.seenBy}</small> : null}
           {!message.mine && <button type="button" className="cc-quiet" disabled={report.busy}
             aria-label={`Report message from ${message.author}`} onClick={() => report.choose(message.id)}>Report</button>}
@@ -66,7 +91,9 @@ export function GroupChat(props: ChatProps) {
             type="button"
             className="cc-quiet"
             disabled={chat.busy}
-            aria-label={`Delete message from ${message.author}: ${message.body.slice(0, 40)}`}
+            aria-label={message.body
+              ? `Delete message from ${message.author}: ${message.body.slice(0, 40)}`
+              : `Delete photo from ${message.author}`}
             onClick={() => chat.setConfirming(message.id)}
           >
             Delete
@@ -98,16 +125,19 @@ export function GroupChat(props: ChatProps) {
             }}
           />
         </label>
-        <button type="submit" disabled={chat.busy || !chat.draft.trim()}>Send</button>
+        <button type="submit" disabled={chat.busy || (!chat.draft.trim() && !chat.photo.chosen)}>Send</button>
+        <PhotoDraft photo={chat.photo} />
       </form>
       <small>{chat.draft.length.toLocaleString('en-US')} of {maxMessageLength.toLocaleString('en-US')}</small>
       {chat.confirming && chat.messages && <Dialog
         title={!target ? 'This message is already gone'
-          : chat.removeFailed ? 'We couldn’t delete the message' : 'Delete this message?'}
+          : chat.removeFailed ? 'We couldn’t delete the message'
+            : target.body ? 'Delete this message?' : 'Delete this photo?'}
         onClose={() => chat.setConfirming(undefined)}
       >
         {!target ? <p>Someone deleted it before you did.</p> : <>
-          <blockquote>{target.body}</blockquote>
+          {target.body && <blockquote>{target.body}</blockquote>}
+          {target.photoId && <p>The photo stays in the circle’s album.</p>}
           <p role="status">{chat.busy ? 'Deleting the message…'
             : chat.removeFailed ? 'Check your connection. Nothing you did is lost.'
               : `Everyone in ${props.groupName} will stop seeing it. You can’t undo this.`}</p>

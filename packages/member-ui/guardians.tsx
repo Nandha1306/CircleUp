@@ -9,6 +9,10 @@ export interface GuardianLinkView {
   email?: string;
   displayName?: string;
   child?: { id?: string; displayName: string; email: string };
+  /** A teen's waiting request that would take over this approved link. */
+  replacesId?: string;
+  /** A parent's own waiting handover of this link. */
+  replacement?: { id: string; email: string; expiresAt: string };
 }
 export interface GuardianshipOverview {
   accountState: 'ACTIVE' | 'WAITING_FOR_PARENT';
@@ -19,6 +23,7 @@ export interface GuardianshipOverview {
 export interface GuardianApi {
   overview(signal?: AbortSignal): Promise<GuardianshipOverview>;
   request(email: string, signal?: AbortSignal): Promise<void>;
+  replace(id: string, email: string, signal?: AbortSignal): Promise<void>;
   decide(
     id: string,
     decision: 'accept' | 'decline',
@@ -73,7 +78,8 @@ function validOverview(value: unknown): value is GuardianshipOverview {
       item =>
         link(item) &&
         email(item.email) &&
-        (item.displayName === undefined || name(item.displayName)),
+        (item.displayName === undefined || name(item.displayName)) &&
+        (item.replacesId === undefined || uuid(item.replacesId)),
     ) &&
     Array.isArray(data.requests) &&
     data.requests.every(
@@ -92,7 +98,14 @@ function validOverview(value: unknown): value is GuardianshipOverview {
         item.child &&
         uuid(item.child.id) &&
         name(item.child.displayName) &&
-        email(item.child.email),
+        email(item.child.email) &&
+        (item.replacement === undefined ||
+          Boolean(
+            item.replacement &&
+              uuid(item.replacement.id) &&
+              email(item.replacement.email) &&
+              date(item.replacement.expiresAt),
+          )),
     )
   );
 }
@@ -107,6 +120,7 @@ const messages: Record<string, string> = {
   PARENT_ONLY: 'Only the parent can end an approved link.',
   CONSENT_REQUIRED: 'Review and confirm the consent statement before accepting.',
   LINK_NOT_FOUND: 'This request is no longer available.',
+  LINK_EXISTS: 'A link or request is already open. Refresh to see it.',
   INVALID_SESSION: 'Your session ended. Sign in again.',
 };
 
@@ -191,6 +205,14 @@ export function createGuardianApi(options: GuardianApiOptions): GuardianApi {
     request: async (email, signal) => {
       await call('guardian-links', 'POST', { email }, signal);
     },
+    replace: async (id, email, signal) => {
+      await call(
+        `guardian-links/${encodeURIComponent(id)}/replacement`,
+        'POST',
+        { email },
+        signal,
+      );
+    },
     decide: async (id, decision, consentVersion, signal) => {
       await call(
         `guardian-links/${encodeURIComponent(id)}/decision`,
@@ -237,6 +259,8 @@ export function ParentLinking({
   const [message, setMessage] = useState('');
   const [confirming, setConfirming] = useState<string>();
   const [consented, setConsented] = useState<string>();
+  const [handingOver, setHandingOver] = useState<string>();
+  const [newParent, setNewParent] = useState('');
   const epoch = useRef(0);
   const lifecycle = useRef(0);
   const locked = useRef(false);
@@ -280,7 +304,10 @@ export function ParentLinking({
   }, [api, waiting]);
 
   /** Run one action at a time, then reload the links. */
-  const run = async (action: (signal: AbortSignal) => Promise<void>) => {
+  const run = async (
+    action: (signal: AbortSignal) => Promise<void>,
+    explain: (error: unknown) => string = safeError,
+  ) => {
     if (locked.current) return;
     locked.current = true;
     const controller = new AbortController();
@@ -302,7 +329,7 @@ export function ParentLinking({
           (error.status === 401 || error.status === 403)
         )
           setData(undefined);
-        setMessage(safeError(error));
+        setMessage(explain(error));
       }
     } finally {
       locked.current = false;
@@ -327,6 +354,9 @@ export function ParentLinking({
       />
     </>
   );
+
+  // A waiting handover does not use up the second parent's place.
+  const parentCount = data?.guardians.filter(item => !item.replacesId).length;
 
   if (waiting)
     return (
@@ -393,6 +423,9 @@ export function ParentLinking({
       {data?.guardians.map(item => (
         <React.Fragment key={item.id}>
           <Line text={`Parent: ${item.displayName || item.email || 'linked'} (${item.status})`} />
+          {item.replacesId && (
+            <Line text="This request would replace one of your current parents." />
+          )}
           {item.status === 'PENDING' && (
             <Button
               label="Cancel pending request"
@@ -403,7 +436,7 @@ export function ParentLinking({
         </React.Fragment>
       ))}
       {/* The server lists parents only for under-18s, and allows at most two. */}
-      {data?.guardians.length === 1 && (
+      {parentCount === 1 && (
         <>
           <Line text="Add a second parent. No email is sent; ask them to sign in with this address." />
           {requestForm}
@@ -425,6 +458,50 @@ export function ParentLinking({
               } else setConfirming(item.id);
             }}
           />
+          {item.replacement ? (
+            <>
+              <Line text={`Waiting for ${item.replacement.email} to accept`} />
+              <Button
+                label="Cancel handover"
+                disabled={busy}
+                press={() => void run(signal => api.end(item.replacement!.id, signal))}
+              />
+            </>
+          ) : handingOver === item.id ? (
+            <>
+              <Field label="New parent email" value={newParent} change={setNewParent} />
+              <Line text="You stay linked until the new parent accepts." />
+              <Button
+                label="Send handover request"
+                disabled={busy}
+                press={() =>
+                  void run(
+                    async signal => {
+                      await api.replace(item.id, newParent, signal);
+                      if (signal.aborted) return;
+                      setHandingOver(undefined);
+                      setNewParent('');
+                      setMessage('Request saved. Ask the new parent to sign in with that email.');
+                    },
+                    error =>
+                      error && typeof error === 'object' && 'code' in error &&
+                      error.code === 'OWN_EMAIL'
+                        ? 'Enter the new parent’s email, not yours or your child’s.'
+                        : safeError(error),
+                  )
+                }
+              />
+            </>
+          ) : (
+            <Button
+              label="Hand over to another parent"
+              disabled={busy}
+              press={() => {
+                setNewParent('');
+                setHandingOver(item.id);
+              }}
+            />
+          )}
         </React.Fragment>
       ))}
       {message && <Line text={message} />}

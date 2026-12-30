@@ -6,6 +6,7 @@ export interface ChatMessage {
   senderId: string;
   body: string;
   createdAt: string;
+  photoId?: string;
 }
 
 /** One page of a circle's chat, newest first. */
@@ -86,8 +87,9 @@ export function createChatApi({ origin, groupId, session, fetch: send }: {
       request<ChatPage>(signal, { path: cursor ? '?cursor=' + encodeURIComponent(cursor) : '' }),
 
     /** Send a message; the same key makes a retry safe. */
-    send: (body: string, key: string, signal: AbortSignal) =>
-      request<ChatMessage>(signal, { method: 'POST', body: { body }, key }),
+    send: (body: string, key: string, signal: AbortSignal, photoId?: string) =>
+      // Without a photo the field is left out of the JSON, as an older server expects.
+      request<ChatMessage>(signal, { method: 'POST', body: { body, photoId }, key }),
 
     /** Delete a message for everyone. */
     remove: (id: string, signal: AbortSignal) =>

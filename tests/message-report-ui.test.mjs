@@ -30,7 +30,9 @@ vi.mock('../apps/mobile/node_modules/react-native', () => ({
   StyleSheet: { create: value => value },
 }));
 vi.mock('../apps/mobile/MemberControls', () => ({ memberControls: { Button: 'NativeButton', Line: 'NativeLine' } }));
-vi.mock('../packages/chat-ui/useChat', () => ({ maxMessageLength: 2000, useChat: () => ({
+// The photo part loads Expo, which cannot run in Node.
+vi.mock('../apps/mobile/features/ChatPhoto', () => ({ ChatPhoto: () => null, PhotoDraft: () => null }));
+vi.mock('../packages/chat-ui/useChat', () => ({ maxMessageLength: 2000, useChat: () => ({ photo: {},
   messages: [{ id: 'other-message', author: 'Synthetic Ana', body: 'Synthetic other', mine: false },
     { id: 'my-message', author: 'Me', body: 'Synthetic own', mine: true }],
   draft: '', setDraft() {}, busy: false,

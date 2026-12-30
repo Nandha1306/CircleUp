@@ -30,6 +30,7 @@ export function PhoneCircleLayout(parts: CircleParts) {
   const [tab, setTab] = useState<Tab>('Circle');
   const [adding, setAdding] = useState(creating);
   const [mapOpened, setMapOpened] = useState(false);
+  const [photosOpened, setPhotosOpened] = useState(false);
   const shownTabs = barTabs.filter(name => !tabFeature[name] || availability[tabFeature[name]!]);
   const showNew = adding;
   const inCircle = Boolean(active) && !showNew;
@@ -38,6 +39,7 @@ export function PhoneCircleLayout(parts: CircleParts) {
   useEffect(() => {
     setTab('Circle');
     setMapOpened(false);
+    setPhotosOpened(false);
     // A circle just created or joined leaves the New group form.
     if (active?.id) setAdding(false);
   }, [active?.id]);
@@ -54,6 +56,7 @@ export function PhoneCircleLayout(parts: CircleParts) {
 
   useEffect(() => {
     if (tab === 'Map') setMapOpened(true);
+    if (tab === 'Photos') setPhotosOpened(true);
     if (tab === 'Circle' || !inCircle) return;
 
     // Android Back returns to the circle before it leaves the circle.
@@ -99,14 +102,20 @@ export function PhoneCircleLayout(parts: CircleParts) {
     {showNew && <>
       <Text accessibilityRole="header" style={styles.title}>New group</Text>
       {parts.create}
-      <Text accessibilityRole="header" style={styles.heading}>Join with a link</Text>
-      {parts.join}
+      {parts.join && <>
+        <Text accessibilityRole="header" style={styles.heading}>Join with a link</Text>
+        {parts.join}
+      </>}
       <Pill tone="grey" label="Cancel" press={() => setAdding(false)} />
     </>}
     {!showNew && !active && <>
       <Text accessibilityRole="header" style={styles.title}>Your circles</Text>
       <Bubbles groups={groups} disabled={busy} open={open} />
       <Pill label="New group" press={() => setAdding(true)} />
+      {parts.join && <>
+        <Text accessibilityRole="header" style={styles.heading}>Join with a link</Text>
+        {parts.join}
+      </>}
       {footer}
     </>}
     {active && <>
@@ -142,8 +151,8 @@ export function PhoneCircleLayout(parts: CircleParts) {
         {parts.map}
       </>)}
       {panel('Money', parts.money)}
-      {/* The album loads photos, so it is only mounted while it is on screen. */}
-      {panel('Photos', tab === 'Photos' && photos?.(active))}
+      {/* Loads on the first visit, then stays mounted so an upload survives a change of tab. */}
+      {panel('Photos', photosOpened && photos?.(active))}
       {panel('Polls', parts.polls)}
       {panel('Events', parts.events)}
       {panel('Members', <>

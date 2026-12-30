@@ -50,6 +50,7 @@ async function finishCall(caller: Page, token: string, groupId: string,
   const ended = caller.waitForResponse(response => response.url().endsWith('/calls/' + started.id) &&
     response.request().method() === 'DELETE');
   await started.calls.getByRole('button', { name: 'End for everyone', exact: true }).click();
+  await started.calls.getByRole('button', { name: 'End call', exact: true }).click();
   assert.equal((await ended).status(), 204);
   await started.panel.getByRole('button', { name: `Start ${started.mode} call`, exact: true }).waitFor();
   assert.equal(await activeCall(caller, token, groupId), undefined);
@@ -164,6 +165,7 @@ async function main() {
     const declinedEnded = caller.page.waitForResponse(response =>
       response.url().endsWith('/calls/' + declined.id) && response.request().method() === 'DELETE');
     await declined.calls.getByRole('button', { name: 'End for everyone', exact: true }).click();
+    await declined.calls.getByRole('button', { name: 'End call', exact: true }).click();
     assert.equal((await declinedEnded).status(), 204);
     await declined.panel.getByRole('button', { name: 'Start audio call', exact: true }).waitFor();
     assert.equal(await activeCall(caller.page, caller.token, group.id), undefined);

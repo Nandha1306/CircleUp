@@ -156,6 +156,24 @@ function CallPanel({
   // Treat a person who left the member list as no longer chosen.
   const calleeId = others.some(person => person.userId === picked) ? picked : '';
   const direct = Boolean(call?.calleeId);
+  // Ending cuts off everyone, so it is asked first. The question belongs to one call only.
+  const [endAsked, setEndAsked] = useState<string>();
+  const confirmingEnd = joined && !!call && endAsked === call.id;
+  const endButton = useRef<HTMLButtonElement>(null);
+  const keepButton = useRef<HTMLButtonElement>(null);
+  const wasConfirming = useRef(false);
+
+  useEffect(() => {
+    if (!joined) setEndAsked(undefined);
+  }, [joined]);
+
+  // Keep the keyboard in place: start on the safe answer, also after a failed try has
+  // re-enabled it, and go back to the first button when the question closes.
+  useEffect(() => {
+    if (confirmingEnd && !busy) keepButton.current?.focus();
+    else if (!confirmingEnd && wasConfirming.current) endButton.current?.focus();
+    wasConfirming.current = confirmingEnd;
+  }, [confirmingEnd, busy]);
 
   return (
     <article className="call-panel" aria-label="Calls">
@@ -295,12 +313,23 @@ function CallPanel({
             <button type="button" className="call-leave" onClick={() => void controller.leave()}>
               {direct ? 'Hang up' : 'Leave call'}
             </button>
-            {!direct && (
-              <button type="button" disabled={busy} onClick={() => void controller.end()}>
+            {!direct && !confirmingEnd && (
+              <button ref={endButton} type="button" disabled={busy} onClick={() => setEndAsked(call?.id)}>
                 End for everyone
               </button>
             )}
           </div>
+          {!direct && confirmingEnd && (
+            <div className="call-actions" role="group" aria-label="End the call for everyone">
+              <p>End the call for everyone?</p>
+              <button type="button" disabled={busy} onClick={() => void controller.end()}>
+                End call
+              </button>
+              <button ref={keepButton} type="button" disabled={busy} onClick={() => setEndAsked(undefined)}>
+                Keep talking
+              </button>
+            </div>
+          )}
         </>
       )}
     </article>

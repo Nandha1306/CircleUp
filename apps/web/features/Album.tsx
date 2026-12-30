@@ -98,6 +98,32 @@ export function Album({
   const [name, setName] = useState('');
   const [destination, setDestination] = useState('unfiled');
   const actionScope = useRef(new AbortController());
+  const opener = useRef<HTMLElement | null>(null);
+  const formBox = useRef<HTMLDivElement>(null);
+  const foldersHeading = useRef<HTMLHeadingElement>(null);
+  // Set only by Cancel and a successful save, so hiding the tab or changing folder keeps focus put.
+  const returnFocus = useRef(false);
+
+  // The form is drawn away from its button, so bring the keyboard and the page to it.
+  useEffect(() => {
+    if (action) {
+      formBox.current?.scrollIntoView({ block: 'nearest' });
+
+      // For a delete, start on Cancel rather than the button that deletes.
+      formBox.current
+        ?.querySelector<HTMLElement>(action.kind === 'delete' ? 'button.secondary' : 'input, select')
+        ?.focus();
+    } else if (returnFocus.current) {
+      returnFocus.current = false;
+      (opener.current?.isConnected ? opener.current : foldersHeading.current)?.focus();
+    }
+  }, [action]);
+
+  /** Close the form and hand the focus back to where it was opened. */
+  function closeForm() {
+    returnFocus.current = true;
+    setAction(undefined);
+  }
 
   useEffect(() => {
     actionScope.current = new AbortController();
@@ -164,6 +190,8 @@ export function Album({
   /** Open one folder form. Only the circle owner can do this. */
   function open(kind: 'create' | 'rename' | 'delete' | 'move', id?: string) {
     if (!canManage || document.visibilityState !== 'visible') return;
+    opener.current = document.activeElement as HTMLElement | null;
+    returnFocus.current = false;
     setName(kind === 'rename' ? (folders.items.find(f => f.id === id)?.name ?? '') : '');
     setDestination('unfiled');
     setAction({ kind, id });
@@ -194,7 +222,10 @@ export function Album({
         client.deleteFolder(group, id, key, s),
       );
 
-      if (ok && !signal.aborted && filter === id) navigate();
+      if (ok && !signal.aborted && filter === id) {
+        navigate();
+        closeForm();
+      }
     }
 
     if (action.kind === 'move' && action.id) {
@@ -207,7 +238,9 @@ export function Album({
     }
 
     if (ok && !signal.aborted) {
-      setAction(undefined);
+      // A photo moved out of the shown folder takes its button with it.
+      if (action.kind === 'move' && filter && filter !== destination) opener.current = null;
+      closeForm();
       await album.refresh();
     }
   }
@@ -562,7 +595,9 @@ export function Album({
         </button>
       </div>
       <section aria-label="Album folders" className="upload-card">
-        <h3>Folders</h3>
+        <h3 ref={foldersHeading} tabIndex={-1}>
+          Folders
+        </h3>
         <div>
           <button className="secondary" aria-pressed={!filter} onClick={() => navigate()}>
             All photos
@@ -641,7 +676,7 @@ export function Album({
           </button>
         )}
         {action && canManage && (
-          <div role="group" aria-label="Folder action">
+          <div ref={formBox} role="group" aria-label="Folder action">
             {(action.kind === 'create' || action.kind === 'rename') && (
               <label>
                 Folder name
@@ -691,7 +726,7 @@ export function Album({
             <button
               className="secondary"
               disabled={folders.busy}
-              onClick={() => setAction(undefined)}
+              onClick={closeForm}
             >
               Cancel
             </button>

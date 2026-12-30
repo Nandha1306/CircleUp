@@ -1,11 +1,12 @@
 import React, { useEffect, useRef, useState } from 'react';
-import { Button, Platform, Text, View } from 'react-native';
+import { Platform, Text, View } from 'react-native';
 import * as Notifications from 'expo-notifications';
 import * as SecureStore from 'expo-secure-store';
 import type { LoginController } from '../auth/controller';
 import { refreshRingingCalls } from '../../../../packages/calls-ui/ringer';
 import { isFreshCallNotification } from './call-notification';
 import { readMemberIdentity } from '../../../../packages/member-ui/session';
+import { colours, Pill } from '../shell/phoneUi';
 
 const deviceKey = (token: string) => 'circleup-phone-notification-device.' + readMemberIdentity(token).userId;
 
@@ -117,10 +118,10 @@ export function PhoneNotifications({ controller, baseUrl, openInbox, visible = t
 
   if (!visible) return null;
 
-  return <View>
-    <Text accessibilityLiveRegion="polite">{message}</Text>
-    <Button title="Turn on phone notifications" disabled={busy} onPress={() => void enable()} />
-    <Button title="Turn off phone notifications" disabled={busy} onPress={() => {
+  return <View style={{ gap: 12 }}>
+    <Text accessibilityLiveRegion="polite" style={{ color: colours.muted }}>{message}</Text>
+    <Pill label="Turn on phone notifications" disabled={busy} press={() => void enable()} />
+    <Pill tone="grey" label="Turn off phone notifications" disabled={busy} press={() => {
       setBusy(true);
       void unregister().then(() => say('Phone notifications are off.'))
         .catch(() => say('Could not confirm removal. Retry before signing out.'))

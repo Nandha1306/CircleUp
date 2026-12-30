@@ -23,6 +23,7 @@ export interface ExportedMessage {
   circleName: string;
   body: string;
   createdAt: string;
+  photoId?: string;
 }
 
 /** When the member last read a circle's chat. */
@@ -88,8 +89,13 @@ export async function memberExport(db: Pool, userId: string): Promise<GroupsExpo
     [userId],
   );
 
-  const messagesResult = await db.query<{ circleName: string; body: string; createdAt: Date }>(
-    `SELECT g.name AS "circleName", c.body, c.created_at AS "createdAt"
+  const messagesResult = await db.query<{
+    circleName: string;
+    body: string;
+    createdAt: Date;
+    photoId: string | null;
+  }>(
+    `SELECT g.name AS "circleName", c.body, c.created_at AS "createdAt", c.photo_id AS "photoId"
      FROM group_messages c JOIN groups g ON g.id = c.group_id
      WHERE c.sender_id = $1
      ORDER BY c.seq DESC`,
@@ -123,6 +129,7 @@ export async function memberExport(db: Pool, userId: string): Promise<GroupsExpo
       circleName: row.circleName,
       body: row.body,
       createdAt: row.createdAt.toISOString(),
+      ...(row.photoId ? { photoId: row.photoId } : {}),
     })),
     chatReads: readsResult.rows.map(row => ({
       circleName: row.circleName,

@@ -23,18 +23,22 @@ import { TeacherSplit } from '../../packages/expenses-ui/TeacherSplit';
 import './groups.css';
 import './member.css';
 import './theme.css';
-import { Workspace, WorkspacePollTarget, takeInvite } from '../../packages/browser/Workspace';
+import { Workspace, WorkspacePageVisible, WorkspacePollTarget, takeInvite } from '../../packages/browser/Workspace';
 import { useUnread } from '../../packages/browser/useUnread';
 import { MemberSignIn, type SignInControls } from '../../packages/member-ui/SignIn';
 
 /** The web versions of the text, input and button that the shared screens expect. */
 const controls: SignInControls = {
   Line: ({ text }) => <p aria-live="polite">{text}</p>,
-  Field: ({ label, value, change, multiline }) => <label>
+  Field: ({ label, value, change, multiline, numeric }) => <label>
     {label}
     {multiline
       ? <textarea rows={6} value={value} onChange={event => change(event.target.value)} />
-      : <input value={value} onChange={event => change(event.target.value)} />}
+      : <input
+          inputMode={numeric ? 'decimal' : undefined}
+          value={value}
+          onChange={event => change(event.target.value)}
+        />}
   </label>,
   Button: ({ label, press, disabled }) => <button disabled={disabled} onClick={press}>
     {label}
@@ -92,17 +96,24 @@ const GroupCard = ({
 </article>;
 
 /** Home page: a summary of your circles. */
-function Home() {
+export function Home() {
+  const visible = useContext(WorkspacePageVisible);
   const [groups, setGroups] = useState<{ id: string; name: string; memberCount: number }[]>();
   const [error, setError] = useState('');
   const [attempt, retry] = useState(0);
 
+  // The workspace keeps this page mounted, so read the circles again each time it is shown.
   useEffect(() => {
+    if (!visible) return;
+
     let active = true;
 
     void api<{ items: { id: string; name: string; memberCount: number }[] }>('/groups')
       .then(page => {
-        if (active) setGroups(page.items);
+        if (!active) return;
+
+        setGroups(page.items);
+        setError('');
       })
       .catch(error => {
         if (active) setError(feedback(error));
@@ -111,14 +122,14 @@ function Home() {
     return () => {
       active = false;
     };
-  }, [attempt]);
+  }, [visible, attempt]);
 
   return <>
     <div className="member-hero">
       <h2>Your people. Your circle.</h2>
       <p>Good things happen together.</p>
     </div>
-    {error ? <div role="alert">
+    {error && !groups ? <div role="alert">
       {error}
       <button
         onClick={() => {

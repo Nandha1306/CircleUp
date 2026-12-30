@@ -4,6 +4,7 @@ import type { MemberSessionAccess } from '../member-ui/session';
 import { createChatApi, type ChatMessage, type ChatPage, type ChatRead } from './api';
 import { seenBy, typingText, useChatMarks } from './marks';
 import { oneAtATime, readPages } from './refresh';
+import { useChatPhoto } from './useChatPhoto';
 
 /** What the web and mobile chat screens receive from the circle page. */
 export type ChatProps = {
@@ -57,6 +58,7 @@ export function useChat(
   useShown: () => boolean,
 ) {
   const api = useMemo(() => createChatApi({ origin, groupId, session }), [origin, groupId, session]);
+  const photo = useChatPhoto({ origin, groupId, session });
   const [held, setLoaded] = useState<Held>();
   const loaded = held?.from === api ? held : undefined;
   const [draft, setDraft] = useState('');
@@ -76,8 +78,8 @@ export function useChat(
   const refresh = useRef<() => Promise<void>>(undefined);
   // Counts my own sends and deletes, so a read that started before one is not shown over it.
   const edits = useRef(0);
-  // The key stays with its text until the send succeeds, so a retry cannot post it twice.
-  const unsent = useRef<{ text: string; key: string } | undefined>(undefined);
+  // The key stays with its text and photo until the send succeeds, so a retry cannot post it twice.
+  const unsent = useRef<{ text: string; photoId?: string; key: string } | undefined>(undefined);
 
   /** Show a failure; losing access also takes the messages off the screen. */
   function failed(reason: unknown) {
@@ -95,6 +97,7 @@ export function useChat(
       setDenied(true);
       setLoaded(undefined);
       setDraft('');
+      photo.remove();
       confirm(undefined);
     }
     // 404 means the reader left or was removed; 401 is only an expired session.
@@ -181,19 +184,26 @@ export function useChat(
     }
   }
 
-  /** Send the draft; it stays in the box when sending fails. */
+  /** Send the draft and the photo; both stay when sending fails. */
   function send() {
     const text = draft.trim();
-    if (!text) return;
+    const { chosen } = photo;
+    if (!text && !chosen) return;
 
     return run(async signal => {
-      if (unsent.current?.text !== text) unsent.current = { text, key: makeKey() };
-      const saved = await api.send(text, unsent.current.key, signal);
+      if (chosen && !await photo.prepare(chosen, signal)) return;
+      const photoId = chosen?.id;
+
+      if (unsent.current?.text !== text || unsent.current.photoId !== photoId) {
+        unsent.current = { text, photoId, key: makeKey() };
+      }
+      const saved = await api.send(text, unsent.current.key, signal, photoId);
 
       unsent.current = undefined;
       if (signal.aborted) return;
       // Keep anything typed while the message was on its way.
       setDraft(current => current.trim() === text ? '' : current);
+      if (chosen) photo.sent(chosen);
       edits.current++;
       setLoaded(previous => {
         const here = previous?.from === api ? previous : undefined;
@@ -262,6 +272,7 @@ export function useChat(
     hasOlder: Boolean(loaded?.cursor),
     draft,
     setDraft,
+    photo,
     busy,
     error,
     denied,

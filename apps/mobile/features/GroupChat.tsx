@@ -1,6 +1,7 @@
 import React, { useRef, type ComponentRef } from 'react';
 import { ScrollView, StyleSheet, Text, TextInput, View } from 'react-native';
 import { maxMessageLength, useChat, type ChatProps } from '../../../packages/chat-ui/useChat';
+import { ChatPhoto, PhotoDraft } from './ChatPhoto';
 import { memberControls } from '../MemberControls';
 import { Sheet, StateView } from './shell/phoneUi';
 import { useMessageReport } from '../../../packages/chat-ui/useMessageReport';
@@ -57,7 +58,13 @@ export function GroupChat(props: ChatProps) {
         {chat.hasOlder && <Button label="Older messages" disabled={chat.busy} press={() => void chat.older()} />}
         {chat.messages?.map(message => <View key={message.id} style={[styles.message, message.mine && styles.mine]}>
           <Text style={styles.author}>{message.author} · {message.time}</Text>
-          <Text style={styles.body}>{message.body}</Text>
+          {message.photoId ? <ChatPhoto
+            client={chat.photo.client}
+            groupId={props.groupId}
+            photoId={message.photoId}
+            author={message.author}
+          /> : null}
+          {message.body ? <Text style={styles.body}>{message.body}</Text> : null}
           {message.seenBy ? <Text style={styles.count}>Seen by {message.seenBy}</Text> : null}
           {!message.mine && <Button label={`Report message from ${message.author}`} disabled={report.busy}
             press={() => report.choose(message.id)} />}
@@ -70,7 +77,9 @@ export function GroupChat(props: ChatProps) {
           </View>}
           {message.canDelete && <Text
             accessibilityRole="button"
-            accessibilityLabel={`Delete message from ${message.author}: ${message.body.slice(0, 40)}`}
+            accessibilityLabel={message.body
+              ? `Delete message from ${message.author}: ${message.body.slice(0, 40)}`
+              : `Delete photo from ${message.author}`}
             style={styles.remove}
             onPress={() => chat.setConfirming(message.id)}
           >
@@ -90,17 +99,24 @@ export function GroupChat(props: ChatProps) {
         onChangeText={chat.setDraft}
         style={styles.input}
       />
-      <Button label="Send" disabled={chat.busy || !chat.draft.trim()} press={() => void chat.send()} />
+      <PhotoDraft photo={chat.photo} />
+      <Button
+        label="Send"
+        disabled={chat.busy || (!chat.draft.trim() && !chat.photo.chosen)}
+        press={() => void chat.send()}
+      />
       <Text style={styles.count}>
         {chat.draft.length.toLocaleString('en-US')} of {maxMessageLength.toLocaleString('en-US')}
       </Text>
       {chat.confirming && chat.messages ? <Sheet
         title={!target ? 'This message is already gone'
-          : chat.removeFailed ? 'We couldn’t delete the message' : 'Delete this message?'}
+          : chat.removeFailed ? 'We couldn’t delete the message'
+            : target.body ? 'Delete this message?' : 'Delete this photo?'}
         onClose={() => chat.setConfirming(undefined)}
       >
         {!target ? <Line text="Someone deleted it before you did." /> : <>
-          <Text style={styles.body}>“{target.body}”</Text>
+          {target.body ? <Text style={styles.body}>“{target.body}”</Text> : null}
+          {target.photoId ? <Line text="The photo stays in the circle’s album." /> : null}
           <Line text={chat.busy ? 'Deleting the message…'
             : chat.removeFailed ? 'Check your connection. Nothing you did is lost.'
               : `Everyone in ${props.groupName} will stop seeing it. You can’t undo this.`} />

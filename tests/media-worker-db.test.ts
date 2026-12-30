@@ -163,6 +163,133 @@ describe.skipIf(process.env.MEDIA_DB_TEST !== '1')('Image worker PostgreSQL acce
     ).toBe(0);
   });
 
+  const used = async () =>
+    Number(
+      (await pool.query('SELECT used_bytes FROM media.albums WHERE group_id=$1', [group])).rows[0]
+        .used_bytes,
+    );
+
+  const envelope = (job: Awaited<ReturnType<typeof submit>>) =>
+    JSON.stringify({
+      ...job,
+      type: 'photo.submitted',
+      version: 1,
+      source: 'media',
+      subject: group,
+      occurredAt: new Date().toISOString(),
+    });
+
+  // One queue message delivered again on every tick, so these run without Valkey.
+  function redelivering(worker: ImageWorker, raw: string) {
+    const id = randomUUID();
+    messages.push(id);
+    const sent: string[] = [];
+    const consumer = new ImageConsumer(pool, {} as ValkeyEvents, worker, 'retries');
+
+    vi.spyOn(
+      consumer as unknown as { command: (args: string[]) => Promise<unknown> },
+      'command',
+    ).mockImplementation(async args => {
+      sent.push(args[0]!);
+      return args[0] === 'XAUTOCLAIM' ? ['0-0', [[id, ['event', raw]]]] : 'OK';
+    });
+
+    const failures = async () =>
+      (
+        await pool.query(
+          'SELECT attempts,dead_lettered FROM media.worker_failures WHERE message_id=$1',
+          [id],
+        )
+      ).rows[0];
+
+    return {
+      tick: () => consumer.tick(),
+      count: (name: string) => sent.filter(command => command === name).length,
+      failures,
+    };
+  }
+
+  const broken = () => {
+    const storage = new FilePrivateObjects(root);
+    vi.spyOn(storage, 'read').mockRejectedValue(new Error('Storage outage'));
+    return new ImageWorker(pool, storage);
+  };
+
+  it('rejects the photo after the fifth failed attempt and gives its space back', async () => {
+    const before = await used();
+    const job = await submit(await image());
+    const queue = redelivering(broken(), envelope(job));
+
+    for (let i = 0; i < 4; i++) await queue.tick();
+    expect((await row(job.data.photoId)).status).toBe('submitted');
+    expect(queue.count('XACK')).toBe(0);
+
+    await queue.tick();
+    const photo = await row(job.data.photoId);
+    expect(photo.status).toBe('rejected');
+    expect(photo.rejection_code).toBe('IMAGE_PROCESSING_FAILED');
+    expect(photo.processed_at).not.toBeNull();
+    expect(photo.storage_cleanup_pending).toBe(true);
+    expect(await used()).toBe(before);
+    expect(queue.count('XADD')).toBe(1);
+    expect(queue.count('XACK')).toBe(1);
+    expect(await queue.failures()).toMatchObject({ attempts: 5, dead_lettered: true });
+
+    const { rows } = await pool.query(
+      "SELECT event FROM media.outbox WHERE event->'data'->>'photoId'=$1",
+      [job.data.photoId],
+    );
+
+    expect(rows.map(found => found.event.type)).toEqual(['photo.rejected']);
+
+    // The same event again, and another event for the same photo.
+    await worker.fail(job);
+    await worker.fail({ ...job, id: randomUUID() });
+    expect(await used()).toBe(before);
+    expect(await count(job.data.photoId)).toBe(1);
+  });
+
+  it('giving up leaves a ready photo unchanged', async () => {
+    const job = await submit(await image());
+    await worker.process(job);
+    const before = await used();
+
+    await worker.fail({ ...job, id: randomUUID() });
+
+    expect((await row(job.data.photoId)).status).toBe('ready');
+    expect(await used()).toBe(before);
+    expect(await count(job.data.photoId)).toBe(1);
+  });
+
+  it('keeps the message pending when the rejection fails, and finishes it on the next try', async () => {
+    const job = await submit(await image());
+    const failing = broken();
+    const fail = vi.spyOn(failing, 'fail').mockRejectedValueOnce(new Error('Database down'));
+    const queue = redelivering(failing, envelope(job));
+
+    for (let i = 0; i < 4; i++) await queue.tick();
+    await expect(queue.tick()).rejects.toThrow('Database down');
+    expect(queue.count('XACK')).toBe(0);
+    expect((await row(job.data.photoId)).status).toBe('submitted');
+    expect((await queue.failures()).dead_lettered).toBe(false);
+
+    await queue.tick();
+    expect(fail).toHaveBeenCalledTimes(2);
+    expect(queue.count('XACK')).toBe(1);
+    expect((await row(job.data.photoId)).status).toBe('rejected');
+    expect((await queue.failures()).dead_lettered).toBe(true);
+  });
+
+  it('dead-letters and acknowledges a message that cannot be read', async () => {
+    const queue = redelivering(worker, 'invalid-json');
+
+    for (let i = 0; i < 5; i++) await queue.tick();
+
+    expect(queue.count('XADD')).toBe(1);
+    expect(queue.count('XACK')).toBe(1);
+    expect(await queue.failures()).toMatchObject({ attempts: 5, dead_lettered: true });
+  });
+
   it.skipIf(!process.env.MEDIA_WORKER_TEST_VALKEY)(
     'TLS stream delivery, lost ACK replay, reclaim and durable poison-message dead lettering',
     async () => {

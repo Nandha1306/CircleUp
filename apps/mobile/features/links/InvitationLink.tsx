@@ -1,5 +1,6 @@
 import React, { useCallback, useEffect, useState } from 'react';
-import { Linking, Text, View, Button } from 'react-native';
+import { Linking, StyleSheet, Text, View } from 'react-native';
+import { colours, Pill } from '../shell/phoneUi';
 import { invitationFromUrl } from './invite-links';
 
 export interface PendingInvitation { token: string; request: number }
@@ -27,6 +28,13 @@ export function useInvitationLink() {
 /** No token is rendered here or persisted; the normal Groups preview owns acceptance. */
 export function InvitationLinkNotice({ invalid, dismiss }: { invalid: boolean; dismiss(): void }) {
   if (!invalid) return null;
-  return <View><Text accessibilityRole="alert">This invitation link is invalid.</Text>
-    <Button title="Dismiss invalid invitation" onPress={dismiss} /></View>;
+  return <View style={styles.notice}>
+    <Text accessibilityRole="alert" style={styles.noticeText}>This invitation link is invalid.</Text>
+    <Pill tone="grey" label="Dismiss invalid invitation" press={dismiss} />
+  </View>;
 }
+
+const styles = StyleSheet.create({
+  notice: { backgroundColor: colours.yellow, borderRadius: 18, padding: 16, margin: 16, gap: 12 },
+  noticeText: { color: colours.navy },
+});

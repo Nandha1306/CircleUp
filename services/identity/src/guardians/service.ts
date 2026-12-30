@@ -26,9 +26,12 @@ export interface LinkView {
 /** Everything the parent-links screen shows. */
 export interface GuardianshipView {
   accountState: 'ACTIVE' | 'WAITING_FOR_PARENT';
-  guardians: (LinkView & { email: string; displayName?: string })[];
+  guardians: (LinkView & { email: string; displayName?: string; replacesId?: string })[];
   requests: (LinkView & { child: { displayName: string; email: string } })[];
-  children: (LinkView & { child: { id: string; displayName: string; email: string } })[];
+  children: (LinkView & {
+    child: { id: string; displayName: string; email: string };
+    replacement?: { id: string; email: string; expiresAt: string };
+  })[];
 }
 
 /** Hide whether a link exists from anyone who is not part of it. */
@@ -47,7 +50,15 @@ function linkView(link: GuardianLink): LinkView {
   };
 }
 
-/** Rules for asking a parent, answering, withdrawing and checking the relationship. */
+/** Say whether this request would take over an approved link instead of adding one. */
+function isHandover(link: GuardianLink, open: GuardianLink[]): boolean {
+  return (
+    link.status === 'PENDING' &&
+    open.some(other => other.id === link.replacesId && other.status === 'ACTIVE')
+  );
+}
+
+/** Rules for asking a parent, answering, handing over, withdrawing and checking the relationship. */
 export class GuardianService {
   constructor(
     private readonly repository: GuardianRepository,
@@ -86,19 +97,36 @@ export class GuardianService {
         ...linkView(link),
         email: link.guardianEmail,
         ...(link.guardianName ? { displayName: link.guardianName } : {}),
+        ...(isHandover(link, mine) ? { replacesId: link.replacesId! } : {}),
       })),
       requests: others
-        .filter(link => link.status === 'PENDING')
+        // A handover this account started is pending too, but it is not addressed to them.
+        .filter(link => link.status === 'PENDING' && link.guardianEmail === account.email)
         .map(link => ({
           ...linkView(link),
           child: { displayName: link.childName, email: link.childEmail },
         })),
       children: others
         .filter(link => link.status === 'ACTIVE')
-        .map(link => ({
-          ...linkView(link),
-          child: { id: link.childId, displayName: link.childName, email: link.childEmail },
-        })),
+        .map(link => {
+          const handover = others.find(
+            other => other.status === 'PENDING' && other.replacesId === link.id,
+          );
+
+          return {
+            ...linkView(link),
+            child: { id: link.childId, displayName: link.childName, email: link.childEmail },
+            ...(handover
+              ? {
+                  replacement: {
+                    id: handover.id,
+                    email: handover.guardianEmail,
+                    expiresAt: handover.expiresAt.toISOString(),
+                  },
+                }
+              : {}),
+          };
+        }),
     };
   }
 
@@ -127,16 +155,12 @@ export class GuardianService {
       const existing = open.find(link => link.guardianEmail === guardianEmail);
       if (existing) return { link: linkView(existing), created: false };
 
-      if (open.length >= MAX_OPEN_LINKS) {
+      // Accepting a handover swaps one link for another, so it takes no extra place.
+      if (open.filter(link => !isHandover(link, open)).length >= MAX_OPEN_LINKS) {
         throw new IdentityError(409, 'LINK_LIMIT_REACHED', 'You can have at most two parent links');
       }
 
-      if (
-        await queries.requestsSince(childId, new Date(now.getTime() - DAY_MS)) >=
-        MAX_REQUESTS_PER_DAY
-      ) {
-        throw new IdentityError(429, 'TOO_MANY_REQUESTS', 'Try another parent request tomorrow');
-      }
+      await this.assertDailyLimit(queries, childId, now);
 
       const link: GuardianLink = {
         id: randomUUID(),
@@ -154,6 +178,20 @@ export class GuardianService {
     });
   }
 
+  /** Stop a teen's parent requests, including handovers, after too many in one day. */
+  private async assertDailyLimit(
+    queries: GuardianQueries,
+    childId: string,
+    now: Date,
+  ): Promise<void> {
+    if (
+      await queries.requestsSince(childId, new Date(now.getTime() - DAY_MS)) >=
+      MAX_REQUESTS_PER_DAY
+    ) {
+      throw new IdentityError(429, 'TOO_MANY_REQUESTS', 'Try another parent request tomorrow');
+    }
+  }
+
   /** Read the link, lock its teen, then read again because it may have changed while waiting. */
   private async lockLink(
     queries: GuardianQueries,
@@ -168,6 +206,65 @@ export class GuardianService {
     if (!link || !child) throw notFound();
 
     return { link, child };
+  }
+
+  /**
+   * Let a current parent ask another adult to take over their link. Only that parent may start it:
+   * otherwise a teen could remove a parent by getting any adult to accept.
+   */
+  async replace(
+    guardianId: string,
+    linkId: string,
+    parentEmail: string,
+  ): Promise<{ link: LinkView; created: boolean }> {
+    const guardianEmail = emailKey(parentEmail);
+    const now = new Date(this.now());
+
+    return this.repository.transaction(async queries => {
+      const { link: current, child } = await this.lockLink(queries, linkId);
+      if (current.status !== 'ACTIVE' || current.guardianId !== guardianId) throw notFound();
+
+      if (isAdult(child.dateOfBirth, now.getTime())) {
+        throw new IdentityError(409, 'LINK_CLOSED', 'This parent link can no longer be changed');
+      }
+
+      const guardian = await queries.account(guardianId);
+      if (!guardian) throw notFound();
+
+      const ownEmails = [child.email, guardian.email].map(email => email.toLowerCase());
+      if (ownEmails.includes(guardianEmail.toLowerCase())) {
+        throw new IdentityError(400, 'OWN_EMAIL', 'Enter the new parent\'s email');
+      }
+
+      await queries.expire(child.id, now);
+      const open = await queries.openLinks(child.id);
+
+      const waiting = open.find(link => link.status === 'PENDING' && link.replacesId === linkId);
+      if (waiting?.guardianEmail === guardianEmail) {
+        return { link: linkView(waiting), created: false };
+      }
+
+      if (waiting || open.some(link => link.guardianEmail === guardianEmail)) {
+        throw new IdentityError(409, 'LINK_EXISTS', 'A link or request is already open');
+      }
+
+      await this.assertDailyLimit(queries, child.id, now);
+
+      const link: GuardianLink = {
+        id: randomUUID(),
+        childId: child.id,
+        guardianEmail,
+        guardianId: null,
+        status: 'PENDING',
+        createdAt: now,
+        expiresAt: new Date(now.getTime() + REQUEST_LIFETIME_MS),
+        replacesId: linkId,
+      };
+
+      await queries.insert(link);
+
+      return { link: linkView(link), created: true };
+    });
   }
 
   /** Save the parent's yes or no together with its consent record. */
@@ -220,10 +317,30 @@ export class GuardianService {
         requestId,
         at: now,
       });
+
+      if (decision !== 'accept' || !link.replacesId) return;
+
+      const replaced = await queries.link(link.replacesId);
+      // A link that already ended needs no change: this is then an ordinary approval.
+      if (replaced?.status !== 'ACTIVE' || replaced.childId !== child.id) return;
+
+      // Same transaction as the approval, so the teen is never without a parent and stays signed in.
+      await queries.setStatus(replaced.id, 'WITHDRAWN', null, now);
+
+      await queries.addConsent({
+        linkId: replaced.id,
+        guardianId: replaced.guardianId!,
+        action: 'WITHDRAWN',
+        requestId,
+        at: now,
+      });
     });
   }
 
-  /** Let a teen cancel an unanswered request, or a parent withdraw an approved link. */
+  /**
+   * Let a teen cancel an unanswered request, or a parent cancel their handover
+   * or withdraw an approved link.
+   */
   async end(accountId: string, linkId: string, requestId: string): Promise<void> {
     const now = new Date(this.now());
 
@@ -238,6 +355,16 @@ export class GuardianService {
         if (link.status === 'PENDING') await queries.setStatus(link.id, 'CANCELLED', null, now);
 
         return;
+      }
+
+      if (link.replacesId && ['PENDING', 'CANCELLED'].includes(link.status)) {
+        const replaced = await queries.link(link.replacesId);
+
+        if (replaced?.status === 'ACTIVE' && replaced.guardianId === accountId) {
+          if (link.status === 'PENDING') await queries.setStatus(link.id, 'CANCELLED', null, now);
+
+          return;
+        }
       }
 
       if (link.guardianId !== accountId || !['ACTIVE', 'WITHDRAWN'].includes(link.status)) {
