@@ -1,7 +1,26 @@
 import React, { useEffect, useState } from 'react';
 import { StyleSheet, Text, View } from 'react-native';
 import { VideoTrack, type TrackReference } from '@livekit/react-native';
+import { RTCView } from '@livekit/react-native-webrtc';
 import type { Participant } from '../../../../packages/calls-ui/model';
+import { openRemotePicture } from './remote-picture';
+
+/** Show the camera of someone else in the call. */
+function RemoteVideo({ track }: { track: TrackReference }) {
+  const camera = track.publication.videoTrack?.mediaStreamTrack;
+  const [url, setUrl] = useState('');
+
+  useEffect(() => {
+    if (!camera) return;
+
+    const picture = openRemotePicture(camera);
+    setUrl(picture.url);
+
+    return picture.close;
+  }, [camera]);
+
+  return <RTCView streamURL={url} objectFit="cover" style={styles.video} />;
+}
 
 /** Show one person's picture, name and microphone state. */
 export function CallTile({ person, name }: { person: Participant; name: string }) {
@@ -21,7 +40,9 @@ export function CallTile({ person, name }: { person: Participant; name: string }
   return (
     <View style={[styles.tile, person.speaking && styles.speaking]}>
       {video && track ? (
-        <VideoTrack trackRef={track} style={styles.video} mirror={person.self} />
+        person.self
+          ? <VideoTrack trackRef={track} style={styles.video} mirror />
+          : <RemoteVideo track={track} />
       ) : <View style={styles.avatar}>
         <Text style={styles.initial}>{name.slice(0, 1).toUpperCase()}</Text>
       </View>}
