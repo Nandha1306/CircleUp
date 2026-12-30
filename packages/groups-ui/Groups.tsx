@@ -678,7 +678,7 @@ function Panel({
       <Line text={busy ? 'Working…' : message || 'My groups'} />
       {removed !== '' && (
         <>
-          <Line text={'You are no longer a member of ' + removed + '.'} />
+          <Line text={'You can no longer open ' + removed + '. It was deleted, or you are no longer a member.'} />
           <Button label="Dismiss" disabled={false} press={() => setRemoved('')} />
         </>
       )}

@@ -8,7 +8,8 @@ services:
       POSTGRES_DB: circleup_identity
     ports: ["127.0.0.1:35433:5432"]
     healthcheck:
-      test: ["CMD-SHELL", "pg_isready -U integration -d circleup_identity"]
+      # Over the network: a new database first runs a setup server that only listens inside the container.
+      test: ["CMD-SHELL", "pg_isready -h 127.0.0.1 -U integration -d circleup_identity"]
       interval: 2s
       timeout: 3s
       retries: 30

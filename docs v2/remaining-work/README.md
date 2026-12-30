@@ -14,7 +14,7 @@ What is missing is proof by hand:
 
 - The final phone build with the real web address (M1). The version of 30 December was tried on Android phones.
 - The hand tests without a tick in each personal list.
-- `pnpm integration:verify` passed on `release` after #220. The final check after the last merge is still open.
+- `pnpm integration:verify` passed on `release` after #224. Look at it once more after the last merge.
 
 ## Who does what
 
@@ -152,13 +152,13 @@ These belong to no single story in the personal lists.
 | Check | Owner |
 | --- | --- |
 | Unread count on the Notifications menu, web and phone | Niviya |
-| Names of people who answered an event, web and phone | Mohan |
-| Inbox notices for join requests, invitations, expenses and photos | Nandha |
+| Names of people who answered an event, web and phone. Passed in Chrome on 30 December | Mohan |
+| Inbox notices for join requests, invitations, expenses and photos. Passed in Chrome on 30 December | Nandha |
 | Names instead of IDs in the admin site | Pavi |
-| Event reminder in a **new** circle. It failed on 26 December and the fix was not checked again | Mohan |
+| Event reminder in a **new** circle. It failed on 26 December. Passed in Chrome on 30 December | Mohan |
 | Start a call from an event, web and phone | Niviya |
 | A 10 MB photo is shared in under 5 s on 4G. Write down the real number | Mohan |
-| [Load test](../../scripts/load/README.md) with up to 200 users on one computer | Nandha |
+| [Load test](../../scripts/load/README.md) with up to 200 users on one computer. Done on 30 December: [results](../13-status-and-next-steps.md#checks) | Nandha |
 | The ten checks in [Staging](../12-staging.md), after the DevOps teammate deploys. If that is late, do them on the local app | Everyone |
 
 The target of 5,000 people online and 500 calls needs staging. Our local test does not prove it.

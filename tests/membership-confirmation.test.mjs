@@ -125,7 +125,7 @@ it.each(['web', 'phone'])('%s leaves only after confirmation and retains a faile
   await vi.waitFor(() => expect(screen.draw().parts.active).toBeUndefined());
 });
 
-const ended = 'You are no longer a member of Synthetic circle.';
+const ended = 'You can no longer open Synthetic circle. It was deleted, or you are no longer a member.';
 const shows = (screen, text) => screen.draw().nodes.some(node => node.props.text === text);
 
 it('keeps the owner in a circle that has too few people left', async () => {

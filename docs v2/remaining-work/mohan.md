@@ -10,7 +10,7 @@ M2, M3, M4 and F8 to F13 are merged into `release`. A tick below means **merged 
 
 - [x] M1: ringing on a locked phone.
 - [ ] M1: the final build. It needs the public web address.
-- [ ] M3: look at the changed screens on a small phone. With text at 1.5 times the size, the main screen of six tabs (not Photos) showed nothing cut off.
+- [x] M3: look at the changed screens on a small phone. Done with a 360 × 640 screen set on the test phone, all seven tabs. With text at 1.5 times the size, the main screen of six tabs (not Photos) showed nothing cut off.
 - [ ] The hand tests at the end of this page.
 
 ## M1. Phone builds and two-phone checks
