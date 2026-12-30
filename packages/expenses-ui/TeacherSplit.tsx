@@ -210,7 +210,7 @@ function TeacherSplitScreen({ origin, groupId, session, Button, Field, Line, dis
       <Field label="Class cost description" value={draft.description}
         change={description => setDraft({ ...draft, description })} />
       <Field label={`Class total (${context.currency})`} value={draft.total}
-        change={total => setDraft({ ...draft, total })} />
+        change={total => setDraft({ ...draft, total })} numeric />
       <Line text="Payer: You" />
       {(['equal', 'fixed'] as const).map(mode => <Button key={mode}
         label={mode === 'equal' ? 'Split equally' : 'Split by amount'}
@@ -226,7 +226,7 @@ function TeacherSplitScreen({ origin, groupId, session, Button, Field, Line, dis
             disabled={busy} press={() => update({ selected: !row.selected })} />
           {row.selected && draft.mode === 'fixed' && <Field
             label={'Class amount · ' + student.displayName + ' (' + context.currency + ')'} value={row.value}
-            change={value => update({ value })} />}
+            change={value => update({ value })} numeric />}
         </React.Fragment>;
       })}
       {errorKind === 'save' && <Button

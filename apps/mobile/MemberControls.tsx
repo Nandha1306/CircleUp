@@ -7,7 +7,7 @@ export const memberControls: SignInControls = {
   Line: ({ text }) => <Text accessibilityLiveRegion="polite" style={{ color: '#17192f', lineHeight: 21 }}>
     {text}
   </Text>,
-  Field: ({ label, value, change, multiline }) => <View style={{ gap: 6 }}>
+  Field: ({ label, value, change, multiline, numeric }) => <View style={{ gap: 6 }}>
     <Text style={{ color: '#17192f', fontWeight: '600', fontSize: 13 }}>{label}</Text>
     <TextInput
       accessibilityLabel={label}
@@ -15,6 +15,7 @@ export const memberControls: SignInControls = {
       onChangeText={change}
       autoCapitalize="none"
       multiline={multiline}
+      keyboardType={numeric ? 'decimal-pad' : 'default'}
       style={{ padding: 14, borderWidth: 1, borderColor: '#8b8fa3', borderRadius: 14, color: '#17192f' }}
     />
   </View>,

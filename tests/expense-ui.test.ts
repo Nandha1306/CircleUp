@@ -91,6 +91,36 @@ describe('expense amounts and splits', () => {
     expect(formatCurrency('12', 'JPY')).toBe('JPY 12');
   });
 
+  it('reads a keypad comma as the decimal mark but never a thousands separator', () => {
+    expect(currencyMinor('1,5', 'GBP')).toBe('150');
+    expect(currencyMinor(' 12,50 ', 'GBP')).toBe('1250');
+    expect(currencyMinor('0,00', 'GBP', true)).toBe('0');
+    expect(basisPoints('33,33')).toBe(3333);
+
+    for (const value of ['1,000', '1,234.50', '1.234,50', '1,50,000', '1,', ',5', '012,5']) {
+      expect(currencyMinor(value, 'GBP'), value).toBeUndefined();
+      expect(basisPoints(value), value).toBeUndefined();
+    }
+
+    // Three digits after a comma read as thousands, even where the currency has three decimals.
+    expect(currencyMinor('1,005', 'KWD')).toBeUndefined();
+    expect(currencyMinor('12,50', 'JPY')).toBeUndefined();
+
+    const draft = {
+      description: 'Lunch', payerId: 'a', total: '10,01', mode: 'fixed' as const,
+      participants: { a: { selected: true, value: '5,01' }, b: { selected: true, value: '5,00' } },
+    };
+
+    expect(expenseInput(draft, members, 'GBP')).toEqual(
+      expenseInput({
+        ...draft,
+        total: '10.01',
+        participants: { a: { selected: true, value: '5.01' }, b: { selected: true, value: '5.00' } },
+      }, members, 'GBP'),
+    );
+    expect(expenseInput(draft, members, 'GBP')).toHaveProperty('input.totalMinor', '1001');
+  });
+
   it('validates fixed amounts and percentages before creating a payload', () => {
     const draft = {
       description: ' Lunch ', payerId: 'a', total: '10.01', mode: 'fixed' as const,

@@ -9,8 +9,14 @@ const members = [
 ];
 const controls = {
   Line: ({ text }: { text: string }) => <p>{text}</p>,
-  Field: ({ label, value, change }: { label: string; value: string; change(value: string): void }) =>
-    <label>{label}<input value={value} onChange={event => change(event.target.value)} /></label>,
+  Field: ({ label, value, change, numeric }: {
+    label: string; value: string; change(value: string): void; numeric?: boolean;
+  }) =>
+    <label>{label}<input
+      inputMode={numeric ? 'decimal' : undefined}
+      value={value}
+      onChange={event => change(event.target.value)}
+    /></label>,
   Button: ({ label, press, disabled }: { label: string; press(): void; disabled: boolean }) =>
     <button disabled={disabled} onClick={press}>{label}</button>,
 };
