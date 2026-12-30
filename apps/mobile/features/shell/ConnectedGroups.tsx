@@ -101,6 +101,7 @@ export function ConnectedGroups({
       Line={memberControls.Line}
       session={session}
       origin={origin}
+      notificationsOrigin={process.env.EXPO_PUBLIC_NOTIFICATIONS_ORIGIN ?? origin}
       expensesOrigin={process.env.EXPO_PUBLIC_EXPENSES_ORIGIN ?? origin}
     />
     <Classes

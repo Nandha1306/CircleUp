@@ -151,6 +151,14 @@ it('authorizes the Expenses workload for guardian lookups without granting profi
     });
     await activityIdentity.ready();
     await expect(activityIdentity.parents(childId)).resolves.toEqual([parentId]);
+    // Notifications uses the same mTLS permission for fresh parent-lock decisions.
+    await expect(activityIdentity.checkGuardian(parentId, childId)).resolves.toBe(true);
+    await expect(activityIdentity.checkGuardian(randomUUID(), childId)).resolves.toBe(false);
+    await expect(activityIdentity.checkGuardian('bad', childId)).rejects.toThrow();
+    await expect(rpc(outsider, 'GuardianshipService', 'CheckGuardian', { guardianId: parentId, childId }))
+      .rejects.toMatchObject({ code: grpc.status.PERMISSION_DENIED });
+    isGuardian.mockRejectedValueOnce(Error('Identity temporarily unavailable'));
+    await expect(activityIdentity.checkGuardian(parentId, childId)).rejects.toThrow();
     await expect(activityIdentity.accountForEmail('known@example.test')).resolves.toBe(parentId);
     await expect(activityIdentity.accountForEmail('unknown@example.test')).resolves.toBeUndefined();
     parents.mockRejectedValueOnce(Error('fixture unavailable'));

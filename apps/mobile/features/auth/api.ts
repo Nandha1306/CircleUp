@@ -3,6 +3,7 @@
 import type { InboxItem } from '../../../../packages/notifications/inbox';
 import {
   checkPreferences,
+  type PreferenceResponse,
   type NotificationPreferences,
 } from '../../../../packages/notifications/preferences';
 
@@ -54,11 +55,11 @@ export interface MobileInboxApi extends MobileApi {
   /** Read the member's profile, or save a new display name first. */
   profile(accessToken: string, displayName?: string): Promise<OwnProfile>;
   markRead(accessToken: string, id: string): Promise<void>;
-  preferences(accessToken: string): Promise<NotificationPreferences>;
+  preferences(accessToken: string): Promise<PreferenceResponse>;
   savePreferences(
     accessToken: string,
     preferences: NotificationPreferences,
-  ): Promise<NotificationPreferences>;
+  ): Promise<PreferenceResponse>;
 }
 
 /** An error with a safe message that can be shown to the member. */
@@ -123,6 +124,7 @@ function session(value: unknown): Session {
 // Render fixed, actionable messages instead of untrusted backend detail strings.
 function httpError(status: number, code: string): ApiError {
   const known: Record<string, string> = {
+    PARENT_NOTIFICATION_LOCKED: 'Locked by your parent. Email and push preferences must stay on.',
     PROFILE_REQUIRED: 'Complete your profile and consent to create an account.',
     INVALID_DATE_OF_BIRTH: 'Enter a valid date of birth in YYYY-MM-DD format.',
     AGE_OUTSIDE_POLICY:
@@ -217,9 +219,12 @@ export function createMobileApi(
   }
 
   /** Refuse an incomplete settings answer before a screen can show or save it. */
-  function settings(value: unknown): NotificationPreferences {
+  function settings(value: unknown): PreferenceResponse {
     try {
-      return checkPreferences(value);
+      return {
+        ...checkPreferences(value),
+        ...(object(value) && value.lockedByParent === true ? { lockedByParent: true } : {}),
+      };
     } catch {
       throw new ApiError(
         503,

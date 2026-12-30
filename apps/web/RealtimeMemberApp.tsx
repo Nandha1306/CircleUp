@@ -246,6 +246,9 @@ function MemberWorkspace({ session, token }: { session: MemberSession; token: st
               Line={controls.Line}
               session={session}
               origin={import.meta.env.VITE_GROUPS_ORIGIN ?? ''}
+              notificationsOrigin={
+                import.meta.env.VITE_NOTIFICATIONS_ORIGIN ?? import.meta.env.VITE_GROUPS_ORIGIN ?? ''
+              }
               expensesOrigin={import.meta.env.VITE_EXPENSES_ORIGIN ?? ''}
             />
           </>,

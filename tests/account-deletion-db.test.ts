@@ -370,10 +370,17 @@ describe.skipIf(!testUrl)('account deletion in the other services', () => {
         );
       }
 
+      await db.query(
+        `INSERT INTO notification_parent_locks(child_id,guardian_id)
+         VALUES ($1,$2),($2,$1),($2,$3)`,
+        [ana, ben, cam],
+      );
       await erases(db, () => eraseNotifications(db, ana), {
         emptied: ['public.notifications', 'public.notification_preferences', 'public.notification_devices',
-          'public.notification_delivery'],
+          'public.notification_delivery', 'public.notification_parent_locks'],
       });
+      expect((await db.query('SELECT child_id,guardian_id FROM notification_parent_locks')).rows)
+        .toEqual([{ child_id: ben, guardian_id: cam }]);
     });
   }, 30_000);
 
