@@ -8,19 +8,20 @@ M2, M3, M4 and F8 to F13 are merged into `release`. A tick below means **merged 
 
 **Still to do:**
 
-- [ ] M1: ringing on a locked phone. It needs Pavi's `google-services.json`, sent privately. Then the final build.
-- [ ] M3: look at the changed screens on a small phone and with large text.
+- [x] M1: ringing on a locked phone.
+- [ ] M1: the final build. It needs the public web address.
+- [ ] M3: look at the changed screens on a small phone. With text at 1.5 times the size, the main screen of six tabs (not Photos) showed nothing cut off.
 - [ ] The hand tests at the end of this page.
 
 ## M1. Phone builds and two-phone checks
 
-**Status, 30 December:** done on two Android phones (Android 15 and 16), except a locked phone. Results and faults: [Status and next steps](../13-status-and-next-steps.md#checks).
+**Status, 30 December:** done on two Android phones (Android 15 and 16). Ringing on a locked phone was tried on Android 16 only. Results and faults: [Status and next steps](../13-status-and-next-steps.md#checks).
 
 **Tonight, without Nandha's branch:**
 
 - [x] Install the current `release` app on two real phones, using the [mobile guide](../../apps/mobile/README.md). This finds computer and cable problems early.
 - [x] No longer needed. Only one phone works? Use it with the Android emulator or the web app.
-- [ ] Add Pavi's `google-services.json` to your build when it is ready. The app also builds without it.
+- [x] Add Pavi's `google-services.json` to your build when it is ready. The app also builds without it.
 
 **Wednesday, from Nandha's pushed branch:**
 
@@ -105,18 +106,18 @@ No Apple account and no Mac needed. Do it after M2, M3 and your **Must** fixes.
 
 You test Groups, Location and chat, mostly on the two phones.
 
-**30 December:** a tick here means it passed on two Android phones with made-up accounts.
+**30 December:** a tick here means it passed with made-up accounts, on two Android phones or, where noted, in Chrome.
 
-- [ ] US-013 Create a circle
+- [x] US-013 Create a circle — Chrome and one phone
 - [ ] US-014 Invite by email, by link, and by phone number through SMS or WhatsApp
-- [ ] US-015 Accept and decline
-- [ ] US-016 Remove a member. They must lose access at once
-- [ ] US-017 Transfer ownership
-- [ ] US-018 Leave a circle
+- [x] US-015 Accept and decline — Chrome
+- [x] US-016 Remove a member. They must lose access at once — Chrome, about 0.3 s
+- [x] US-017 Transfer ownership — Chrome
+- [x] US-018 Leave a circle — Chrome
 - [x] US-020 Share live location with real GPS — indoors
 - [x] US-021 Share a pin
 - [x] US-022 See members on the map
 - [ ] US-023 Teacher sees students, only with consent
 - [x] US-024 Arrival notice — with [#202](https://github.com/Nandha1306/CircleUp/pull/202)
-- [ ] Chat: send, delete, older messages, a blocked person, no internet, photo, typing, seen. Send, photo, typing and seen passed
+- [x] Chat: send, delete, older messages, a blocked person, no internet, photo, typing, seen — delete, older messages, blocked person and no internet in Chrome only
 - [ ] Speed: join under 2 s, location under 3 s, call under 5 s. Write down the numbers, including the bad ones. On a local network: call rings within 5 s, location about 6 s, a 9.9 MB photo 5.4 s

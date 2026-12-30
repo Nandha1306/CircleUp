@@ -8,7 +8,7 @@ N1, N2, N3 and F1 to F3 are merged into `release`. Mohan built N2, N3 and F1 to 
 
 **Still to do:**
 
-- [ ] `pnpm integration:verify` on the final `release`.
+- [ ] `pnpm integration:verify` on the final `release`. It passed on 30 December after #220. Look at it again after the last merge.
 - [ ] The hand tests and the final check at the end of this page.
 - [ ] N3: Pavi can now run the hand test for US-012, changing a teen's parent.
 
@@ -24,7 +24,7 @@ N1, N2, N3 and F1 to F3 are merged into `release`. Mohan built N2, N3 and F1 to 
   **Likely cause, not yet proven:** after pressing Enter, the test looks for the text "Hello from the browser" anywhere in the chat. The message box can hold that same text, so the test may continue before the message is saved.
   **Try:** look for the text only inside the message list: `chat.getByRole('log', { name: 'Messages' })`.
 - [x] Run `pnpm check`, then open the pull request to `release`.
-- [ ] Run `pnpm integration:verify`. The pull request says the live journeys were not run.
+- [x] Run `pnpm integration:verify`. GitHub runs it for every pull request.
 - [x] [#162](https://github.com/Nandha1306/CircleUp/pull/162) is merged (29 December). Its changes are also in this branch.
 
 **Finished when:** it is merged to `release` with green CI, including all ten Docker images, and you told the group.
@@ -86,8 +86,8 @@ You test Mohan's area, with two accounts, on web and phone.
 
 - [x] US-025 Upload photos, including a 10 MB one — also on a phone
 - [x] US-026 Browse and download
-- [ ] US-027 Folders and cover. Create, fill and cover passed; rename and delete a folder were not tried
-- [ ] US-028 Delete and report a photo. Passed for members; the admin side was not tried
+- [x] US-027 Folders and cover, with rename and delete
+- [x] US-028 Delete and report a photo, with the admin side
 - [x] US-029 Add an expense: equal, exact amounts and percentages — an equal split also on a phone
 - [x] US-030 Balances
 - [x] US-031 Settle up
