@@ -1,10 +1,10 @@
 # V3 — Parent notification lock
 
-Base: `fac302861ccd4a8ac95c1b8730c7ba7722faa0bc` (`origin/docs/audit-learning-cleanup`). Branch: `feat/niviya-v3-parent-lock`.
+Base: `fac302861ccd4a8ac95c1b8730c7ba7722faa0bc` (`origin/docs/audit-learning-cleanup`). Integrated release: `03bbf674a87ddc6caa3ac8bcaad70cb439486fd2`, merged as `e71e44943fae264add38a93825924faf743e5738`. Branch: `feat/niviya-v3-parent-lock`.
 
 Implementation commit: `9e7d856` (`feat(notifications): enforce parent notification locks (V3)`).
 
-Implemented locally. No deployment or independent peer/device hand check is claimed. The official checklist stays unticked until merged. The base was fetched and was not an ancestor of `origin/release`, so no PR was opened.
+Implemented and locally merged with the current release baseline. No deployment or independent peer/device hand check is claimed. The official checklist stays unticked until merged. Main owns publishing and PR creation.
 
 ## Behavior
 
@@ -19,8 +19,9 @@ Fresh Identity checks retire observed inactive/adult rows. An unavailable Identi
 - Real mTLS guardian client suite: 2 passed, including Notifications authorization, stranger refusal, invalid input and Identity failure.
 - Notifications PostgreSQL regression run: 50 passed with three stream cases initially skipped for missing Valkey. A subsequent run with disposable Valkey executed those files: 26 passed, zero skips. The three initial skips were not counted as passes.
 - Notifications export/erasure database cases: 2 passed; 16 other-service cases were deliberately excluded by the name filter, not counted as passes.
-- Web/mobile/Family behavioral suite: lock display, mute preservation, late lock arrival, code-specific refusal and account-change coverage.
-- Full `pnpm check`: PASSED with local Vitest worker limits (max 2 / min 1). Lint, web/server/mobile type checks, contracts, tests and production builds passed. Test totals: 148 passed files, 60 skipped files; 1,002 passed tests and 391 skipped tests. Skips are not passes. Notifications database/stream and all export/erasure cases were enabled; the separate Identity guardian suite also ran successfully. The first unrestricted run found a corrected wording assertion and resource-related timeouts; the bounded retry passed without weakening tests.
+- Focused V3 run after release integration: 71 passed, zero skipped across parent-lock database, notification UI/delivery, export, account erasure and guardian mTLS suites.
+- Full `pnpm check` after the final NotificationLock load-state fix: passed lint, server/mobile type checks, contracts, tests and web/admin production builds. Test totals: 152 passed files, 60 skipped files; 1,011 passed tests and 391 skipped tests. Skips are not passes. Notifications database/Valkey and export/erasure gates were enabled. The initial status UI regression was added and passed in this final run.
+- Migration 009 upgrade/idempotence, and actual UI test components rendered with synthetic API responses, passed locally. The screenshots below are mocked component evidence, not live account or phone checks.
 
 Only disposable PostgreSQL and Valkey containers were started. Existing environments and all 26 prior worktrees were preserved. Logs are local ignored files under `.tmp/`.
 
@@ -45,6 +46,8 @@ The ignored local teaching guide is `learning/notifications/04-parent-notice-loc
 - `docs v2/08-rules.md`
 - `docs v2/12-staging.md`
 - `docs v2/evidence/niviya/v3-parent-notification-lock.md`
+- `docs v2/evidence/niviya/v3-locked-preferences-web.png` (synthetic web UI; mocked transport)
+- `docs v2/evidence/niviya/v3-parent-control-web.png` (synthetic web UI; mocked transport)
 - `docs v2/openapi.json`
 - `packages/browser/api.ts`
 - `packages/groups-ui/Family.tsx`

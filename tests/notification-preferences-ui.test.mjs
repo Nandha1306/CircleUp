@@ -541,6 +541,15 @@ describe('shared parent notification controls', () => {
     }
   });
 
+  it('replaces the loading message with the current lock state after a successful check', async () => {
+    respond(() => Response.json({ enabledByMe: true, enabled: true }));
+    const view = await open();
+    await settle();
+    expect(view.text()).not.toContain('Checking notification lock');
+    expect(view.text()).toContain('Email and push preferences are locked on.');
+    expect(lockButton(view, 'Unlock email and push preferences')).toBeDefined();
+  });
+
   it('does not show an unlocked state or allow toggling when the check fails', async () => {
     respond(() => Response.json({ code: 'IDENTITY_UNAVAILABLE' }, { status: 503 }));
     const view = await open();

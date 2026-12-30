@@ -22,9 +22,9 @@ export function NotificationLock({
   Line: ComponentType<{ text: string }>;
 }) {
   const [held, setHeld] = useState<{
-      api: NotificationLockApi;
+    api: NotificationLockApi;
     childId: string;
-      sessionKey?: string;
+    sessionKey?: string;
     value: { enabledByMe: boolean; enabled: boolean };
   }>();
   const [message, say] = useState('Checking notification lock…');
@@ -42,7 +42,10 @@ export function NotificationLock({
     say('Checking notification lock…');
     void api.notificationLock(childId).then(
       result => {
-        if (generation.current === current) setHeld({ api, childId, sessionKey, value: result });
+        if (generation.current === current) {
+          setHeld({ api, childId, sessionKey, value: result });
+          say('');
+        }
       },
     ).catch(error => {
       if (generation.current === current) say(error instanceof Error ? error.message : 'Notification lock status is unavailable.');
