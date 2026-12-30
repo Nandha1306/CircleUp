@@ -7,7 +7,7 @@ import { MyInvites, type MyInvite } from './MyInvites';
 import { Location } from '../location-ui/Location';
 import type { MapProps } from '../location-ui/model';
 import type { LocationBridgeFactory } from '../location-ui/LiveLocation';
-import React, { useState, useEffect, useRef, type ComponentType } from 'react';
+import React, { useState, useEffect, useMemo, useRef, useCallback, type ComponentType } from 'react';
 import { ConditionalSnapshots } from '../realtime-client/snapshots';
 import type { MemberSessionAccess } from '../member-ui/session';
 import { createWebClient } from '../realtime-client/web';
@@ -17,6 +17,7 @@ import { memberName, type NamedMember } from '../member-ui/names';
 import { inviteLink } from './invite-link';
 import { Report } from './Report';
 import { inviteEmailNote, inviteShares, inviteTarget } from './invite-share';
+import { useFeatureAvailability, type CircleFeature, type FeatureOrigins } from './feature-availability';
 
 /** A circle as the Groups service lists it. */
 type Group = {
@@ -42,6 +43,9 @@ export type CircleParts = {
   session?: MemberSessionAccess;
   groups: Group[];
   active?: Group;
+  availability?: Record<CircleFeature, boolean>;
+  /** Keep controls visible for a call that began before the Calls policy changed. */
+  callActive?: boolean;
   /** Members of the open circle, already with the name to show. */
   people: { userId: string; name: string; role: string; self: boolean }[];
   busy: boolean;
@@ -73,6 +77,7 @@ type Controls = {
     open(): void;
   }>;
   origin: string;
+  availabilityOrigins?: Partial<FeatureOrigins>;
   /** Public address of the web app, used to show complete invitation links. */
   webOrigin?: string;
   Button: ComponentType<{
@@ -106,6 +111,7 @@ type Controls = {
     version: number;
     session: MemberSessionAccess;
     origin?: string;
+    activityChanged?: (active: boolean) => void;
   }>;
   Expenses?: ComponentType<{
     groupId: string;
@@ -154,6 +160,7 @@ export function Groups({
   reportOrigin,
   circlesChanged,
   Layout,
+  availabilityOrigins,
 }: Controls) {
   const [account, switchTo] = useState(1);
 
@@ -166,6 +173,7 @@ export function Groups({
         MapView,
         GroupCard,
         origin,
+        availabilityOrigins,
         webOrigin,
         Button,
         Field,
@@ -200,7 +208,9 @@ export function Groups({
         .map((n) => (
           <Button key={n} label={'Switch to user ' + n} press={() => switchTo(n)} disabled={false} />
         ))}
-      <Panel key={account} {...{ account, MapView, GroupCard, origin, webOrigin, Button, Field, Line, initial }} />
+      <Panel key={account} {...{
+        account, MapView, GroupCard, origin, availabilityOrigins, webOrigin, Button, Field, Line, initial,
+      }} />
     </>
   );
 }
@@ -211,6 +221,7 @@ function Panel({
   MapView,
   GroupCard,
   origin,
+  availabilityOrigins,
   webOrigin,
   Button,
   Field,
@@ -259,7 +270,15 @@ function Panel({
     userId?: string;
     person?: string;
   }>();
+  const [activeCallGroup, setActiveCallGroup] = useState<string>();
   const active = groups.find((g) => g.id === id);
+  const callActive = activeCallGroup === id;
+  const callActivityChanged = useCallback((isActive: boolean) => {
+    setActiveCallGroup(current => {
+      if (isActive) return id;
+      return current === id ? undefined : current;
+    });
+  }, [id]);
 
   const owner = session?.identity
     ? active?.ownerId === session.identity.userId
@@ -270,6 +289,24 @@ function Panel({
   const [updates, setUpdates] = useState(0);
   const [refreshes, setRefreshes] = useState(0);
   const [chats, setChats] = useState(0);
+  const featureOrigins = useMemo<FeatureOrigins>(() => ({
+    calls: availabilityOrigins?.calls ?? origin,
+    chat: availabilityOrigins?.chat ?? origin,
+    events: availabilityOrigins?.events ?? origin,
+    expenses: availabilityOrigins?.expenses ?? origin,
+    location: availabilityOrigins?.location ?? locationOrigin ?? origin,
+    media: availabilityOrigins?.media ?? origin,
+  }), [
+    availabilityOrigins?.calls,
+    availabilityOrigins?.chat,
+    availabilityOrigins?.events,
+    availabilityOrigins?.expenses,
+    availabilityOrigins?.location,
+    availabilityOrigins?.media,
+    locationOrigin,
+    origin,
+  ]);
+  const availability = useFeatureAvailability(id, session, featureOrigins, refreshes, active?.status);
 
   /** Call the Groups API as this user, turning error statuses into readable messages. */
   async function api(path = '', method = 'GET', body?: object, invite?: string, signal?: AbortSignal) {
@@ -713,6 +750,7 @@ function Panel({
               version={updates}
               session={session}
               origin={origin}
+              activityChanged={callActivityChanged}
             />
           )}
     </>
@@ -930,6 +968,8 @@ function Panel({
     return <Layout session={session}
       groups={groups}
       active={active}
+      availability={availability}
+      callActive={callActive}
       people={members.map(member => ({
         userId: member.userId,
         name: memberName(members, member.userId),

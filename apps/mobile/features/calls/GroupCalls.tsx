@@ -21,10 +21,18 @@ type Props = {
   version: number;
   session: MemberSessionAccess;
   origin?: string;
+  activityChanged?: (active: boolean) => void;
 };
 
 /** Connect the shared call logic to this phone and this circle. */
-export function GroupCalls({ groupId, members, version, session, origin = '' }: Props) {
+export function GroupCalls({
+  groupId,
+  members,
+  version,
+  session,
+  origin = '',
+  activityChanged,
+}: Props) {
   const [controller, setController] = useState<CallController>();
 
   const api = useMemo(() => createCallApi({ origin, groupId, session }), [origin, groupId, session]);
@@ -63,7 +71,12 @@ export function GroupCalls({ groupId, members, version, session, origin = '' }: 
   if (!controller) return null;
 
   return (
-    <CallPanel controller={controller} members={members} selfId={session.identity?.userId ?? ''} />
+    <CallPanel
+      controller={controller}
+      members={members}
+      selfId={session.identity?.userId ?? ''}
+      activityChanged={activityChanged}
+    />
   );
 }
 
@@ -72,10 +85,12 @@ function CallPanel({
   controller,
   members,
   selfId,
+  activityChanged,
 }: {
   controller: CallController;
   members: NamedMember[];
   selfId: string;
+  activityChanged?: (active: boolean) => void;
 }) {
   const state = useSyncExternalStore(controller.subscribe, controller.getState);
   const { setInCall } = useContext(AnsweringCall);
@@ -87,6 +102,8 @@ function CallPanel({
     setInCall?.(joined || phase === 'connecting');
     return () => setInCall?.(false);
   }, [setInCall, joined, phase]);
+  const active = joined || phase === 'connecting';
+  useEffect(() => activityChanged?.(active), [activityChanged, active]);
   const [picking, setPicking] = useState(false);
   const [picked, setPicked] = useState('');
   const others = members.filter(person => person.userId !== selfId);

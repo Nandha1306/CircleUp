@@ -117,6 +117,7 @@ Current remaining-work implementation record: [V3 parent notification lock](evid
 | Story | Code | Automated test | Scripted run | Hand test | Note |
 | --- | --- | --- | --- | --- | --- |
 | Chat in a circle | [groups/messages.ts](../services/groups/src/messages.ts), [useChat.ts](../packages/chat-ui/useChat.ts), [web](../apps/web/features/GroupChat.tsx), [mobile](../apps/mobile/features/GroupChat.tsx) | [group-chat-db](../tests/group-chat-db.test.ts) (opt-in), [chat-ui](../tests/chat-ui.test.ts), [release-member-integration](../tests/release-member-integration.test.ts) (opt-in, chat step failing) | - | not run | See [status](13-status-and-next-steps.md) |
+| Hide disabled circle features (V2) | [availability hook](../packages/groups-ui/feature-availability.ts), [web tabs](../apps/web/features/CircleLayout.tsx), [phone tabs](../apps/mobile/features/shell/PhoneCircleLayout.tsx) | [availability UI](../tests/feature-availability-ui.test.mjs), [Groups browser](../tests/groups-web.test.ts) (opt-in) | - | not run | See [V2 evidence](evidence/niviya/v2-disabled-feature-tabs.md); only an explicit false answer hides a feature |
 
 ## Admin portal
 

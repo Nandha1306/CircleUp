@@ -3,6 +3,7 @@ import { createEventApi, type Choice, type EventItem } from '../../../packages/e
 import { createExpenseApi } from '../../../packages/expenses-ui/api';
 import { moneyLabel } from '../../../packages/expenses-ui/Expenses';
 import type { MemberSessionAccess } from '../../../packages/member-ui/session';
+import type { FeatureVisibility } from '../../../packages/groups-ui/feature-availability';
 
 const answers = [['yes', 'Going'], ['maybe', 'Maybe'], ['no', "Can't"]] as const;
 
@@ -20,10 +21,11 @@ const startLabel = (event: EventItem) => new Date(event.details.startsAt).toLoca
 });
 
 /** Circle home: the next event with a quick answer, and one summary per feature. */
-export function CircleSummary({ groupId, session, open }: {
+export function CircleSummary({ groupId, session, open, availability }: {
   groupId: string;
   session: MemberSessionAccess;
   open(tab: 'Map' | 'Money' | 'Photos' | 'Events'): void;
+  availability: FeatureVisibility;
 }) {
   const events = useMemo(() => createEventApi({ origin: '', groupId, session }), [groupId, session]);
   const [upcoming, setUpcoming] = useState<EventItem[]>([]);
@@ -38,19 +40,19 @@ export function CircleSummary({ groupId, session, open }: {
     });
 
     // shortcut: looks at one page of 20 events; page on if a circle ever plans more.
-    events.list(undefined, abort.signal, 20).then(page => setUpcoming(page.items
+    if (availability.events) void events.list(undefined, abort.signal, 20).then(page => setUpcoming(page.items
       .filter(event => !event.cancelledAt && Date.parse(event.details.startsAt) > Date.now())
       .sort((a, b) => Date.parse(a.details.startsAt) - Date.parse(b.details.startsAt))),
     () => {});
 
     // A summary that cannot load keeps its plain title; the Money tab shows the error.
-    expenses.balances(abort.signal).then(result => setMoney(moneyHeadline(
+    if (availability.expenses) void expenses.balances(abort.signal).then(result => setMoney(moneyHeadline(
       result.currency,
       result.balances.find(row => row.userId === session.identity?.userId)?.netMinor ?? '0',
     )), () => {});
 
     return () => abort.abort();
-  }, [events, groupId, session]);
+  }, [availability.events, availability.expenses, events, groupId, session]);
 
   const [next, later] = upcoming;
 
@@ -77,9 +79,10 @@ export function CircleSummary({ groupId, session, open }: {
     ['Photos', 'Shared album', 'Open the album'],
     ['Events', later ? later.details.title : 'Upcoming plans', 'Say if you’re going'],
   ] as const;
+  const featureForLink = { Map: 'location', Money: 'expenses', Photos: 'media', Events: 'events' } as const;
 
   return <div className="circle-side">
-    {next && <div className="next-event">
+    {availability.events && next && <div className="next-event">
       <small>Next · {startLabel(next)}</small>
       <strong>{next.details.title}</strong>
       <span>{next.details.place}</span>
@@ -96,7 +99,7 @@ export function CircleSummary({ groupId, session, open }: {
       <span role="status">{message}</span>
     </div>}
     <ul className="circle-links">
-      {links.map(([name, title, link]) => <li key={name}>
+      {links.filter(([name]) => availability[featureForLink[name]]).map(([name, title, link]) => <li key={name}>
         <small>{name}</small>
         <strong>{title}</strong>
         <button type="button" onClick={() => open(name)}>{link}</button>
