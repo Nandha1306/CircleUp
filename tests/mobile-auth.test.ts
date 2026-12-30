@@ -490,6 +490,18 @@ describe('Media session bridge', () => {
     expect(api.refresh).toHaveBeenCalledTimes(1);
   });
 
+  it('renews shortly before the token ends, so it cannot expire on its way', async () => {
+    const { api, controller, advance } = setup();
+    await signIn(controller);
+
+    advance(869_000);
+    expect(await controller.accessToken()).toBe('access-test-only');
+    expect(api.refresh).not.toHaveBeenCalled();
+
+    advance(2_000);
+    expect(await controller.accessToken()).toBe('rotated-access');
+  });
+
   it('shares one refresh across concurrent album requests', async () => {
     const { api, controller, advance } = setup();
     await signIn(controller);

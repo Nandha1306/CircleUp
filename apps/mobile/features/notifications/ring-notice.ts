@@ -1,4 +1,5 @@
 import * as Notifications from 'expo-notifications';
+import { refreshRingingCalls } from '../../../../packages/calls-ui/ringer';
 
 // The server gives the ringing notice and "Missed call" this same name.
 const NAME = 'circleup-call';
@@ -14,6 +15,9 @@ Notifications.setNotificationHandler({
   handleNotification: async ({ request }) => {
     const data = request.content.data;
     const show = data?.kind !== 'call' || Number(data.expiresAt) > quietUntil;
+
+    // The live connection may still be waking up, and the call screen makes the phone vibrate.
+    if (show && data?.kind === 'call') refreshRingingCalls();
 
     return { shouldShowBanner: show, shouldShowList: show, shouldPlaySound: show, shouldSetBadge: show };
   },

@@ -4,12 +4,14 @@ const native = vi.hoisted(() => ({
   handler: undefined,
   presented: vi.fn(async () => []),
   dismiss: vi.fn(async () => {}),
+  refresh: vi.fn(),
 }));
 vi.mock('../apps/mobile/node_modules/expo-notifications', () => ({
   setNotificationHandler: handler => { native.handler = handler; },
   getPresentedNotificationsAsync: native.presented,
   dismissNotificationAsync: native.dismiss,
 }));
+vi.mock('../packages/calls-ui/ringer', () => ({ refreshRingingCalls: native.refresh }));
 
 import { stopRingNotice } from '../apps/mobile/features/notifications/ring-notice';
 
@@ -36,9 +38,12 @@ it('ends the ringing notice under both of its names and keeps the others', async
 
 it('refuses a late notice of an answered call, but never a newer call or another notice', async () => {
   expect(await shown({ kind: 'call', expiresAt: '5000' })).toBe(true);
+  // The call screen must not wait for the live connection.
+  expect(native.refresh).toHaveBeenCalledOnce();
 
   await stopRingNotice(5000);
   expect(await shown({ kind: 'call', expiresAt: '5000' })).toBe(false);
+  expect(native.refresh).toHaveBeenCalledOnce();
   expect(await shown({ kind: 'call', expiresAt: '9000' })).toBe(true);
   expect(await shown({ kind: 'call-missed' })).toBe(true);
   expect(await shown({ kind: 'inbox' })).toBe(true);

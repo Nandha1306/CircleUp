@@ -50,6 +50,8 @@ export function PhoneRinging({
   useEffect(() => {
     const subscription = AppState.addEventListener('change', next => {
       if (next !== 'active') Vibration.cancel();
+      // A sleeping phone misses live updates, so look for a call at once.
+      else void ringer.current?.refresh();
       setActive(next === 'active');
     });
     return () => subscription.remove();

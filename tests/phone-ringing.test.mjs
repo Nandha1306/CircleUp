@@ -11,6 +11,7 @@ const phone = vi.hoisted(() => ({ vibrate: vi.fn(), cancel: vi.fn(), change: und
 const ringer = vi.hoisted(() => ({
   options: undefined,
   handle: vi.fn(),
+  refresh: vi.fn(async () => {}),
   close: vi.fn(),
   start: vi.fn(),
 }));
@@ -79,6 +80,7 @@ vi.mock('../packages/calls-ui/ringer', () => ({
     }
     start = ringer.start;
     handle = ringer.handle;
+    refresh = ringer.refresh;
     close = ringer.close;
   },
 }));
@@ -147,7 +149,9 @@ describe('ringing on the phone', () => {
 
     view.ring([call]);
     view.change('background');
+    expect(ringer.refresh).not.toHaveBeenCalled();
     view.change('active');
+    expect(ringer.refresh).toHaveBeenCalledOnce();
     expect(stopNotice).not.toHaveBeenCalled();
 
     view.ring([], true);
