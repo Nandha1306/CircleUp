@@ -1,5 +1,6 @@
 import React, { useEffect, useState, type ReactNode } from 'react';
 import { BackHandler, Platform, Pressable, StyleSheet, Text, View } from 'react-native';
+import { memberCount } from '../../../../packages/groups-ui/member-count';
 import type { Group } from '../auth/api';
 import { backAction, subscribeBack } from '../auth/backPolicy';
 
@@ -58,7 +59,7 @@ export function GroupScreen({
     </Pressable>
     <Text style={styles.title}>{group.name}</Text>
     <Text style={styles.muted}>
-      {group.memberCount} members · {group.currency} · {group.status}
+      {memberCount(group.memberCount)} · {group.currency} · {group.status}
     </Text>
     <View style={styles.tabs} accessibilityRole="tablist">
       {tabs.map(name => <Pressable

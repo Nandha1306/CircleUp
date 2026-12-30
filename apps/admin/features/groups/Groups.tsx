@@ -1,6 +1,7 @@
 import { useMemo, useState } from 'react';
 import { useFirstVisit } from '../useFirstVisit';
 import { api, feedback, HttpError } from '../../../../packages/browser/api';
+import { memberCount } from '../../../../packages/groups-ui/member-count';
 
 type Group = {
   id: string;
@@ -402,7 +403,7 @@ export function Groups() {
       {opened && (
         <article aria-label="Group details">
           <h3>{opened.name}</h3>
-          <p><code>{opened.id}</code> · {opened.memberCount} members · {opened.currency} · {opened.region}</p>
+          <p><code>{opened.id}</code> · {memberCount(opened.memberCount)} · {opened.currency} · {opened.region}</p>
           <button type="button" className="admin-outline" onClick={() => void openOrganization(opened)} disabled={busy}>
             Change organization
           </button>

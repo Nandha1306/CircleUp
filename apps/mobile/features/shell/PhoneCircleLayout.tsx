@@ -2,6 +2,7 @@ import React, { createContext, useContext, useEffect, useState, type ReactNode }
 import { BackHandler, Pressable, StyleSheet, Text, View } from 'react-native';
 import type { CircleParts } from '../../../../packages/groups-ui/Groups';
 import { allFeaturesAvailable, type CircleFeature } from '../../../../packages/groups-ui/feature-availability';
+import { memberCount, memberWord } from '../../../../packages/groups-ui/member-count';
 import { ChatOnScreen } from '../../../../packages/chat-ui/visibility';
 import { AnsweringCall } from '../calls/answering';
 import { Bubbles, colours, Pill, PhoneShell, Ring } from './phoneUi';
@@ -127,12 +128,12 @@ export function PhoneCircleLayout(parts: CircleParts) {
         This circle needs more members before the map, money, chat, events and calls open. Invite people under Members.
       </Text>}
       {panel('Circle', <>
-        <Ring people={people} title={active.name} note={`${active.memberCount} members`} />
+        <Ring people={people} title={active.name} note={memberCount(active.memberCount)} />
         {([
           ['Chat', 'Group chat', 'Open'],
           ['Map', 'Who is sharing', 'Map'],
           ['Money', 'Shared expenses', 'Money'],
-          ['Members', `${active.memberCount} members`, 'Manage'],
+          ['Members', memberCount(active.memberCount), 'Manage'],
         ] as const).filter(([name]) => !tabFeature[name] || availability[tabFeature[name]!])
           .map(([name, text, link]) => <Pressable
           key={name}
@@ -156,7 +157,7 @@ export function PhoneCircleLayout(parts: CircleParts) {
       {panel('Polls', parts.polls)}
       {panel('Events', parts.events)}
       {panel('Members', <>
-        <Ring people={people} title={`${active.memberCount}`} note="members" />
+        <Ring people={people} title={`${active.memberCount}`} note={memberWord(active.memberCount)} />
         {parts.members}
       </>)}
       {panel('Call', parts.calls)}

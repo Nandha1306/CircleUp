@@ -5,6 +5,7 @@ import type { CircleParts } from '../../../packages/groups-ui/Groups';
 import { MemberAlbums } from './MemberAlbums';
 import { CircleSummary } from './CircleSummary';
 import { useCallRinging } from './CallRinging';
+import { memberCount, memberWord } from '../../../packages/groups-ui/member-count';
 import { ChatOnScreen } from '../../../packages/chat-ui/visibility';
 import { allFeaturesAvailable, type CircleFeature } from '../../../packages/groups-ui/feature-availability';
 
@@ -159,7 +160,7 @@ export function CircleLayout(parts: CircleParts) {
         This circle needs more members before the map, money, chat, events and calls open. Invite people under Members.
       </p>}
       {panel('Circle', <div className="circle-home">
-        <Ring people={people} title={active.name} note={`${active.memberCount} members`} />
+        <Ring people={people} title={active.name} note={memberCount(active.memberCount)} />
         {ready && parts.session && !showNew && tab === 'Circle' && <CircleSummary
           groupId={active.id}
           session={parts.session}
@@ -175,7 +176,7 @@ export function CircleLayout(parts: CircleParts) {
       {panel('Polls', parts.polls)}
       {panel('Events', parts.events)}
       {panel('Members', <div className="circle-members">
-        <Ring people={people} title={`${active.memberCount}`} note="members" />
+        <Ring people={people} title={`${active.memberCount}`} note={memberWord(active.memberCount)} />
         <div>{parts.members}</div>
       </div>)}
       {panel('Call', parts.calls)}
