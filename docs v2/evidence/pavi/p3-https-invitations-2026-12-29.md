@@ -32,3 +32,11 @@ Android's forced `approved` state must not be reported as domain `verified`:
 No migration, new dependency, server contract or automatic delivery is added.
 Local ignored lesson: `learning/mobile/01-https-invitations.md`. Hosted CI and
 independent review remain pending a PR after N1 merges.
+
+## Release recovery - 30 December
+
+N1 is merged. The original branch is retained at `ea96da3`; publication branch
+`feat/pavi-https-invites-release` replays that implementation onto release
+`03bbf674a87ddc6caa3ac8bcaad70cb439486fd2` without source conflicts. Its 28 focused
+URL/configuration/event tests passed. Public-domain association and physical
+device acceptance remain unverified; a merged design does not change those gates.
