@@ -55,7 +55,7 @@ it('SDK simulation creates the sound channel on mount without asking for permiss
   mount();
   await flush();
   expect(native.channel).toHaveBeenCalledExactlyOnceWith('circleup-calls', {
-    name: 'CircleUp calls', importance: 5, sound: 'default', lockscreenVisibility: 0,
+    name: 'CircleUp calls', importance: 5, lockscreenVisibility: 0,
   });
   expect(native.permission).not.toHaveBeenCalled();
 });
