@@ -143,6 +143,11 @@ selection also gates the realtime member and local groups demo flags behind
 `__DEV__`, so a production bundle always proceeds through normal mobile config
 validation and cannot use either alternate host to skip it.
 
+The signed-in circle screen mounts the album on the first visit to Photos and then
+only hides it, like the map. Removing it would run `useAlbum`'s cleanup, which calls
+`abort()` and drops the rest of an upload. Leaving the circle or the app still stops
+the upload, and the hidden album keeps refreshing.
+
 `features/shell/GroupScreen.tsx` exposes `overview`, `photos` and `location`
 render slots. Pavi and the Media owner can supply feature screens using
 `LoginShell`'s `slots` prop without replacing authentication. Defaults are empty
