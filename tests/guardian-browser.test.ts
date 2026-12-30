@@ -143,3 +143,58 @@ describe.skipIf(!database || process.env.CU113_BROWSER_TEST !== '1')('CU-113 wit
     } finally { await browser?.close(); await fixture.close(); }
   }, 90000);
 });
+
+// The screen alone with an in-memory API: it needs a browser but no database.
+const handoverScreen = `
+import React from 'react';
+import { createRoot } from 'react-dom/client';
+import { ParentLinking } from './packages/member-ui/guardians';
+
+const link = { id: 'link', status: 'ACTIVE', createdAt: '2026-12-24T00:00:00.000Z' };
+const child = { ...link, child: { id: 'teen', displayName: 'Mia', email: 'teen@example.test' } };
+let data = { accountState: 'ACTIVE', guardians: [], requests: [], children: [child] };
+const api = {
+  overview: async () => data,
+  replace: async (id, email) => {
+    const replacement = { id: 'handover', email, expiresAt: '2026-12-31T00:00:00.000Z' };
+    data = { ...data, children: [{ ...child, replacement }] };
+  },
+  end: async id => {
+    if (id !== 'handover') throw new Error('Only the handover may be ended');
+    data = { ...data, children: [child] };
+  },
+};
+const controls = {
+  Line: ({ text }) => <p>{text}</p>,
+  Field: ({ label, value, change }) =>
+    <label>{label}<input value={value} onChange={event => change(event.target.value)} /></label>,
+  Button: ({ label, press, disabled }) => <button disabled={disabled} onClick={press}>{label}</button>,
+};
+createRoot(document.getElementById('root'))
+  .render(<ParentLinking {...controls} api={api} waiting={false} />);
+`;
+
+describe.skipIf(process.env.CU113_BROWSER_TEST !== '1')('parent handover screen', () => {
+  it('asks for the new parent, shows who is waited for and cancels the handover', async () => {
+    const bundle = await build({ stdin: { contents: handoverScreen, loader: 'jsx', resolveDir: '.' },
+      bundle: true, write: false, format: 'iife', jsx: 'automatic',
+      define: { 'process.env.NODE_ENV': '"production"' } });
+    const browser = await chromium.launch({ channel: process.env.CU113_BROWSER_CHANNEL ?? 'chrome', headless: true });
+    try {
+      const page = await browser.newPage();
+      const errors: string[] = [];
+      page.on('pageerror', error => errors.push(error.message));
+      await page.setContent('<div id="root"></div>');
+      await page.addScriptTag({ content: bundle.outputFiles[0].text });
+
+      await page.getByRole('button', { name: 'Hand over to another parent', exact: true }).click();
+      await page.getByText('You stay linked until the new parent accepts.', { exact: true }).waitFor();
+      await page.getByLabel('New parent email', { exact: true }).fill('next@example.test');
+      await page.getByRole('button', { name: 'Send handover request', exact: true }).click();
+      await page.getByText('Waiting for next@example.test to accept', { exact: true }).waitFor();
+      await page.getByRole('button', { name: 'Cancel handover', exact: true }).click();
+      await page.getByRole('button', { name: 'Hand over to another parent', exact: true }).waitFor();
+      expect(errors).toEqual([]);
+    } finally { await browser.close(); }
+  }, 60000);
+});

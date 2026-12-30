@@ -14,6 +14,8 @@ export interface GuardianLink {
   status: LinkStatus;
   createdAt: Date;
   expiresAt: Date;
+  /** Set when a current parent asked another adult to take over that link. */
+  replacesId?: string | null;
 }
 
 /** A link with the names each side needs, plus private birth dates for the age rule. */
@@ -43,7 +45,8 @@ export interface ConsentRecord {
 
 // Columns selected for a link, renamed to camelCase.
 const linkColumns = `l.id,l.child_id AS "childId",l.guardian_email AS "guardianEmail",
-  l.guardian_id AS "guardianId",l.status,l.created_at AS "createdAt",l.expires_at AS "expiresAt"`;
+  l.guardian_id AS "guardianId",l.status,l.created_at AS "createdAt",l.expires_at AS "expiresAt",
+  l.replaces_id AS "replacesId"`;
 
 /** SQL that runs on one reserved connection inside the caller's transaction. */
 export class GuardianQueries {
@@ -114,9 +117,18 @@ export class GuardianQueries {
   /** Save a new request. */
   async insert(link: GuardianLink): Promise<void> {
     await this.client.query(
-      `INSERT INTO identity.guardian_links(id,child_id,guardian_email,status,created_at,expires_at)
-       VALUES($1,$2,$3,$4,$5,$6)`,
-      [link.id, link.childId, link.guardianEmail, link.status, link.createdAt, link.expiresAt],
+      `INSERT INTO identity.guardian_links(
+         id,child_id,guardian_email,status,created_at,expires_at,replaces_id)
+       VALUES($1,$2,$3,$4,$5,$6,$7)`,
+      [
+        link.id,
+        link.childId,
+        link.guardianEmail,
+        link.status,
+        link.createdAt,
+        link.expiresAt,
+        link.replacesId ?? null,
+      ],
     );
   }
 
@@ -172,7 +184,10 @@ export class GuardianRepository {
   /** Use Identity's shared pool. */
   constructor(private readonly pool: Pool) {}
 
-  /** Read every open link in which this account is the teen, the invited email or the parent. */
+  /**
+   * Read every open link in which this account is the teen, the invited email or the parent,
+   * plus a waiting handover of a link this account holds as the parent.
+   */
   async openLinksFor(
     accountId: string,
   ): Promise<{ account?: GuardianAccount; links: NamedLink[] }> {
@@ -195,6 +210,8 @@ export class GuardianRepository {
        WHERE (l.status IN ('PENDING','ACTIVE') AND l.child_id=$1)
           OR (l.status='PENDING' AND l.guardian_email=$2)
           OR (l.status='ACTIVE' AND l.guardian_id=$1)
+          OR (l.status='PENDING' AND l.replaces_id IN (
+               SELECT id FROM identity.guardian_links WHERE guardian_id=$1 AND status='ACTIVE'))
        ORDER BY l.created_at DESC,l.id LIMIT 100`,
         [accountId, account.email],
       )

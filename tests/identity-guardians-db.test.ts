@@ -296,6 +296,194 @@ describe.skipIf(process.env.IDENTITY_DB_TEST !== '1')('teen accounts and parent 
     expect(await guardians.overview(teen.id)).toMatchObject({ accountState: 'ACTIVE', guardians: [] });
   });
 
+  describe('handing a link to another parent', () => {
+    async function status(linkId: string) {
+      return (await pool.query<{ status: string }>(
+        'SELECT status FROM identity.guardian_links WHERE id=$1', [linkId],
+      )).rows[0].status;
+    }
+
+    /** A family whose parent has asked a second adult to take over. */
+    async function handover() {
+      const all = await family();
+      const next = await person(adultBirthDate);
+      const { link } = await guardians.replace(all.parent.id, all.link.id, next.email);
+      return { ...all, next, handover: link };
+    }
+
+    it('swaps both links with both consent records and keeps the teen signed in', async () => {
+      const { teen, parent, link } = await family();
+      const next = await person(adultBirthDate);
+      const session = await login(teen.email);
+      /** The same login and its refresh must keep working, with no waiting state. */
+      let refreshToken = session.refreshToken!;
+      const stillSignedIn = async () => {
+        expect(await sessions.authenticate(session.accessToken)).toMatchObject({ accountId: teen.id });
+        const refreshed = await sessions.refresh(refreshToken);
+        expect(refreshed).not.toHaveProperty('accountState');
+        refreshToken = refreshed.refreshToken!;
+      };
+      await stillSignedIn();
+
+      const path = `guardian-links/${link.id}/replacement`;
+      const asked = await call('POST', path, parent.session.accessToken, { email: next.email });
+      expect(asked.statusCode).toBe(201);
+      await stillSignedIn();
+
+      const waiting = { id: asked.json().id, email: next.email, expiresAt: asked.json().expiresAt };
+      const oldView = await guardians.overview(parent.id);
+      expect(oldView.children).toMatchObject([{ id: link.id, replacement: waiting }]);
+      expect(oldView.requests).toEqual([]);
+      expect((await guardians.overview(teen.id)).guardians).toContainEqual(
+        expect.objectContaining({ id: waiting.id, email: next.email, replacesId: link.id }));
+      // The new parent sees an ordinary request and learns nothing about the old parent.
+      const newView = await guardians.overview(next.id);
+      expect(newView.requests).toMatchObject([{ id: waiting.id, child: { email: teen.email } }]);
+      expect(JSON.stringify(newView)).not.toContain(parent.email);
+
+      await guardians.answer(next.id, waiting.id, 'accept', 'v1', 'request-swap');
+      await stillSignedIn();
+      expect([await status(link.id), await status(waiting.id)]).toEqual(['WITHDRAWN', 'ACTIVE']);
+      expect(await consents(link.id)).toEqual(['GRANTED', 'WITHDRAWN']);
+      expect(await consents(waiting.id)).toEqual(['GRANTED']);
+      expect((await pool.query(
+        "SELECT guardian_id FROM identity.guardian_consents WHERE link_id=$1 AND action='WITHDRAWN'",
+        [link.id])).rows).toEqual([{ guardian_id: parent.id }]);
+      expect(await guardians.isGuardian(parent.id, teen.id)).toBe(false);
+      expect(await guardians.isGuardian(next.id, teen.id)).toBe(true);
+      expect((await guardians.overview(parent.id)).children).toEqual([]);
+    });
+
+    it('changes nothing when the new parent declines', async () => {
+      const { teen, parent, link, next, handover: asked } = await handover();
+
+      await guardians.answer(next.id, asked.id, 'decline', undefined, 'r');
+      expect([await status(link.id), await status(asked.id)]).toEqual(['ACTIVE', 'DECLINED']);
+      expect(await consents(link.id)).toEqual(['GRANTED']);
+      expect(await guardians.isGuardian(parent.id, teen.id)).toBe(true);
+    });
+
+    it('returns the same request when repeated and allows only one open handover', async () => {
+      const { teen, parent, link, next, handover: asked } = await handover();
+
+      const again = await call('POST', `guardian-links/${link.id}/replacement`,
+        parent.session.accessToken, { email: next.email });
+      expect(again.statusCode).toBe(200);
+      expect(again.json().id).toBe(asked.id);
+      await expect(guardians.replace(parent.id, link.id, newEmail()))
+        .rejects.toMatchObject({ status: 409, code: 'LINK_EXISTS' });
+      expect((await pool.query('SELECT 1 FROM identity.guardian_links WHERE child_id=$1', [teen.id])).rowCount).toBe(2);
+
+      const both = await family();
+      const email = newEmail();
+      const results = await Promise.all(
+        [1, 2].map(() => guardians.replace(both.parent.id, both.link.id, email)));
+      expect(results[0].link.id).toBe(results[1].link.id);
+      expect(results.filter(result => result.created)).toHaveLength(1);
+    });
+
+    it('lets nobody but the current parent start one', async () => {
+      const { teen, parent, link } = await family();
+      const second = await person(adultBirthDate);
+      const other = await guardians.request(teen.id, second.email);
+      await guardians.answer(second.id, other.link.id, 'accept', 'v1', 'r');
+      const stranger = await person(adultBirthDate);
+
+      for (const caller of [teen, stranger, second]) {
+        const reply = await call('POST', `guardian-links/${link.id}/replacement`,
+          caller.session.accessToken, { email: newEmail() });
+        expect(reply.statusCode).toBe(404);
+        expect(reply.json().code).toBe('LINK_NOT_FOUND');
+      }
+      await expect(guardians.replace(parent.id, randomUUID(), newEmail()))
+        .rejects.toMatchObject({ code: 'LINK_NOT_FOUND' });
+      for (const own of [parent.email, teen.email.toUpperCase()]) {
+        await expect(guardians.replace(parent.id, link.id, own)).rejects.toMatchObject({ code: 'OWN_EMAIL' });
+      }
+      await expect(guardians.replace(parent.id, link.id, second.email))
+        .rejects.toMatchObject({ code: 'LINK_EXISTS' });
+      expect((await pool.query('SELECT 1 FROM identity.guardian_links WHERE child_id=$1', [teen.id])).rowCount).toBe(2);
+
+      // The other parent can neither see the handover nor cancel it.
+      const email = newEmail();
+      const asked = await guardians.replace(parent.id, link.id, email);
+      expect(JSON.stringify(await guardians.overview(second.id))).not.toContain(email);
+      for (const caller of [second, stranger]) {
+        await expect(guardians.end(caller.id, asked.link.id, 'r')).rejects.toMatchObject({ code: 'LINK_NOT_FOUND' });
+      }
+      expect(await status(asked.link.id)).toBe('PENDING');
+    });
+
+    it('can be cancelled by the teen or by the current parent', async () => {
+      const first = await handover();
+      await guardians.end(first.teen.id, first.handover.id, 'r');
+      expect(await status(first.handover.id)).toBe('CANCELLED');
+      await expect(guardians.answer(first.next.id, first.handover.id, 'accept', 'v1', 'r'))
+        .rejects.toMatchObject({ code: 'LINK_CLOSED' });
+
+      const again = await guardians.replace(first.parent.id, first.link.id, first.next.email);
+      expect(again.created).toBe(true);
+      await guardians.end(first.parent.id, again.link.id, 'r');
+      await guardians.end(first.parent.id, again.link.id, 'r');
+      expect([await status(first.link.id), await status(again.link.id)]).toEqual(['ACTIVE', 'CANCELLED']);
+      expect(await consents(again.link.id)).toEqual([]);
+    });
+
+    it('works with two links already open, which still blocks a third parent', async () => {
+      const { teen, parent, link } = await family();
+      const second = await person(adultBirthDate);
+      const other = await guardians.request(teen.id, second.email);
+      await guardians.answer(second.id, other.link.id, 'accept', 'v1', 'r');
+      const next = await person(adultBirthDate);
+
+      const { link: asked } = await guardians.replace(parent.id, link.id, next.email);
+      await expect(guardians.request(teen.id, newEmail())).rejects.toMatchObject({ code: 'LINK_LIMIT_REACHED' });
+      await guardians.answer(next.id, asked.id, 'accept', 'v1', 'r');
+      expect((await guardians.parents(teen.id)).map(item => item.id).sort())
+        .toEqual([second.id, next.id].sort());
+    });
+
+    it('does not count a waiting handover against the teen\'s second parent', async () => {
+      const { teen } = await handover();
+
+      expect((await guardians.request(teen.id, newEmail())).created).toBe(true);
+    });
+
+    it('acts as an ordinary request when the old link already ended', async () => {
+      const { teen, parent, link, next, handover: asked } = await handover();
+      await guardians.end(parent.id, link.id, 'r');
+      expect((await guardians.overview(teen.id)).guardians).toEqual(
+        [expect.not.objectContaining({ replacesId: expect.anything() })]);
+      // The former parent has no say any more.
+      await expect(guardians.end(parent.id, asked.id, 'r')).rejects.toMatchObject({ code: 'LINK_NOT_FOUND' });
+
+      await guardians.answer(next.id, asked.id, 'accept', 'v1', 'r');
+      expect(await consents(link.id)).toEqual(['GRANTED', 'WITHDRAWN']);
+      expect(await guardians.isGuardian(next.id, teen.id)).toBe(true);
+    });
+
+    it('swaps once when the new parent accepts twice at once', async () => {
+      const { link, next, handover: asked } = await handover();
+
+      await Promise.all([1, 2].map(() => guardians.answer(next.id, asked.id, 'accept', 'v1', 'r')));
+      expect(await consents(link.id)).toEqual(['GRANTED', 'WITHDRAWN']);
+      expect(await consents(asked.id)).toEqual(['GRANTED']);
+    });
+
+    it('hides an overdue handover and refuses one for an adult', async () => {
+      const { parent, link, handover: asked } = await handover();
+      now += 7 * DAY;
+      expect((await guardians.overview(parent.id)).children[0]).not.toHaveProperty('replacement');
+      const renewed = await guardians.replace(parent.id, link.id, newEmail());
+      expect(renewed.created).toBe(true);
+      expect(await status(asked.id)).toBe('EXPIRED');
+
+      now = Date.parse(`${new Date().getUTCFullYear() + 4}-01-01T00:00:00Z`);
+      await expect(guardians.replace(parent.id, link.id, newEmail()))
+        .rejects.toMatchObject({ status: 409, code: 'LINK_CLOSED' });
+    });
+  });
+
   it('reads only the id and display name of known accounts', async () => {
     const adult = await person(adultBirthDate);
 
