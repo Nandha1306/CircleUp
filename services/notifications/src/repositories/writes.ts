@@ -34,21 +34,46 @@ export function removeDevice(user: string, id: string) {
   return getPool().query('DELETE FROM notification_devices WHERE user_id=$1 AND device_id=$2', [user, id]);
 }
 
-/** Insert or update a device; another user's device id cannot be taken over. */
-export function saveDevice(user: string, id: string, body: Device) {
+/**
+ * Insert or update a device; another user's device id cannot be taken over.
+ * A phone token names one installed app. If a member closed the app without signing out, the next
+ * member on that phone takes the token over, so the first member's notices stop arriving there.
+ */
+export async function saveDevice(user: string, id: string, body: Device) {
   // Clear obsolete credentials on platform changes and prevent device takeover.
   const credentials =
     body.platform === 'web'
       ? [null, body.webPush.endpoint, body.webPush.p256dh, body.webPush.auth]
       : [body.token, null, null, null];
 
-  return getPool().query(
-    `
+  const db = await getPool().connect();
+  try {
+    await db.query('BEGIN');
+
+    if (body.platform !== 'web') {
+      await db.query(
+        'DELETE FROM notification_devices WHERE platform=$1 AND token=$2 AND device_id<>$3',
+        [body.platform, body.token, id],
+      );
+    }
+
+    const saved = await db.query(
+      `
     INSERT INTO notification_devices(device_id,user_id,platform,token,endpoint,p256dh,auth)
     VALUES ($1,$2,$3,$4,$5,$6,$7) ON CONFLICT (device_id) DO UPDATE SET
       platform=excluded.platform, token=excluded.token, endpoint=excluded.endpoint,
       p256dh=excluded.p256dh, auth=excluded.auth, updated_at=now()
     WHERE notification_devices.user_id=excluded.user_id`,
-    [id, user, body.platform, ...credentials]
-  );
+      [id, user, body.platform, ...credentials],
+    );
+
+    // A refused device id must not remove anybody's registration.
+    await db.query(saved.rowCount ? 'COMMIT' : 'ROLLBACK');
+    return saved;
+  } catch (error) {
+    await db.query('ROLLBACK');
+    throw error;
+  } finally {
+    db.release();
+  }
 }

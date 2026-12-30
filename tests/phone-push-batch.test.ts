@@ -3,6 +3,7 @@ import { readFileSync } from 'node:fs';
 import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 import { getPool, closePool } from '../services/notifications/src/db.js';
 import { sendPhonePushes } from '../services/notifications/src/phone-push.js';
+import { saveDevice } from '../services/notifications/src/repositories/writes.js';
 
 const url = process.env.PHONE_PUSH_TEST_URL;
 const schema = 'push_' + randomUUID().replaceAll('-', '');
@@ -44,6 +45,26 @@ describe.skipIf(!url)('phone push batches on disposable PostgreSQL', () => {
     expect((await getPool().query('SELECT phone_push_due FROM notifications')).rows[0].phone_push_due).toBe(false);
     expect(await sendPhonePushes({ notify })).toBe(0);
     expect(notify).toHaveBeenCalledTimes(3);
+  });
+
+  it('gives a shared phone to the member who registers it last', async () => {
+    const [first, second] = [randomUUID(), randomUUID()];
+    const [firstDevice, secondDevice, otherPhone] = [randomUUID(), randomUUID(), randomUUID()];
+    const phone = { platform: 'android' as const, token: 'synthetic-shared-token' };
+    const owners = async () => (await getPool().query(
+      'SELECT device_id,user_id FROM notification_devices ORDER BY token',
+    )).rows.map(row => [row.device_id, row.user_id]);
+
+    await saveDevice(first, firstDevice, phone);
+    await saveDevice(first, otherPhone, { platform: 'android', token: 'synthetic-z-other-phone' });
+    // The first member closed the app without signing out; the second one signs in on the same phone.
+    expect((await saveDevice(second, secondDevice, phone)).rowCount).toBe(1);
+    expect(await owners()).toEqual([[secondDevice, second], [otherPhone, first]]);
+    expect((await saveDevice(second, secondDevice, phone)).rowCount).toBe(1);
+
+    // Using somebody else's device id is refused and removes nothing.
+    expect((await saveDevice(first, secondDevice, { platform: 'android', token: 'synthetic-z-other-phone' })).rowCount).toBe(0);
+    expect(await owners()).toEqual([[secondDevice, second], [otherPhone, first]]);
   });
 
   it('retains pending work after a temporary provider failure and retries successfully', async () => {
