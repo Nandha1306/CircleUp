@@ -5,7 +5,7 @@ For team members and demo reviewers: what could go wrong, how we stop it, and wh
 | What could go wrong | How we stop it | Test | Still open |
 | --- | --- | --- | --- |
 | Someone guesses a sign-in code | 6 digits, 5 tries, 5 minutes, 60 s resend wait; only a digest is stored | [otp](../tests/identity-otp.test.ts) | No stricter per-IP limit on code requests than the gateway's 100 per second |
-| A stolen token keeps working | 15 minute access token; rotating refresh token with replay revocation; services check the session with Identity | [sessions](../tests/identity-sessions-db.test.ts), [revocation](../tests/a06-revocation.test.ts) | Anyone holding a live token can use it until logout or expiry |
+| A stolen token keeps working | 15 minute access token; rotating refresh token with replay revocation; the phone keeps only the refresh token, encrypted and tied to that phone; services check the session with Identity | [sessions](../tests/identity-sessions-db.test.ts), [revocation](../tests/a06-revocation.test.ts) | Anyone holding a live token can use it until logout or expiry |
 | A member reads another circle's data | Each service checks current membership | [calls](../tests/calls-db.test.ts), [media](../tests/media-album-db.test.ts) | - |
 | A removed member keeps live access | Membership rechecked; live views and calls are cleared | [revocation](../tests/a06-revocation.test.ts), [calls](../tests/calls-db.test.ts) | Calls remove people by periodic sweep, not instantly |
 | A fake admin changes rules | Separate admin token, MFA, per-domain and per-scope grants, audit rows | [a06-admin](../tests/a06-admin.test.ts) | - |
