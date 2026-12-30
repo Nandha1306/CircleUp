@@ -1,6 +1,6 @@
 # V2 — Hide disabled circle features
 
-Branch: `feat/niviya-v2-hide-disabled`, based on the current `origin/release` merge of `docs/audit-learning-cleanup` plus design PR 163.
+Branch: `feat/niviya-v2-hide-disabled`, created from official base `fac3028`, then fast-forwarded to release `03bbf67` (including design PR 163). The latest release was fetched again before submission and remained unchanged. Checkpoints: `8381ca1` core and `8e97af7` ongoing-call safety correction. V1 and V3 are not ancestors of this branch.
 
 ## Behavior
 
@@ -16,7 +16,7 @@ Chat uses `/messages/availability`; before V1 is merged, a 404 is an unknown ans
 - Local `node .tmp/v2-preview.mjs`: actual CircleLayout browser checks passed for selected-tab recovery and disabled navigation. A synthetic CallController drove the actual shared Calls/CallPanel phase observer: Cancel stayed available while connecting, Leave/Mute while joined, and the panel hid after Leave. The screenshot uses synthetic availability input; no live policy or media delivery is claimed. This is separate from the opt-in `tests/groups-web.test.ts` suite, which is not claimed executed here.
 - Focused ESLint on changed source/tests: passed.
 - `pnpm typecheck`: passed after the active-call visibility change.
-- Full `pnpm check`: pending after the active-call visibility change.
+- Final full `pnpm check`: passed after the active-call visibility change, exit 0. Lint, web/server/mobile typechecks, contracts (159 paths / 40 event examples), tests and web/admin production builds passed. Totals: **145 files passed / 67 skipped; 940 tests passed / 449 skipped**. Skips are not passes; opt-in database, deployed-browser and provider suites remain unverified locally. No database/API behavior changed. The earlier `.tmp/v2-check.log` with 938 passes describes the prior core run, not this final result.
 - No live service policy or phone-device test is claimed.
 
 ## Screenshot
