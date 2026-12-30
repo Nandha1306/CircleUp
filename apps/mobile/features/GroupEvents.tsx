@@ -150,6 +150,11 @@ export function GroupEvents(props: EventProps) {
           </View>)}
         <Button label="Back to events" disabled={busy} press={ui.back} />
       </> : <>
+        <View style={styles.formRow} accessibilityRole="group" accessibilityLabel="Event period">
+          <Button label="Upcoming" disabled={busy} press={() => ui.changePeriod('upcoming')} />
+          <Button label="Past" disabled={busy} press={() => ui.changePeriod('past')} />
+        </View>
+        <Line text={`Showing ${ui.period} events.`} />
         <Button label="New event" disabled={busy} press={() => ui.edit(true)} />
         <Button label="Refresh events" disabled={busy} press={ui.refresh} />
         {!busy && !ui.error && !ui.items.length && <Line text="No events yet" />}

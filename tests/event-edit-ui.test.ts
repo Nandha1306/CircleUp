@@ -84,7 +84,14 @@ type Sent = { method: string; path: string; key?: string; body?: Record<string, 
 
 /** Run the screen against a pretend server holding one event. */
 function setup(first: EventItem = saved) {
-  const server = { event: first, sent: [] as Sent[], fail: undefined as { status: number; code: string } | undefined };
+  const server = {
+    event: first,
+    sent: [] as Sent[],
+    lists: [] as { path: string; signal?: AbortSignal }[],
+    holdFirstList: false,
+    releaseFirstList: undefined as (() => void) | undefined,
+    fail: undefined as { status: number; code: string } | undefined,
+  };
   let keys = 0;
 
   vi.stubGlobal('fetch', async (url: string, init: RequestInit) => {
@@ -93,6 +100,14 @@ function setup(first: EventItem = saved) {
     const path = url.split('/events')[1];
     if (path.endsWith('/rsvps')) return Response.json({ items: [{ userId: 'u1', choice: 'yes' }] });
     if (init.method === 'GET') {
+      if (path.startsWith('?')) {
+        server.lists.push({ path, signal: init.signal as AbortSignal | undefined });
+        if (server.holdFirstList && server.lists.length === 1) {
+          return await new Promise<Response>(resolve => {
+            server.releaseFirstList = () => resolve(Response.json({ items: [server.event] }));
+          });
+        }
+      }
       return Response.json(path.startsWith('?') ? { items: [server.event] } : server.event);
     }
 
@@ -214,6 +229,27 @@ describe('editing and cancelling on the shared events screen', () => {
 
     ui.editEvent();
     expect(screen().editing).toBe(false);
+  });
+
+  it('switches periods, aborts old paging and starts at the correct first page', async () => {
+    const { server, screen, settle } = setup();
+    server.holdFirstList = true;
+    screen();
+    await new Promise(resolve => setTimeout(resolve, 5));
+    const firstSignal = server.lists[0].signal;
+
+    screen().changePeriod('past');
+    expect(screen()).toMatchObject({ period: 'past', items: [], detail: undefined });
+    await settle();
+    expect(firstSignal?.aborted).toBe(true);
+    expect(server.lists.at(-1)?.path).toBe('?limit=5&period=past');
+    server.releaseFirstList?.();
+    await settle();
+
+    screen().changePeriod('upcoming');
+    expect(screen()).toMatchObject({ period: 'upcoming', items: [], detail: undefined });
+    await settle();
+    expect(server.lists.at(-1)?.path).toBe('?limit=5');
   });
 
   it("explains when this device does not know the event's time zone", async () => {

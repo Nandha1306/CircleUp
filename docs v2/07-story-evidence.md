@@ -131,6 +131,12 @@ For team members and demo reviewers: where each of the 58 stories lives, what te
 | US-057 Curate recommended places | [admin/catalog.ts](../services/admin/src/catalog.ts), [Places.tsx](../apps/admin/features/places/Places.tsx) | [admin-reports-db](../tests/admin-reports-db.test.ts) (opt-in) | - | not run | - |
 | US-058 Audit log and dashboard | [admin/routes.ts](../services/admin/src/routes.ts), [Editor.tsx](../apps/admin/features/policies/Editor.tsx), [Dashboard.tsx](../apps/admin/features/dashboard/Dashboard.tsx), [totals.ts](../packages/member-auth/totals.ts) | [admin-reports-db](../tests/admin-reports-db.test.ts), [admin-totals-identity-db](../tests/admin-totals-identity-db.test.ts), [admin-totals-groups-db](../tests/admin-totals-groups-db.test.ts), [admin-totals-calls-db](../tests/admin-totals-calls-db.test.ts) (opt-in), [admin-dashboard-ui](../tests/admin-dashboard-ui.test.ts) | - | not run | Audit list was there. The dashboard page (CU-091) is merged; not yet checked by hand |
 
+## Remaining-work evidence
+
+| Task | Evidence | Status |
+| --- | --- | --- |
+| Niviya F14 — event and poll ordering | [F14 verification and UI fixture](evidence/niviya/f14-event-poll-order.md) | Focused implementation complete; full `pnpm check` pending Brain run |
+
 ## Summary
 
 | Measure | Count |
