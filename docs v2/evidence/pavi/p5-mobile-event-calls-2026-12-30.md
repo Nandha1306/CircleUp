@@ -54,3 +54,24 @@ link-possession/expiry limit remains; phone verification is not claimed.
 
 No migration, database/container/volume change or production Arrival setting was
 needed. Local ignored study guide: `learning/mobile/02-event-calls.md`.
+
+## Release-based publication verification, 30 December
+
+Publication branch: `feat/pavi-mobile-event-calls-release`, based on release
+`03bbf674a87ddc6caa3ac8bcaad70cb439486fd2`. Original implementation commit
+`1ab7a86` remains on its unchanged isolated branch. The release adapter now uses
+`openCall(call: Answering)` for incoming calls, preserving N1's `audioOnly`
+metadata. Event starts adapt their group/call IDs through `joinStarted`.
+
+Actual release-based results:
+
+- `mobile-event-calls.test.mjs`, `event-edit-ui.test.ts`, `events-calls.test.ts`,
+  `phone-ringing.test.mjs`: **30/30 PASS**, bounded to one worker. The six native
+  SDK simulations include incoming calls with and without `audioOnly`.
+- Focused lint and `pnpm typecheck`: **PASS**.
+- Only the two previously failed files were retried using isolated, offline
+  installed dependencies: `admin-photo-rpc.test.ts`, `browser-render.test.ts`:
+  **9/9 PASS**. No source changes were made to those files. This does not replace
+  the historical failed full-suite result or establish its first failure's cause.
+
+These are automated synthetic tests, not physical-device/media acceptance.

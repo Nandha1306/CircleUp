@@ -99,12 +99,12 @@ it('opens the actual PhoneCircleLayout Call panel for the accepted event call', 
   expect(panel.props.style.flat().some(style => style?.display === 'none')).toBe(false);
 });
 function TextMarker() { return null; }
-it('passes the accepted call to the existing controller once and publishes active state', () => {
+it.each([undefined, true])('passes accepted call audioOnly=%s to the controller once and publishes active state', audioOnly => {
   const joined = vi.fn(), setInCall = vi.fn();
-  AnsweringCall._currentValue = { call: { groupId: 'circle', callId: 'call' }, joined, setInCall };
+  AnsweringCall._currentValue = { call: { groupId: 'circle', callId: 'call', audioOnly }, joined, setInCall };
   draw(GroupCalls, props);
   const panel = draw(GroupCalls, props);
   panel.type(panel.props);
-  expect(joined).toHaveBeenCalledOnce(); expect(media.answer).toHaveBeenCalledExactlyOnceWith('call');
+  expect(joined).toHaveBeenCalledOnce(); expect(media.answer).toHaveBeenCalledExactlyOnceWith('call', audioOnly);
   expect(setInCall).toHaveBeenCalledWith(true);
 });

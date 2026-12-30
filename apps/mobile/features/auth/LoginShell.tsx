@@ -137,17 +137,23 @@ export function LoginShell({
   // Outlives the join, so the circle stays open after the call has been picked up.
   const [callGroup, setCallGroup] = useState<string>();
 
-  const joinStarted = useCallback((groupId: string, callId: string) => {
+  const openCall = useCallback((call: Answering) => {
     setInboxOpen(false);
     setSelectedId(undefined);
     setPollTarget(undefined);
-    setAnswering({ groupId, callId });
-    setCallGroup(groupId);
+    setAnswering(call);
+    setCallGroup(call.groupId);
     setCommunityOpen(true);
   }, []);
   const answeringCall = useMemo(
-    () => ({ call: answering, joined: () => setAnswering(undefined), joinStarted, inCall, setInCall }),
-    [answering, joinStarted, inCall],
+    () => ({
+      call: answering,
+      joined: () => setAnswering(undefined),
+      joinStarted: (groupId: string, callId: string) => openCall({ groupId, callId }),
+      inCall,
+      setInCall,
+    }),
+    [answering, openCall, inCall],
   );
 
   // The countdown is display-only. Identity remains responsible for OTP expiry,
@@ -285,7 +291,7 @@ export function LoginShell({
           <PhoneRinging
             controller={controller}
             origin={new URL(config.baseUrl).origin}
-            answer={call => joinStarted(call.groupId, call.callId)}
+            answer={openCall}
           />
         )}
         <ScrollView style={styles.flex} keyboardShouldPersistTaps="handled" contentContainerStyle={styles.page}>
