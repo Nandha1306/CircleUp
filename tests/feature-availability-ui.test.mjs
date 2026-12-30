@@ -228,4 +228,30 @@ describe('web and phone circle feature navigation', () => {
     expect(view.text()).not.toContain('Who is sharing');
     expect(view.text()).toContain('chat panel retained');
   });
+
+  it('keeps an existing web call panel visible after Calls is disabled, then hides it when the call ends', async () => {
+    globalThis.document = { getElementById: () => null };
+    const value = parts(disabled);
+    value.callActive = true;
+    const view = await mount(() => createElement(CircleLayout, value));
+    const callPanel = () => view.all().find(node => node.type === 'div' && node.props.className === 'circle-panel tab-call');
+
+    expect(callPanel().props.hidden).toBe(false);
+    expect(view.all().some(node => node.props.role === 'tab' && node.props.children === 'Call')).toBe(false);
+    value.callActive = false;
+    expect(callPanel().props.hidden).toBe(true);
+  });
+
+  it('keeps an existing phone call panel visible after Calls is disabled, then hides it when the call ends', async () => {
+    hooks.contexts.set(PhoneShell, { creating: false, setBar() {} });
+    const value = parts(disabled);
+    value.callActive = true;
+    const view = await mount(() => createElement(PhoneCircleLayout, value));
+    const callPanel = () => view.all().find(node => node.type === 'View' && node.props.children === value.calls);
+    const hidden = panel => panel.props.style.flat().some(style => style?.display === 'none');
+
+    expect(hidden(callPanel())).toBe(false);
+    value.callActive = false;
+    expect(hidden(callPanel())).toBe(true);
+  });
 });

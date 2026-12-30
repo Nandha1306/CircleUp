@@ -7,7 +7,7 @@ import { MyInvites, type MyInvite } from './MyInvites';
 import { Location } from '../location-ui/Location';
 import type { MapProps } from '../location-ui/model';
 import type { LocationBridgeFactory } from '../location-ui/LiveLocation';
-import React, { useState, useEffect, useMemo, useRef, type ComponentType } from 'react';
+import React, { useState, useEffect, useMemo, useRef, useCallback, type ComponentType } from 'react';
 import { ConditionalSnapshots } from '../realtime-client/snapshots';
 import type { MemberSessionAccess } from '../member-ui/session';
 import { createWebClient } from '../realtime-client/web';
@@ -44,6 +44,8 @@ export type CircleParts = {
   groups: Group[];
   active?: Group;
   availability?: Record<CircleFeature, boolean>;
+  /** Keep controls visible for a call that began before the Calls policy changed. */
+  callActive?: boolean;
   /** Members of the open circle, already with the name to show. */
   people: { userId: string; name: string; role: string; self: boolean }[];
   busy: boolean;
@@ -109,6 +111,7 @@ type Controls = {
     version: number;
     session: MemberSessionAccess;
     origin?: string;
+    activityChanged?: (active: boolean) => void;
   }>;
   Expenses?: ComponentType<{
     groupId: string;
@@ -260,7 +263,15 @@ function Panel({
   /** Name of a circle that was taken away while it was open. */
   const [removed, setRemoved] = useState('');
   const [blocking, setBlocking] = useState('');
+  const [activeCallGroup, setActiveCallGroup] = useState<string>();
   const active = groups.find((g) => g.id === id);
+  const callActive = activeCallGroup === id;
+  const callActivityChanged = useCallback((isActive: boolean) => {
+    setActiveCallGroup(current => {
+      if (isActive) return id;
+      return current === id ? undefined : current;
+    });
+  }, [id]);
 
   const owner = session?.identity
     ? active?.ownerId === session.identity.userId
@@ -696,6 +707,7 @@ function Panel({
               version={updates}
               session={session}
               origin={origin}
+              activityChanged={callActivityChanged}
             />
           )}
     </>
@@ -922,6 +934,7 @@ function Panel({
       groups={groups}
       active={active}
       availability={availability}
+      callActive={callActive}
       people={members.map(member => ({
         userId: member.userId,
         name: memberName(members, member.userId),

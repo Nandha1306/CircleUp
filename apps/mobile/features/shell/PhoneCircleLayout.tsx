@@ -82,7 +82,14 @@ export function PhoneCircleLayout(parts: CircleParts) {
 
   /** Keep a panel mounted while hidden, so a call or live share survives a change of tab. */
   const panel = (name: Tab, content: ReactNode) => (
-    <View style={[styles.panel, (showNew || tab !== name) && styles.hidden]}>{content}</View>
+    <View style={[
+      styles.panel,
+      (showNew || (
+        tab !== name && !(name === 'Call' && parts.callActive && !availability.calls)
+      )) && styles.hidden,
+    ]}>
+      {content}
+    </View>
   );
 
   return <View style={styles.stack}>

@@ -71,7 +71,9 @@ export function CircleLayout(parts: CircleParts) {
   /** Keep every panel mounted, so a call or location share survives a change of tab. */
   const panel = (name: Tab, content: React.ReactNode) => <div
     className={'circle-panel tab-' + name.toLowerCase()}
-    hidden={showNew || tab !== name}
+    hidden={showNew || (
+      tab !== name && !(name === 'Call' && parts.callActive && !availability.calls)
+    )}
   >
     {content}
   </div>;
