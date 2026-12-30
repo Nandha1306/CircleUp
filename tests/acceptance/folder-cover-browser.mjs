@@ -157,7 +157,14 @@ try {
   await page.goto(`http://127.0.0.1:${server.address().port}`);
   await page.getByText('Synthetic trip photo', { exact: true }).waitFor();
   assert.equal(writes.length, 0);
-  await page.getByRole('button', { name: 'New folder', exact: true }).click();
+
+  const focused = locator => locator.evaluate(element => element === document.activeElement);
+  const newFolder = page.getByRole('button', { name: 'New folder', exact: true });
+  await newFolder.click();
+  assert.equal(await focused(page.getByLabel('Folder name', { exact: true })), true);
+  await page.getByRole('button', { name: 'Cancel', exact: true }).click();
+  assert.equal(await focused(newFolder), true, 'cancel returns the focus');
+  await newFolder.click();
   await page.getByLabel('Folder name', { exact: true }).fill('Trips');
   await page.getByRole('button', { name: 'Create folder', exact: true }).click();
   await page.getByRole('alert').filter({ hasText: 'Media folders are unavailable' }).waitFor();
@@ -166,9 +173,11 @@ try {
   await page.getByRole('button', { name: 'Trips', exact: true }).waitFor();
   assert.equal(writes[0].key, writes[1].key, 'manual retry reuses the identical create key');
   await page.getByRole('button', { name: 'Move photo', exact: true }).click();
+  assert.equal(await focused(page.getByLabel('Destination folder', { exact: true })), true);
   await page.getByLabel('Destination folder', { exact: true }).selectOption(folderId);
   await page.getByRole('button', { name: 'Save destination', exact: true }).click();
   await page.getByRole('button', { name: 'Set as folder cover', exact: true }).waitFor();
+  assert.equal(await focused(page.getByRole('button', { name: 'Move photo', exact: true })), true);
   const coverRequested = page.waitForRequest(request => request.url().endsWith('/cover'));
   const coverFinished = page.waitForResponse(response => response.url().endsWith('/cover'));
   await page.getByRole('button', { name: 'Set as folder cover', exact: true }).click();
@@ -220,10 +229,22 @@ try {
   );
 
   await page.getByRole('button', { name: 'Delete folder', exact: true }).click();
+  assert.equal(
+    await focused(page.getByRole('button', { name: 'Confirm delete folder', exact: true })),
+    false,
+    'the deleting button never starts with the focus',
+  );
+  assert.equal(await focused(page.getByRole('button', { name: 'Cancel', exact: true })), true);
   await page.getByRole('button', { name: 'Cancel', exact: true }).click();
   assert.equal(folders.length, 1, 'cancel preserves folder');
   await page.getByRole('button', { name: 'Delete folder', exact: true }).click();
   await page.getByRole('button', { name: 'Confirm delete folder', exact: true }).click();
+  await page.getByRole('button', { name: 'Confirm delete folder' }).waitFor({ state: 'detached' });
+  assert.equal(
+    await focused(page.getByRole('heading', { name: 'Folders' })),
+    true,
+    'a deleted folder has no button left, so the heading takes the focus',
+  );
   await page.getByRole('button', { name: 'Unfiled', exact: true }).click();
   await page.getByText('Synthetic trip photo', { exact: true }).waitFor();
   assert.equal(folders.length, 0);
