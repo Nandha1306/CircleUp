@@ -2,7 +2,7 @@
 
 **Updated:** 30 December 2026, night · `release` after [#229](https://github.com/Nandha1306/CircleUp/pull/229) and [#224](https://github.com/Nandha1306/CircleUp/pull/224) · **Demo:** about 31 December 2026
 
-The planned stories are built, and chat is added. Some things in the newer design are not (see [Marked for future](#marked-for-future)). Pull requests [#163](https://github.com/Nandha1306/CircleUp/pull/163) to [#193](https://github.com/Nandha1306/CircleUp/pull/193), [#195](https://github.com/Nandha1306/CircleUp/pull/195) to [#199](https://github.com/Nandha1306/CircleUp/pull/199), [#202](https://github.com/Nandha1306/CircleUp/pull/202) to [#220](https://github.com/Nandha1306/CircleUp/pull/220) are merged into `release`. All 17 GitHub checks passed on [#214](https://github.com/Nandha1306/CircleUp/pull/214) to [#220](https://github.com/Nandha1306/CircleUp/pull/220), the newest seven.
+The planned stories are built, and chat is added. Some things in the newer design are not (see [Marked for future](#marked-for-future)). Pull requests [#163](https://github.com/Nandha1306/CircleUp/pull/163) to [#193](https://github.com/Nandha1306/CircleUp/pull/193), [#195](https://github.com/Nandha1306/CircleUp/pull/195) to [#199](https://github.com/Nandha1306/CircleUp/pull/199), [#202](https://github.com/Nandha1306/CircleUp/pull/202) to [#229](https://github.com/Nandha1306/CircleUp/pull/229) are merged into `release`. All 17 GitHub checks passed on [#214](https://github.com/Nandha1306/CircleUp/pull/214) to [#229](https://github.com/Nandha1306/CircleUp/pull/229).
 
 The main journeys were tried on Android phones and in Chrome on 30 December (see [Checks](#checks)). Nothing has run in staging.
 
