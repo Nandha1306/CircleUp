@@ -54,6 +54,50 @@ describe('guardian client transport', () => {
     expect(fetch.mock.calls[0][1].body).toBe(JSON.stringify({ email: 'parent@example.test' }));
   });
 
+  it('sends a handover for one link and accepts answers with the handover fields', async () => {
+    const id = '00000000-0000-4000-8000-000000000001';
+    const other = '00000000-0000-4000-8000-000000000002';
+    const base = { id, status: 'ACTIVE', createdAt: '2026-12-24T00:00:00.000Z' };
+    const overview = {
+      accountState: 'ACTIVE',
+      guardians: [{ ...base, email: 'parent@example.test', replacesId: other }],
+      requests: [],
+      children: [
+        {
+          ...base,
+          child: { id: other, displayName: 'Mia', email: 'teen@example.test' },
+          replacement: { id: other, email: 'next@example.test', expiresAt: '2026-12-31T00:00:00.000Z' },
+        },
+      ],
+    };
+    const fetch = vi.fn().mockResolvedValueOnce(Response.json(overview));
+    vi.stubGlobal('fetch', fetch);
+
+    const api = createGuardianApi({
+      origin: '',
+      platform: 'web',
+      access: async () => 'token',
+      refresh: async () => {},
+    });
+
+    expect(await api.overview()).toEqual(overview);
+
+    fetch.mockResolvedValueOnce(Response.json({ ...base, status: 'PENDING' }, { status: 201 }));
+    await api.replace(id, 'next@example.test');
+    expect(fetch.mock.calls[1][0]).toBe(`/v1/auth/guardian-links/${id}/replacement`);
+    expect(fetch.mock.calls[1][1].method).toBe('POST');
+    expect(fetch.mock.calls[1][1].body).toBe(JSON.stringify({ email: 'next@example.test' }));
+
+    for (const broken of [
+      { ...overview, guardians: [{ ...overview.guardians[0], replacesId: 'x' }] },
+      { ...overview, children: [{ ...overview.children[0], replacement: null }] },
+      { ...overview, children: [{ ...overview.children[0], replacement: { id: other } }] },
+    ]) {
+      fetch.mockResolvedValueOnce(Response.json(broken));
+      await expect(api.overview()).rejects.toThrow('Invalid parent-link response');
+    }
+  });
+
   it('reads Identity problem codes and ignores a stale unauthorized response', async () => {
     let current = true;
     const unauthorized = vi.fn();

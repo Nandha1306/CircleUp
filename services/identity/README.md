@@ -13,7 +13,7 @@ A06 learning guide.
 
 Admins with `users.read` can read `GET /v1/admin/totals/accounts`: active and suspended accounts as numbers. A regional number below 5 is sent as `fewerThan: 5`.
 
-Teens and parents: an account under 18 without an approved parent gets a waiting token that every other service refuses. `GET /v1/auth/guardianship`, `POST /v1/auth/guardian-links`, `POST …/{linkId}/decision` and `DELETE …/{linkId}` manage the link; `GuardianshipService.CheckGuardian` answers other services on port 9101. Apply migration 006 before starting this version. The default minimum registration age stays 18, so teens can register only after an administrator lowers it. See the teen and parent lesson.
+Teens and parents: an account under 18 without an approved parent gets a waiting token that every other service refuses. `GET /v1/auth/guardianship`, `POST /v1/auth/guardian-links`, `POST …/{linkId}/decision`, `POST …/{linkId}/replacement` (the current parent hands the link to another adult) and `DELETE …/{linkId}` manage the link; `GuardianshipService.CheckGuardian` answers other services on port 9101. Apply migrations 006 and 011 before starting this version. The default minimum registration age stays 18, so teens can register only after an administrator lowers it. See the teen and parent lesson.
 
 Turning 18: `pnpm identity:turning-18` (image: `node turning-18-worker.mjs`) finds members with a parent link who are now 18 and writes one `member.became_adult` event each. It needs only `IDENTITY_DATABASE_URL` and migration 010. The existing publisher sends the event. Update Realtime before starting it. See the turning 18 lesson.
 
