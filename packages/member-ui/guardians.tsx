@@ -135,6 +135,9 @@ function safeError(error: unknown): string {
   );
 }
 
+/** Show the last day of a request in the reader's own date format. */
+const expires = (at?: string) => (at ? ` · expires ${new Date(at).toLocaleDateString()}` : '');
+
 /** Inject the owning session's credentials; the client never stores or persists them. */
 export function createGuardianApi(options: GuardianApiOptions): GuardianApi {
   /** Send one request as the current member, with a time limit. */
@@ -367,7 +370,7 @@ export function ParentLinking({
         {data?.guardians.map(item => (
           <React.Fragment key={item.id}>
             <Line
-              text={`Parent request: ${item.email || 'email saved'} (${item.status})${item.expiresAt ? ` · expires ${item.expiresAt}` : ''}`}
+              text={`Parent request: ${item.email || 'email saved'} (${item.status})${expires(item.expiresAt)}`}
             />
             {item.status === 'PENDING' && (
               <Button
@@ -396,7 +399,7 @@ export function ParentLinking({
       {data?.requests.map(item => (
         <React.Fragment key={item.id}>
           <Line
-            text={`Request from ${item.child?.displayName || item.child?.email || 'a teen'}${item.expiresAt ? ` · expires ${item.expiresAt}` : ''}`}
+            text={`Request from ${item.child?.displayName || item.child?.email || 'a teen'}${expires(item.expiresAt)}`}
           />
           <Line text="By accepting, I confirm I am this teen’s parent or legal guardian and consent to their use of CircleUp under the parent-link policy (v1)." />
           <Button

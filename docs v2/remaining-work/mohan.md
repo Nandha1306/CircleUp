@@ -109,7 +109,7 @@ You test Groups, Location and chat, mostly on the two phones.
 **30 December:** a tick here means it passed with made-up accounts, on two Android phones or, where noted, in Chrome.
 
 - [x] US-013 Create a circle — Chrome and one phone
-- [ ] US-014 Invite by email, by link, and by phone number through SMS or WhatsApp
+- [x] US-014 Invite by email, by link, and by phone number through SMS or WhatsApp — one phone; no message was sent
 - [x] US-015 Accept and decline — Chrome
 - [x] US-016 Remove a member. They must lose access at once — Chrome, about 0.3 s
 - [x] US-017 Transfer ownership — Chrome
@@ -117,7 +117,7 @@ You test Groups, Location and chat, mostly on the two phones.
 - [x] US-020 Share live location with real GPS — indoors
 - [x] US-021 Share a pin
 - [x] US-022 See members on the map
-- [ ] US-023 Teacher sees students, only with consent
+- [x] US-023 Teacher sees students, only with consent — Chrome only. The phone needs the final build with the real address
 - [x] US-024 Arrival notice — with [#202](https://github.com/Nandha1306/CircleUp/pull/202)
 - [x] Chat: send, delete, older messages, a blocked person, no internet, photo, typing, seen — delete, older messages, blocked person and no internet in Chrome only
-- [ ] Speed: join under 2 s, location under 3 s, call under 5 s. Write down the numbers, including the bad ones. On a local network: call rings within 5 s, location about 6 s, a 9.9 MB photo 5.4 s
+- [ ] Speed: join under 2 s, location under 3 s, call under 5 s. Write down the numbers, including the bad ones. On a local network: join about 0.25 s (Chrome), call rings within 5 s, location about 6 s, a 9.9 MB photo 5.4 s

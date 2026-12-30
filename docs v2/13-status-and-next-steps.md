@@ -1,6 +1,6 @@
 # Status and next steps
 
-**Updated:** 30 December 2026, evening · `release` after [#220](https://github.com/Nandha1306/CircleUp/pull/220) · **Demo:** about 31 December 2026
+**Updated:** 30 December 2026, night · `release` after [#222](https://github.com/Nandha1306/CircleUp/pull/222) · **Demo:** about 31 December 2026
 
 The planned stories are built, and chat is added. Some things in the newer design are not (see [Marked for future](#marked-for-future)). Pull requests [#163](https://github.com/Nandha1306/CircleUp/pull/163) to [#193](https://github.com/Nandha1306/CircleUp/pull/193), [#195](https://github.com/Nandha1306/CircleUp/pull/195) to [#199](https://github.com/Nandha1306/CircleUp/pull/199), [#202](https://github.com/Nandha1306/CircleUp/pull/202) to [#220](https://github.com/Nandha1306/CircleUp/pull/220) are merged into `release`. All 17 GitHub checks passed on [#214](https://github.com/Nandha1306/CircleUp/pull/214) to [#220](https://github.com/Nandha1306/CircleUp/pull/220), the newest seven.
 
@@ -12,7 +12,7 @@ The main journeys were tried on Android phones and in Chrome on 30 December (see
 | --- | --- | --- |
 | New design | Web, admin and phone screens are redesigned, with some differences | Phone screens, large text, keyboard only, screen reader |
 | Chat | Messages, photos, typing and read marks, message reports, admin on/off switch | By hand on web and phone |
-| Calls | A locked phone rings and vibrates, shows who is calling, and shows a missed call afterwards; start a call from a phone event; ask before "End for everyone" | Android 15; more than two people in one call |
+| Calls | A locked phone rings, shows who is calling, and shows a missed call afterwards; it vibrates only while the app is open; start a call from a phone event; ask before "End for everyone" | Android 15; more than two people in one call |
 | Safety and accounts | Confirm before remove, transfer and leave; a parent hands a teen to another parent; parent lock on a teen's notices; a student cannot become owner of a school class | By hand |
 | Features switched off | Their tabs are hidden on web and phone | By hand |
 | Fixes | Chat opens at the newest message, Home reloads, upcoming events and newest polls first, inbox loads on opening, phone map and photo upload fixes | By hand |
@@ -71,10 +71,13 @@ These are in the design and are **not built**. Most need a new server route, fie
 | Live location with the app open and in the background, seen on the other phone | Passed |
 | A 9.9 MB photo while changing tabs | Passed, 5.4 s on the local network, not 4G |
 | Arrival alert | Passed, after the fix in [#202](https://github.com/Nandha1306/CircleUp/pull/202) |
-| Ringing on a locked phone (Android 16, real Firebase) | Passed, after [#206](https://github.com/Nandha1306/CircleUp/pull/206), [#212](https://github.com/Nandha1306/CircleUp/pull/212) and [#213](https://github.com/Nandha1306/CircleUp/pull/213). Vibration first started about 10 s after the sound; now within 1.5 s of it, also after 15 idle minutes. Both stop together, and "Missed call" follows about 1 s after the caller hangs up |
+| Ringing on a locked phone (Android 16, real Firebase) | Passed, after [#206](https://github.com/Nandha1306/CircleUp/pull/206), [#212](https://github.com/Nandha1306/CircleUp/pull/212) and [#213](https://github.com/Nandha1306/CircleUp/pull/213). The sound stops with the call, and "Missed call" follows about 1 s later. **Vibration came only with the app open.** Locked, or in another app, the phone rang without vibrating, because its own setting for notice vibration was off. A call page with its own vibration is in review: [#224](https://github.com/Nandha1306/CircleUp/pull/224) |er hangs up |
 | Name of the caller on the ringing screen | Passed ([#220](https://github.com/Nandha1306/CircleUp/pull/220)) |
+| US-012 on the phone (Android 16): a parent accepts a teen, hands the teen over, and declines a handover from someone else | Passed |
+| US-014: invite by link, email and phone number (Android 16). The SMS button opened the choice of apps, the WhatsApp button opened WhatsApp. No message was sent | Passed |
+| Question about notices after a sign-in ([#222](https://github.com/Nandha1306/CircleUp/pull/222)) | Passed |
 
-**Chrome, 30 December:** US-013, US-015 to US-018, US-025 to US-035 with the admin side of US-028, inbox notices, the whole chat list, and the fixes F1 to F3, F13, F17 and F18 passed. A removed member lost access in about 0.3 s.
+**Chrome, 30 December:** US-012 (the teen stayed signed in during the whole handover), US-023 (the teacher sees a student only after consent, another student sees nothing, and stopping removes it in 0.7 s), US-013, US-015 to US-018, US-025 to US-035 with the admin side of US-028, inbox notices, the whole chat list, and the fixes F1 to F3, F13, F17 and F18 passed. A removed member lost access in about 0.3 s. Joining by a link took about 0.25 s on one computer.
 
 **Load, 30 December**, on one computer with everything on it ([scripts/load](../scripts/load/README.md)). This is not a staging result:
 
@@ -105,8 +108,9 @@ These are in the design and are **not built**. Most need a new server route, fie
 | "Delete photo" was offered to members who may not delete it | [#217](https://github.com/Nandha1306/CircleUp/pull/217) |
 | Empty admin pages and a hidden group form (F17, F18) | [#218](https://github.com/Nandha1306/CircleUp/pull/218) |
 | Event and poll errors far from the button on the phone (F19) | [#219](https://github.com/Nandha1306/CircleUp/pull/219) |
+| After a sign-in, nothing said that notices and ringing were off | [#222](https://github.com/Nandha1306/CircleUp/pull/222) |
 
-**Not fixed:** by hand, a member can still record a payment that is already waiting. The form now warns first. After a sign-in, notices and ringing stay off until the member presses "Turn on phone notifications" in the settings, and nothing on the first screen says so. If the last member did not sign out, their calls still ring on that phone until then.
+**Not fixed:** by hand, a member can still record a payment that is already waiting. The form now warns first.
 
 Each person's hand tests are at the end of their list in [Remaining work](remaining-work/README.md). The shared checks are [here](remaining-work/README.md#other-checks-on-thursday). Also open:
 
