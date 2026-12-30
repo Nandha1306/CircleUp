@@ -12,6 +12,7 @@ const phonePush = vi.hoisted(() => ({
   deleteNotificationChannelAsync: vi.fn().mockResolvedValue(undefined),
   AndroidAudioUsage: { NOTIFICATION_RINGTONE: 6 },
   requestPermissionsAsync: vi.fn(async () => ({ granted: false })),
+  getPermissionsAsync: vi.fn(async () => ({ granted: false })),
   getDevicePushTokenAsync: vi.fn(async () => ({ data: 'device-token' })),
   AndroidImportance: { DEFAULT: 3 },
   AndroidNotificationVisibility: { PRIVATE: 0 },
@@ -652,6 +653,106 @@ describe('phone notification settings', () => {
 
     expect(phonePush.requestPermissionsAsync).toHaveBeenCalledOnce();
     expect(pill('Turn on phone notifications').props.disabled).toBe(false);
+  });
+});
+
+describe('the question about notices after signing in', () => {
+  const question = 'Get calls and notices on this phone?';
+  const tokenOf = (userId, sessionId) => 'x.' + btoa(JSON.stringify({
+    sub: userId, sid: sessionId, email: userId + '@example.test', exp: 1,
+  })) + '.x';
+  let store;
+  let calls;
+  let home;
+
+  beforeEach(() => {
+    store = new Map();
+    calls = [];
+    home = true;
+    secureStore.getItemAsync.mockImplementation(async key => store.get(key) ?? null);
+    secureStore.setItemAsync.mockImplementation(async (key, value) => { store.set(key, value); });
+    secureStore.deleteItemAsync.mockImplementation(async key => { store.delete(key); });
+    phonePush.requestPermissionsAsync.mockResolvedValue({ granted: true });
+    phonePush.getPermissionsAsync.mockResolvedValue({ granted: true });
+    vi.stubGlobal('fetch', vi.fn(async (url, options) => {
+      calls.push([options.method, url.split('/devices/')[1]]);
+      return new Response(null, { status: 204 });
+    }));
+  });
+
+  async function signIn(userId, sessionId) {
+    hooks.slots = [];
+    hooks.cleanups = [];
+    let logout;
+    const openInbox = vi.fn();
+    const controller = {
+      sessionEpoch: 1,
+      accessToken: async () => tokenOf(userId, sessionId),
+      onBeforeLogout: listener => { logout = listener; return vi.fn(); },
+    };
+    const view = await mount(() => PhoneNotifications({
+      controller,
+      baseUrl: 'https://gateway.example/v1',
+      openInbox,
+      visible: false,
+      home,
+    }));
+    view.all();
+    await settle();
+    const pill = label => view.all().find(item =>
+      item.type === 'Pressable' && item.props.accessibilityLabel === label);
+    return { view, press: async label => { pill(label).props.onPress(); await settle(); }, logout: () => logout() };
+  }
+
+  it('asks on the list of circles only, and asks Android only after "Turn on"', async () => {
+    home = false;
+    expect((await signIn('one', 's1')).view.text()).not.toContain(question);
+
+    home = true;
+    const { view, press } = await signIn('one', 's1');
+    expect(view.text()).toContain(question);
+    expect(phonePush.requestPermissionsAsync).not.toHaveBeenCalled();
+    expect(calls).toEqual([]);
+
+    await press('Turn on');
+    expect(phonePush.requestPermissionsAsync).toHaveBeenCalledOnce();
+    expect(calls.map(([method]) => method)).toEqual(['PUT']);
+    expect(view.text()).not.toContain(question);
+  });
+
+  it('stays quiet after "Not now" until the next sign-in, and frees the phone from an earlier member', async () => {
+    const { view, press } = await signIn('one', 's1');
+    await press('Not now');
+    expect(view.text()).not.toContain(question);
+    expect(phonePush.requestPermissionsAsync).not.toHaveBeenCalled();
+    expect(calls.map(([method]) => method)).toEqual(['PUT', 'DELETE']);
+    expect(calls[0][1]).toBe(calls[1][1]);
+
+    expect((await signIn('one', 's1')).view.text()).not.toContain(question);
+    expect((await signIn('one', 's2')).view.text()).toContain(question);
+  });
+
+  it('renews the phone without a question when this member had turned notices on', async () => {
+    await (await signIn('one', 's1')).press('Turn on');
+    await (await signIn('two', 's2')).press('Turn on');
+    const first = calls[0][1];
+
+    const { view, logout } = await signIn('one', 's3');
+    expect(view.text()).not.toContain(question);
+    expect(calls.at(-1)).toEqual(['PUT', first]);
+
+    await logout();
+    expect(calls.at(-1)).toEqual(['DELETE', first]);
+    expect((await signIn('one', 's4')).view.text()).toContain(question);
+  });
+
+  it('keeps the question and explains when Android refuses', async () => {
+    phonePush.requestPermissionsAsync.mockResolvedValue({ granted: false });
+    const { view, press } = await signIn('one', 's1');
+    await press('Turn on');
+    expect(view.text()).toContain('Notification permission was denied.');
+    expect(view.text()).toContain(question);
+    expect(calls).toEqual([]);
   });
 });
 
