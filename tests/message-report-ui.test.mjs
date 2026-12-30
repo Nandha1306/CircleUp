@@ -87,9 +87,16 @@ it.each([['web', WebChat], ['phone SDK simulation', PhoneChat]])('%s reports onl
   const send = vi.fn().mockRejectedValueOnce(Error('Synthetic lost response')).mockResolvedValueOnce(Response.json({}, { status: 201 }));
   vi.stubGlobal('fetch', send);
   let tree = render(Component, props);
-  const reportButtons = tree.filter(node => (node.props['aria-label'] ?? node.props.label)?.startsWith('Report message from'));
+  const reportButtons = tree.filter(node => (node.props['aria-label'] ?? node.props.accessibilityLabel)?.startsWith('Report message from'));
   expect(reportButtons).toHaveLength(1);
-  const button = reportButtons[0]; (button.props.onClick ?? button.props.press)();
+  const button = reportButtons[0];
+  // Both platforms show one short word; the full sentence is only read aloud.
+  expect(button.props.children).toBe('Report');
+  if (Component === PhoneChat) {
+    expect(button.type).toBe('NativeText');
+    expect(Object.assign({}, ...button.props.style.filter(Boolean)).minHeight).toBeGreaterThanOrEqual(44);
+  }
+  (button.props.onClick ?? button.props.onPress)();
   tree = render(Component, props);
   const field = tree.find(node => node.props.maxLength === 1000);
   (field.props.onChangeText ?? (value => field.props.onChange({ target: { value } })))('Synthetic concern');
