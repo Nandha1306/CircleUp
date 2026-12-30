@@ -8,10 +8,13 @@ New to the code? Read [the development guide](../11-development-guide.md) first.
 
 ## Where we are
 
-All 58 planned stories are built. Basic text chat is also built, on web and phone. Two things are missing:
+**Updated 30 December.** All 58 planned stories are built, and so is chat. All of Nandha's and Mohan's build tasks below are merged into `release`: N1 to N3, M2 to M4, F1 to F3 and F8 to F13. Pull requests are listed in their own files. For Pavi and Niviya, see their files.
 
-- The newest work (chat, new design, extra notices) is **only on Nandha's computer**. Nobody else can see it until task N1 is done.
-- 49 of the 58 stories have never been tried by a person, and neither has chat.
+What is missing is proof by hand:
+
+- Nobody has tried the newest version on a real phone (M1).
+- The hand tests in each personal list are still open.
+- `pnpm integration:verify` and the final check on `release` are still open.
 
 ## Who does what
 
