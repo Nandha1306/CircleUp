@@ -24,6 +24,10 @@ body { margin: 0; }
 .cu-shell th { text-align: left; font-size: .8rem; font-weight: 500; color: #5a5e72; }
 .cu-shell th, .cu-shell td { padding: 14px 8px; border-bottom: 1px solid #e2e3ea; }
 .cu-shell article { background: #f2f3f7; border-radius: 24px; max-width: none; }
+.cu-shell section, .cu-shell article { min-width: 0; }
+.cu-shell :is(input, select, textarea) { box-sizing: border-box; max-width: 100%; }
+.cu-shell article:has(> table) { overflow-x: auto; }
+.cu-shell table { min-width: 38rem; }
 
 @media (max-width: 720px) {
   .cu-shell { padding: 0 16px 32px; }

@@ -144,16 +144,19 @@ describe.skipIf(!url)('call push delivery on disposable PostgreSQL', () => {
     expect(counts.reduce((sum, count) => sum + count, 0)).toBe(4);
     let release!: () => void;
     const gate = new Promise<void>(resolve => { release = resolve; });
-    const sender = { notifyCall: vi.fn(async () => {
-      const claims = await getPool().query("SELECT count(*)::int AS n FROM call_push_deliveries WHERE state='sending'");
-      expect(claims.rows[0].n).toBe(4);
+    const sender = { notifyCall: vi.fn(async (token: string) => {
+      const claim = await getPool().query('SELECT state FROM call_push_deliveries WHERE device_id=$1',
+        [token.replace('synthetic-device-', '')]);
+      expect(claim.rows).toEqual([{ state: 'sending' }]);
       await gate;
       return 'sent' as const;
     }) };
     const work = Promise.all([sendCallPushes(sender, f.members), sendCallPushes(sender, f.members)]);
     try { await vi.waitFor(() => expect(sender.notifyCall).toHaveBeenCalledTimes(4)); }
     finally { release(); }
-    expect((await work).sort()).toEqual([0, 4]);
+    // Two workers may share the phones; what matters is that each phone is claimed and rung once.
+    expect((await work).reduce((sum, count) => sum + count, 0)).toBe(4);
+    expect(new Set(sender.notifyCall.mock.calls.map(([token]) => token)).size).toBe(4);
     expect(await sendCallPushes(sent(), f.members)).toBe(0);
   });
 

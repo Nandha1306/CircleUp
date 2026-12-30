@@ -14,6 +14,7 @@ const reactMock = vi.hoisted(() => async importOriginal => {
     },
     useContext: context => hooks.contexts.has(context) ? hooks.contexts.get(context) : context._currentValue,
     useRef: initial => slot(() => ({ current: initial })),
+    useId: () => 'test-id',
     useMemo: (create, deps) => {
       const held = slot(() => ({}));
       if (!same(held.deps, deps)) Object.assign(held, { deps, value: create() });
@@ -230,6 +231,27 @@ describe('web and phone circle feature navigation', () => {
     expect(view.all().some(node => node.props.role === 'tab' && node.props.children === 'Chat')).toBe(false);
     expect(view.text()).not.toContain('Open the album');
     expect(view.text()).not.toContain('See who is sharing');
+  });
+
+  it('moves between the shown web tabs with the arrow, Home and End keys, skipping hidden ones', async () => {
+    globalThis.document = { getElementById: () => null };
+    vi.stubGlobal('requestAnimationFrame', vi.fn());
+    const view = await mount(() => createElement(CircleLayout, parts({ ...on, chat: false, media: false })));
+    const tabs = () => view.all().filter(node => node.props.role === 'tab');
+    const chosen = () => tabs().find(node => node.props['aria-selected']);
+    const press = key => chosen().props.onKeyDown({ key, preventDefault() {} });
+    const names = tabs().map(node => node.props.children);
+
+    expect(names).not.toContain('Chat');
+    for (const name of [...names.slice(1), names[0]]) {
+      press('ArrowRight');
+      expect(chosen().props.children).toBe(name);
+    }
+    press('End');
+    expect(chosen().props.children).toBe(names.at(-1));
+    press('Home');
+    expect(chosen().props.children).toBe(names[0]);
+    expect(tabs().filter(node => node.props.tabIndex === 0)).toHaveLength(1);
   });
 
   it('hides phone tabs and home shortcuts while preserving mounted panels', async () => {
