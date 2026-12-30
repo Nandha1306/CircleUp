@@ -23,6 +23,8 @@ describe.skipIf(process.env.POLICY_HISTORY_SCREEN_TEST !== '1')('policy history 
       format: 'esm',
       jsx: 'automatic',
       define: { 'process.env.NODE_ENV': '"production"' },
+      // The page shares a module with the workspace, which brings its stylesheet.
+      loader: { '.css': 'empty' },
     });
 
     script = bundle.outputFiles[0].text;
