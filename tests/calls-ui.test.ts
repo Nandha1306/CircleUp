@@ -104,6 +104,23 @@ describe('Call controller', () => {
     expect(controller.getState().call?.calleeId).toBe('ben');
   });
 
+  it('stops saying that the call is ringing once this member has answered it', async () => {
+    const people = [{ id: 'me', self: true }, { id: 'caller', self: false }] as never;
+    const { controller, server } = setup({
+      join: async () => {
+        server({ ...live, status: 'active' });
+        return { signalingUrl: 'ws://test', token: 'token', expiresAt: '' };
+      },
+    }, { participants: () => people });
+    server(live);
+    await controller.refresh();
+
+    await controller.join();
+
+    await vi.waitFor(() => expect(controller.getState().call?.status).toBe('active'));
+    expect(controller.getState().phase).toBe('in-call');
+  });
+
   it('never auto-joins a live group call when a one-to-one start loses the race', async () => {
     const { controller, server, api } = setup({
       start: vi.fn(async () => { throw new CallError(409, 'CALL_ALREADY_ACTIVE'); }),
