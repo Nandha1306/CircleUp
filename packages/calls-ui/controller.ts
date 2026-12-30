@@ -297,6 +297,8 @@ export class CallController {
     this.declinedId = undefined;
     this.set({ busy: false, phase: 'in-call' });
     this.sync();
+    // Our copy is from before we answered, and would keep saying that the call is ringing.
+    if (this.met) void this.refresh();
     // A refused microphone or camera still leaves the user able to listen.
     await this.media('microphone', true);
     if (call.mode === 'video' && !audioOnly && !stale()) await this.media('camera', true);
