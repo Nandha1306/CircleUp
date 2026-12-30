@@ -74,26 +74,33 @@ export function Ring({ people, title, note }: {
   </View>;
 }
 
-/** The full-width pill button. */
-export function Pill({ label, press, disabled = false, tone = 'navy' }: {
+/** The full-width pill button. Passing `chosen` makes it a small choice pill, yellow when chosen. */
+export function Pill({ label, press, disabled = false, tone = 'navy', chosen }: {
   label: string;
   press(): void;
   disabled?: boolean;
   tone?: 'navy' | 'grey' | 'yellow' | 'red';
+  chosen?: boolean;
 }) {
+  const choice = chosen !== undefined;
+  const fill = choice ? (chosen ? 'yellow' : 'grey') : tone;
+
   return <Pressable
     accessibilityRole="button"
-    accessibilityState={{ disabled }}
+    accessibilityLabel={label}
+    accessibilityState={{ disabled, selected: chosen }}
     disabled={disabled}
     onPress={press}
     style={({ pressed }) => [
       styles.pill,
-      { backgroundColor: colours[tone] },
+      choice && styles.smallPill,
+      { backgroundColor: colours[fill] },
       (disabled || pressed) && styles.dim,
     ]}
   >
-    <Text style={[styles.pillText, (tone === 'grey' || tone === 'yellow') && { color: colours.navy }]}>
+    <Text style={[styles.pillText, (fill === 'grey' || fill === 'yellow') && { color: colours.navy }]}>
       {label}
+      {chosen ? ' (selected)' : ''}
     </Text>
   </Pressable>;
 }
@@ -196,7 +203,11 @@ const styles = StyleSheet.create({
     color: colours.navy, fontSize: 11, backgroundColor: '#ffffff', borderRadius: 8,
     paddingHorizontal: 6, overflow: 'hidden',
   },
-  pill: { minHeight: 52, borderRadius: 26, paddingHorizontal: 20, alignItems: 'center', justifyContent: 'center' },
-  pillText: { color: '#ffffff', fontWeight: '700', fontSize: 15 },
+  pill: {
+    minHeight: 52, borderRadius: 26, paddingHorizontal: 20, paddingVertical: 8,
+    alignItems: 'center', justifyContent: 'center',
+  },
+  smallPill: { minHeight: 48, borderRadius: 24, paddingHorizontal: 16 },
+  pillText: { color: '#ffffff', fontWeight: '700', fontSize: 15, textAlign: 'center' },
   dim: { opacity: 0.5 },
 });

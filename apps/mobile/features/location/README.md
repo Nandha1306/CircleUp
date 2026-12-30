@@ -172,3 +172,34 @@ No live share starts. The pin uses the existing pins route, so it lasts as long 
 
 The browser offers 2 or 15 minute shares. The phone stays limited to 5 minutes, and 1 or 8 hour
 shares are future work: the default server limit is 15 minutes.
+
+## The signed-in list of shared places
+
+`packages/location-ui/Location.tsx` picks one of three screens:
+
+| The app has | Screen |
+| --- | --- |
+| A session and a `locationBridge` | `LiveLocation`, the real map |
+| A session only (the phone) | `SharedPlaces`, a read-only list |
+| Neither (local demo) | `DemoLocation`, the park with made-up points |
+
+The phone used to get the demo park, whose buttons saved made-up positions to the
+real circle. In the gateway app, sharing is still done by `LocationScreen` above the list.
+
+```tsx
+const data = liveMode ? liveSnapshot : polled;
+```
+
+`a ? b : c` picks `b` when `a` is true and `c` otherwise. With the live feed the list
+reads the snapshot it is given and never stores a copy, so rows disappear when access
+ends. Without a feed it reads every two seconds and clears the list after an error.
+`Groups.tsx` also drops the snapshot when another circle is opened.
+
+`geographicMarkersFor` removes ended shares, old points and expired pins.
+`mapsLink` turns `{ latitude: 12.5, longitude: 77.25 }` into
+`https://www.google.com/maps/search/?api=1&query=12.5,77.25`. The position leaves
+the app only when the member taps **Open ... in Maps**.
+
+Limits: the phone could post a pin only from the park, so pins are now posted on the
+web only. A real map on the phone is separate, later work, needed once members have
+to see positions together rather than one at a time. Not checked on a real phone.

@@ -750,6 +750,111 @@
         }
       }
     },
+    "/auth/guardian-links/{linkId}/replacement": {
+      "post": {
+        "operationId": "replaceGuardian",
+        "summary": "Hand a parent link over to another parent",
+        "tags": [
+          "Identity"
+        ],
+        "x-upstream-port": 8101,
+        "x-use-cases": [
+          "UC-01"
+        ],
+        "description": "Only the current parent of an approved link can start this; anyone else gets 404. The invited adult accepts or declines like any parent request. Accepting ends the old link and records both consents in one step, so the teen stays signed in; declining changes nothing. The teen or the current parent can cancel it while it waits. A request expires after seven days. Repeating it for the same email returns it with 200. 400 OWN_EMAIL for the teen's or the caller's own email. 409 LINK_CLOSED when the teen is 18 or older, 409 LINK_EXISTS when another handover of this link or another link to that email is open. Counts toward the teen's five requests in 24 hours, not toward the two-link limit.",
+        "security": [
+          {
+            "bearerAuth": []
+          },
+          {
+            "webSession": []
+          }
+        ],
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/ProfileClient"
+          },
+          {
+            "name": "linkId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            },
+            "example": "00000000-0000-4000-8000-000000000009"
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/GuardianRequest"
+              },
+              "example": {
+                "email": "newparent@example.org"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "The handover was already open",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/GuardianLink"
+                },
+                "example": {
+                  "id": "00000000-0000-4000-8000-00000000000a",
+                  "status": "PENDING",
+                  "createdAt": "2026-12-24T09:00:00.000Z",
+                  "expiresAt": "2026-12-31T09:00:00.000Z"
+                }
+              }
+            }
+          },
+          "201": {
+            "description": "Handover requested",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/GuardianLink"
+                },
+                "example": {
+                  "id": "00000000-0000-4000-8000-00000000000a",
+                  "status": "PENDING",
+                  "createdAt": "2026-12-24T09:00:00.000Z",
+                  "expiresAt": "2026-12-31T09:00:00.000Z"
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/Error400"
+          },
+          "401": {
+            "$ref": "#/components/responses/Error401"
+          },
+          "403": {
+            "$ref": "#/components/responses/Error403"
+          },
+          "404": {
+            "$ref": "#/components/responses/Error404"
+          },
+          "409": {
+            "$ref": "#/components/responses/Error409"
+          },
+          "429": {
+            "$ref": "#/components/responses/Error429"
+          },
+          "503": {
+            "$ref": "#/components/responses/Error503"
+          }
+        }
+      }
+    },
     "/auth/guardian-links/{linkId}": {
       "delete": {
         "operationId": "endGuardianLink",
@@ -761,7 +866,7 @@
         "x-use-cases": [
           "UC-01"
         ],
-        "description": "A teen can cancel an unanswered request. A parent can withdraw an approved link; when no other parent remains, every login of the teen is revoked.",
+        "description": "A teen can cancel an unanswered request, including a handover. A parent can cancel a handover of their own link, or withdraw an approved link; when no other parent remains, every login of the teen is revoked.",
         "security": [
           {
             "bearerAuth": []
@@ -19320,6 +19425,11 @@
                 },
                 "displayName": {
                   "type": "string"
+                },
+                "replacesId": {
+                  "type": "string",
+                  "format": "uuid",
+                  "description": "Set on a waiting handover: the approved link it would replace."
                 }
               }
             }
@@ -19427,6 +19537,31 @@
                       "type": "string",
                       "format": "email",
                       "maxLength": 254
+                    }
+                  }
+                },
+                "replacement": {
+                  "type": "object",
+                  "additionalProperties": false,
+                  "required": [
+                    "id",
+                    "email",
+                    "expiresAt"
+                  ],
+                  "description": "A waiting handover of this link, started by the signed-in parent.",
+                  "properties": {
+                    "id": {
+                      "type": "string",
+                      "format": "uuid"
+                    },
+                    "email": {
+                      "type": "string",
+                      "format": "email",
+                      "maxLength": 254
+                    },
+                    "expiresAt": {
+                      "type": "string",
+                      "format": "date-time"
                     }
                   }
                 }

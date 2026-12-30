@@ -8,6 +8,10 @@ import type { LoginController } from './controller';
 
 const { Button, Line } = memberControls;
 
+// The same values as `colours` in phoneUi, which this screen's test cannot load.
+const heading = { color: '#17192f' };
+const note = { color: '#5a5e72', lineHeight: 21 };
+
 /** Use only the safe messages of our own API client. */
 function explain(error: unknown) {
   return error instanceof ApiError ? error.message : 'Check your connection and sign-in, then retry.';
@@ -59,8 +63,8 @@ export function MobilePreferences({
 
   /** One labelled on/off row. */
   function choice(label: string, value: boolean, change: (on: boolean) => void, locked = false) {
-    return <View style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: 12 }}>
-      <Text style={{ flex: 1, fontSize: 16 }}>{label}</Text>
+    return <View style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: 12, minHeight: 48, borderTopWidth: 1, borderColor: '#e2e3ea' }}>
+      <Text style={[heading, { flex: 1, fontSize: 16 }]}>{label}</Text>
       <Switch
         accessibilityLabel={label}
         value={value}
@@ -71,23 +75,23 @@ export function MobilePreferences({
   }
 
   return <View style={{ gap: 12 }}>
-    <Text accessibilityRole="header" style={{ fontSize: 26, fontWeight: '700' }}>
+    <Text accessibilityRole="header" style={[heading, { fontSize: 26, fontWeight: '700' }]}>
       Notification settings
     </Text>
     <Button label="Back to notifications" press={close} disabled={form.saving} />
     {form.settings && <>
-      {form.settings.lockedByParent && <Text accessibilityLiveRegion="polite">
+      {form.settings.lockedByParent && <Text accessibilityLiveRegion="polite" style={note}>
         Locked by your parent. Email and push preferences stay on; device permission and delivery still depend on each service.
       </Text>}
       {choice('Email', form.settings.preferences.email, on => form.setChannel('email', on), form.settings.lockedByParent)}
-      <Text>{settingsText.email}</Text>
+      <Text style={note}>{settingsText.email}</Text>
       {choice('Browser and phone notices', form.settings.preferences.push, on => form.setChannel('push', on), form.settings.lockedByParent)}
-      <Text>{settingsText.push}</Text>
-      <Text accessibilityRole="header" style={{ fontSize: 18, fontWeight: '600' }}>
+      <Text style={note}>{settingsText.push}</Text>
+      <Text accessibilityRole="header" style={[heading, { fontSize: 18, fontWeight: '600' }]}>
         Mute circles
       </Text>
-      <Text>{settingsText.mute}</Text>
-      {!form.settings.circles.length && <Text>No circles available.</Text>}
+      <Text style={note}>{settingsText.mute}</Text>
+      {!form.settings.circles.length && <Text style={note}>No circles available.</Text>}
       {form.settings.circles.map(circle => <React.Fragment key={circle.id}>
         {choice(
           `Mute ${circle.name}`,
@@ -95,7 +99,7 @@ export function MobilePreferences({
           muted => form.setCircleMuted(circle.id, muted),
         )}
       </React.Fragment>)}
-      {!!form.unlisted && <Text>{form.unlisted}</Text>}
+      {!!form.unlisted && <Text style={note}>{form.unlisted}</Text>}
       <Button label="Save settings" press={() => void form.save()} disabled={form.busy} />
     </>}
     <Line text={form.saving ? 'Saving…' : form.busy ? 'Loading your settings…' : form.message} />

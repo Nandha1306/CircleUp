@@ -1,0 +1,63 @@
+name: iPhone simulator build
+# Proves that the app compiles for iPhone. Nothing is signed, launched or uploaded.
+on:
+  workflow_dispatch:
+  push:
+    branches: [feat/ios-simulator]
+    # The app imports shared code from packages/.
+    paths:
+      - 'apps/mobile/**'
+      - 'packages/**'
+      - 'package.json'
+      - 'pnpm-lock.yaml'
+      - 'pnpm-workspace.yaml'
+      - '.nvmrc'
+      - '.github/workflows/ios-simulator.yml'
+permissions:
+  contents: read
+concurrency:
+  group: ios-simulator-${{ github.ref }}
+  cancel-in-progress: true
+jobs:
+  build:
+    # Expo SDK 58 needs Xcode 26.4 or newer; this image's default Xcode provides it.
+    runs-on: macos-latest
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version-file: .nvmrc
+      - name: Show Xcode version
+        run: xcodebuild -version
+      - name: Install dependencies
+        run: |
+          npm install -g pnpm@10.28.2
+          pnpm install --frozen-lockfile
+      - name: Generate the iPhone project
+        working-directory: apps/mobile
+        run: npx expo prebuild --platform ios --no-install
+      - name: Install CocoaPods libraries
+        working-directory: apps/mobile/ios
+        run: pod install
+      - name: Build for the simulator
+        working-directory: apps/mobile/ios
+        run: |
+          # Expo names both the workspace and the scheme after the app name.
+          workspace=$(ls -d *.xcworkspace)
+          xcodebuild \
+            -workspace "$workspace" \
+            -scheme "${workspace%.xcworkspace}" \
+            -configuration Release \
+            -sdk iphonesimulator \
+            -destination 'generic/platform=iOS Simulator' \
+            -derivedDataPath build \
+            CODE_SIGNING_ALLOWED=NO
+      - name: Check that the app was built
+        working-directory: apps/mobile/ios
+        run: |
+          app=$(find build/Build/Products/Release-iphonesimulator -maxdepth 1 -name '*.app' -type d)
+          test -n "$app"
+          echo "Built $app"
