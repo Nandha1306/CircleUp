@@ -15,11 +15,29 @@ export function GroupChat(props: ChatProps) {
   const input = useRef<HTMLTextAreaElement>(null);
   const newest = chat.messages?.at(-1)?.id;
   const target = chat.messages?.find(message => message.id === chat.confirming);
+  const threadShown = !chat.denied && !chat.chatDisabled;
 
   // Follow the conversation only when a new message arrives, not when older ones are loaded on top.
   useLayoutEffect(() => {
     thread.current?.scrollTo({ top: thread.current.scrollHeight });
   }, [newest]);
+
+  // The chat tab stays mounted while hidden, so messages can arrive in a thread with no height,
+  // where scrolling does nothing. Scroll when it appears, but not on other size changes: the
+  // member may be reading older messages.
+  useLayoutEffect(() => {
+    const element = thread.current;
+    if (!element || typeof ResizeObserver === 'undefined') return;
+
+    let hidden = element.clientHeight === 0;
+    const observer = new ResizeObserver(() => {
+      if (hidden && element.clientHeight > 0) element.scrollTo({ top: element.scrollHeight });
+      hidden = element.clientHeight === 0;
+    });
+
+    observer.observe(element);
+    return () => observer.disconnect();
+  }, [threadShown]);
 
   return <section className="circle-chat" aria-label={props.groupName + ' chat'}>
     <h2>Chat</h2>
@@ -33,7 +51,7 @@ export function GroupChat(props: ChatProps) {
       : chat.error && !chat.denied && !chat.messages
         ? <StateView state="error" title="We couldn’t load the chat" onAction={chat.retry} />
         : chat.error && <p role="alert">{chat.error}</p>}
-    {!chat.denied && !chat.chatDisabled && <>
+    {threadShown && <>
       {/* Focusable, so a keyboard can scroll it. */}
       <div ref={thread} className="cc-thread" role="log" aria-label="Messages" tabIndex={0}>
         {chat.hasOlder && <button type="button" className="cc-quiet" disabled={chat.busy} onClick={() => void chat.older()}>
