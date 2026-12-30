@@ -6,7 +6,8 @@ const ui = vi.hoisted(() => ({
   detail: { details: { title: 'Synthetic event', startsAt: '2030-01-01T12:00:00Z', timeZone: 'UTC', place: 'Synthetic place' }, rsvpCounts: { yes: 0, no: 0, maybe: 0 } },
   answers: [], startCall: vi.fn(),
 }));
-const media = vi.hoisted(() => ({ answer: vi.fn(), dispose: vi.fn(), refresh: vi.fn() }));
+const media = vi.hoisted(() => ({ answer: vi.fn(), dispose: vi.fn(), refresh: vi.fn(), end: vi.fn(),
+  state: { phase: 'in-call', participants: [], notice: '', busy: false } }));
 const reactMock = vi.hoisted(() => async importOriginal => {
   const actual = await importOriginal();
   const slot = initial => hooks.slots[hooks.cursor++] ??= { value: initial };
@@ -45,9 +46,9 @@ vi.mock('../apps/mobile/features/shell/phoneUi', async () => {
     PhoneShell: createContext({ setBar() {}, creating: false }) };
 });
 vi.mock('../packages/calls-ui/controller', () => ({ CallController: class {
-  answer = media.answer; dispose = media.dispose; refresh = media.refresh;
+  answer = media.answer; dispose = media.dispose; refresh = media.refresh; end = media.end;
   subscribe = () => () => {};
-  getState = () => ({ phase: 'in-call', participants: [], notice: '', busy: false });
+  getState = () => media.state;
 } }));
 vi.mock('../packages/calls-ui/useRinging', () => ({ useRinging: () => false }));
 vi.mock('../apps/mobile/features/calls/native-room', () => ({ createNativeRoom: vi.fn() }));
@@ -107,4 +108,37 @@ it.each([undefined, true])('passes accepted call audioOnly=%s to the controller 
   panel.type(panel.props);
   expect(joined).toHaveBeenCalledOnce(); expect(media.answer).toHaveBeenCalledExactlyOnceWith('call', audioOnly);
   expect(setInCall).toHaveBeenCalledWith(true);
+});
+it('asks on the phone before ending a call for everyone', () => {
+  const first = media.state;
+  const inCall = id => ({ ...first, call: { id, mode: 'audio' } });
+  media.state = inCall('c1');
+  draw(GroupCalls, props);
+  const panel = draw(GroupCalls, props);
+  hooks.slots = [];
+  // Draw twice, so that what the effects changed is on screen.
+  const pill = label => {
+    draw(panel.type, panel.props);
+    return nodes(draw(panel.type, panel.props)).find(node => node.props.label === label)?.props;
+  };
+
+  pill('End for everyone').press();
+  expect(media.end).not.toHaveBeenCalled();
+  pill('Keep talking').press();
+  expect(pill('End call')).toBeUndefined();
+
+  pill('End for everyone').press();
+  media.state = inCall('c2');
+  expect(pill('End call')).toBeUndefined();
+
+  pill('End for everyone').press();
+  media.state = { ...inCall('c2'), phase: 'idle' };
+  pill('End call');
+  media.state = inCall('c2');
+  expect(pill('End call')).toBeUndefined();
+
+  pill('End for everyone').press();
+  pill('End call').press();
+  expect(media.end).toHaveBeenCalledOnce();
+  media.state = first;
 });

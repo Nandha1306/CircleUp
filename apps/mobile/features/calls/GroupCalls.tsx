@@ -110,6 +110,12 @@ function CallPanel({
   // Treat a person who left the member list as no longer chosen.
   const calleeId = others.some(person => person.userId === picked) ? picked : '';
   const direct = Boolean(call?.calleeId);
+  // Ending cuts off everyone, so it is asked first. The question belongs to one call only.
+  const [endAsked, setEndAsked] = useState<string>();
+  const confirmingEnd = joined && !!call && endAsked === call.id;
+  useEffect(() => {
+    if (!joined) setEndAsked(undefined);
+  }, [joined]);
 
   return (
     <View style={[styles.panel, joined && styles.inCall]}>
@@ -251,8 +257,16 @@ function CallPanel({
             />
           </View>
 
-          {!direct && (
-            <Pill tone="red" label="End for everyone" disabled={busy} press={() => void controller.end()} />
+          {!direct && !confirmingEnd && (
+            <Pill tone="red" label="End for everyone" disabled={busy} press={() => setEndAsked(call?.id)} />
+          )}
+
+          {!direct && confirmingEnd && (
+            <View style={styles.controls}>
+              <Text accessibilityRole="alert" style={styles.light}>End the call for everyone?</Text>
+              <Pill tone="red" label="End call" disabled={busy} press={() => void controller.end()} />
+              <Pill tone="grey" label="Keep talking" disabled={busy} press={() => setEndAsked(undefined)} />
+            </View>
           )}
         </>
       )}

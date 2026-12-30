@@ -160,7 +160,14 @@ describe.skipIf(process.env.CALLS_WEB_TEST !== '1')('Calls web screen with real 
     await vi.waitFor(async () => expect(await people(first).count()).toBe(2), { timeout: 30_000 });
 
     const ringingBar = second.getByRole('region', { name: 'Incoming calls' });
+    // Keeping on talking must leave the call as it was.
     await first.getByRole('button', { name: 'End for everyone' }).click();
+    await first.getByRole('button', { name: 'Keep talking' }).click();
+    expect((await env.api(owner, env.callsUrl!, path + '/active')).body.status).toBe('active');
+    expect(await people(first).count()).toBe(2);
+
+    await first.getByRole('button', { name: 'End for everyone' }).click();
+    await first.getByRole('button', { name: 'End call', exact: true }).click();
     await second.getByRole('alert').filter({ hasText: 'The call ended.' }).waitFor();
 
     for (const page of [first, second]) {
@@ -195,6 +202,7 @@ describe.skipIf(process.env.CALLS_WEB_TEST !== '1')('Calls web screen with real 
     await vi.waitFor(async () => expect(await people(second).count()).toBe(2), { timeout: 30_000 });
     await vi.waitFor(async () => expect(await otherBar.getByRole('button').count()).toBe(0), { timeout: 15_000 });
     await first.getByRole('button', { name: 'End for everyone' }).click();
+    await first.getByRole('button', { name: 'End call', exact: true }).click();
     await second.getByRole('alert').filter({ hasText: 'The call ended.' }).waitFor();
 
     // A one-to-one call rings only the chosen person and stays hidden from the rest of the circle.
