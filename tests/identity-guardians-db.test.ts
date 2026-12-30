@@ -1,5 +1,6 @@
 import { randomBytes, randomUUID } from 'node:crypto';
-import { rmSync } from 'node:fs';
+import { rmSync, readFileSync, readdirSync } from 'node:fs';
+import { changeParentLock, parentLockState, readPreferenceState } from '../services/notifications/src/parent-locks.js';
 import * as grpc from '@grpc/grpc-js';
 import { loadSync } from '@grpc/proto-loader';
 import Fastify, { type FastifyInstance } from 'fastify';
@@ -103,7 +104,7 @@ describe.skipIf(process.env.IDENTITY_DB_TEST !== '1')('teen accounts and parent 
     });
     app = Fastify();
     register(app, {
-      registration, sessions, guardians, delivery: { send: async () => {} }, webOrigin: 'https://localhost',
+      pool, registration, sessions, guardians, delivery: { send: async () => {} }, webOrigin: 'https://localhost',
       session: (account, writer) => sessions.create(account, writer),
     });
   });
@@ -310,6 +311,57 @@ describe.skipIf(process.env.IDENTITY_DB_TEST !== '1')('teen accounts and parent 
       const { link } = await guardians.replace(all.parent.id, all.link.id, next.email);
       return { ...all, next, handover: link };
     }
+
+    it('independently verifies replacement revocation, scoped rights and stale notification-lock cleanup', async () => {
+      const { teen, parent, link } = await family();
+      const next = await person(adultBirthDate);
+      const outsider = await person(adultBirthDate);
+      const peer = await person(teenBirthDate);
+      for (const file of readdirSync('services/notifications/migrations').filter(x => x.endsWith('.sql')).sort()) {
+        await pool.query(readFileSync('services/notifications/migrations/' + file, 'utf8'));
+      }
+      const checker = { checkGuardian: (guardianId: string, childId: string) => guardians.isGuardian(guardianId, childId) };
+      await changeParentLock(pool, parent.id, teen.id, true, checker);
+      const requested = await call('POST', 'guardian-links/' + link.id + '/replacement', parent.session.accessToken, { email: next.email });
+      expect(requested.statusCode).toBe(201);
+      const pendingId = requested.json().id;
+      expect(await guardians.isGuardian(parent.id, teen.id)).toBe(true);
+      expect(await guardians.isGuardian(next.id, teen.id)).toBe(false);
+      expect((await guardians.children(next.id))).toEqual([]);
+      const noConsent = await call('POST', 'guardian-links/' + pendingId + '/decision', next.session.accessToken, { decision: 'accept' });
+      expect(noConsent.statusCode).toBe(400);
+      for (const user of [parent, outsider, teen]) {
+        const denied = await call('POST', 'guardian-links/' + pendingId + '/decision', user.session.accessToken, { decision: 'accept', consentVersion: 'v1' });
+        expect(denied.statusCode).toBe(404);
+      }
+      const accepted = await call('POST', 'guardian-links/' + pendingId + '/decision', next.session.accessToken, { decision: 'accept', consentVersion: 'v1' });
+      expect(accepted.statusCode).toBe(204);
+      expect(await guardians.isGuardian(parent.id, teen.id)).toBe(false);
+      expect(await guardians.children(parent.id)).toEqual([]);
+      expect(await guardians.isGuardian(next.id, teen.id)).toBe(true);
+      expect(await guardians.isGuardian(next.id, peer.id)).toBe(false);
+      expect(await guardians.isGuardian(outsider.id, teen.id)).toBe(false);
+      expect(await guardians.parents(teen.id)).toEqual([{ id: next.id, displayName: 'Person' }]);
+      for (const user of [parent, outsider]) {
+        await expect(changeParentLock(pool, user.id, teen.id, true, checker)).rejects.toMatchObject({ code: 'guardian_required' });
+        await expect(parentLockState(pool, user.id, teen.id, checker)).rejects.toMatchObject({ code: 'guardian_required' });
+      }
+      expect(await readPreferenceState(pool, teen.id, checker)).not.toHaveProperty('lockedByParent');
+      expect((await pool.query('SELECT 1 FROM notification_parent_locks WHERE child_id=$1', [teen.id])).rowCount).toBe(0);
+      expect(await changeParentLock(pool, next.id, teen.id, true, checker)).toEqual({ enabled: true, enabledByMe: true });
+      await expect(changeParentLock(pool, next.id, peer.id, true, checker)).rejects.toMatchObject({ code: 'guardian_required' });
+      for (const user of [parent, next, outsider]) {
+        const exported = await call('GET', 'export', user.session.accessToken);
+        expect(exported.statusCode).toBe(200);
+        expect(exported.json().profile.id).toBe(user.id);
+        expect(JSON.stringify(exported.json())).not.toContain(teen.email);
+        expect(JSON.stringify(exported.json())).not.toContain(teen.id);
+      }
+      expect(JSON.stringify(await guardians.overview(next.id))).not.toContain(parent.email);
+      expect(await consents(link.id)).toEqual(['GRANTED', 'WITHDRAWN']);
+      expect(await consents(pendingId)).toEqual(['GRANTED']);
+      expect((await call('POST', 'guardian-links/' + link.id + '/replacement', parent.session.accessToken, { email: outsider.email })).statusCode).toBe(404);
+    });
 
     it('swaps both links with both consent records and keeps the teen signed in', async () => {
       const { teen, parent, link } = await family();
