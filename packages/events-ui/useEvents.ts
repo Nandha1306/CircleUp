@@ -148,7 +148,9 @@ export function useEvents({ groupId, session, origin, version, makeKey }: Option
         setError(refusal);
       } else if (code === 'FEATURE_DISABLED') {
         // Turned off by an admin: the member still belongs here and may read existing events.
-        setError('New events, edits and announcements are turned off right now.');
+        setError(attempt?.kind === 'call'
+          ? 'Calls are turned off right now.'
+          : 'New events, edits and announcements are turned off right now.');
       } else if (status === 401 || status === 403 || code === 'GROUP_NOT_FOUND') revoke(status ?? 403);
       else if (attempt?.kind === 'notify' && status === 429) {
         setError('Please wait before notifying this circle again.');

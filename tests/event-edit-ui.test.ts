@@ -85,6 +85,7 @@ type Sent = { method: string; path: string; key?: string; body?: Record<string, 
 /** Run the screen against a pretend server holding one event. */
 function setup(first: EventItem = saved) {
   const server = { event: first, sent: [] as Sent[], fail: undefined as { status: number; code: string } | undefined };
+  const call = { callId: '55555555-5555-4555-8555-555555555555', expiresAt: '2030-01-01T00:00:00Z' };
   let keys = 0;
 
   vi.stubGlobal('fetch', async (url: string, init: RequestInit) => {
@@ -98,6 +99,7 @@ function setup(first: EventItem = saved) {
 
     server.sent.push({ method: init.method!, path, key: headers['Idempotency-Key'], body });
     if (server.fail) return Response.json({ code: server.fail.code }, { status: server.fail.status });
+    if (path.endsWith('/call')) return Response.json(call, { status: 201 });
 
     const details = { ...body };
     delete details.version;
@@ -138,6 +140,30 @@ describe('editing and cancelling on the shared events screen', () => {
   afterEach(() => {
     host.unmount();
     vi.unstubAllGlobals();
+  });
+
+  it.each(['audio', 'video'] as const)('starts %s for the open event once and supplies the accepted call to navigation', async mode => {
+    const { server, open, screen, settle } = setup();
+    await open();
+    const join = vi.fn();
+    screen().startCall(mode, join); screen().startCall(mode, join);
+    await settle();
+    expect(server.sent).toHaveLength(1);
+    expect(server.sent[0]).toMatchObject({ method: 'POST', path: '/e1/call', body: { mode } });
+    expect(join).toHaveBeenCalledExactlyOnceWith('55555555-5555-4555-8555-555555555555');
+  });
+  it.each([
+    [409, 'CALL_ALREADY_ACTIVE', 'already'],
+    [403, 'FEATURE_DISABLED', 'turned off'],
+    [403, 'ACCESS_DENIED', 'access'],
+  ] as const)('does not navigate after %i %s', async (status, code, text) => {
+    const { server, open, screen, settle } = setup();
+    await open(); server.fail = { status, code };
+    const join = vi.fn(); screen().startCall('audio', join);
+    const ui = await settle();
+    expect(join).not.toHaveBeenCalled();
+    expect(ui.error.toLowerCase()).toContain(text);
+    if (code === 'ACCESS_DENIED') expect(ui.denied).toBe(true);
   });
 
   it('prefills the form, saves with the loaded version and returns to the event', async () => {

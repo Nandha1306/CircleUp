@@ -78,10 +78,15 @@ function CallPanel({
   selfId: string;
 }) {
   const state = useSyncExternalStore(controller.subscribe, controller.getState);
+  const { setInCall } = useContext(AnsweringCall);
   const { call, phase, notice, busy } = state;
 
   const ringing = useRinging(call, selfId) && !state.declined;
   const joined = phase === 'in-call' || phase === 'reconnecting';
+  useEffect(() => {
+    setInCall?.(joined || phase === 'connecting');
+    return () => setInCall?.(false);
+  }, [setInCall, joined, phase]);
   const [picking, setPicking] = useState(false);
   const [picked, setPicked] = useState('');
   const others = members.filter(person => person.userId !== selfId);
