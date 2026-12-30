@@ -39,7 +39,7 @@ export interface GroupsExport {
   chatReads: ExportedChatRead[];
 }
 
-/** Read one member's circle memberships (including left/removed), own join requests own chat messages and read marks. */
+/** Read one member's circle memberships (including left/removed), own join requests, own chat messages and read marks. */
 export async function memberExport(db: Pool, userId: string): Promise<GroupsExport> {
   const circlesResult = await db.query<{
     id: string;

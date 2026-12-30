@@ -195,9 +195,13 @@ export function useChat(
       // Keep anything typed while the message was on its way.
       setDraft(current => current.trim() === text ? '' : current);
       edits.current++;
-      setLoaded(previous => previous?.items.some(item => item.id === saved.id)
-        ? previous
-        : { ...previous, from: api, items: [...previous?.items ?? [], saved] });
+      setLoaded(previous => {
+        const here = previous?.from === api ? previous : undefined;
+
+        return here?.items.some(item => item.id === saved.id)
+          ? here
+          : { ...here, from: api, items: [...here?.items ?? [], saved] };
+      });
     });
   }
 

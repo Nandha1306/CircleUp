@@ -231,4 +231,11 @@ it('never shows the previous circle, or sends its draft as typing there', async 
   expect(chat.messages).toBeUndefined();
   expect(chat.typingText).toBe('');
   expect(fetch.mock.calls.some(([url]) => url.endsWith('/next/messages/typing'))).toBe(false);
+
+  // Sending before the first read answers must not bring the other circle back.
+  fetch.mockImplementation((_url, { method }) => method === 'POST'
+    ? Promise.resolve(Response.json(message(7, 'me'))) : new Promise(() => {}));
+  chat.send();
+  await settle();
+  expect(bodies()).toEqual(['m7']);
 });
