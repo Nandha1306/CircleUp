@@ -1,9 +1,11 @@
 import { describe, expect, it, vi } from 'vitest';
 import { createExpenseApi } from '../packages/expenses-ui/api';
 import { ExpenseController } from '../packages/expenses-ui/controller';
-import { draftFromExpense, expenseMemberName } from '../packages/expenses-ui/Expenses';
+import { draftFromExpense, expenseMemberName, OwnDebt, waitingMinor } from '../packages/expenses-ui/Expenses';
 import { basisPoints, currencyMinor, expenseInput, formatCurrency, formatInputAmount } from '../packages/expenses-ui/form';
 import { ExpenseRequestError, type ExpenseApi, type ExpenseInput, type ExpensePage } from '../packages/expenses-ui/model';
+import { createElement } from 'react';
+import { renderToStaticMarkup } from 'react-dom/server';
 import type { MemberSessionAccess } from '../packages/member-ui/session';
 
 const members = [{ userId: 'a', role: 'owner' }, { userId: 'b', role: 'member' }];
@@ -470,4 +472,41 @@ it('keeps the message, older pages and data when the circle changes underneath',
   await controller.sync();
   expect(controller.getState().balances).toBeDefined();
   expect(controller.getState().items).toHaveLength(2);
+});
+
+describe('a debt that waits for confirmation', () => {
+  const controls = {
+    Line: ({ text }: { text: string }) => createElement('p', null, text),
+    Button: ({ label }: { label: string }) => createElement('button', null, label),
+  };
+
+  /** The debt row as text; "[...]" marks a button. */
+  function row(owedMinor: string, waiting: string) {
+    return renderToStaticMarkup(createElement(OwnDebt, {
+      recipientName: 'Ana', owedMinor, waitingMinor: waiting, currency: 'GBP', saving: false,
+      controls: controls as never, onSettle: () => undefined,
+    })).replace(/<button>/g, '[').replace(/<\/button>/g, ']').replace(/<[^>]*>/g, '');
+  }
+
+  it('adds up only my own unconfirmed payments to that person', () => {
+    expect(waitingMinor([
+      settlement,
+      { ...settlement, id: 's2', amountMinor: '50' },
+      { ...settlement, id: 's3', status: 'confirmed' },
+      { ...settlement, id: 's4', status: 'cancelled' },
+      { ...settlement, id: 's5', status: 'rejected' },
+      { ...settlement, id: 's6', fromUserId: 'b', toUserId: 'a' },
+      { ...settlement, id: 's7', toUserId: 'c' },
+    ], 'a', 'b')).toBe('150');
+    expect(waitingMinor([], 'a', 'b')).toBe('0');
+  });
+
+  it('does not offer to settle the same money twice', () => {
+    expect(row('500', '0')).toBe('[Mark settled · Ana]');
+    expect(row('500', '500')).toContain('Waiting for Ana to confirm');
+    expect(row('500', '500')).not.toContain('Mark settled');
+    expect(row('500', '700')).not.toContain('Mark settled');
+    // A new expense came after the payment: the rest can still be paid.
+    expect(row('800', '500')).toMatch(/Waiting for Ana to confirm .*\[Mark settled · Ana\]/);
+  });
 });

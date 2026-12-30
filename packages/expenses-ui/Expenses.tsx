@@ -4,7 +4,7 @@ import { memberName } from '../member-ui/names';
 import { createExpenseApi } from './api';
 import { ExpenseController } from './controller';
 import { currencyMinor, expenseInput, formatCurrency, formatInputAmount, type ExpenseDraft } from './form';
-import type { Expense, ExpenseInput, ExpenseMember, Split } from './model';
+import type { Expense, ExpenseInput, ExpenseMember, Settlement, Split } from './model';
 import { TeacherSplit } from './TeacherSplit';
 import { createParentPaymentApi, parentPaymentKey, type LinkedParent, type ParentPayment } from './parent-payments-api';
 
@@ -105,10 +105,25 @@ function expenseSplitSummary(expense: Expense): string {
   return `Shared by ${expense.shares.length}.`;
 }
 
+/**
+ * Money this member already recorded for one person and that person has not confirmed yet.
+ * Balances change only on confirmation, so without this the same debt looks unpaid and gets recorded twice.
+ */
+export function waitingMinor(settlements: Settlement[], fromUserId: string, toUserId: string): string {
+  return settlements
+    .filter(payment =>
+      payment.status === 'pending' &&
+      payment.fromUserId === fromUserId &&
+      payment.toUserId === toUserId)
+    .reduce((sum, payment) => sum + BigInt(payment.amountMinor), 0n)
+    .toString();
+}
+
 /** Confirmation prompt shared by suggested-payment settle and manual settlement entry. */
 function ConfirmSettle({
   recipientName,
   amountLabel,
+  waitingLabel,
   saving,
   controls,
   onConfirm,
@@ -116,6 +131,8 @@ function ConfirmSettle({
 }: {
   recipientName: string;
   amountLabel: string;
+  /** Set when an earlier payment to this person is not confirmed yet. */
+  waitingLabel?: string;
   saving: boolean;
   controls: ExpenseControls;
   onConfirm: () => void;
@@ -126,6 +143,9 @@ function ConfirmSettle({
   return <>
     <Line text={`Did you pay ${recipientName}?`} />
     <Line text={amountLabel} />
+    {waitingLabel && <Line
+      text={`You already recorded ${waitingLabel}. ${recipientName} hasn't confirmed it yet. Only continue if this is another payment.`}
+    />}
     <Line text={`CircleUp doesn't move money. We'll ask ${recipientName} to confirm they got it.`} />
     {saving && <>
       <Line text="Marking it settled" />
@@ -133,6 +153,40 @@ function ConfirmSettle({
     </>}
     <Button label="Yes, mark settled" press={onConfirm} disabled={saving} />
     <Button label="Not yet" press={onCancel} disabled={saving} />
+  </>;
+}
+
+/** One debt of this member: what waits for the other person, and a button for the part still to pay. */
+export function OwnDebt({
+  recipientName,
+  owedMinor,
+  waitingMinor,
+  currency,
+  saving,
+  controls,
+  onSettle,
+}: {
+  recipientName: string;
+  owedMinor: string;
+  waitingMinor: string;
+  currency: string;
+  saving: boolean;
+  controls: ExpenseControls;
+  onSettle: (amountMinor: string) => void;
+}) {
+  const { Button, Line } = controls;
+  // Something can be left to pay while a payment waits, for example after a new expense.
+  const rest = BigInt(owedMinor) - BigInt(waitingMinor);
+
+  return <>
+    {waitingMinor !== '0' && <Line
+      text={`Waiting for ${recipientName} to confirm ${moneyLabel(currency, waitingMinor)}.`}
+    />}
+    {rest > 0n && <Button
+      label={'Mark settled · ' + recipientName}
+      press={() => onSettle(rest.toString())}
+      disabled={saving}
+    />}
   </>;
 }
 
@@ -339,6 +393,7 @@ function ExpenseForm({
 function SettlementForm({
   members,
   pastRecipients,
+  settlements,
   selfId,
   controller,
   controls,
@@ -347,6 +402,7 @@ function SettlementForm({
 }: {
   members: ExpenseMember[];
   pastRecipients: string[];
+  settlements: Settlement[];
   selfId: string;
   controller: ExpenseController;
   controls: ExpenseControls;
@@ -388,9 +444,12 @@ function SettlementForm({
   }
 
   if (confirming) {
+    const waiting = waitingMinor(settlements, selfId, confirming.toUserId);
+
     return <ConfirmSettle
       recipientName={expenseMemberName(members, selfId, confirming.toUserId)}
       amountLabel={moneyLabel(currency, confirming.amountMinor)}
+      waitingLabel={waiting === '0' ? undefined : moneyLabel(currency, waiting)}
       saving={saving}
       controls={controls}
       onConfirm={() => {
@@ -634,13 +693,14 @@ function ExpensePanel(props: GroupExpensesProps) {
           name(payment.fromUserId) + ' → ' + name(payment.toUserId) +
           ' · ' + moneyLabel(currency, payment.amountMinor)
         } />
-        {payment.fromUserId === selfId && <Button
-          label={'Mark settled · ' + name(payment.toUserId)}
-          press={() => setConfirmSettle({
-            toUserId: payment.toUserId,
-            amountMinor: payment.amountMinor,
-          })}
-          disabled={state.saving}
+        {payment.fromUserId === selfId && <OwnDebt
+          recipientName={name(payment.toUserId)}
+          owedMinor={payment.amountMinor}
+          waitingMinor={waitingMinor(state.settlements, selfId, payment.toUserId)}
+          currency={currency}
+          saving={state.saving}
+          controls={props}
+          onSettle={amountMinor => setConfirmSettle({ toUserId: payment.toUserId, amountMinor })}
         />}
         {payment.toUserId === selfId &&
           members.some(member => member.userId === payment.fromUserId) && <Button
@@ -919,6 +979,7 @@ function ExpensePanel(props: GroupExpensesProps) {
         />
         <SettlementForm
           members={members}
+          settlements={state.settlements}
           pastRecipients={state.balances!.suggestedPayments
             .filter(payment => payment.fromUserId === selfId)
             .map(payment => payment.toUserId)}
