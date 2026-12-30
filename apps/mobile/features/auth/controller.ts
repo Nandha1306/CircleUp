@@ -9,6 +9,15 @@ export interface LoginState {
   nextCursor?: string;
   resendAt: number;
   signupRequired?: boolean;
+  /** Opening a saved sign-in: still trying, or the server could not be reached. */
+  restoring?: 'trying' | 'failed';
+}
+
+/** Where the phone keeps the refresh token while the app is closed. */
+export interface SessionStore {
+  load(): Promise<string | null>;
+  save(refreshToken: string): Promise<void>;
+  clear(): Promise<void>;
 }
 
 /** Start every session from the same signed-out state. */
@@ -19,6 +28,10 @@ const initial = (): LoginState => ({
   groups: [],
   resendAt: 0,
 });
+
+/** The server refused the sign-in itself. A lost connection or a busy server must not sign anybody out. */
+const refused = (error: unknown) =>
+  !(error instanceof ApiError) || [400, 401, 403, 404, 409].includes(error.status);
 
 // Keep age eligibility on Identity. The client only checks date shape, calendar
 // validity, required consent and basic fields before making a registration call.
@@ -48,7 +61,8 @@ export function validateProfile(profile: Profile, now: number): Profile {
 }
 
 // A small observable controller makes session transitions testable without
-// mocking native UI. Access/refresh tokens are private and live only in memory.
+// mocking native UI. Tokens are private. The access token lives only in memory;
+// the refresh token is also kept in the phone's encrypted store, when there is one.
 export class LoginController {
   state = initial();
   private listeners = new Set<() => void>();
@@ -65,7 +79,70 @@ export class LoginController {
   constructor(
     private api: MobileApi,
     private now = () => Date.now(),
-  ) {}
+    private store?: SessionStore,
+  ) {
+    if (store) this.state = { ...initial(), restoring: 'trying' };
+  }
+
+  // One change at a time, so a late save can never bring back a sign-in that was removed.
+  private stored: Promise<unknown> = Promise.resolve();
+
+  /** Save the newest refresh token, or remove it. A full or broken store only costs a new sign-in. */
+  private remember(refreshToken?: string) {
+    const store = this.store;
+    if (!store) return;
+
+    this.stored = this.stored
+      .then(() => refreshToken ? store.save(refreshToken) : store.clear())
+      .catch(() => {});
+  }
+
+  /** Open the saved sign-in when the app starts, or again after a failed connection. */
+  async restore() {
+    if (!this.store || this.session || this.state.busy) return;
+    const revision = ++this.revision;
+    this.patch({ restoring: 'trying', busy: true, error: undefined });
+
+    try {
+      const refreshToken = await this.store.load().catch(() => null);
+      if (revision !== this.revision) return;
+
+      if (!refreshToken) {
+        this.patch({ restoring: undefined, busy: false });
+        return;
+      }
+
+      const session = await this.api.refresh(refreshToken);
+      if (revision !== this.revision) return;
+
+      this.guardianEpoch++;
+      this.save(session);
+      this.patch({
+        restoring: undefined,
+        busy: false,
+        screen: session.accountState === 'WAITING_FOR_PARENT' ? 'waiting' : 'groups',
+      });
+      if (this.state.screen === 'groups') await this.loadGroups();
+    } catch (error) {
+      if (revision !== this.revision) return;
+
+      if (refused(error)) {
+        this.remember();
+        this.patch({
+          restoring: undefined,
+          busy: false,
+          error: 'Your session expired. Please sign in again.',
+        });
+      } else this.patch({ restoring: 'failed', busy: false, error: this.message(error) });
+    }
+  }
+
+  /** Give up on the saved sign-in and show the email step. */
+  forgetSavedSession() {
+    ++this.revision;
+    this.remember();
+    this.patch({ restoring: undefined, busy: false, error: undefined });
+  }
 
   subscribe = (listener: () => void) => {
     this.listeners.add(listener);
@@ -83,9 +160,10 @@ export class LoginController {
     this.listeners.forEach(listener => listener());
   }
 
-  /** Keep the session in memory and note when its token expires. */
+  /** Keep the session, and note when its token expires. */
   private save(session: Session) {
     this.session = session;
+    this.remember(session.refreshToken);
     this.expiresAt = this.now() + session.expiresIn * 1000;
   }
 
@@ -115,8 +193,8 @@ export class LoginController {
     return error instanceof ApiError ? error.message : 'Something went wrong. Please try again.';
   }
 
-  // A lost refresh response might already have consumed the rotating token.
-  // Require sign-in after a failed refresh instead of blindly replaying it.
+  // A lost refresh response might already have consumed the rotating token. The server accepts
+  // a short retry, and refuses a later one; only its refusal requires a new sign-in.
   private renewal?: { current: Session; promise: Promise<Session> };
 
   /** Refresh the session once, even when several requests need it together. */
@@ -125,7 +203,8 @@ export class LoginController {
       throw new ApiError(401, 'SESSION_EXPIRED', 'Your session expired. Please sign in again.');
     if (this.renewal?.current === current) return this.renewal.promise;
 
-    const promise = this.api.refresh(current.refreshToken).catch(() => {
+    const promise = this.api.refresh(current.refreshToken).catch(error => {
+      if (!refused(error)) throw error;
       throw new ApiError(
         401,
         'SESSION_EXPIRED',
@@ -368,7 +447,7 @@ export class LoginController {
       try {
         renewed = await this.locationRefresh;
       } catch (error) {
-        if (revision === this.revision) this.clearSession('Sign in again.');
+        if (revision === this.revision && refused(error)) this.clearSession('Sign in again.');
         throw error;
       }
 
@@ -402,7 +481,7 @@ export class LoginController {
       try {
         renewed = await this.mediaRefresh;
       } catch (error) {
-        if (revision === this.revision) this.clearSession('Please sign in again.');
+        if (revision === this.revision && refused(error)) this.clearSession('Please sign in again.');
         throw error;
       }
 
@@ -429,7 +508,7 @@ export class LoginController {
           throw new ApiError(401, 'SESSION_EXPIRED', 'Session changed.');
         if (this.session === current) this.save(next);
       } catch (error) {
-        if (epoch === this.guardianEpoch) this.clearSession('Please sign in again.');
+        if (epoch === this.guardianEpoch && refused(error)) this.clearSession('Please sign in again.');
         throw error;
       }
     }
@@ -451,7 +530,7 @@ export class LoginController {
     try {
       next = await this.renew(current);
     } catch (error) {
-      if (epoch === this.guardianEpoch)
+      if (epoch === this.guardianEpoch && refused(error))
         this.clearSession('Your session could not be renewed. Please sign in again.');
       throw error;
     }
@@ -486,8 +565,9 @@ export class LoginController {
     this.clearSession(notice);
   }
 
-  /** Remove everything private from memory and return to sign-in. */
+  /** Remove everything private from memory and the phone, and return to sign-in. */
   private clearSession(error?: string) {
+    this.remember();
     this.guardianEpoch++;
     ++this.revision;
 

@@ -12,6 +12,7 @@ import { SafeAreaView, Text } from 'react-native';
 import { createMobileApi } from './features/auth/api';
 import { mobileConfig } from './features/auth/config';
 import { LoginController } from './features/auth/controller';
+import { phoneSessionStore } from './features/auth/session-store';
 import { LoginShell } from './features/auth/LoginShell';
 import LocalGroupsDemo from './LocalGroupsDemo';
 import RealtimeMemberApp from './RealtimeMemberApp';
@@ -74,7 +75,11 @@ export default function App() {
         process.env.EXPO_PUBLIC_CONSENT_VERSION,
       );
 
-      const controller = new LoginController(createMobileApi(config.baseUrl));
+      const controller = new LoginController(
+        createMobileApi(config.baseUrl),
+        undefined,
+        config.mode === 'gateway' ? phoneSessionStore : undefined,
+      );
       const origin = new URL(config.baseUrl).origin;
 
       const media = createMediaClient(
@@ -103,6 +108,11 @@ export default function App() {
     },
     [setup],
   );
+
+  // A closed app, a crash or a phone that is short of memory must not cost the member a new sign-in.
+  useEffect(() => {
+    void setup?.controller.restore();
+  }, [setup]);
 
   useEffect(() => setup?.controller.onSessionCleared(() => {
     // A failed initial restore must not discard a just-opened cold-start link.
