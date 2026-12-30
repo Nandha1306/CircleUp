@@ -2,7 +2,7 @@
 
 Base: `fac302861ccd4a8ac95c1b8730c7ba7722faa0bc` (`origin/docs/audit-learning-cleanup`). Branch: `feat/niviya-v1-chat-switch`. This branch was created independently of V3.
 
-Implemented locally. The official task remains unticked until merged. Independent peer review, hand/device tests and deployment are not claimed. No PR is opened while the lead's base branch is absent from `release`.
+Implemented locally. The official task remains unticked until merged. Independent peer review, hand/device tests and deployment are not claimed. On 30 December, the base was confirmed merged into `release` (`03bbf67`). Release was merged into this independent task branch; peer review and CI remain pending.
 
 ## Request and policy flow
 
@@ -55,3 +55,21 @@ Ignored local teaching notes: `learning/groups/README.md` and `learning/groups/0
 - `tests/chat-ui.test.ts`
 - `tests/group-chat-policy-db.test.ts`
 - `tests/group-roster-db.test.ts`
+
+## 30 December release integration and final verification
+
+Release `03bbf67` was merged in `28afe91`; correction `0ad674d` preserves its loading, removed-message and deletion retry states alongside policy refusal. The four merge conflicts were resolved without discarding release design behavior. No V3 implementation was included.
+
+- Final integrated `pnpm check`: exit 0; lint, both typechecks, contracts, tests and production server/web/admin builds passed. Tests: **161 files passed / 52 skipped; 1,023 passed / 367 skipped**. The web bundle-size advisory remains; it is not a build failure.
+- Focused chat API/UI/design: 13 passed, zero skipped, plus focused lint.
+- Disposable `GROUPS_TEST_URL`: chat policy, existing chat, Groups integration and roster suites: 4 passed, zero skipped.
+- Disposable `GROUPS_DB_TEST=1` database: admin Groups and organization suites: 9 passed, zero skipped.
+- Yesterday's pending standalone build also passed before integration; the final full check above supersedes it.
+
+### Skip audit
+
+The previous 367 skipped cases were catalogued across 59 files (some files mix enabled and skipped cases). Nine relevant opt-in admin/organization cases were executed separately with their database gate enabled. The chat policy integration was enabled in the full run. Other skips require unrelated Identity, Notifications, Events, Calls, Location or Media databases, opt-in real browser/deployed-stack tests, or external providers. They remain **unverified**, not passed. This task does not claim complete repository integration or external delivery verification.
+
+### UI evidence
+
+[Admin chat switch](v1-admin-chat-switch.png) and [disabled web chat](v1-disabled-chat-web.png) render the actual components with a synthetic session and mocked API. Browser automation toggled Chat off while keeping the other policy values, and checked that the disabled chat has no composer. These are local component evidence, not staging or real-phone hand tests. Actual phone recovery, cross-client policy refresh, scoped rollout and independent peer review remain on the [Thursday checklist](dec31-hand-testing.md).
