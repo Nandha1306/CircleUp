@@ -1,5 +1,6 @@
 import { useState, type FormEvent } from 'react';
 import { api, feedback, HttpError } from '../../../../packages/browser/api';
+import { useFirstVisit } from '../useFirstVisit';
 
 type Region = { code: string; name: string };
 type Organization = { id: string; name: string; region: string };
@@ -12,6 +13,8 @@ export function Organizations() {
   const [organization, setOrganization] = useState({ id: '', name: '', region: '' });
   const [message, setMessage] = useState('');
   const [busy, setBusy] = useState(false);
+
+  useFirstVisit(() => void run());
 
   /** Run one request, then show both lists again. */
   async function run(action?: () => Promise<unknown>, done = '') {

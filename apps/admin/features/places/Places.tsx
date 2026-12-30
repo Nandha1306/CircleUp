@@ -1,5 +1,6 @@
 import { useState, type FormEvent } from 'react';
 import { api, feedback, HttpError } from '../../../../packages/browser/api';
+import { useFirstVisit } from '../useFirstVisit';
 
 type Place = {
   id: string;
@@ -18,6 +19,8 @@ export function Places() {
   const [editing, setEditing] = useState<Place>();
   const [message, setMessage] = useState('');
   const [busy, setBusy] = useState(false);
+
+  useFirstVisit(() => void run());
 
   /** Run one request, then show the list again. */
   async function run(action?: () => Promise<unknown>, done = '') {

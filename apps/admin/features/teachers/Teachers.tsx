@@ -1,5 +1,6 @@
 import { useState } from 'react';
 import { api, feedback, HttpError } from '../../../../packages/browser/api';
+import { useFirstVisit } from '../useFirstVisit';
 
 /** One teacher returned by the admin teacher endpoint. */
 type Teacher = {
@@ -25,6 +26,8 @@ export function Teachers() {
   const [confirming, setConfirming] = useState<string>();
   const [busy, setBusy] = useState(false);
   const [message, setMessage] = useState('');
+
+  useFirstVisit(() => void load());
 
   /** Clear the displayed list when admin authorization fails. */
   function handleError(error: unknown) {
@@ -77,7 +80,7 @@ export function Teachers() {
 
   return <>
     <button disabled={busy} onClick={() => void load()}>
-      Load teachers
+      Refresh teachers
     </button>
     <form
       onSubmit={e => {

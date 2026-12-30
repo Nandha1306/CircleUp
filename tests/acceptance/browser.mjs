@@ -173,13 +173,13 @@ try {
       await see('Access denied');
       fault = undefined;
       await click('Audit');
-      await click('Load audit history');
+      await click('Refresh audit history');
       await see('Actor');
     }
 
     if (app === 'admin') {
       fault = 401;
-      await click('Load audit history');
+      await click('Refresh audit history');
     } else {
       await click('Sign out');
     }

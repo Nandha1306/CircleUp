@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState } from 'react';
 import { api, feedback, HttpError } from '../../../../packages/browser/api';
+import { useFirstVisit } from '../useFirstVisit';
 
 /** A policy as the server returns it, with the version used for safe saving. */
 export type View = {
@@ -344,6 +345,8 @@ export function Audit() {
   const [message, report] = useState('');
   const [busy, wait] = useState(false);
 
+  useFirstVisit(() => void load());
+
   /** Load the first page, or the next one. */
   async function load(after?: string) {
     wait(true);
@@ -367,7 +370,7 @@ export function Audit() {
 
   return <>
     <button disabled={busy} onClick={() => load()}>
-      Load audit history
+      Refresh audit history
     </button>
     <p role="status">{busy ? 'Loading…' : message}</p>
     {entries.map(entry => <article key={entry.id}>
