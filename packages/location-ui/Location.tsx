@@ -1,6 +1,7 @@
 import React, { useCallback, useEffect, useState, useRef, type ComponentType } from 'react';
 import type { MemberSessionAccess } from '../member-ui/session';
 import { LiveLocation, type LocationBridgeFactory } from './LiveLocation';
+import { SharedPlaces } from './SharedPlaces';
 import { inside, markersFor, places, type Snapshot, type Share, type MapProps } from './model';
 import { memberName, type NamedMember } from '../member-ui/names';
 
@@ -21,16 +22,22 @@ type Props = {
   liveMode?: boolean;
   liveSnapshot?: Snapshot;
   locationBridge?: LocationBridgeFactory;
+  openUrl?: (url: string) => void;
 };
 const empty: Snapshot = { shares: [], pins: [] };
 
 /**
- * Use the real map only where the app supplies device location; mobile and demo screens keep the park.
+ * A signed-in app gets the real map where it supplies device location, and otherwise a list of
+ * shared places. Only the demo screens, which have no session, keep the park.
  * The parent keys this component by group and account so consent cannot cross sessions.
  */
 export function Location(props: Props) {
   if (props.session && props.locationBridge) {
     return <LiveLocation {...props} session={props.session} />;
+  }
+
+  if (props.session) {
+    return <SharedPlaces {...props} session={props.session} />;
   }
 
   return <DemoLocation {...props} />;
@@ -44,10 +51,7 @@ function DemoLocation({
   MapView,
   Line,
   Button,
-  session,
   locationOrigin,
-  liveMode,
-  liveSnapshot,
 }: Props) {
   const [data, setData] = useState(empty),
     [visible, foreground] = useState(true),
@@ -75,8 +79,7 @@ function DemoLocation({
         signal: controller.signal,
         credentials: 'omit',
         headers: {
-          Authorization:
-            'Bearer ' + (session ? await session.access(controller.signal) : 'local-' + account),
+          Authorization: 'Bearer local-' + account,
           ...(body ? { 'Content-Type': 'application/json' } : {}),
           ...(method === 'POST'
             ? {
@@ -102,20 +105,6 @@ function DemoLocation({
   }
 
   useEffect(() => {
-    if (liveMode) {
-      if (liveSnapshot) {
-        setData(liveSnapshot);
-
-        own.current = liveSnapshot.shares.find(
-          share => share.userId === session?.identity?.userId,
-        )?.id;
-
-        setStatus('');
-      }
-
-      return;
-    }
-
     const token = ++epoch.current;
     let timer: ReturnType<typeof setTimeout>;
 
@@ -143,7 +132,7 @@ function DemoLocation({
       epoch.current++;
       clearTimeout(timer);
     };
-  }, [visible, busy, revision, account, id, liveMode, liveSnapshot, session]);
+  }, [visible, busy, revision, account, id]);
 
   // Expired coordinates disappear even while the network is silent or disconnected.
   useEffect(() => {
@@ -160,12 +149,6 @@ function DemoLocation({
 
     try {
       await action();
-
-      if (liveMode) {
-        const next: Snapshot = await request();
-        setData(next);
-        own.current = next.shares.find(share => share.userId === session?.identity?.userId)?.id;
-      }
     } catch (e) {
       setData(empty);
       setStatus('Refreshing…');

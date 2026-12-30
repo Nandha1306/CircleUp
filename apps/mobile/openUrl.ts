@@ -1,8 +1,8 @@
 import { Alert, Linking } from 'react-native';
 
-/** Open an invitation link in the member's own email, SMS or WhatsApp app. */
+/** Open a link, such as an invitation or a map position, in the member's own apps. */
 export function openUrl(url: string) {
   void Linking.openURL(url).catch(() => {
-    Alert.alert('Could not open the app', 'Copy the invitation link instead.');
+    Alert.alert('Could not open the link', 'No app on this phone could open it.');
   });
 }
