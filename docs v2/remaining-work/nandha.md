@@ -86,8 +86,8 @@ You test Mohan's area, with two accounts, on web and phone.
 
 - [x] US-025 Upload photos, including a 10 MB one — also on a phone
 - [x] US-026 Browse and download
-- [ ] US-027 Folders and cover. Create, fill and cover passed; rename and delete a folder were not tried
-- [ ] US-028 Delete and report a photo. Passed for members; the admin side was not tried
+- [x] US-027 Folders and cover, with rename and delete
+- [x] US-028 Delete and report a photo, with the admin side
 - [x] US-029 Add an expense: equal, exact amounts and percentages — an equal split also on a phone
 - [x] US-030 Balances
 - [x] US-031 Settle up

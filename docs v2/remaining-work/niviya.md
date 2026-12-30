@@ -71,9 +71,9 @@ Found by reading the code; nobody has reproduced them in the running app. Do **M
 - [ ] **F14. Must. New events and polls hide behind old ones** after 25 of them. Show newest polls first and upcoming events first: [repository.ts](../../services/events/src/repository.ts), [polls.ts](../../services/events/src/polls.ts). Decide whether past events need their own view.
 - [ ] **F15. Must. Notifications opens empty** with a "Load inbox" button (web and phone). Load on opening: [Inbox.tsx](../../apps/web/features/notifications/Inbox.tsx), [MobileInbox.tsx](../../apps/mobile/features/auth/MobileInbox.tsx). Update the tests that click the button.
 - [ ] **F16. Must. A notification setup block sits above every phone screen.** Show it only in Notification settings, but keep the component mounted: [PhoneNotifications.tsx](../../apps/mobile/features/notifications/PhoneNotifications.tsx).
-- [ ] **F17. If time. Some admin pages stay blank until "Load"** (Teachers, Places, Organizations, Audit). Load on first visit with [useFirstVisit.ts](../../apps/admin/features/useFirstVisit.ts).
-- [ ] **F18. If time. Admin group actions seem to do nothing,** because the confirm form opens off screen. Focus it: [Groups.tsx](../../apps/admin/features/groups/Groups.tsx).
-- [ ] **F19. If time. Event and poll errors show off screen** on the phone. Repeat the error above the button: [GroupEvents.tsx](../../apps/mobile/features/GroupEvents.tsx), [GroupPolls.tsx](../../apps/mobile/features/GroupPolls.tsx).
+- [x] [#218](https://github.com/Nandha1306/CircleUp/pull/218) **F17. If time. Some admin pages stay blank until "Load"** (Teachers, Places, Organizations, Audit). Load on first visit with [useFirstVisit.ts](../../apps/admin/features/useFirstVisit.ts).
+- [x] [#218](https://github.com/Nandha1306/CircleUp/pull/218) **F18. If time. Admin group actions seem to do nothing,** because the confirm form opens off screen. Focus it: [Groups.tsx](../../apps/admin/features/groups/Groups.tsx).
+- [x] [#219](https://github.com/Nandha1306/CircleUp/pull/219) **F19. If time. Event and poll errors show off screen** on the phone. Repeat the error above the button: [GroupEvents.tsx](../../apps/mobile/features/GroupEvents.tsx), [GroupPolls.tsx](../../apps/mobile/features/GroupPolls.tsx).
 
 **Finished when:** each fix has a test or a written hand check.
 
