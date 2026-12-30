@@ -40,6 +40,7 @@ vi.mock('../packages/browser/api', () => ({ api: adminApi, feedback: () => 'Requ
 import { GroupChat as WebChat } from '../apps/web/features/GroupChat';
 import { GroupChat as PhoneChat } from '../apps/mobile/features/GroupChat';
 import { ReportedMessage } from '../apps/admin/features/reports/ReportedMessage';
+import { Report } from '../packages/groups-ui/Report';
 
 const props = { origin: 'https://synthetic.invalid', groupId: 'group', groupName: 'Synthetic circle',
   session: { identity: { userId: 'me' }, access: async () => 'synthetic-member-token' }, members: [], version: 0 };
@@ -59,6 +60,25 @@ const flush = () => new Promise(resolve => setImmediate(resolve));
 afterEach(() => {
   hooks.cleanups.forEach(cleanup => cleanup()); hooks.slots = []; hooks.cursor = 0; hooks.cleanups = [];
   vi.unstubAllGlobals(); vi.clearAllMocks();
+});
+
+it('preserves N1 report categories when reusing the authenticated report transport', async () => {
+  const send = vi.fn().mockResolvedValue(Response.json({}, { status: 201 }));
+  vi.stubGlobal('fetch', send);
+  const input = { ...props, Button: 'Button', Field: 'Field', Line: 'Line',
+    circle: { id: 'synthetic-circle', name: 'Synthetic circle' } };
+  const press = label => render(Report, input).find(node => node.props.label === label).props.press();
+  press('Report a problem');
+  press('Report this circle');
+  press('Unwanted messages or calls');
+  render(Report, input).find(node => node.type === 'Field').props.change('Synthetic detail');
+  press('Send report');
+  await flush();
+  expect(send).toHaveBeenCalledOnce();
+  expect(JSON.parse(send.mock.calls[0][1].body)).toEqual({
+    targetType: 'group', targetId: 'synthetic-circle',
+    reason: 'Unwanted messages or calls: Synthetic detail',
+  });
 });
 
 it.each([['web', WebChat], ['phone SDK simulation', PhoneChat]])('%s reports only another person\'s message with the shared authenticated transport', async (_name, Component) => {

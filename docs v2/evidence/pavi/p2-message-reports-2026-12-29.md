@@ -105,3 +105,21 @@ resolution is supported by idempotent removal and the existing decision key.
 Local incremental study notes: `learning/groups/README.md` and
 `02-message-reports.md`, linked to the separate F4/P1/F6 worktrees. Learning and
 temporary scripts/bundles remain ignored and are not force-added.
+
+## Release compatibility, 30 December
+
+N1 merged as PR #163 at `03bbf674a87ddc6caa3ac8bcaad70cb439486fd2`.
+Publication branch `feat/pavi-message-reports-release` replays original `2f463aa`,
+explicitly approved launcher `93ea56f` and evidence `30482fc`, preserving their
+original worktree. Three overlapping UI conflicts were reconciled: N1's web
+Dialog/phone Sheet deletion flow, removed/retry states, block follow-up and chosen
+report categories remain. Extracted transport calls `reportText(choice, reason)`
+rather than losing the selected category. Admin 004 remains the only migration.
+The launcher diff has no changes beyond the previously approved wiring.
+
+Actual release checks: **10/10 PASS** (message-report UI, chat cache, report names),
+plus **1/1 new category-preservation regression PASS** (three unrelated cases
+skipped). Focused lint, root/mobile typecheck and contracts (**161 paths, 40 event
+examples, RPC types**) PASS. Backend code and its six database cases are unchanged;
+valid existing evidence was retained without repeating the database suite.
+Hosted CI and independent review remain required. No environment was started.
