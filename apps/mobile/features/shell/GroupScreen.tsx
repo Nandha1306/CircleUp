@@ -7,7 +7,7 @@ import { backAction, subscribeBack } from '../auth/backPolicy';
 // Shared navigation slots let Groups, Media and Location owners supply screens
 // without replacing the login shell. These defaults contain no protected data.
 export type GroupSlot = 'overview' | 'photos' | 'location' | 'chat' | 'events' | 'polls';
-export type GroupPollTarget = { groupId: string; pollId: string; requestId: number };
+export type GroupPollTarget = { groupId: string; pollId?: string; requestId: number };
 export type GroupSlots = Partial<Record<GroupSlot, (group: Group, openPoll?: GroupPollTarget) => ReactNode>>;
 
 /** One circle's screen with tabs for overview, photos, map, chat, events and polls. */
@@ -23,11 +23,11 @@ export function GroupScreen({
   openPoll?: GroupPollTarget;
 }) {
   const [slot, setSlot] = useState<GroupSlot>(() =>
-    openPoll?.groupId === group.id ? 'polls' : 'overview',
+    openPoll?.groupId !== group.id ? 'overview' : openPoll.pollId ? 'polls' : 'chat',
   );
 
   useEffect(() => {
-    if (openPoll?.groupId === group.id) setSlot('polls');
+    if (openPoll?.groupId === group.id) setSlot(openPoll.pollId ? 'polls' : 'chat');
   }, [group.id, openPoll?.groupId, openPoll?.requestId]);
 
   useEffect(() => {

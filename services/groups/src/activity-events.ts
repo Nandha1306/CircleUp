@@ -7,7 +7,8 @@ type GroupNotice =
   | { type: 'join.requested'; groupId: string; userId: string; ownerId: string; joinRequestId: string }
   | { type: 'parent.requested'; groupId: string; userId: string; approvalId: string }
   | { type: 'invite.created'; groupId: string; inviteId: string; channel: 'email' }
-  | { type: 'chat.changed'; groupId: string };
+  | { type: 'chat.changed'; groupId: string }
+  | { type: 'chat.message'; groupId: string; actorId: string; activeReaderIds: string[]; caughtUpIds: string[] };
 
 /** Persist a private, ID-only activity event beside the business transaction. */
 export async function queueGroupNotice(db: PoolClient, notice: GroupNotice): Promise<void> {

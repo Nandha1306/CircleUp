@@ -43,7 +43,7 @@ export class GroupFeed {
           validateEventEnvelope(event);
           unrelated = true;
         } else if (this.source === 'groups' &&
-          ['invite.created', 'join.requested', 'parent.requested'].includes(event.type)) {
+          ['invite.created', 'join.requested', 'parent.requested', 'chat.message'].includes(event.type)) {
           // Notifications handles these private inbox events; they do not refresh the circle feed.
           validateEventEnvelope(event);
           unrelated = true;

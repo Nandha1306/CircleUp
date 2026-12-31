@@ -170,6 +170,21 @@ export function messageRoutes(
         await db.query('DELETE FROM chat_typing WHERE group_id=$1 AND user_id=$2', [groupId, userId]);
         await queueGroupNotice(db, { type: 'chat.changed', groupId });
 
+        // Who had seen everything before this message, and who was looking just now.
+        const { rows: readers } = await db.query<{ user_id: string; active: boolean }>(
+          `SELECT user_id,read_at>now()-interval '60 seconds' AS active FROM chat_reads
+           WHERE group_id=$1 AND seq>=(SELECT coalesce(max(seq),0) FROM group_messages WHERE group_id=$1 AND id<>$2)`,
+          [groupId, message.id],
+        );
+
+        await queueGroupNotice(db, {
+          type: 'chat.message',
+          groupId,
+          actorId: userId,
+          activeReaderIds: readers.filter(reader => reader.active).map(reader => reader.user_id),
+          caughtUpIds: readers.map(reader => reader.user_id),
+        });
+
         return message;
       });
 

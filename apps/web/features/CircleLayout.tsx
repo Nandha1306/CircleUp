@@ -1,6 +1,6 @@
 import { useContext, useEffect, useId, useState, type CSSProperties } from 'react';
 import { createPortal } from 'react-dom';
-import { WorkspacePageVisible } from '../../../packages/browser/Workspace';
+import { WorkspacePageVisible, WorkspacePollTarget } from '../../../packages/browser/Workspace';
 import type { CircleParts } from '../../../packages/groups-ui/Groups';
 import { MemberAlbums } from './MemberAlbums';
 import { CircleSummary } from './CircleSummary';
@@ -49,6 +49,8 @@ export function CircleLayout(parts: CircleParts) {
   const callControl = ready && availability.calls;
   const ringing = useCallRinging();
   const answering = ringing?.answering?.groupId === active?.id && ringing?.answering?.callId;
+  const target = useContext(WorkspacePollTarget);
+  const chatRequest = target && !target.pollId && target.groupId === active?.id ? target.requestId : undefined;
 
   useEffect(() => setSlot(document.getElementById('circle-list-slot')), []);
 
@@ -66,6 +68,11 @@ export function CircleLayout(parts: CircleParts) {
     const feature = tabFeature[tab];
     if (feature && !availability[feature]) setTab('Circle');
   }, [availability, tab]);
+
+  // A chat notice opens its circle on the chat. Declared after the reset above so it wins.
+  useEffect(() => {
+    if (chatRequest && availability.chat) setTab('Chat');
+  }, [chatRequest, availability.chat]);
 
   // A call answered on the ringing bar is shown at once. Declared after the reset above so it wins.
   useEffect(() => {

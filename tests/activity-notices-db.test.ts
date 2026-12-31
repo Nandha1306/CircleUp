@@ -73,6 +73,30 @@ describe.skipIf(!process.env.CU059_TEST_URL)('Activity notices PostgreSQL', () =
     expect(await recipients(event.data.groupId)).toEqual([first]);
   });
 
+  it('keeps one unread chat notice, and renews it after the member has read the chat', async () => {
+    const groupId = randomUUID();
+    const message = (data: Record<string, unknown> = {}) => ({
+      ...envelope('expense.created'), type: 'chat.message', source: 'groups', subject: groupId,
+      data: { groupId, actorId: actor, activeReaderIds: [] as string[], caughtUpIds: [] as string[], ...data },
+    });
+    const unread = async (userId: string) => (await getPool().query(
+      'SELECT id FROM notifications WHERE group_id=$1 AND user_id=$2 AND NOT is_read', [groupId, userId],
+    )).rows.map(row => row.id);
+
+    await receiveActivity(message({ activeReaderIds: [second], caughtUpIds: [second] }), 'groups', everyone);
+    expect(await recipients(groupId)).toEqual([first]);
+    const [earlier] = await unread(first);
+
+    await receiveActivity(message(), 'groups', everyone);
+    expect(await unread(first)).toEqual([earlier]);
+
+    const next = message({ caughtUpIds: [first] });
+    await receiveActivity(next, 'groups', everyone);
+    await receiveActivity(next, 'groups', everyone);
+    expect(await unread(first)).toHaveLength(1);
+    expect(await unread(first)).not.toEqual([earlier]);
+  });
+
   it('skips a member who muted the circle', async () => {
     const event = envelope('expense.created');
     await getPool().query(
