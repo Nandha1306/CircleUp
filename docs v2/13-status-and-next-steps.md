@@ -115,7 +115,18 @@ These are in the design and are **not built**. Most need a new server route, fie
 | A locked phone rang without vibrating and without a page to answer | [#224](https://github.com/Nandha1306/CircleUp/pull/224) |
 | Raw date on parent requests; the result of an invitation far from its button; parent links hidden behind "Invitations and join links" on the phone | [#225](https://github.com/Nandha1306/CircleUp/pull/225), [#227](https://github.com/Nandha1306/CircleUp/pull/227), [#228](https://github.com/Nandha1306/CircleUp/pull/228) |
 
-**Not fixed:** by hand, a member can still record a payment that is already waiting. The form now warns first.
+**Added on 31 December, checked by automated tests only** (not merged, not tried on a phone):
+
+- Blocked members no longer see each other's location or pins, outside school classes.
+- The server refuses a second record of a payment that is already waiting.
+- Sign-in codes: 30 requests in 10 minutes from one address (gateway test runs in CI).
+- A new chat message makes one notice per circle, and it opens that circle's chat. Reading the chat without tapping the notice does not mark it read.
+- A report about an unknown circle, person or message is refused.
+- The phone asks for a position every 2 seconds while open. The delay is not measured again.
+- Decline on a closed app is sent after the app signs in again ([#232](https://github.com/Nandha1306/CircleUp/pull/232)). Not tried on a phone.
+- [Data retention](14-data-retention.md) is written down.
+
+Accepted limits: a removed member stays in a call for up to 5 seconds; no virus scan or photo moderation.
 
 Each person's hand tests are at the end of their list in [Remaining work](remaining-work/README.md). The shared checks are [here](remaining-work/README.md#other-checks-on-thursday). Also open:
 

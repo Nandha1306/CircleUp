@@ -8,7 +8,7 @@ N1, N2, N3 and F1 to F3 are merged into `release`. Mohan built N2, N3 and F1 to 
 
 **Still to do:**
 
-- [ ] `pnpm integration:verify` on the final `release`. It passed on 30 December after #224. Look at it again after the last merge.
+- [x] `pnpm integration:verify` on the final `release`. Passed on 31 December on `406c254` (13 passed, 1 skipped), and CI is green.
 - [ ] The hand tests and the final check at the end of this page.
 - [x] N3: the hand test for US-012, changing a teen's parent, passed in Chrome and on an Android phone.
 
@@ -99,6 +99,6 @@ You test Mohan's area, with two accounts, on web and phone.
 
 ## Final check (Thursday 13:00, after the last merge)
 
-- [ ] `pnpm check` and `pnpm integration:verify` pass on `release`.
+- [x] `pnpm check` and `pnpm integration:verify` pass on `release`. `406c254`, 31 December: `pnpm check` passed in CI.
 - [ ] Tell our DevOps teammate which commit to deploy. All services go together: see [Staging](../12-staging.md). Run the new migrations first: Groups `017` to `019`, Admin `004`, Identity `011`, Notifications `009` and `010`.
 - [ ] Update [Status and next steps](../13-status-and-next-steps.md).
