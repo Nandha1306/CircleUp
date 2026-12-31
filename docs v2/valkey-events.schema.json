@@ -3160,6 +3160,84 @@
       ],
       "additionalProperties": false,
       "description": "A message was sent or deleted. It carries no text and no sender; open chats read the new page."
+    },
+    {
+      "type": "object",
+      "properties": {
+        "id": {
+          "type": "string",
+          "format": "uuid"
+        },
+        "type": {
+          "const": "chat.message"
+        },
+        "version": {
+          "const": 1
+        },
+        "source": {
+          "const": "groups"
+        },
+        "occurredAt": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "subject": {
+          "type": "string",
+          "format": "uuid"
+        },
+        "requestId": {
+          "type": "string",
+          "minLength": 1
+        },
+        "data": {
+          "type": "object",
+          "properties": {
+            "groupId": {
+              "type": "string",
+              "format": "uuid"
+            },
+            "actorId": {
+              "type": "string",
+              "format": "uuid"
+            },
+            "activeReaderIds": {
+              "type": "array",
+              "items": {
+                "type": "string",
+                "format": "uuid"
+              },
+              "uniqueItems": true
+            },
+            "caughtUpIds": {
+              "type": "array",
+              "items": {
+                "type": "string",
+                "format": "uuid"
+              },
+              "uniqueItems": true
+            }
+          },
+          "required": [
+            "groupId",
+            "actorId",
+            "activeReaderIds",
+            "caughtUpIds"
+          ],
+          "additionalProperties": false
+        }
+      },
+      "required": [
+        "id",
+        "type",
+        "version",
+        "source",
+        "occurredAt",
+        "subject",
+        "requestId",
+        "data"
+      ],
+      "additionalProperties": false,
+      "description": "A new message, for inbox notices. It carries no text. Readers who had seen the chat so far are listed."
     }
   ],
   "examples": [
@@ -3709,6 +3787,21 @@
       "requestId": "demo-123",
       "data": {
         "groupId": "00000000-0000-4000-8000-000000000003"
+      }
+    },
+    {
+      "id": "00000000-0000-4000-8000-000000000144",
+      "type": "chat.message",
+      "version": 1,
+      "source": "groups",
+      "occurredAt": "2027-01-15T12:00:00Z",
+      "subject": "00000000-0000-4000-8000-000000000003",
+      "requestId": "demo-123",
+      "data": {
+        "groupId": "00000000-0000-4000-8000-000000000003",
+        "actorId": "00000000-0000-4000-8000-000000000001",
+        "activeReaderIds": [],
+        "caughtUpIds": []
       }
     }
   ]

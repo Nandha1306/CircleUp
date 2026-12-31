@@ -41,7 +41,10 @@ vi.mock('../apps/mobile/node_modules/react-native', () => ({
   Modal: 'Modal', Pressable: 'Pressable', ScrollView: 'ScrollView', StyleSheet: { create: value => value },
   Text: 'Text', View: 'View',
 }));
-vi.mock('../packages/browser/Workspace', async () => ({ WorkspacePageVisible: createContext(true) }));
+vi.mock('../packages/browser/Workspace', async () => ({
+  WorkspacePageVisible: createContext(true),
+  WorkspacePollTarget: createContext(undefined),
+}));
 vi.mock('../apps/web/features/CallRinging', () => ({ useCallRinging: () => undefined }));
 vi.mock('../packages/events-ui/api', () => ({
   createEventApi: () => ({ list: async () => ({ items: [] }), answer: async () => ({}) }),

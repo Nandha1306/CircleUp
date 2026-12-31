@@ -65,16 +65,18 @@ assert.ok(reachable, 'Gateway must start with trusted HTTPS');
 // The fixtures echo the selected service, URL and received bytes. This checks
 // actual routing, including overlapping Groups/Location/Media URL prefixes.
 let count = 0;
+let otpRequests = 0;
 
 for (const [path, methods] of Object.entries(spec.paths)) {
   for (const [method, operation] of Object.entries(methods)) {
     if (!names.has(operation['x-upstream-port']) || operation.operationId === 'connectRealtime')
       continue;
     const url = '/v1' + path.replace(/\{\w+\}/g, '00000000-0000-4000-8000-000000000003');
+    const httpMethod = method.toUpperCase();
 
     const result = await call(
       url,
-      method.toUpperCase(),
+      httpMethod,
       method === 'put' ? 'photo-bytes' : undefined,
     );
 
@@ -88,9 +90,21 @@ for (const [path, methods] of Object.entries(spec.paths)) {
     assert.equal(data.headers.authorization, 'Bearer test-only');
     assert.ok(result.headers['x-request-id']);
     if (method === 'put') assert.equal(data.bytes, 11);
+    if (httpMethod === 'POST' && url === '/v1/auth/otp/request') otpRequests++;
     count++;
   }
 }
+
+// The route loop already sent one OTP request, so fill up to 30 and check #31 gets 429.
+assert.equal(otpRequests, 1);
+
+for (let i = otpRequests; i < 30; i++) {
+  assert.equal((await call('/v1/auth/otp/request', 'POST')).status, 200);
+}
+
+assert.equal((await call('/v1/auth/otp/request', 'POST')).status, 429);
+// Other routes are not affected by the OTP per-address counter.
+assert.equal((await call('/v1/groups', 'GET')).status, 200);
 
 // Private probe paths, admin APIs and unknown paths have no public route.
 assert.equal((await call('/healthz')).status, 404);

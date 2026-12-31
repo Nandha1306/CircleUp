@@ -244,7 +244,11 @@ export async function startLocalProviders(
   setEnvironment('GROUPS_INVITE_EMAIL_CLIENT_FINGERPRINTS', certificate.notificationsFingerprint);
   // The local Expenses client uses this fixture's Groups workload certificate.
   setEnvironment('GROUPS_SCHOOL_EXPENSE_CLIENT_FINGERPRINTS', certificate.groupsFingerprint);
+  // The local Admin asks about reports with the Groups workload certificate, like the other local pairs.
+  setEnvironment('GROUPS_REPORT_TARGET_CLIENT_FINGERPRINTS', certificate.groupsFingerprint);
   const membership = await startMembership(0);
+  setEnvironment('ADMIN_REPORT_GROUPS_TARGET', 'localhost:' + membership.port);
+  setEnvironment('ADMIN_REPORT_GROUPS_TLS_DIR', tls);
   setEnvironment('LOCATION_GROUPS_PORT', String(membership.port));
   setEnvironment('LOCATION_GROUPS_TLS_DIR', locationTls);
   setEnvironment('LOCATION_ARRIVAL_TLS_DIR', tls);

@@ -3,7 +3,7 @@ import { WorkspaceHold } from '../member-ui/hold';
 import './style.css';
 
 /** Lets a page inside the workspace switch to another menu page. */
-export type PollNavigationTarget = { groupId: string; pollId: string; requestId: number };
+export type PollNavigationTarget = { groupId: string; pollId?: string; requestId: number };
 export const WorkspacePollTarget = createContext<PollNavigationTarget | undefined>(undefined);
 export const WorkspaceNavigation = createContext<((page: string, target?: Omit<PollNavigationTarget, 'requestId'>) => void) | null>(null);
 

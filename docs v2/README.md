@@ -20,6 +20,7 @@ Start here. The code is the final word: if a document and the code disagree, fix
 | [Decisions](09-decisions.md) | Learn why something was built this way |
 | [Approved decisions](team-tasks/approved-demo-decisions.md) | See the agreed behaviour of polls and expenses (its dates have passed) |
 | [Threats](10-threats.md) | See the security risks and what is still open |
+| [Data retention](14-data-retention.md) | See how long data is kept |
 | [Staging](12-staging.md) | Know every process, setting and database step a deployment needs |
 | [Flows](CircleUp%20-%20Flows.html) | View the main flows as pictures (open it in a browser; written before chat) |
 

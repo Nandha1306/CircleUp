@@ -127,7 +127,7 @@ type Controls = {
   circlesChanged?: () => void;
   /** Open this circle, for example when a call from it is answered on another page. */
   openGroup?: string;
-  openPoll?: { groupId: string; pollId: string; requestId: number };
+  openPoll?: { groupId: string; pollId?: string; requestId: number };
   /** Where reports are sent; without it the report button is not shown. */
   reportOrigin?: string;
   /** Opens the member's own email, SMS or WhatsApp app. */

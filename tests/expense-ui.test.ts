@@ -509,4 +509,15 @@ describe('a debt that waits for confirmation', () => {
     // A new expense came after the payment: the rest can still be paid.
     expect(row('800', '500')).toMatch(/Waiting for Ana to confirm .*\[Mark settled · Ana\]/);
   });
+
+  it('explains when a pending payment was already recorded', async () => {
+    const { api, controller } = setup();
+    await controller.start();
+
+    api.settle.mockRejectedValueOnce(new ExpenseRequestError(409, 'SETTLEMENT_BALANCE_EXCEEDED'));
+    expect(await controller.settle({ toUserId: 'b', amountMinor: '500' })).toBe(false);
+    expect(controller.getState().notice).toBe(
+      'You already recorded this payment. Wait for them to confirm it, or cancel it first.',
+    );
+  });
 });

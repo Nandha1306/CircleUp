@@ -20,6 +20,7 @@ const titles = {
   'join.requested': 'A person is waiting to join your circle',
   'parent.requested': 'A child is waiting for your approval',
   'invite.created': 'You have a new circle invitation',
+  'chat.message': 'New messages in your circle',
 } as const;
 const producers: Partial<Record<keyof typeof titles, ActivitySource>> = {
   'expense.created': 'expenses',
@@ -29,6 +30,7 @@ const producers: Partial<Record<keyof typeof titles, ActivitySource>> = {
   'join.requested': 'groups',
   'parent.requested': 'groups',
   'invite.created': 'groups',
+  'chat.message': 'groups',
 };
 
 type ActivityEvent = {
@@ -47,6 +49,8 @@ type ActivityEvent = {
     approvalId?: string;
     inviteId?: string;
     channel?: string;
+    activeReaderIds?: string[];
+    caughtUpIds?: string[];
   };
 };
 
@@ -79,6 +83,11 @@ export async function receiveActivity(
         const members = await currentMembers(groupId, userId);
         audience = members.filter(id => id !== userId);
       }
+    } else if (event.type === 'chat.message') {
+      if (!actorId) return 0;
+      // Groups leaves out anyone who blocked the sender.
+      const members = await currentMembers(groupId, actorId);
+      audience = members.filter(id => id !== actorId && !event.data.activeReaderIds?.includes(id));
     } else if (event.type === 'join.requested') {
       const { ownerId } = event.data;
       if (!ownerId) return 0;
@@ -107,7 +116,17 @@ export async function receiveActivity(
 
   audience = [...new Set(audience)];
 
-  // One unread photo notice per circle is enough, so twenty uploads make one.
+  // Someone who has read the chat since their last notice needs a fresh one for this message.
+  if (event.type === 'chat.message' && event.data.caughtUpIds?.length) {
+    await getPool().query(
+      `UPDATE notifications SET is_read=true
+       WHERE group_id=$1 AND kind='chat.message' AND NOT is_read AND user_id=ANY($2::uuid[])
+         AND event_id IS DISTINCT FROM $3::uuid`,
+      [groupId, event.data.caughtUpIds, event.id],
+    );
+  }
+
+  // One unread photo or chat notice per circle is enough, so twenty uploads make one.
   // shortcut: two workers handling the same circle at once could add two; lock per circle if scaled out.
   const result = await getPool().query(
     `INSERT INTO notifications(event_id,user_id,kind,title,group_id)
@@ -115,7 +134,7 @@ export async function receiveActivity(
      WHERE NOT EXISTS (
          SELECT 1 FROM notification_preferences p
          WHERE p.user_id=a.user_id AND $4::uuid=ANY(p.muted_group_ids))
-       AND NOT ($2::text='photo.ready' AND EXISTS (
+       AND NOT ($2::text IN ('photo.ready','chat.message') AND EXISTS (
          SELECT 1 FROM notifications n
          WHERE n.user_id=a.user_id AND n.group_id=$4::uuid AND n.kind=$2::text AND NOT n.is_read))
      ON CONFLICT (event_id,user_id) WHERE event_id IS NOT NULL DO NOTHING`,

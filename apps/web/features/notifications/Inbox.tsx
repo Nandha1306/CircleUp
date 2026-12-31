@@ -205,6 +205,13 @@ export function Inbox({ changed, sessionKey = '' }: { changed?: () => void; sess
           onClick={() => navigate('Groups', { groupId: item.groupId!, pollId: item.pollId! })}
         >
           Open poll
+        </button> : item.groupId && item.kind === 'chat.message' && navigate ? <button
+          onClick={() => {
+            if (!item.read) void load(item.id);
+            navigate('Groups', { groupId: item.groupId! });
+          }}
+        >
+          Open chat
         </button> : item.groupId && navigate ? <button onClick={() => navigate('Groups')}>
           Open my circles
         </button> : null}

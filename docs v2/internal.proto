@@ -12,6 +12,19 @@ service MembershipService {
   rpc GetInviteEmail(InviteEmailRequest) returns (InviteEmail);
   // Notifications only. Returns the address for an open email invite even when delivery is off.
   rpc GetInviteRecipient(InviteEmailRequest) returns (InviteRecipient);
+  // Admin only. True when the reporter shares, or shared, a circle with what is reported.
+  rpc CheckReportTarget(CheckReportTargetRequest) returns (ReportTargetCheck);
+}
+
+message CheckReportTargetRequest {
+  string reporter_id = 1;
+  // group, user or message.
+  string target_type = 2;
+  string target_id = 3;
+}
+
+message ReportTargetCheck {
+  bool exists = 1;
 }
 
 message InviteEmailRequest {

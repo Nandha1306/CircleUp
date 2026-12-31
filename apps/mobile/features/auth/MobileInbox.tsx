@@ -16,7 +16,7 @@ type Props = {
   baseUrl: string;
   close: () => void;
   openSettings: () => void;
-  openPoll?: (target: { groupId: string; pollId: string }) => void;
+  openPoll?: (target: { groupId: string; pollId?: string }) => void;
 };
 
 /** The mobile notifications screen: load, filter and mark as read. */
@@ -215,7 +215,12 @@ export function MobileInbox({ controller, baseUrl, close, openSettings, openPoll
       {!item.read && action(`Mark ${item.title} as read`, () => void markRead(item))}
       {item.groupId && item.pollId && openPoll
         ? action('Open poll', () => openPoll({ groupId: item.groupId!, pollId: item.pollId! }))
-        : item.groupId && action('Open my circles', close, 'grey')}
+        : item.groupId && item.kind === 'chat.message' && openPoll
+          ? action('Open chat', () => {
+              if (!item.read) void markRead(item);
+              openPoll({ groupId: item.groupId! });
+            })
+          : item.groupId && action('Open my circles', close, 'grey')}
     </View>)}
     {cursor && action('Load more notifications', () => void load(cursor))}
   </View>;
