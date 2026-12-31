@@ -1,4 +1,4 @@
-﻿# Niviya final acceptance handoff - 31 December 2026
+# Niviya final acceptance handoff - 31 December 2026
 
 ## Tested baseline and scope
 
@@ -9,6 +9,8 @@
 - Prior integration result **1,390 passed / 202 skipped, builds passed** belongs to the saved earlier release verification (62cb668). It is retained, not represented as a full run on 232aaa5. No full suite or build was repeated.
 
 ## Task-by-task result
+
+**Overall: PARTIALLY VERIFIED for each of V1-V4 and F14-F16.** The scoped checks marked PASS below have evidence; remaining Android, human accessibility and staging checks are BLOCKED. No assignment is claimed fully accepted across all platforms. No new product FAIL was confirmed; failed harness attempts are documented separately.
 
 A PASS applies only to the stated verification mode. Each Android row remains BLOCKED; no overall physical completion is claimed.
 
@@ -76,3 +78,7 @@ The original task-specific evidence files in the parent directory contain detail
 - Browser contexts/processes created for these checks were closed. Test session credentials stayed in memory; no credential files or certificates were created. Existing runtime grant files and development CA are intentionally retained; removing them would affect the running environment. Phone CA/security cleanup requires the user's confirmation before any change.
 - Both original Compose projects remain healthy. Other environments/worktrees are untouched. No optional F17-F19 work was started. No code was pushed to release.
 - When the user chooses to resume: obtain the approved artifact identity and DevOps delivery readiness, then perform only the BLOCKED device and human/staging items above. Do not repeat these successful checks without a changed-code reason.
+
+## Publication review
+
+This documentation-only PR preserves acceptance commit `70d5ccf` and adds a readability/status clarification. Published logs were decoded from their original local PowerShell UTF-16 captures to UTF-8 without rerunning tests or changing results. Screenshots contain only seeded local demo records and reserved `.example.test` addresses, not real member contact data. The PR includes only this report, four screenshots, seven selected test logs and two result summaries; no `.tmp` scripts, sessions, credential files, certificates, environment files, APKs or product changes are included.
