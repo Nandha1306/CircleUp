@@ -37,6 +37,8 @@ type Member = {
   role: number;
   school?: boolean;
   parentAgreedLocation?: boolean;
+  blocksOther?: boolean;
+  blockedByOther?: boolean;
   groupFeaturesAvailable: boolean;
   region: string;
   organizationId: string;
@@ -208,10 +210,10 @@ export function register(app: FastifyInstance) {
   if (pool) startErasure(app, 'location', member => eraseMember(pool, member.userId));
 
   /** Ask Groups whether this person is a current member. */
-  function membership(groupId: string, userId: string) {
+  function membership(groupId: string, userId: string, otherUserId?: string) {
     return new Promise<Member>((resolve, reject) =>
       client.CheckMembership(
-        { groupId, userId },
+        { groupId, userId, ...(otherUserId ? { otherUserId } : {}) },
         { deadline: Date.now() + 1200 },
         (err: grpc.ServiceError | null, m: Member) => {
           if (err)
@@ -535,21 +537,30 @@ export function register(app: FastifyInstance) {
               ).rows;
 
               const teachers = new Set<string>();
+              const blocked = new Set<string>();
 
               const checked = await checkLocationOwners(owners.map(row => row.uid), async owner => {
-                const m = await membership(gid, owner);
+                const m = await membership(gid, owner, uid);
 
                 // A parent's withdrawal ends a running class share here.
                 const allowed = m.active && m.groupFeaturesAvailable &&
                   (!m.school || (await accounts.mayShare(owner, m.parentAgreedLocation === true)));
 
-                return { allowed, role: m.role };
+                return {
+                  allowed,
+                  role: m.role,
+                  // School classes keep today's rule so a student cannot hide from the teacher.
+                  blocked: !member.school && (m.blocksOther === true || m.blockedByOther === true),
+                };
               });
 
               // All checks must succeed before returning data; revocations remain in this transaction.
               for (const [owner, result] of checked) {
                 if (!result.allowed) await revoke(db, gid, owner);
-                else if (result.role === 2) teachers.add(owner);
+                else {
+                  if (result.role === 2) teachers.add(owner);
+                  if (result.blocked) blocked.add(owner);
+                }
               }
 
               // Classmates never see each other. The owner must still be a teacher today.
@@ -557,6 +568,7 @@ export function register(app: FastifyInstance) {
                 (member.role === 2 && (await accounts.status(uid)).teacher === true);
               const visible = (row: { userId: string }) =>
                 checked.has(row.userId) &&
+                !blocked.has(row.userId) &&
                 (seesAll || row.userId === uid || teachers.has(row.userId));
 
               const shares = await db.query(
@@ -744,10 +756,15 @@ export function register(app: FastifyInstance) {
                   ).rows[0];
 
                   if (!pin) throw new Failure(404, 'Current group pin required');
-                  const pinOwner = await membership(gid, pin.ownerId);
+                  const pinOwner = await membership(gid, pin.ownerId, uid);
 
                   if (!pinOwner.active || !pinOwner.groupFeaturesAvailable) {
                     await revoke(db!, gid, pin.ownerId);
+                    throw new Failure(404, 'Current group pin required');
+                  }
+
+                  // Hide blocks without stopping the owner's active share for everyone else.
+                  if (pinOwner.blocksOther || pinOwner.blockedByOther) {
                     throw new Failure(404, 'Current group pin required');
                   }
 
