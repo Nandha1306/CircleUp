@@ -302,7 +302,7 @@ describe('A06 Expo native wiring with synthetic SDK adapters', () => {
     const runtime = createNativeSharing(source());
 
     await runtime.start(group, 60, false);
-    expect(m.watchOptions).toEqual({ accuracy: 3, distanceInterval: 0, timeInterval: 10_000 });
+    expect(m.watchOptions).toEqual({ accuracy: 3, distanceInterval: 0, timeInterval: 2_000 });
     await runtime.stop();
 
     m.fetcher.mockResolvedValueOnce(response());
@@ -310,7 +310,7 @@ describe('A06 Expo native wiring with synthetic SDK adapters', () => {
     expect(m.updateOptions).toEqual(expect.objectContaining({
       accuracy: 3,
       distanceInterval: 0,
-      timeInterval: 10_000,
+      timeInterval: 5_000,
     }));
     await runtime.dispose();
   });

@@ -252,7 +252,8 @@ export function createNativeSharing(source: LocationSessionSource) {
           // Do not gate stationary fixes on movement: callback delivery also
           // drives local expiry cleanup for timed shares.
           distanceInterval: 0,
-          timeInterval: 10_000,
+          // A position older than a few seconds is what made the map lag behind.
+          timeInterval: useBackground ? 5_000 : 2_000,
         };
 
         if (useBackground) {
