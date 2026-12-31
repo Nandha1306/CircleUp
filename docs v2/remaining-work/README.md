@@ -154,7 +154,7 @@ These belong to no single story in the personal lists.
 | Unread count on the Notifications menu, web and phone | Niviya |
 | Names of people who answered an event, web and phone. Passed in Chrome on 30 December | Mohan |
 | Inbox notices for join requests, invitations, expenses and photos. Passed in Chrome on 30 December | Nandha |
-| Names instead of IDs in the admin site | Pavi |
+| Names instead of IDs in the admin site. Three focused Chrome screen checks PASS on 31 December; [screenshots and scope](../evidence/pavi/final-acceptance-handover-2026-12-30.md#admin-names-acceptance-evidence--31-december-2026). Ready for Nandha's sign-off; not formally accepted | Pavi |
 | Event reminder in a **new** circle. It failed on 26 December. Passed in Chrome on 30 December | Mohan |
 | Start a call from an event, web and phone | Niviya |
 | A 10 MB photo is shared in under 5 s on 4G. Write down the real number | Mohan |

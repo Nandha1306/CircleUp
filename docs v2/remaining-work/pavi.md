@@ -153,3 +153,24 @@ Supersedes earlier blanket phone-pending entries only within exact reported scop
 | Firebase credential incident | SECURITY DEPENDENCY:reported exposure;rotation/revocation unconfirmed | DevOps private triage,replacement,consumer cutover,revocation,audit confirmation before more live tests |
 
 Closed-app Decline is a source-corroborated implementation gap: native choice only silences/stores in memory,while server rejection requires mounted authenticated JS. Smallest proposed authenticated cold-bootstrap handoff and required tests are in the [existing handover](../evidence/pavi/final-acceptance-handover-2026-12-30.md#closed-app-decline-confirmed-functional-gapnot-an-unavoidable-platform-limitation); NOT IMPLEMENTED,needs Nandha/Mohan approval. Overlay launch dependence is a documented Android/platform constraint of optional full-page behavior,not a blanket accepted exception or permission change. No new parental location access/tracking,tests,builds,credential reads or runtime changes in this reconciliation.
+
+## Admin names evidence closure — 31 December 2026
+
+The shared Thursday check "Names instead of IDs in the admin site" has no separate
+task ID and is assigned to Pavi. Implementation PR163 is merged. **Three focused
+local Chrome checks PASS:** Users display/action names, Groups owner/organization
+names and Reports user/group target names with reporter confidentiality preserved.
+Release `232aaa5b25063411844a3bead1399bda7b50dc83`; the isolated runtime's existing
+`c0263ac` worktree has identical application/service/local-launcher source.
+
+[Expected/actual results, administrator permissions, sanitized screenshots and attempt history](../evidence/pavi/final-acceptance-handover-2026-12-30.md#admin-names-acceptance-evidence--31-december-2026).
+Existing lookup-denial regression evidence was reused, not rerun. Intentional
+User ID details and permission-sensitive fallbacks remain unchanged. No product
+defect found or application code changed. Only the newly created synthetic runtime
+was stopped; all seven existing containers and all volumes were preserved.
+
+**Evidence complete; ready for Nandha's sign-off; formal acceptance PENDING.**
+Do not treat the review request or local PASS results as Nandha's acceptance.
+Physical/provider dependencies retain their separately recorded statuses. The
+earlier closed-app Decline proposal above is historical: fix PR232 is now merged;
+Mohan owns its corrected-APK physical verification.

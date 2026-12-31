@@ -1,0 +1,74 @@
+{
+  "release": "232aaa5b25063411844a3bead1399bda7b50dc83",
+  "runtimeSource": "c0263ac99024b1dffffc376e980d182a78b409bf",
+  "at": "2026-12-31T05:05:12.384Z",
+  "admin": "Synthetic Nandha local admin; OTP and TOTP; global users.read, groups.read, reports, organizations, groups.moderate (launcher fixture)",
+  "results": [
+    {
+      "id": "admin-users-display-names",
+      "status": "PASS",
+      "expected": "Synthetic user names shown as row labels and action targets",
+      "actual": "All three fixture display names rendered; no moderation performed",
+      "screenshot": "users-names.png",
+      "screenshotSha256": "1f702edaeefe9dadc4521245b2b970636d6e51fc0336c1a05cdfbafb622d5670"
+    },
+    {
+      "id": "admin-groups-owner-organization-names",
+      "status": "PASS",
+      "expected": "Circle row shows readable owner and organization names",
+      "actual": "CircleUp demo shows Nandha · local admin and Synthetic Names Academy",
+      "screenshot": "groups-names.png",
+      "screenshotSha256": "fef9e0f669e4666dc2165049f1d5e671c9edb6751a9caa116160b5b2a1301117"
+    },
+    {
+      "id": "admin-reports-user-group-names",
+      "status": "PASS",
+      "expected": "Report target labels show user/group names without reporter identity",
+      "actual": "Pavi · local member and CircleUp demo rendered; reporter identity absent",
+      "screenshot": "reports-names.png",
+      "screenshotSha256": "de3c706f7a3b5411cec8d11350d1864af89b5e00127f8d095cdc0da20bb4be2c"
+    }
+  ],
+  "acceptanceState": "Evidence complete; ready for Nandha sign-off; not formally accepted",
+  "runtime": {
+    "project": "circleup-pavi-admin-names-20261231",
+    "member": "http://localhost:27173",
+    "admin": "http://localhost:27174",
+    "dashboard": "http://localhost:27175",
+    "disposable": true,
+    "delivery": "Local mailbox only; no Firebase or real email",
+    "applicationSourceMatchesRelease": true
+  },
+  "attempts": [
+    {
+      "attempt": 1,
+      "status": "FAIL",
+      "scope": "Temporary harness",
+      "actual": "Waited for cell instead of actual rowheader; no label acceptance completed"
+    },
+    {
+      "attempt": 2,
+      "status": "BLOCKED",
+      "scope": "Temporary harness login",
+      "actual": "Expected OTP202, received429 during normal cooldown; no screen checks executed"
+    },
+    {
+      "attempt": 3,
+      "status": "PASS",
+      "scope": "Actual local Chrome walkthrough",
+      "actual": "Correct rowheader locators after cooldown; three screen checks passed"
+    }
+  ],
+  "fixtureBoundary": "Organization created/assigned through authenticated APIs in new database; two synthetic report rows seeded directly into its Admin database. Real Admin API and browser name resolution; not report-submission acceptance.",
+  "permissionFallback": "Preserved by unchanged source and existing report-names authorization regression evidence; reduced-grant browser path not rerun.",
+  "cleanup": {
+    "status": "PASS",
+    "project": "circleup-pavi-admin-names-20261231",
+    "originalContainersPreserved": 7,
+    "ownedEnvironmentStopped": true,
+    "volumeOperations": 0,
+    "newVolumeRetained": true,
+    "initialAttempt": "Ownership guard refused PowerShell default-decoded Unicode directory; no operation executed. Retried with explicit UTF8 and matched exact project/directory.",
+    "at": "2026-12-31T10:36:22.4232719+05:30"
+  }
+}

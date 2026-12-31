@@ -124,3 +124,93 @@ DevOps must identify affected principals/key IDs privately,provision a least-pri
 - Existing 8-person,4G/load and unmeasured privacy/network variants remain unverified. Localserver Android16 results do not imply staging/production acceptance. No new tracking or parental location authority authorized.
 
 Documentation-only review on31December before the noon freeze. No product/permission/runtime change,test run,APK build,notification/email send,new PR or merge performed. Prior failed-attempt/performance/rehearsal evidence remains unchanged.
+
+## Admin names acceptance evidence — 31 December 2026
+
+**Evidence completed; ready for Nandha's acceptance sign-off; not formally accepted.**
+This supersedes the missing Admin names evidence noted in the local checkpoint.
+The shared [Thursday checklist](../../remaining-work/README.md#other-checks-on-thursday)
+assigns "Names instead of IDs in the admin site" to Pavi, without a separate story
+ID. Implementation was delivered in merged PR163 (`b33487b`); P2 PR170 retained
+the existing name-lookup authorization contracts. No application code changed.
+
+Latest fetched release: `232aaa5b25063411844a3bead1399bda7b50dc83`, unchanged from
+the requested baseline. The runtime used existing clean worktree commit
+`c0263ac99024b1dffffc376e980d182a78b409bf`; its `apps`, `services`, `packages` and
+`scripts/local` trees match that release exactly. The documentation-only merge
+difference does not alter these screens. This is local Chrome acceptance with
+actual services and PostgreSQL, not staging, physical Android or provider acceptance.
+
+### Existing evidence reused and limits
+
+- The earlier `admin-group-restored.png` from the 30 December combined acceptance
+  visibly shows the synthetic owner name. It has no organization fixture, so it
+  cannot establish organization-name rendering. The older December27 Reports
+  screenshot is unloaded and cannot establish target-name rendering; its Identity
+  policy screenshot is not a Users-list check. These were inspected, not rerun.
+- [P2 evidence](p2-message-reports-2026-12-29.md#actual-test-evidence) records the
+  passing affected photo/report regressions including `report-names`. The existing
+  `tests/report-names.test.ts` covers bounded user/group public-name lookups,
+  malformed/oversized inputs and denial without the global reports grant, using
+  mocked pools. No automated regression tests were repeated for this evidence PR.
+- Earlier Admin policy/toggle/moderation browser passes remain intact. This
+  walkthrough only fills the missing name-label screenshots and observations.
+
+### Focused actual browser results
+
+Synthetic seeded administrator: **Nandha · local admin**, signed in through local
+email OTP and TOTP. The launcher supplies global grants for `identity`, `groups`,
+`location`, `media`, `calls`, `expenses`, `events`, `users.read`, `users.moderate`,
+`groups.read`, `groups.moderate`, `reports`, `places` and `organizations`.
+No grants were broadened for this check, and no real account was used. Codes and
+session tokens stayed in memory and are excluded from the evidence.
+
+| Scenario | Expected | Actual | Result / sanitized screenshot |
+| --- | --- | --- | --- |
+| Users display names and action targets | Readable names for all three synthetic users; action targets use those names | Nandha · local admin, Pavi · local member and Mohan · local member appear; each has the corresponding named Suspend control; no moderation performed | PASS — [Users](admin-names-2026-12-31/users-names.png) |
+| Groups owner and organization | CircleUp demo shows the owner's display name and assigned organization name | Nandha · local admin and Synthetic Names Academy rendered in the circle row | PASS — [Groups](admin-names-2026-12-31/groups-names.png) |
+| Reports user and group targets | Readable target names; reporter identity remains confidential | Pavi · local member and CircleUp demo rendered; synthetic reporter Nandha's name absent from report rows | PASS — [Reports](admin-names-2026-12-31/reports-names.png) |
+
+[Sanitized execution ledger](admin-names-2026-12-31/results.json) records expected
+and actual results, commits, UTC timestamp, permissions, fixture boundary and
+attempt history. Screenshots were visually inspected: only synthetic names,
+synthetic UUIDs and test labels appear; no email addresses, credentials or OTPs.
+The Users screen intentionally retains its explicit User ID column alongside
+names. Diagnostic IDs and permission-sensitive/missing-name fallbacks are preserved;
+this criterion does not grant access to otherwise restricted identities.
+
+### Isolation, attempts and acceptance boundary
+
+New Compose project `circleup-pavi-admin-names-20261231`, fresh database volume,
+port offset22000: Admin27174, member27173, dashboard27175, PostgreSQL57434,
+Valkey58380, gateway40444. Ports were checked free before startup, and the actual
+launcher emitted `LOCAL_APP_READY`. No private environment file existed in this
+worktree; no Firebase/email credential files were accessed. Mail used only the
+local synthetic mailbox and no call/push/provider delivery was requested.
+
+The organization was created and assigned through authenticated Admin/Groups APIs
+in this new database. Two synthetic user/group report rows were seeded directly
+in this new Admin database after exact Compose ownership verification. Report
+submission was not retested or claimed; the Reports browser used the real report
+list and Identity/Groups name-resolution APIs. Reduced-grant browser fallback was
+not repeated: unchanged source and existing passing authorization evidence are reused.
+
+Attempts1/2 were incomplete harness runs: the first used `cell` rather than the
+actual `rowheader` role; the immediate login retry returned normal OTP429 during
+cooldown. Attempt3, after correcting the temporary locator and waiting for the
+cooldown, passed all three checks. These are final recovered results, not three
+first-attempt passes or confirmed product defects. Prior failures remain recorded.
+Temporary scripts/logs remain under the fix worktree's ignored `.tmp/admin-names`.
+
+Cleanup checked exact project/directory ownership and stopped only this newly
+created runtime. All **seven previously running containers** remained running;
+zero volume operations, including retention of the new synthetic volume. An initial
+PowerShell ownership check refused incorrectly decoded Unicode text without taking
+action; explicit UTF-8 decoding then matched the exact directory and cleanup passed.
+Existing worktrees and unrelated changes were preserved; no APK build, UI/source
+change, real notification/email send, deployment or merge was performed.
+
+**Nandha's action:** review the three screenshots, scope and fallback/privacy
+interpretation, then explicitly record acceptance of this shared checklist item.
+Passing local evidence and a review request do not themselves constitute that
+sign-off. External physical/provider acceptance listed above remains separately pending.
