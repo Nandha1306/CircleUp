@@ -1,0 +1,53 @@
+[
+  {
+    "feature": "groups",
+    "status": "PASS",
+    "checks": "availability off/on, hidden/restored controls and shortcuts, open-tab fallback, backend GET/POST403",
+    "attempt": "Chat passed before the later Calls wait-race failure; remaining cases resumed separately"
+  },
+  {
+    "feature": "calls",
+    "status": "PASS",
+    "checks": "availability off/on, hidden/restored controls and shortcuts"
+  },
+  {
+    "feature": "events",
+    "status": "PASS",
+    "checks": "availability off/on, hidden/restored controls and shortcuts"
+  },
+  {
+    "feature": "expenses",
+    "status": "PASS",
+    "checks": "availability off/on, hidden/restored controls and shortcuts"
+  },
+  {
+    "feature": "location",
+    "status": "PASS",
+    "checks": "availability off/on, hidden/restored controls and shortcuts"
+  },
+  {
+    "feature": "media",
+    "status": "PASS",
+    "checks": "availability off/on, hidden/restored controls and shortcuts"
+  },
+  {
+    "feature": "V4 360",
+    "status": "PASS",
+    "checks": "document fit, tab/panel ARIA, Home/End, visible focus"
+  },
+  {
+    "feature": "V4 390",
+    "status": "PASS",
+    "checks": "document fit, tab/panel ARIA, Home/End, visible focus"
+  },
+  {
+    "feature": "V4 768",
+    "status": "PASS",
+    "checks": "document fit, tab/panel ARIA, Home/End, visible focus"
+  },
+  {
+    "feature": "V4 1280",
+    "status": "PASS",
+    "checks": "document fit, tab/panel ARIA, Home/End, visible focus"
+  }
+]

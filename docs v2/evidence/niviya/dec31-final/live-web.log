@@ -1,0 +1,14 @@
+Signed in through web OTP; using owner API session for enforcement checks
+Workspace ready
+Resuming remaining UI checks; Chat already verified
+Testing calls
+PASS feature calls
+Testing events
+PASS feature events
+Testing expenses
+PASS feature expenses
+Testing location
+PASS feature location
+Testing media
+PASS feature media
+PASS remaining switches and four-width keyboard/ARIA/layout

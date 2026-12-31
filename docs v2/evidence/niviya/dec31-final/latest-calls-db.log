@@ -1,0 +1,10 @@
+
+ RUN  v3.2.7 C:/project/CircleUp/Niviya-Final-Release
+
+ ✓ tests/calls-db.test.ts (23 tests | 21 skipped) 2032ms
+   ✓ Calls on PostgreSQL > delivers a restored phone decline to the caller and recovers a lost response without duplicate events  1262ms
+
+ Test Files  1 passed (1)
+      Tests  2 passed | 21 skipped (23)
+   Start at  10:20:25
+   Duration  7.72s (transform 1.33s, setup 0ms, collect 4.48s, tests 2.03s, environment 0ms, prepare 499ms)
