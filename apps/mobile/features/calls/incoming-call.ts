@@ -31,7 +31,10 @@ export function onCallChoice(listener: (choice: CallChoice) => void): () => void
  * because that would open the microphone. The push and the call can differ by a few milliseconds.
  */
 export function choiceIsFor(choice: CallChoice, call: { ringsUntil: string }): boolean {
-  return Math.abs(Date.parse(call.ringsUntil) - choice.ringsUntil) < 1000;
+  return Number.isFinite(choice.ringsUntil) &&
+    choice.ringsUntil > Date.now() &&
+    Date.parse(call.ringsUntil) > Date.now() &&
+    Math.abs(Date.parse(call.ringsUntil) - choice.ringsUntil) < 1000;
 }
 
 /** May the call page open while another app is in use? A phone without the page has nothing to ask for. */

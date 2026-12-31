@@ -1,0 +1,246 @@
+{
+  "baseRelease": "406c2544134d19c453032029c1cc62e96f0b262b",
+  "finalDistinctPass": 35,
+  "clientAndServer": [
+    {
+      "caseIndex": 0,
+      "file": "pending-call-decline.test.ts",
+      "scenario": "keeps one cold or warm action per exact call, including repeated taps while pending or completed",
+      "status": "passed"
+    },
+    {
+      "caseIndex": 1,
+      "file": "pending-call-decline.test.ts",
+      "scenario": "recovers from an offline failure while retaining the original call and deadline",
+      "status": "passed"
+    },
+    {
+      "caseIndex": 2,
+      "file": "pending-call-decline.test.ts",
+      "scenario": "does not retry terminal refusal 401",
+      "status": "passed"
+    },
+    {
+      "caseIndex": 3,
+      "file": "pending-call-decline.test.ts",
+      "scenario": "does not retry terminal refusal 403",
+      "status": "passed"
+    },
+    {
+      "caseIndex": 4,
+      "file": "pending-call-decline.test.ts",
+      "scenario": "does not retry terminal refusal 404",
+      "status": "passed"
+    },
+    {
+      "caseIndex": 5,
+      "file": "pending-call-decline.test.ts",
+      "scenario": "does not retry terminal refusal 409",
+      "status": "passed"
+    },
+    {
+      "caseIndex": 6,
+      "file": "pending-call-decline.test.ts",
+      "scenario": "stops retrying after logout or session replacement, even with a request in flight",
+      "status": "passed"
+    },
+    {
+      "caseIndex": 7,
+      "file": "pending-call-decline.test.ts",
+      "scenario": "never sends expired choices, and retries cannot cross expiry or unmount",
+      "status": "passed"
+    },
+    {
+      "caseIndex": 8,
+      "file": "pending-call-decline.test.ts",
+      "scenario": "uses a restored/refreshed valid token without storing another credential",
+      "status": "passed"
+    },
+    {
+      "caseIndex": 9,
+      "file": "pending-call-decline.test.ts",
+      "scenario": "refuses a token for a switched identity/session or an expired login",
+      "status": "passed"
+    },
+    {
+      "caseIndex": 10,
+      "file": "pending-call-decline.test.ts",
+      "scenario": "refuses a token for a switched identity/session or an expired login",
+      "status": "passed"
+    },
+    {
+      "caseIndex": 11,
+      "file": "pending-call-decline.test.ts",
+      "scenario": "refuses a token for a switched identity/session or an expired login",
+      "status": "passed"
+    },
+    {
+      "caseIndex": 12,
+      "file": "pending-call-decline.test.ts",
+      "scenario": "checks the login again after asynchronous refresh finishes",
+      "status": "passed"
+    },
+    {
+      "caseIndex": 0,
+      "file": "phone-ringing.test.mjs",
+      "scenario": "ringing on the phone ends the ringing notice when the call stops ringing, not before",
+      "status": "passed"
+    },
+    {
+      "caseIndex": 1,
+      "file": "phone-ringing.test.mjs",
+      "scenario": "ringing on the phone buzzes, answers with the right call and stops",
+      "status": "passed"
+    },
+    {
+      "caseIndex": 2,
+      "file": "phone-ringing.test.mjs",
+      "scenario": "ringing on the phone a choice made on the page over the lock screen answers the same audio call, also when the press started the app",
+      "status": "passed"
+    },
+    {
+      "caseIndex": 3,
+      "file": "phone-ringing.test.mjs",
+      "scenario": "ringing on the phone a choice made on the page over the lock screen declines on the server while the app runs behind the page",
+      "status": "passed"
+    },
+    {
+      "caseIndex": 4,
+      "file": "phone-ringing.test.mjs",
+      "scenario": "ringing on the phone a choice made on the page over the lock screen consumes cold-start Decline after authenticated ringing loads, once, without joining",
+      "status": "passed"
+    },
+    {
+      "caseIndex": 5,
+      "file": "phone-ringing.test.mjs",
+      "scenario": "ringing on the phone a choice made on the page over the lock screen discards an expired cold-start Decline",
+      "status": "passed"
+    },
+    {
+      "caseIndex": 6,
+      "file": "phone-ringing.test.mjs",
+      "scenario": "ringing on the phone a choice made on the page over the lock screen never carries a pending native Decline into a switched login",
+      "status": "passed"
+    },
+    {
+      "caseIndex": 7,
+      "file": "phone-ringing.test.mjs",
+      "scenario": "ringing on the phone a choice made on the page over the lock screen fails closed when private expiry metadata matches more than one current call",
+      "status": "passed"
+    },
+    {
+      "caseIndex": 8,
+      "file": "phone-ringing.test.mjs",
+      "scenario": "ringing on the phone a choice made on the page over the lock screen never answers another call",
+      "status": "passed"
+    },
+    {
+      "caseIndex": 9,
+      "file": "phone-ringing.test.mjs",
+      "scenario": "ringing on the phone a choice made on the page over the lock screen leaves the camera of a video call to the member",
+      "status": "passed"
+    },
+    {
+      "caseIndex": 10,
+      "file": "phone-ringing.test.mjs",
+      "scenario": "ringing on the phone declines on the server without answering",
+      "status": "passed"
+    },
+    {
+      "caseIndex": 11,
+      "file": "phone-ringing.test.mjs",
+      "scenario": "ringing on the phone cancels vibration on background and stays quiet for expired calls on resume",
+      "status": "passed"
+    },
+    {
+      "caseIndex": 12,
+      "file": "phone-ringing.test.mjs",
+      "scenario": "ringing on the phone starts vibration on resume only for a current incoming call",
+      "status": "passed"
+    },
+    {
+      "caseIndex": 13,
+      "file": "phone-ringing.test.mjs",
+      "scenario": "ringing on the phone stays silent during another call and stops everything on sign-out",
+      "status": "passed"
+    },
+    {
+      "caseIndex": 13,
+      "file": "pending-call-decline.test.ts",
+      "scenario": "refuses an action whose ringing deadline passes during token refresh",
+      "status": "passed"
+    },
+    {
+      "caseIndex": 19,
+      "file": "calls-db.test.ts",
+      "scenario": "Calls on PostgreSQL delivers a restored phone decline to the caller and recovers a lost response without duplicate events",
+      "status": "passed"
+    },
+    {
+      "caseIndex": 20,
+      "file": "calls-db.test.ts",
+      "scenario": "Calls on PostgreSQL publishes one group decline update to the caller without declining another member",
+      "status": "passed"
+    }
+  ],
+  "nativeSourceContracts": {
+    "count": 5,
+    "status": "PASS",
+    "scope": "Source assertions only; not Android execution",
+    "scenarios": [
+      "routes notification Decline directly to the explicit Activity with the original expiry",
+      "keeps warm Decline in the existing listener and gates cold bootstrap behind keyguard",
+      "leaves the current call page and its pending decision unchanged when older intents or unlock callbacks arrive",
+      "silences without extending the deadline and rejects duplicate or replaced call choices",
+      "keeps generic locked-screen content and adds no Android permission or native authentication"
+    ],
+    "execution": "Worker tool transcripts: initial4PASS; after stale-callback correction3 changed/newPASS and2 unchanged skipped; no saved native JSON run claimed"
+  },
+  "runs": [
+    {
+      "file": "client-results.json",
+      "passed": 27,
+      "failed": 0,
+      "skipped": 0
+    },
+    {
+      "file": "client-final-results.json",
+      "passed": 15,
+      "failed": 0,
+      "skipped": 13
+    },
+    {
+      "file": "server-retry-results.json",
+      "passed": 2,
+      "failed": 0,
+      "skipped": 21
+    }
+  ],
+  "verification": {
+    "focusedLint": "PASS",
+    "rootAndMobileTypecheck": "PASS",
+    "diff": "PASS",
+    "APKBuild": "NOT RUN",
+    "physicalCorrectedAPK": "PENDING"
+  },
+  "history": [
+    {
+      "scope": "Initial Calls test collection",
+      "result": "FAILED before execution: missing local Calls dependency link; fixed using existing cached workspace links;2newservercases thenPASS"
+    },
+    {
+      "scope": "First typecheck",
+      "result": "FAILED: missing new-worktree workspace dependency links"
+    },
+    {
+      "scope": "Second typecheck",
+      "result": "FAILED: choice possibly undefined; explicit narrowing added, final root/mobile checkPASS"
+    }
+  ],
+  "cleanup": {
+    "status": "PASS",
+    "removedOnly": "52b2c32358bdee9d4f04717c6468a575dc8099c5e53136fb937e7e72ac822729",
+    "otherRunningContainersPreserved": 7,
+    "volumeOperations": 0
+  }
+}

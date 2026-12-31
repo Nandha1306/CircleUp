@@ -11,6 +11,9 @@ import { webhookReader, type LiveKit } from '../services/calls/src/livekit.js';
 import type { Member, Membership } from '../services/calls/src/membership.js';
 import { register } from '../services/calls/src/routes.js';
 import { sweep } from '../services/calls/src/sweeper.js';
+import { createCallApi } from '../packages/calls-ui/api.js';
+import { CallError } from '../packages/calls-ui/model.js';
+import { PendingDeclines } from '../apps/mobile/features/calls/pending-decline.js';
 
 /** Build the synthetic user id that local mode gives to "Bearer local-N". */
 const user = (n: number) => 'xxxxxxxx-xxxx-4xxx-8xxx-xxxxxxxxxxxx'.replaceAll('x', String(n));
@@ -611,6 +614,73 @@ describe.skipIf(!process.env.CALLS_TEST_URL)('Calls on PostgreSQL', () => {
     } finally {
       blocks.clear();
     }
+  });
+
+  it('delivers a restored phone decline to the caller and recovers a lost response without duplicate events', async () => {
+    const groupId = randomUUID();
+    const created = await call(2, 'POST', `groups/${groupId}/calls`, { mode: 'audio', calleeId: user(3) });
+    expect(created.status).toBe(201);
+    const id = created.body.id as string;
+    const send: typeof fetch = async (input, options) => {
+      const response = await app.inject({
+        method: options!.method as 'POST' | 'GET',
+        url: new URL(String(input)).pathname,
+        headers: Object.fromEntries(new Headers(options!.headers)),
+      });
+      return new Response(response.statusCode === 204 ? null : response.body, { status: response.statusCode });
+    };
+    const api = (member: number) => createCallApi({
+      origin: 'https://synthetic-calls.example', groupId, fetch: send,
+      session: { access: async () => `local-${member}` },
+    });
+    await expect(api(4).decline(id)).rejects.toMatchObject({ status: 404 });
+    const incoming = await api(3).active();
+    expect(incoming?.id).toBe(id);
+    let attempts = 0;
+    const pending = new PendingDeclines({
+      current: () => true,
+      quiet: () => {},
+      send: async item => {
+        await api(3).decline(item.call.id);
+        if (++attempts === 1) throw new CallError(503, 'SYNTHETIC_LOST_RESPONSE');
+      },
+    });
+    const target = { circle: { id: groupId, name: 'Synthetic', status: 'active' }, call: incoming! };
+    try {
+      pending.add(target);
+      pending.add(target);
+      await vi.waitFor(() => expect(attempts).toBe(2), { timeout: 5000 });
+      expect(await api(2).active()).toBeUndefined();
+      expect(await state(id)).toMatchObject({ status: 'ended', end_reason: 'declined' });
+      expect(await events(id, 'call.ended')).toBe(1);
+      expect((await db.query('SELECT user_id FROM call_declines WHERE call_id=$1', [id])).rows)
+        .toEqual([{ user_id: user(3) }]);
+    } finally { pending.close(); }
+  });
+
+  it('publishes one group decline update to the caller without declining another member', async () => {
+    const groupId = randomUUID();
+    const created = await call(2, 'POST', `groups/${groupId}/calls`, { mode: 'audio' });
+    expect(created.status).toBe(201);
+    const id = created.body.id as string;
+    const incoming = (await call(3, 'GET', `groups/${groupId}/calls/active`)).body;
+    const pending = new PendingDeclines({
+      current: () => true,
+      quiet: () => {},
+      send: async item => {
+        expect((await call(3, 'POST', `groups/${groupId}/calls/${item.call.id}/decline`)).status).toBe(204);
+      },
+    });
+    const target = { circle: { id: groupId, name: 'Synthetic', status: 'active' }, call: incoming };
+    try {
+      pending.add(target);
+      pending.add(target);
+      await vi.waitFor(async () => expect(await events(id, 'call.changed')).toBe(1));
+      expect((await call(2, 'GET', `groups/${groupId}/calls/active`)).body).toMatchObject({ id, declinedCount: 1 });
+      expect((await call(3, 'GET', `groups/${groupId}/calls/active`)).body.response).toBe('declined');
+      expect((await call(4, 'GET', `groups/${groupId}/calls/active`)).body.response).toBe('none');
+      expect(await events(id, 'call.ended')).toBe(0);
+    } finally { pending.close(); }
   });
 
   it('keeps one-to-one calls private, limited to two and separate from group calls', async () => {

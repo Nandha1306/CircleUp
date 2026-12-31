@@ -72,22 +72,37 @@ object CallRing {
   @Synchronized
   fun stop(context: Context) {
     val app = context.applicationContext
-    val notices = app.getSystemService(NotificationManager::class.java)
-
     end?.let(main::removeCallbacks)
     end = null
     expiresAt = 0
+    quiet(app)
+    main.post { closePage?.invoke() }
+  }
+
+  /** Silence a cold Decline while unlock is pending, without extending or discarding its deadline. */
+  @Synchronized
+  fun silence(context: Context, until: Long): Boolean {
+    if (!isCurrent(until)) return false
+    quiet(context.applicationContext)
+    return true
+  }
+
+  @Synchronized
+  fun isCurrent(until: Long): Boolean = until > System.currentTimeMillis() && expiresAt == until
+
+  private fun quiet(app: Context) {
+    val notices = app.getSystemService(NotificationManager::class.java)
     vibrator(app)?.cancel()
     if (notices.activeNotifications.any { it.tag == TAG && it.notification.channelId == CHANNEL }) {
       notices.cancel(TAG, 0)
     }
-    main.post { closePage?.invoke() }
   }
 
   /** Keep the choice for the app, then stop ringing. */
   @Synchronized
-  fun choose(context: Context, answer: Boolean) {
-    choice = CallChoice(answer, expiresAt)
+  fun choose(context: Context, answer: Boolean, until: Long = expiresAt) {
+    if (!isCurrent(until)) return
+    choice = CallChoice(answer, until)
     stop(context)
     onChoice?.invoke()
   }
@@ -115,7 +130,9 @@ object CallRing {
   private fun isLocked(app: Context) = app.getSystemService(KeyguardManager::class.java).isKeyguardLocked
 
   private fun page(app: Context) =
-    Intent(app, IncomingCallActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+    Intent(app, IncomingCallActivity::class.java)
+      .putExtra(IncomingCallActivity.EXPIRES_AT, expiresAt)
+      .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
 
   private fun notice(app: Context, left: Long): Notification {
     val page = page(app)
@@ -124,8 +141,9 @@ object CallRing {
     val answer = PendingIntent.getActivity(
       app, 1, Intent(page).setAction(IncomingCallActivity.ANSWER), flags,
     )
-    val decline = PendingIntent.getBroadcast(
-      app, 2, Intent(app, CallNoticeReceiver::class.java).setAction(CallNoticeReceiver.DECLINE), flags,
+    // A user action starts the Activity directly; a receiver cannot be a notification trampoline.
+    val decline = PendingIntent.getActivity(
+      app, 2, Intent(page).setAction(IncomingCallActivity.DECLINE), flags,
     )
     val removed = PendingIntent.getBroadcast(
       app, 3, Intent(app, CallNoticeReceiver::class.java).setAction(CallNoticeReceiver.REMOVED), flags,

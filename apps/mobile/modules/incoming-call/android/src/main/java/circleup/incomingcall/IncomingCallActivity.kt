@@ -16,6 +16,8 @@ import android.widget.TextView
 /** The call page. It may cover a locked phone, so it shows no circle and no name. */
 class IncomingCallActivity : Activity() {
   private val close: () -> Unit = { finishAndRemoveTask() }
+  private var ringsUntil = 0L
+  private var declining = false
 
   override fun onCreate(state: Bundle?) {
     super.onCreate(state)
@@ -48,23 +50,74 @@ class IncomingCallActivity : Activity() {
   override fun onBackPressed() = CallRing.stop(this)
 
   private fun follow(intent: Intent) {
-    if (CallRing.expiresAt <= System.currentTimeMillis()) close()
-    else if (intent.action == ANSWER) answer()
+    val until = intent.getLongExtra(EXPIRES_AT, 0L)
+    if (!CallRing.isCurrent(until)) {
+      // A stale PendingIntent must not hide the newer call that this single-instance page now shows.
+      if (!CallRing.isCurrent(ringsUntil) && CallRing.expiresAt <= System.currentTimeMillis()) close()
+      return
+    }
+    if (ringsUntil != until) declining = false
+    ringsUntil = until
+    when (intent.action) {
+      ANSWER -> answer()
+      DECLINE -> decline()
+    }
   }
 
   /** A locked phone is unlocked first. Until then the call keeps ringing. */
   private fun answer() {
+    if (declining || !CallRing.isCurrent(ringsUntil)) return
+    val until = ringsUntil
     val lock = getSystemService(KeyguardManager::class.java)
-    if (!lock.isKeyguardLocked) return join()
+    if (!lock.isKeyguardLocked) return join(until)
 
     lock.requestDismissKeyguard(this, object : KeyguardManager.KeyguardDismissCallback() {
-      override fun onDismissSucceeded() = join()
+      override fun onDismissSucceeded() = join(until)
     })
   }
 
-  private fun join() {
+  private fun join(until: Long) {
+    if (getSystemService(KeyguardManager::class.java).isKeyguardLocked || !CallRing.isCurrent(until)) return
     CallRing.openApp(this)
-    CallRing.choose(this, answer = true)
+    CallRing.choose(this, answer = true, until = until)
+  }
+
+  /** A warm app can reject now; a cold app needs its authenticated handler, behind the same unlock gate. */
+  private fun decline() {
+    if (declining || !CallRing.isCurrent(ringsUntil)) return
+    val until = ringsUntil
+    if (CallRing.onChoice != null) {
+      CallRing.choose(this, answer = false, until = until)
+      return
+    }
+
+    declining = true
+    if (!CallRing.silence(this, until)) return close()
+    val lock = getSystemService(KeyguardManager::class.java)
+    if (!lock.isKeyguardLocked) return completeDecline(until)
+
+    lock.requestDismissKeyguard(this, object : KeyguardManager.KeyguardDismissCallback() {
+      override fun onDismissSucceeded() = completeDecline(until)
+      override fun onDismissCancelled() {
+        if (ringsUntil == until && CallRing.isCurrent(until)) declining = false
+      }
+      override fun onDismissError() {
+        if (ringsUntil == until && CallRing.isCurrent(until)) declining = false
+      }
+    })
+  }
+
+  private fun completeDecline(until: Long) {
+    // An old unlock callback may arrive after this page was reused for a different call.
+    if (ringsUntil != until || !CallRing.isCurrent(until)) return
+    val lock = getSystemService(KeyguardManager::class.java)
+    if (lock.isKeyguardLocked) {
+      declining = false
+      return
+    }
+    // Queue before mounting Expo: the authenticated JS listener takes this choice once.
+    CallRing.choose(this, answer = false, until = until)
+    CallRing.openApp(this)
   }
 
   private fun page(): View = column(Gravity.CENTER).apply {
@@ -75,7 +128,7 @@ class IncomingCallActivity : Activity() {
       LinearLayout(context).apply {
         gravity = Gravity.CENTER
         setPadding(0, dp(72), 0, 0)
-        addView(button("Decline", "✕", "#c62f26") { CallRing.choose(context, answer = false) })
+        addView(button("Decline", "✕", "#c62f26") { decline() })
         addView(View(context), LinearLayout.LayoutParams(dp(72), 1))
         addView(button("Answer", "✓", "#17192f") { answer() })
       },
@@ -118,5 +171,7 @@ class IncomingCallActivity : Activity() {
 
   companion object {
     const val ANSWER = "circleup.incomingcall.ANSWER"
+    const val DECLINE = "circleup.incomingcall.DECLINE"
+    const val EXPIRES_AT = "circleup.incomingcall.EXPIRES_AT"
   }
 }

@@ -11,6 +11,7 @@ import { choiceIsFor, onCallChoice, type CallChoice } from './incoming-call';
 import { stopRingNotice } from '../notifications/ring-notice';
 import { controllerMemberSession } from '../shell/member-session';
 import type { Answering } from './answering';
+import { declineSession, PendingDeclines } from './pending-decline';
 
 // Wait, buzz, pause, buzz, pause: repeated until the ringing stops.
 const RING_PATTERN = [0, 600, 300, 600, 1500];
@@ -46,8 +47,9 @@ export function PhoneRinging({
   });
   const ringer = useRef<Ringer | undefined>(undefined);
   const member = useRef<MemberSessionAccess | undefined>(undefined);
+  const declines = useRef<PendingDeclines | undefined>(undefined);
   const [active, setActive] = useState(AppState.currentState === 'active');
-  const [choice, setChoice] = useState<CallChoice>();
+  const [choice, setChoice] = useState<(CallChoice & { epoch: number })>();
   const epoch = controller.sessionEpoch;
 
   useEffect(() => {
@@ -61,9 +63,10 @@ export function PhoneRinging({
   }, []);
 
   useEffect(() => onCallChoice(next => {
-    setChoice(next);
+    if (controller.sessionEpoch !== epoch) return;
+    setChoice({ ...next, epoch });
     void ringer.current?.refresh();
-  }), []);
+  }), [controller, epoch]);
 
   useEffect(() => {
     let mounted = true;
@@ -71,9 +74,22 @@ export function PhoneRinging({
     void controllerMemberSession(controller)
       .then(session => {
         const identity = session.identity;
-        if (!mounted || !identity) return;
+        if (!mounted || !identity || controller.sessionEpoch !== epoch) return;
 
-        member.current = session;
+        const current = () => mounted && controller.sessionEpoch === epoch;
+        member.current = declineSession(session, current);
+        declines.current = new PendingDeclines({
+          current,
+          quiet: callId => ringer.current?.handle(callId),
+          send: async item => {
+            if (!current() || !member.current || !isRinging(item.call, identity.userId)) return;
+            // Token refresh can outlast the ring. Recheck the action deadline after it too.
+            const actionSession = declineSession(member.current, () =>
+              current() && isRinging(item.call, identity.userId));
+            await createCallApi({ origin, groupId: item.circle.id, session: actionSession })
+              .decline(item.call.id);
+          },
+        });
         ringer.current = new Ringer({
           selfId: identity.userId,
           active: (groupId, signal) => createCallApi({ origin, groupId, session }).active(signal),
@@ -122,6 +138,9 @@ export function PhoneRinging({
 
     return () => {
       mounted = false;
+      declines.current?.close();
+      declines.current = undefined;
+      member.current = undefined;
       ringer.current?.close();
       ringer.current = undefined;
     };
@@ -151,12 +170,9 @@ export function PhoneRinging({
 
   /** Stop ringing here at once; the server then quiets the other devices. */
   function decline({ circle, call }: RingingCall) {
-    ringer.current?.handle(call.id);
-    if (!member.current) return;
-
-    void createCallApi({ origin, groupId: circle.id, session: member.current })
-      .decline(call.id)
-      .catch(() => {});
+    if (!member.current?.identity || controller.sessionEpoch !== epoch ||
+      !isRinging(call, member.current.identity.userId)) return;
+    declines.current?.add({ circle, call });
   }
 
   /** Stop ringing here and open the circle's call, with or without the camera. */
@@ -167,14 +183,20 @@ export function PhoneRinging({
 
   // Carry out what was pressed on the page over the lock screen, once this app has found the same call.
   useEffect(() => {
-    const item = choice && state.ringing.find(({ call }) => choiceIsFor(choice, call));
-    if (!item) return;
+    if (choice && (choice.epoch !== epoch || controller.sessionEpoch !== epoch)) {
+      setChoice(undefined);
+      return;
+    }
+    const matches = choice ? state.ringing.filter(({ call }) => choiceIsFor(choice, call)) : [];
+    // The private notice carries an expiry, not identifiers. Ambiguous matches must never act.
+    const item = matches.length === 1 ? matches[0] : undefined;
+    if (!choice || !item) return;
 
     setChoice(undefined);
     if (!choice.answer) decline(item);
     // A video call first asks here: with the camera or without.
     else if (item.call.mode === 'audio') pickUp(item);
-  }, [choice, state.ringing]);
+  }, [choice, state.ringing, epoch]);
 
   return (
     <>
