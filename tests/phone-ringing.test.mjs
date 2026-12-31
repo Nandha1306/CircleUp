@@ -102,12 +102,15 @@ const incoming = calleeId => ({
 });
 
 afterEach(() => {
+  hooks.cleanups.forEach(cleanup => cleanup?.());
   hooks.slots = [];
   hooks.cleanups = [];
   phone.currentState = 'active';
   phone.change = undefined;
   page.choice = null;
   vi.clearAllMocks();
+  decline.mockReset().mockResolvedValue(undefined);
+  vi.useRealTimers();
 });
 
 describe('ringing on the phone', () => {
@@ -136,6 +139,8 @@ describe('ringing on the phone', () => {
     await new Promise(resolve => setTimeout(resolve, 0));
 
     return {
+      controller,
+      render,
       answer,
       text: () => render().filter(item => item.type === 'Text').map(item => item.props.children).join(' | '),
       press: label => render().find(item => item.props.label === label).props.press(),
@@ -208,6 +213,51 @@ describe('ringing on the phone', () => {
       view.ring([call]);
       expect(ringer.refresh).toHaveBeenCalledOnce();
       expect(decline).toHaveBeenCalledExactlyOnceWith('call-1');
+      expect(view.answer).not.toHaveBeenCalled();
+    });
+
+    it('consumes cold-start Decline after authenticated ringing loads, once, without joining', async () => {
+      const call = incoming('ben');
+      page.choice = chosen(call, false);
+      const view = await mount();
+      expect(decline).not.toHaveBeenCalled();
+      view.ring([call]);
+      await Promise.resolve();
+      page.choice = chosen(call, false);
+      page.listener();
+      view.ring([call]);
+      expect(decline).toHaveBeenCalledExactlyOnceWith('call-1');
+      expect(view.answer).not.toHaveBeenCalled();
+    });
+
+    it('discards an expired cold-start Decline', async () => {
+      const call = incoming('ben');
+      call.call.ringsUntil = new Date(Date.now() - 1000).toISOString();
+      page.choice = chosen(call, false);
+      const view = await mount();
+      view.ring([call]);
+      expect(decline).not.toHaveBeenCalled();
+      expect(view.answer).not.toHaveBeenCalled();
+    });
+
+    it('never carries a pending native Decline into a switched login', async () => {
+      const call = incoming('ben');
+      page.choice = chosen(call, false);
+      const view = await mount();
+      view.controller.sessionEpoch++;
+      view.ring([call]);
+      await Promise.resolve();
+      view.ring([call]);
+      expect(decline).not.toHaveBeenCalled();
+      expect(view.answer).not.toHaveBeenCalled();
+    });
+
+    it('fails closed when private expiry metadata matches more than one current call', async () => {
+      const call = incoming('ben');
+      page.choice = chosen(call, false);
+      const view = await mount();
+      view.ring([call, { ...call, call: { ...call.call, id: 'different-call' } }]);
+      expect(decline).not.toHaveBeenCalled();
       expect(view.answer).not.toHaveBeenCalled();
     });
 
