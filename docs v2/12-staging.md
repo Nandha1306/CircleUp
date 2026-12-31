@@ -120,11 +120,14 @@ Private calls also check **who** is calling, by certificate fingerprint. Use one
 | Groups | `GROUPS_MEMBERSHIP_MEMBER_LIST_CLIENT_FINGERPRINTS` | Notifications |
 | Groups | `GROUPS_INVITE_EMAIL_CLIENT_FINGERPRINTS` | Notifications |
 | Groups | `GROUPS_SCHOOL_EXPENSE_CLIENT_FINGERPRINTS` | Expenses |
+| Groups | `GROUPS_REPORT_TARGET_CLIENT_FINGERPRINTS` | Admin |
 | Location | `LOCATION_ARRIVAL_CHECK_CURRENT_CLIENT_FINGERPRINTS` | Notifications |
 | Calls | `CALLS_CONTROL_EVENTS_FINGERPRINT` | Events |
 | Admin | `ADMIN_PHOTO_PREVIEW_CLIENT_FINGERPRINTS` | Media |
 | Admin | `ADMIN_MESSAGE_REPORT_CLIENT_FINGERPRINTS` | Groups |
 | Admin | `ADMIN_ORGANIZATION_GROUPS_CLIENT_FINGERPRINTS` | Groups |
+
+Admin also needs `ADMIN_REPORT_GROUPS_TARGET` (the Groups private address) and `ADMIN_REPORT_GROUPS_TLS_DIR`. Without them it saves reports without checking the reported ID.
 
 A missing fingerprint looks like a "permission denied" error in the caller's log and a 503 in the app.
 

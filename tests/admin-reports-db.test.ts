@@ -6,6 +6,7 @@ import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
 import { validGrant } from '../packages/member-auth/admin.js';
 import { MemberError } from '../packages/member-auth/server.js';
 import { createService } from '../packages/server/index.js';
+import { createReport } from '../services/admin/src/reports.js';
 import { register } from '../services/admin/src/routes.js';
 
 const url = process.env.ADMIN_TEST_URL;
@@ -80,6 +81,18 @@ describe.skipIf(!url)('reports on PostgreSQL', () => {
       expect((await call(ben, 'POST', '/reports', body)).status).toBe(400);
     }
     expect((await call(ben, 'POST', '/reports', about(ana), 'short')).status).toBe(400);
+  });
+
+  it('refuses a report about something Groups does not know', async () => {
+    const body = { targetType: 'group', targetId: randomUUID(), reason: 'Synthetic reason' };
+    const save = (exists: boolean) =>
+      createReport(db, randomUUID(), 'retry-key-' + randomUUID(), body, async () => exists);
+
+    await expect(save(false)).rejects.toMatchObject({ statusCode: 404 });
+    const saved = await save(true);
+    expect(saved).toMatchObject({ status: 'open' });
+    // Later tests count the whole queue.
+    await db.query('DELETE FROM reports WHERE id=$1', [saved.id]);
   });
 
   it('keeps the queue and the log for admins', async () => {
