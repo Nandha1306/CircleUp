@@ -137,3 +137,19 @@ Supersedes earlier N3-blocked rows: Nandha PR191 merged as3c3e4c01474571dde030aa
 Latest authoritative status: all assigned implementations merged; PR178 merged; N3 backend/runtime verified14PASS. PR194 test/evidence head44c7aad passed17/17 hosted checks (run52714010990),marked ready and assigned review explicitly requested from Nandha1306. No review decision or merge yet. Documentation-only handover follow-up requires its own head CI; previous green is not automatically transferred.
 
 Completed local acceptance is scoped in the [final handover](../evidence/pavi/final-acceptance-handover-2026-12-30.md). Physical phone acceptance,real provider notice/delivery,HTTPS public association and unmeasured real media/network/performance requirements remain NOT TESTED/BLOCKED,not Done. ADB0devices; known APK27December; no approved integrated artifact/source/hash/trusted gateway or explicit DevOps send window/recipients/domain association supplied in checked sources. N3 is no longer an external implementation blocker. Historical failures are preserved. No tests repeated in this closure. Next: Nandha review194; Mohan build/devices/trust; DevOps authorized delivery window and domain/signing association. No further independent implementation assigned.
+
+## Physical acceptance reconciliation - 31 December 2026
+
+Supersedes earlier blanket phone-pending entries only within exact reported scope. Mohan's release [Checks](../13-status-and-next-steps.md#checks) and Pavi-relayed artifact metadata: APK source981455c (reported local merge,same app code),SHA256b0c92c1124f5029b4e8a62dee98202de0dd614f3a51a4be594dd8715f3ffab2f,F16/Firebase configured,localserver only. Several checks used older builds; do not attribute every pass to this APK/hash/currentrelease.
+
+| Item | Current acceptance | Remaining |
+| --- | --- | --- |
+| P1 locked-screen call,Android16 | Mohan-reported PASS:real Firebase,wake,page,sound,vibration,Answer; Decline works when app alive | Android15 NOT TESTED;closed-app remote Decline FAIL;overlay-denied/full-screen fallback UNVERIFIED |
+| US003/US012 Parent-Teen,Android16 | Mohan-reported PASS:accept,guardian replacement,decline with synthetic accounts; prior14localchecks retained | No blanket physical privacy/withdrawal pass;per-scenario build mapping needed |
+| Invitations/P4 | Mohan-reported PASS:create,paste-link join,SMS/WhatsApp app opening | No actual SMS/WhatsApp sent;HTTPS association BLOCKED;do not infer native custom-scheme variants |
+| P5 physical event calls | NOT TESTED | Mohan event-start/navigation,existingcall/disabled-call device evidence |
+| Location/Arrival and audio/video | Earlier Mohan-reported PASS retained in documented localserver scope | Remaining physical privacy/network/performance variants not inferred |
+| Real email | PENDING | Authorized provider test and recipient evidence |
+| Firebase credential incident | SECURITY DEPENDENCY:reported exposure;rotation/revocation unconfirmed | DevOps private triage,replacement,consumer cutover,revocation,audit confirmation before more live tests |
+
+Closed-app Decline is a source-corroborated implementation gap: native choice only silences/stores in memory,while server rejection requires mounted authenticated JS. Smallest proposed authenticated cold-bootstrap handoff and required tests are in the [existing handover](../evidence/pavi/final-acceptance-handover-2026-12-30.md#closed-app-decline-confirmed-functional-gapnot-an-unavoidable-platform-limitation); NOT IMPLEMENTED,needs Nandha/Mohan approval. Overlay launch dependence is a documented Android/platform constraint of optional full-page behavior,not a blanket accepted exception or permission change. No new parental location access/tracking,tests,builds,credential reads or runtime changes in this reconciliation.

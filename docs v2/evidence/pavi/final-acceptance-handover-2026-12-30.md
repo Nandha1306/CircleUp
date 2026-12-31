@@ -70,3 +70,57 @@ Groups/membership and school ownership retain prior evidence,with delta erasure 
 PR194 status checked once: OPEN,head6fa0a05e12d3dc76d06c341352b59673fece74ad,ALL17CI PASS,no review feedback/comments,no merge. Nandha review was previously requested. This appended evidence is a documentation-only follow-up; its new head needs its own CI before any approved merge. Do not claim prior green covers a later commit.
 
 External readiness checked once: ADB0devices; known APK still27December70095207bytes; no approved integrated APK/source/hash/gateway supplied. Narrow connected-mail handoff search returned0new matches; no new authorized Firebase window,recipient scope,HTTPS host/assetlinks/signing-certificate proof supplied in checked sources. Other channels not claimed checked. No delivery or public association attempted. Remaining exact owner prerequisites above are unchanged. All currently executable assigned delta checks complete; stop pending review/device/provider inputs.
+
+## Physical evidence and call limitations reconciliation - 31 December 2026
+
+Authoritative source: [release Checks](../../13-status-and-next-steps.md#checks), inspected at406c2544134d19c453032029c1cc62e96f0b262b, plus Mohan's artifact metadata relayed by Pavi. No successful test rerun or independent device acceptance was performed in this reconciliation.
+
+Reported APK source reference:981455cbc733de014eb1a0921e8f555b027e23b6, verified ancestor of release. Reported SHA256:b0c92c1124f5029b4e8a62dee98202de0dd614f3a51a4be594dd8715f3ffab2f. Mohan reports a local merge with the same app code,F16 and Firebase Android configuration,local test server only. This is reported provenance,not a reproducible-build or independently hashed APK claim. Several scenarios used earlier builds: do not assign all passes to this hash,981455c or current406c254. Per-scenario build mapping remains outstanding.
+
+| Scenario | Status and exact scope |
+| --- | --- |
+| Locked-screen incoming call,Android16,real Firebase | Mohan-reported PASS for ringing,screen activation,call page,sound,vibration and Answer; Decline PASS only in app-alive context,with closed-app defect below |
+| Android15 locked-screen ringing | NOT TESTED; Android15 Wi-Fi participation in other scenarios does not establish this pass |
+| Parent-Teen,Android16,synthetic accounts | Mohan-reported PASS for parent acceptance,guardian replacement and decline; does not establish every physical authorization/privacy/withdrawal variant |
+| Invitation creation and pasted-link join | Mohan-reported PASS; does not prove public HTTPS association or native cold/warm deep-link variants |
+| SMS/WhatsApp share actions | Mohan-reported PASS for opening share apps only; no actual message sent or recipient delivery verified |
+| HTTPS Android App Links | BLOCKED on approved domain,public assetlinks association and installed signing-certificate match |
+| Physical event-call actions | NOT TESTED; generic audio/video pass does not imply P5 event-start/navigation acceptance |
+| Real email delivery | PENDING; no provider send acceptance inferred from invitation creation or app sharing |
+| Existing audio/video,foreground calls,live location,Arrival reports | Prior Mohan-reported PASS retained; exact per-scenario build/network/device scope and privacy variants remain as originally evidenced |
+
+### Overlay permission: platform constraint,not a blanket acceptance waiver
+
+Approved P1 in [Pavi plan](../../remaining-work/pavi.md#p1-the-phone-rings-while-closed-or-locked-tonight-to-wednesday-noon) requires a loud notice on a locked/closed phone and tap-to-open; full-screen page was optional later scope. Android restricts background activity launches; user-granted SYSTEM_ALERT_WINDOW is one exception. Android14+ separately controls full-screen-intent permission. The two grants are not interchangeable. Sources: [Android background activity security](https://developer.android.com/guide/components/activities/secure-bal),[Android14 full-screen intents](https://developer.android.com/about/versions/14/behavior-changes-14#secure-fsi-notifications).
+
+Actual implementation: CallRing.start posts a full-screen notification,then calls startActivity only when Settings.canDrawOverlays returns true. IncomingCallModule.coversApps/openCoverSettings expose the OS settings screen. Manifest declares USE_FULL_SCREEN_INTENT and SYSTEM_ALERT_WINDOW; user consent is still required. Therefore permission-dependent automatic page opening is a documented platform/device constraint of the enhancement,not a confirmed original-P1 defect by itself. No evidence establishes that the sponsor accepted it on every manufacturer/device. Notification/tap fallback with overlay denied and full-screen-intent grant states remains UNVERIFIED. Do not make overlay mandatory for ordinary notifications,auto-grant it,or claim overlay is Android's universal requirement for all incoming-call notices. No permission was changed.
+
+### Closed-app Decline: confirmed functional gap,not an unavoidable platform limitation
+
+Report expected: Decline rejects this member's call on the server so caller state updates. Actual: when app is fully closed,it only silences this phone. Reproduction is Mohan-reported; source corroborates the missing execution path:
+
+- apps/mobile/modules/incoming-call/android/src/main/java/circleup/incomingcall/CallNoticeReceiver.kt:DECLINE invokes CallRing.choose(false).
+- Same directory CallRing.kt:choose stores only in-memory CallChoice,stops notice/vibration and invokes optional onChoice. It neither launches the app nor sends/persists authenticated rejection. Answer alone uses IncomingCallActivity.join/openApp.
+- IncomingCallModule.kt installs onChoice only while the Expo module exists. PhoneRinging.tsx is the JS consumer; after finding the matching authenticated current call,it invokes createCallApi(...).decline.
+- services/calls/src/calls.ts:declineCall records call_declines; for a direct call it ends with reason declined; for a group it emits call.changed only for that member. No native/closed-JS path reaches it.
+
+Android's user-action PendingIntent can invoke an app component even when its previous app process is absent; lack of a live JS listener does not by itself make server decline impossible. See [Android call notification actions](https://developer.android.com/develop/ui/compose/notifications/call-style). This is a confirmed correctness gap against Decline semantics,not an approved exception merely because release notes list it as a limit. User-swiped/destroyed process and OS force-stop are different states; the report does not prove force-stop delivery.
+
+Smallest proposed correction,NOT IMPLEMENTED: route explicit native Decline into the existing authenticated app bootstrap/action-consumption path,retain the expiry-bound choice until the same current call and restored session are available,then reuse the existing decline API. Candidate changes are CallRing/CallNoticeReceiver/IncomingCallActivity and only any required incoming-call.ts/PhoneRinging handoff; keep Calls contracts unchanged. A lock-safe user-action activity path must not reveal ordinary account UI or open camera/microphone; preserve keyguard/unlock checks. Native code must not gain refresh credentials/private keys or trust raw FCM data as authorization. If the lead requires immediate remote rejection without unlocking/app bootstrap,that needs a separately approved authenticated background design; do not present the small bootstrap fix as meeting that stronger contract. Nandha/Calls contract approval and Mohan/native owner coordination are required before any implementation under the freeze.
+
+Required new tests after approval: closed-JS notification/page Decline cold-start dispatch to correct call; existing warm path preserved; same-call/session/expiry binding; no action after logout/session switch/stale event; repeated taps idempotent; direct caller sees declined and other devices stop; group decline affects only intended member; offline/auth restore failure does not send unauthenticated/stale action; keyguard protects UI and media never starts; Android15/16 with overlay allowed/denied and full-screen permission states. These are proposed tests,not executed. Prefer targeted SDK/native tests plus physical cold-process evidence; do not rebuild/retest already-passing journeys without a changed-path reason.
+
+### Security dependency: reported credential exposure
+
+User reports Firebase credential exposure. Treat affected privileged credentials as compromised pending DevOps triage; scope/live validity not independently inspected. No private key,email credential,secret file or credential content was read/copied/printed/committed for this investigation. Public Android application configuration is not proof that an Admin SDK private key is safe.
+
+DevOps must identify affected principals/key IDs privately,provision a least-privileged replacement through approved secret storage,update authorized consumers and revoke/disable exposed key material with a documented cutover. Review access/audit logs and any affected distributed secrets; address email credentials only if DevOps identifies them as exposed. Rotation/revocation completion is not confirmed. Do not reuse the exposed credential for more live acceptance,upload it as evidence,or consider deletion from a message sufficient revocation. Record sanitized rotation/revocation confirmation and approved testing window before further real Firebase acceptance. This is a security release dependency; no agent rotation/deployment/send was authorized or attempted.
+
+### Remaining owner actions
+
+- Nandha/Mohan: approve or explicitly disposition the closed-app Decline correctness gap and lock-safe smallest fix before code changes; accept/document optional overlay constraints and fallback scope.
+- Mohan: provide per-scenario build/OS/mode evidence mapping; complete Android15 lock-screen,overlay-denied/full-screen fallback,physical event calls and missing native invitation variants. Existing Android16 successes stand; do not repeat them just to produce a report.
+- DevOps/domain owner: confirm credential rotation/revocation and least-privileged distribution; approved Firebase window/recipients; HTTPS host/certificate/assetlinks matching installed signing SHA256; authorized real email delivery.
+- Existing 8-person,4G/load and unmeasured privacy/network variants remain unverified. Localserver Android16 results do not imply staging/production acceptance. No new tracking or parental location authority authorized.
+
+Documentation-only review on31December before the noon freeze. No product/permission/runtime change,test run,APK build,notification/email send,new PR or merge performed. Prior failed-attempt/performance/rehearsal evidence remains unchanged.
