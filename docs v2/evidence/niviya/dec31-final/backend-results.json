@@ -1,0 +1,41 @@
+[
+  {
+    "feature": "groups",
+    "status": "PASS",
+    "checks": "real admin off/on, availability false/true, original policy values restored"
+  },
+  {
+    "feature": "calls",
+    "status": "PASS",
+    "checks": "real admin off/on, availability false/true, original policy values restored"
+  },
+  {
+    "feature": "events",
+    "status": "PASS",
+    "checks": "real admin off/on, availability false/true, original policy values restored"
+  },
+  {
+    "feature": "expenses",
+    "status": "PASS",
+    "checks": "real admin off/on, availability false/true, original policy values restored"
+  },
+  {
+    "feature": "location",
+    "status": "PASS",
+    "checks": "real admin off/on, availability false/true, original policy values restored"
+  },
+  {
+    "feature": "media",
+    "status": "PASS",
+    "checks": "real admin off/on, availability false/true, original policy values restored"
+  },
+  {
+    "feature": "V1",
+    "status": "PASS",
+    "checks": "GET/POST/DELETE refused403 while off; original added message retained after re-enable"
+  },
+  {
+    "feature": "new message cleanup",
+    "status": "PASS"
+  }
+]
