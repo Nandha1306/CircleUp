@@ -592,7 +592,10 @@ export class ExpenseController {
         this.update({
           errorKind: undefined,
           retryable: false,
-          notice: 'Request rejected. Check the details and try again.',
+          notice:
+            kind === 'settlement' && error.code === 'SETTLEMENT_BALANCE_EXCEEDED'
+              ? 'You already recorded this payment. Wait for them to confirm it, or cancel it first.'
+              : 'Request rejected. Check the details and try again.',
         });
       } else {
         this.lastRetry = () => this.write(kind, input, send);
