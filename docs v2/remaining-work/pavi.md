@@ -169,7 +169,12 @@ User ID details and permission-sensitive fallbacks remain unchanged. No product
 defect found or application code changed. Only the newly created synthetic runtime
 was stopped; all seven existing containers and all volumes were preserved.
 
-**Evidence complete; ready for Nandha's sign-off; formal acceptance PENDING.**
+Evidence PR234 is now **merged** as
+`8894536cca1e7fd305834f1adf586a68608e5d77`, reachable from the verified release on
+1 January 2027. Its final head `b5e9bc1` passed 17/17 hosted CI checks. No explicit
+acceptance sign-off is recorded in the checked PR reviews/comments.
+
+**Evidence complete and published; formal acceptance by Nandha PENDING.**
 Do not treat the review request or local PASS results as Nandha's acceptance.
 Physical/provider dependencies retain their separately recorded statuses. The
 earlier closed-app Decline proposal above is historical: fix PR232 is now merged;
