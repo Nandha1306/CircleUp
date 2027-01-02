@@ -47,6 +47,7 @@ locals {
     primary = "ap-south-1a"
     standby = "ap-south-1b"
   }
+  app_servers = { primary = "ap-south-1a" }
 }
 
 # ---------- Network ----------
@@ -253,7 +254,7 @@ data "aws_ssm_parameter" "ubuntu" {
 }
 
 resource "aws_instance" "app" {
-  for_each               = local.servers
+  for_each               = local.app_servers
   ami                    = nonsensitive(data.aws_ssm_parameter.ubuntu.value)
   instance_type          = "m7i-flex.large"
   subnet_id              = aws_subnet.public[each.key].id
@@ -291,7 +292,7 @@ resource "aws_instance" "app" {
 }
 
 resource "aws_eip" "app" {
-  for_each = local.servers
+  for_each = local.app_servers
   domain   = "vpc"
   tags     = { Name = "circleup-prod-${each.key}" }
 
@@ -299,7 +300,7 @@ resource "aws_eip" "app" {
 }
 
 resource "aws_eip_association" "app" {
-  for_each      = local.servers
+  for_each      = local.app_servers
   instance_id   = aws_instance.app[each.key].id
   allocation_id = aws_eip.app[each.key].id
 }
@@ -342,7 +343,7 @@ resource "aws_sns_topic_subscription" "email" {
 }
 
 resource "aws_cloudwatch_metric_alarm" "status" {
-  for_each            = local.servers
+  for_each            = local.app_servers
   alarm_name          = "circleup-prod-${each.key}-status"
   namespace           = "AWS/EC2"
   metric_name         = "StatusCheckFailed"
