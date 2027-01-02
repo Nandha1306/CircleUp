@@ -1,7 +1,8 @@
-import React, { useEffect } from 'react';
+import React, { useEffect, useState } from 'react';
 import type { RingingCall } from './ringer';
 import { startRingtone } from './ringtone';
 import './calls.css';
+import { Dialog } from '../browser/ui';
 
 /** The ringing bar above every page: one row for each circle that is calling. */
 export function IncomingCalls({
@@ -9,9 +10,12 @@ export function IncomingCalls({
   inCall,
   answer,
   decline,
+  modal = false,
 }: {
   ringing: RingingCall[];
   inCall: boolean;
+  /** Web can show the incoming preview as a modal, with a banner after dismissal. */
+  modal?: boolean;
   answer: (call: RingingCall, audioOnly?: boolean) => void;
   decline: (call: RingingCall) => void;
 }) {
@@ -20,10 +24,17 @@ export function IncomingCalls({
 
   useEffect(() => (sound ? startRingtone() : undefined), [sound]);
 
-  return (
-    <section className="call-ringing" aria-label="Incoming calls" aria-live="assertive">
+  const [dismissed, setDismissed] = useState('');
+  const callsKey = ringing.map(item => item.call.id).sort().join('/');
+  const previewing = modal && Boolean(callsKey) && dismissed !== callsKey;
+
+  const content = (
+    <section className={previewing ? 'call-incoming-preview' : 'call-ringing'} aria-label="Incoming calls" aria-live="assertive">
       {ringing.map(item => (
         <div className="call-banner" key={item.call.id}>
+          <span className="call-ringing-avatar" aria-hidden="true">
+            {(item.caller || item.circle.name).slice(0, 1).toUpperCase()}
+          </span>
           <p>
             <strong>{item.circle.name}</strong>
             {item.call.calleeId
@@ -55,4 +66,8 @@ export function IncomingCalls({
       ))}
     </section>
   );
+  return previewing ? <Dialog title="Incoming call" onClose={() => setDismissed(callsKey)}>
+    {content}
+    <button type="button" className="call-preview-close" onClick={() => setDismissed(callsKey)}>Close call preview</button>
+  </Dialog> : content;
 }

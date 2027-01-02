@@ -1,7 +1,7 @@
 import React, { useEffect, useRef } from 'react';
 import { winningOption } from '../../../packages/events-ui/winner';
 import { WinnerEvent } from './WinnerEvent';
-import { StateView } from '../../../packages/browser/ui';
+import { Dialog, StateView } from '../../../packages/browser/ui';
 import { canVote, pollHeadline, pollStatus, type Poll } from '../../../packages/polls-ui/model';
 import { usePollScreen, type PollProps } from '../../../packages/polls-ui/usePolls';
 import './group-polls.css';
@@ -41,9 +41,12 @@ function PollPanel(props: PollProps) {
   const empty = !ui.loading && !ui.error && !ui.items.length;
   /** One list row with its own Vote or See result button. */
   const row = (item: Poll) => <div className="poll-row" key={item.id}>
-    <strong>{item.question}</strong>
+    <div className="poll-row-heading"><strong>{item.question}</strong><span className="poll-badge">{canVote(item, ui.now) ? 'Open' : 'Closed'}</span></div>
     <span>{canVote(item, ui.now) ? `${item.totalVotes} votes · closes ${new Date(item.closesAt).toLocaleString()}`
       : pollHeadline(item, 'won') ?? pollStatus(item, ui.now)}</span>
+    <div className="poll-bars" aria-label="Vote totals">{item.options.map(option => <div className="poll-bar" key={option.id}>
+      <span>{option.label}</span><meter min={0} max={Math.max(1, item.totalVotes)} value={option.votes}>{option.votes}</meter><b>{option.votes}</b>
+    </div>)}</div>
     <button aria-label={(canVote(item, ui.now) ? 'Vote: ' : 'See result: ') + item.question}
       disabled={ui.busy} onClick={() => ui.open(item.id)}>{canVote(item, ui.now) ? 'Vote' : 'See result'}</button>
   </div>;
@@ -55,8 +58,7 @@ function PollPanel(props: PollProps) {
         <h2 ref={heading} tabIndex={-1}>{ui.editing ? 'New poll' : poll ? pollHeadline(poll) ?? poll.question : 'Polls'}</h2>
       </div>
       {!ui.denied && <div className="poll-actions">
-        {ui.editing ? <button onClick={() => ui.edit(false)} disabled={ui.busy}>Cancel</button>
-          : ui.selected ? <button onClick={() => { setWinnerOpen(''); ui.back(); }} disabled={ui.busy}>Back to polls</button>
+        {ui.editing || ui.selected ? null
           : <><button onClick={ui.refresh} disabled={ui.loading || ui.busy}>Refresh polls</button>
             {!props.readOnly && !empty && <button onClick={() => ui.edit(true)} disabled={ui.busy}>New poll</button>}</>}
       </div>}
@@ -64,13 +66,14 @@ function PollPanel(props: PollProps) {
     {ui.removed ? <StateView state="removed" text={`You left ${props.groupName} or the owner removed you.`} />
       : failed ? <StateView state="error" title={ui.selected ? 'We couldn’t load the poll' : 'We couldn’t load the polls'}
           text={ui.error} onAction={ui.refresh} />
-      : ui.error && <div role="alert" className="poll-error">{ui.error}
+      : ui.error && (ui.denied || (!ui.editing && !ui.selected)) && <div role="alert" className="poll-error">{ui.error}
         {!ui.denied && !ui.editing && <button onClick={ui.refresh} disabled={ui.busy}>Try again</button>}
       </div>}
     <div role="status">{ui.busy ? ui.editing ? 'Starting your poll…' : 'Updating poll…' : ''}</div>
     {ui.loading && !ui.error && !ui.editing && (ui.selected ? !poll : !ui.items.length)
       && <StateView state="loading" title={ui.selected ? 'Loading the poll' : 'Loading polls'} />}
-    {!ui.denied && (ui.editing ?
+    {!ui.denied && (ui.editing ? <Dialog title="New poll" onClose={() => { if (!ui.busy) ui.edit(false); }}>
+      {ui.error && <p role="alert" className="poll-error">{ui.error}</p>}
       <form className="poll-form" onSubmit={event => { event.preventDefault(); ui.submit(); }} noValidate>
         <label>Question<input maxLength={200} value={ui.draft.question} disabled={ui.busy}
           onChange={event => ui.change('question', event.target.value)} /></label>
@@ -88,7 +91,12 @@ function PollPanel(props: PollProps) {
           onChange={event => ui.change('time', event.target.value)} /></label>
         <small>Local time · {Intl.DateTimeFormat().resolvedOptions().timeZone}</small>
         <button type="submit" disabled={ui.busy}>Create poll</button>
-      </form> : ui.selected ? poll && <div className="poll-detail">
+      </form>
+      <button type="button" className="poll-close" disabled={ui.busy} onClick={() => ui.edit(false)}>Close</button>
+      </Dialog> : ui.selected ? <Dialog title={poll ? pollHeadline(poll) ? 'Result' : 'Poll' : 'Poll'}
+        onClose={() => { if (!ui.busy) { setWinnerOpen(''); ui.back(); } }}>
+      {poll && <div className="poll-detail">
+        {ui.error && <p role="alert" className="poll-error">{ui.error}</p>}
         {pollHeadline(poll) && <p>{poll.question}</p>}
         <p className="poll-badge">{pollStatus(poll, ui.now)}</p>
         <p>Closes {new Date(poll.closesAt).toLocaleString()} · {poll.totalVotes} votes</p>
@@ -102,12 +110,11 @@ function PollPanel(props: PollProps) {
         </fieldset>
         {poll.state !== 'closed' && <>
           <p>Only the creator or circle owner can close a poll while an active member.</p>
-          {ui.confirming ? <div className="poll-confirm" role="group" aria-label="Confirm closing poll">
-            <strong>Close this poll permanently?</strong>
+          {ui.confirming ? <Dialog title="Close this poll permanently?" onClose={() => ui.askClose(false)}><div className="poll-confirm">
             <p>Voting will end and results will become final.</p>
             <button ref={cancelClose} disabled={ui.busy} onClick={() => ui.askClose(false)}>Cancel</button>
             <button disabled={ui.busy} onClick={ui.close}>Confirm close</button>
-          </div> : canVote(poll, ui.now) && <button ref={closeButton} disabled={ui.busy} onClick={() => ui.askClose(true)}>Close poll</button>}
+          </div></Dialog> : canVote(poll, ui.now) && <button ref={closeButton} disabled={ui.busy} onClick={() => ui.askClose(true)}>Close poll</button>}
         </>}
         {winningOption(poll) && (winnerOpen === poll.id
           ? <WinnerEvent key={poll.id} props={props} poll={poll}
@@ -117,7 +124,9 @@ function PollPanel(props: PollProps) {
         {!props.readOnly && (poll.result === 'tie' || poll.result === 'no_votes') && poll.state === 'closed' &&
           <button disabled={ui.busy} onClick={() => ui.again(poll)}>{poll.result === 'tie' ? 'Vote again' : 'Ask again'}</button>}
         <button disabled={ui.busy} onClick={ui.refresh}>Refresh results</button>
-      </div> : <>
+      </div>}
+      <button type="button" className="poll-close" disabled={ui.busy} onClick={() => { setWinnerOpen(''); ui.back(); }}>Back to polls</button>
+      </Dialog> : <>
         {empty && <StateView
           state="empty"
           title="No polls yet"
@@ -125,8 +134,7 @@ function PollPanel(props: PollProps) {
           action="New poll"
           onAction={props.readOnly ? undefined : () => ui.edit(true)}
         />}
-        {open.length > 0 && <><h3>Open</h3>{open.map(row)}</>}
-        {closed.length > 0 && <><h3>Closed</h3>{closed.map(row)}</>}
+        <div className="poll-grid">{open.map(row)}{closed.map(row)}</div>
         {ui.hasMore && <button disabled={ui.loading || ui.busy} onClick={ui.more}>Load more polls</button>}
       </>)}
   </section>;

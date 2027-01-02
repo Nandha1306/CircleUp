@@ -137,10 +137,10 @@ export async function verifyParentPayments(p: Providers, edge: string, expenses:
       const email = session.identity!.email;
       await p.identityPool.query('DELETE FROM identity.email_challenges WHERE email=$1', [email]);
       await page.getByLabel('Email', { exact: true }).fill(email);
-      await page.getByRole('button', { name: 'Request code', exact: true }).click();
+      await page.getByRole('button', { name: 'Send code', exact: true }).click();
       await page.getByText('Code requested.', { exact: false }).waitFor();
       await page.getByLabel('Verification code').fill(p.mailbox.read(email).at(-1)!.code);
-      await page.getByRole('button', { name: 'Verify and sign in', exact: true }).click();
+      await page.getByRole('button', { name: 'Continue', exact: true }).click();
       return page;
     }
     const studentPage = await webLogin(child);
@@ -148,6 +148,7 @@ export async function verifyParentPayments(p: Providers, edge: string, expenses:
     await studentPage.getByRole('article').filter({
       has: studentPage.getByRole('heading', { name, exact: true }),
     }).getByRole('button', { name: 'Open circle', exact: true }).click();
+    await studentPage.getByRole('button', { name: 'Ask a parent to pay', exact: true }).click();
     await studentPage.getByRole('button', { name: /^Request payment to / }).click();
     await studentPage.getByRole('button', { name: 'Choose parent · Parent Alpha', exact: true }).click();
     await studentPage.getByLabel('Parent payment amount (INR)', { exact: true }).fill('1.00');

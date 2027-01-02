@@ -1,6 +1,7 @@
 import { useMemo, useState } from 'react';
 import { useFirstVisit } from '../useFirstVisit';
 import { api, feedback, HttpError } from '../../../../packages/browser/api';
+import { Dialog } from '../../../../packages/browser/ui';
 import { memberCount } from '../../../../packages/groups-ui/member-count';
 
 type Group = {
@@ -297,11 +298,8 @@ export function Groups() {
       {message && <p role="status">{message}</p>}
 
       {pending && (
-        <div key={pending.key} ref={focusOnOpen} tabIndex={-1} className="admin-groups-confirm"
-          role="dialog" aria-label="Confirm group moderation">
-          <h3>
-            {pending.action === 'disable' ? 'Disable' : 'Restore'} "{pending.groupName}"
-          </h3>
+        <Dialog key={pending.key} title={`${pending.action === 'disable' ? 'Disable' : 'Restore'} “${pending.groupName}”`} onClose={() => setPending(undefined)}>
+          <div className="admin-groups-confirm">
           {pending.action === 'disable' && (
             <p className="admin-groups-warning">
               Disabling this group blocks newly authorized group operations. Existing calls, live
@@ -330,13 +328,13 @@ export function Groups() {
               Cancel
             </button>
           </div>
-        </div>
+          </div>
+        </Dialog>
       )}
 
       {organizationEdit && (
-        <div key={organizationEdit.key} ref={focusOnOpen} tabIndex={-1} className="admin-groups-confirm"
-          role="dialog" aria-label="Change circle organization">
-          <h3>Organization for "{organizationEdit.groupName}"</h3>
+        <Dialog key={organizationEdit.key} title={`Organization for “${organizationEdit.groupName}”`} onClose={() => setOrganizationEdit(undefined)}>
+          <div className="admin-groups-confirm">
           <p className="muted">Current region: {organizationEdit.region}. Moving to another region requires permission for both regions.</p>
           <label>
             Destination organization
@@ -363,7 +361,8 @@ export function Groups() {
             <button type="button" onClick={submitOrganization} disabled={busy}>{busy ? 'Saving…' : 'Save organization'}</button>
             <button type="button" onClick={() => setOrganizationEdit(undefined)} disabled={busy}>Cancel</button>
           </div>
-        </div>
+          </div>
+        </Dialog>
       )}
 
       {organizationStudents && (
@@ -407,26 +406,29 @@ export function Groups() {
       )}
 
       {opened && (
-        <article aria-label="Group details">
-          <h3>{opened.name}</h3>
-          <p><code>{opened.id}</code> · {memberCount(opened.memberCount)} · {opened.currency} · {opened.region}</p>
-          <button type="button" className="admin-outline" onClick={() => void openOrganization(opened)} disabled={busy}>
-            Change organization
-          </button>
-          {opened.organizationId && (
-            <button type="button" className="admin-outline" onClick={() => void showStudents(opened)} disabled={busy}>
-              View school students
-            </button>
-          )}
-          {opened.status === 'disabled' ? (
-            <button type="button" onClick={() => openConfirmation(opened, 'restore')} disabled={busy}>
-              Restore
-            </button>
-          ) : (
-            <button type="button" className="admin-danger" onClick={() => openConfirmation(opened, 'disable')} disabled={busy}>
-              Disable
-            </button>
-          )}
+        <article className="admin-group-details" aria-label="Group details">
+          <div>
+            <h3>{opened.name}</h3>
+            <dl>
+              <div><dt>Owner</dt><dd>{owners[opened.ownerId] ?? opened.ownerId}</dd></div>
+              <div><dt>Members</dt><dd>{memberCount(opened.memberCount)}</dd></div>
+              <div><dt>Region</dt><dd>{opened.region}</dd></div>
+              <div><dt>Organisation</dt><dd>{opened.organizationId ? organizations[opened.organizationId] ?? opened.organizationId : 'None'}</dd></div>
+              <div><dt>Currency</dt><dd>{opened.currency}</dd></div>
+              <div><dt>Status</dt><dd>{opened.status}</dd></div>
+            </dl>
+            <code>{opened.id}</code>
+          </div>
+          <aside>
+            <h4>Actions</h4>
+            <button type="button" className="admin-outline" onClick={() => void openOrganization(opened)} disabled={busy}>Change organisation</button>
+            {opened.organizationId && <button type="button" className="admin-outline" onClick={() => void showStudents(opened)} disabled={busy}>View school students</button>}
+            {opened.status === 'disabled' ? (
+              <button type="button" onClick={() => openConfirmation(opened, 'restore')} disabled={busy}>Restore</button>
+            ) : (
+              <button type="button" className="admin-danger" onClick={() => openConfirmation(opened, 'disable')} disabled={busy}>Disable</button>
+            )}
+          </aside>
         </article>
       )}
 

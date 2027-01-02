@@ -6,6 +6,13 @@ export interface MyInvite {
   groupName: string;
 }
 
+export interface InvitationCardProps {
+  invite: MyInvite;
+  busy: boolean;
+  accept(): void;
+  decline(): void;
+}
+
 /** "Invitations for you": answer an email invitation without its private link. */
 export function MyInvites({
   load,
@@ -14,6 +21,7 @@ export function MyInvites({
   busy,
   Button,
   Line,
+  Card,
 }: {
   load(): Promise<{ items: MyInvite[] }>;
   answer(invite: MyInvite, decision: 'accept' | 'decline'): void;
@@ -22,6 +30,7 @@ export function MyInvites({
   busy: boolean;
   Button: ComponentType<{ label: string; press: () => void; disabled: boolean }>;
   Line: ComponentType<{ text: string }>;
+  Card?: ComponentType<InvitationCardProps>;
 }) {
   const [invites, setInvites] = useState<MyInvite[]>([]);
   const [failed, setFailed] = useState(false);
@@ -49,7 +58,8 @@ export function MyInvites({
     <>
       {failed && <Line text="Your invitations could not be loaded. Refresh to try again." />}
       {invites.length > 0 && <Line text="Invitations for you" />}
-      {invites.map(invite => (
+      {invites.map(invite => Card ? <Card key={invite.id} invite={invite} busy={busy}
+        accept={() => answer(invite, 'accept')} decline={() => answer(invite, 'decline')} /> : (
         <React.Fragment key={invite.id}>
           <Line text={`You are invited to ${invite.groupName}`} />
           <Button

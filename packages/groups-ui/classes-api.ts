@@ -1,5 +1,6 @@
 import type { MemberSessionAccess } from '../member-ui/session';
 import type { InviteEmailStatus } from './invite-share';
+import type { RosterCreated } from './roster';
 
 /** One student's progress across invitations and membership for a class. */
 export type StudentStatus =
@@ -80,18 +81,29 @@ export function createClassesApi({
 }) {
   /** Send one authenticated request and turn a refusal into a readable error. */
   async function request<T>(path: string, method = 'GET', body?: object): Promise<T> {
+    const userId = session.identity?.userId;
+    const sessionId = session.identity?.sessionId;
+    const checkSession = () => {
+      if (!userId || !sessionId || session.identity?.userId !== userId || session.identity?.sessionId !== sessionId) {
+        throw new ClassesApiError(401, messages[401]);
+      }
+    };
+    checkSession();
+    const token = await session.access();
+    checkSession();
     const response = await (send ?? fetch)(origin + '/v1/groups' + path, {
       method,
       credentials: 'omit',
       cache: 'no-store',
       signal: AbortSignal.timeout(10_000),
       headers: {
-        Authorization: 'Bearer ' + (await session.access()),
+        Authorization: 'Bearer ' + token,
         ...(body ? { 'Content-Type': 'application/json' } : {}),
       },
       body: body ? JSON.stringify(body) : undefined,
     });
 
+    checkSession();
     if (!response.ok) {
       throw new ClassesApiError(
         response.status,
@@ -99,10 +111,14 @@ export function createClassesApi({
       );
     }
 
-    return (await response.json()) as T;
+    const result = (await response.json()) as T;
+    checkSession();
+    return result;
   }
 
   return {
+    /** The server determines whether this roster is a school class from the current teacher grant. */
+    createRoster: (name: string, roster: string) => request<RosterCreated>('/roster', 'POST', { name, roster }),
     /** List every school class owned by the signed-in teacher. */
     list: async () => (await request<{ items: SchoolClass[] }>('/classes')).items,
 

@@ -129,10 +129,10 @@ export async function verifyPollWinner(p: Providers, edge: string, events: Pool)
     // Reset only this synthetic fixture challenge, avoiding its signup cooldown.
     await p.identityPool.query('DELETE FROM identity.email_challenges WHERE email=$1', [email]);
     await tab.getByLabel('Email', { exact: true }).fill(email);
-    await tab.getByRole('button', { name: 'Request code', exact: true }).click();
+    await tab.getByRole('button', { name: 'Send code', exact: true }).click();
     await tab.getByText('Code requested.', { exact: false }).waitFor();
     await tab.getByLabel('Verification code').fill(p.mailbox.read(email).at(-1)!.code);
-    await tab.getByRole('button', { name: 'Verify and sign in', exact: true }).click();
+    await tab.getByRole('button', { name: 'Continue', exact: true }).click();
     await tab.getByRole('button', { name: 'My circles', exact: true }).click();
     await tab.getByRole('article').filter({ has: tab.getByRole('heading', { name, exact: true }) })
       .getByRole('button', { name: 'Open circle', exact: true }).click();

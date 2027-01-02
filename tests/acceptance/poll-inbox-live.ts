@@ -60,10 +60,10 @@ export async function verifyPollInbox(p: Providers, edge: string) {
     const email = member.identity!.email;
     await p.identityPool.query('DELETE FROM identity.email_challenges WHERE email=$1', [email]);
     await page.getByLabel('Email', { exact: true }).fill(email);
-    await page.getByRole('button', { name: 'Request code', exact: true }).click();
+    await page.getByRole('button', { name: 'Send code', exact: true }).click();
     await page.getByText('Code requested.', { exact: false }).waitFor();
     await page.getByLabel('Verification code').fill(p.mailbox.read(email).at(-1)!.code);
-    await page.getByRole('button', { name: 'Verify and sign in', exact: true }).click();
+    await page.getByRole('button', { name: 'Continue', exact: true }).click();
     const inboxLoad = page.waitForResponse(response => response.url().endsWith('/v1/notifications'));
     await page.getByRole('button', { name: 'Notifications', exact: true }).click();
     assert.equal((await inboxLoad).status(), 200);
@@ -98,10 +98,10 @@ export async function verifyPollInbox(p: Providers, edge: string) {
     const email = member.identity!.email;
     await p.identityPool.query('DELETE FROM identity.email_challenges WHERE email=$1', [email]);
     await page.getByLabel('Email', { exact: true }).fill(email);
-    await page.getByRole('button', { name: 'Request code', exact: true }).click();
+    await page.getByRole('button', { name: 'Send code', exact: true }).click();
     await page.getByText('Code requested.', { exact: false }).waitFor();
     await page.getByLabel('Verification code').fill(p.mailbox.read(email).at(-1)!.code);
-    await page.getByRole('button', { name: 'Verify and sign in', exact: true }).click();
+    await page.getByRole('button', { name: 'Continue', exact: true }).click();
     const inboxLoad = page.waitForResponse(response => response.url().endsWith('/v1/notifications'));
     await page.getByRole('button', { name: 'Notifications', exact: true }).click();
     assert.equal((await inboxLoad).status(), 200);

@@ -20,7 +20,7 @@ it('imports the realtime host without reading or consuming the current invitatio
 // Rendering the initial page must never expose protected content before sign-in.
 it.each([true,false])('gates the initial workspace (admin=%s)', admin => {
   const html = renderToStaticMarkup(createElement(Shell,{admin,pages:{Private:'sensitive data'}}));
-  expect(html).toContain('Request email code');
+  expect(html).toContain(admin ? 'Send code' : 'Request email code');
   expect(html).not.toContain('sensitive data');
   expect(html.includes('New member')).toBe(!admin);
 });

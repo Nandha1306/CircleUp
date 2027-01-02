@@ -129,11 +129,11 @@ export async function verifyScreens(p: Providers, edge: string) {
       await p.identityPool.query('DELETE FROM identity.email_challenges WHERE email=$1', [email]);
       const previous = p.mailbox.read(email).length;
       await page.getByLabel('Email', { exact: true }).fill(email);
-      await page.getByRole('button', { name: 'Request code', exact: true }).click();
+      await page.getByRole('button', { name: 'Send code', exact: true }).click();
       await page.getByText('Code requested.', { exact: false }).waitFor();
       assert.ok(p.mailbox.read(email).length > previous);
       await page.getByLabel('Verification code').fill(p.mailbox.read(email).at(-1)!.code);
-      await page.getByRole('button', { name: 'Verify and sign in' }).click();
+      await page.getByRole('button', { name: 'Continue' }).click();
       await openCircle();
     };
 

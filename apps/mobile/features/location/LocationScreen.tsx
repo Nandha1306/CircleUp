@@ -42,6 +42,8 @@ export function LocationScreen({
   const confirmation = useRef(new ShareConfirmation());
   const starting = useRef(false);
   const selectedPin = pins.find(pin => pin.id === selectedPinId);
+  const currentPins = useRef(pins);
+  currentPins.current = pins;
 
   /** Read the active pins. A quiet read shows no loading text and keeps the old list when it fails. */
   const refreshPins = useCallback(async (quiet = false) => {
@@ -142,6 +144,12 @@ export function LocationScreen({
   /** Start sharing with the chosen duration and optional, explicit alert consent. */
   async function start(arrivalAlert?: ArrivalAlertRequest) {
     if (!alive.current || AppState.currentState !== 'active' || starting.current) return;
+    if (arrivalAlert && !currentPins.current.some(pin => pin.id === arrivalAlert.pinId && Date.parse(pin.expiresAt) > Date.now())) {
+      setError('This saved pin is no longer current. Refresh pins and confirm again.');
+      setSelectedPinId('');
+      setArrivalAlerts(false);
+      return;
+    }
     starting.current = true;
     setBusy(true);
     setError('');

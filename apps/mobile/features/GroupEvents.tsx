@@ -1,6 +1,6 @@
 import React, { useContext } from 'react';
 import * as Location from 'expo-location';
-import { StyleSheet, Text, TextInput, View } from 'react-native';
+import { ImageBackground, StyleSheet, Text, TextInput, View } from 'react-native';
 import {
   choices,
   counts,
@@ -13,6 +13,8 @@ import {
 import { placeLabel, placeText, usePlaces } from '../../../packages/events-ui/usePlaces';
 import { memberControls } from '../MemberControls';
 import { AnsweringCall } from './calls/answering';
+import { Sheet } from './shell/phoneUi';
+import sunsetArtwork from '../../../assets/redesign/sunset.png';
 
 const { Button, Line } = memberControls;
 // This is a request identifier, scoped to the signed-in organizer by Events.
@@ -62,9 +64,17 @@ export function GroupEvents(props: EventProps) {
 
   return <View style={styles.panel}>
     <Text style={styles.circle}>{props.groupName}</Text>
-    <Text accessibilityRole="header" style={styles.heading}>
-      {denied ? 'Events unavailable' : editing ? ui.editingSaved ? 'Edit event' : 'New event' : detail?.details.title ?? 'Events'}
-    </Text>
+    {detail ? <ImageBackground
+      source={sunsetArtwork}
+      style={styles.detailHero}
+      imageStyle={styles.detailHeroImage}
+    >
+      {detail.cancelledAt && <Text style={styles.cancelled}>Cancelled</Text>}
+      <Text accessibilityRole="header" style={styles.detailHeroTitle}>{detail.details.title}</Text>
+      <Text style={styles.detailHeroTime}>{when(detail)}</Text>
+    </ImageBackground> : <Text accessibilityRole="header" style={styles.heading}>
+      {denied ? 'Events unavailable' : editing ? ui.editingSaved ? 'Edit event' : 'New event' : 'Events'}
+    </Text>}
     {!alertInPlace && alert}
     {ui.starting === 'notify'
       ? <Line text="Sending notification…" />
@@ -116,9 +126,9 @@ export function GroupEvents(props: EventProps) {
           label={ui.editingSaved ? 'Save changes' : 'Create event'}
           press={() => void ui.submit()}
         />
+        {ui.editingSaved && <Button label="Cancel this event" disabled={busy} press={ui.requestCancel} />}
         <Button disabled={busy} label="Cancel" press={() => ui.edit(false)} />
       </> : detail ? <>
-        {detail.cancelledAt ? <Text style={styles.cancelled}>Cancelled</Text> : null}
         <Text>{when(detail)}</Text>
         <Text>{detail.details.place}</Text>
         {!detail.cancelledAt && <Text style={styles.label}>Can you make it?</Text>}
@@ -141,31 +151,16 @@ export function GroupEvents(props: EventProps) {
         {alert}
         {detail.cancelledAt ? null : !ui.confirmingNotify
           ? <Button label="Notify everyone" disabled={busy} press={ui.requestNotify} />
-          : <View
-            accessibilityRole="alert"
-            accessibilityLabel="Confirm notification"
-            style={styles.confirmation}
-          >
+          : <Sheet title="Confirm notification" onClose={ui.cancelNotify}>
             <Text accessibilityRole="header" style={styles.label}>Confirm notification</Text>
             <Text>Send an inbox notification to other eligible members of this circle? You won’t receive a copy.</Text>
             <Button label="Send notification" disabled={busy} press={() => void ui.confirmNotify()} />
             <Button label="Cancel notification" disabled={busy} press={ui.cancelNotify} />
-          </View>}
-        {detail.canManage && !detail.cancelledAt && (!ui.confirmingCancel
-          ? <>
+          </Sheet>}
+        {detail.canManage && !detail.cancelledAt && !ui.confirmingCancel && <>
             <Button label="Edit event" disabled={busy} press={ui.editEvent} />
             <Button label="Cancel event" disabled={busy} press={ui.requestCancel} />
-          </>
-          : <View
-            accessibilityRole="alert"
-            accessibilityLabel="Cancel this event?"
-            style={styles.confirmation}
-          >
-            <Text accessibilityRole="header" style={styles.label}>Cancel this event?</Text>
-            <Text>It stays in the list marked as cancelled, and other members are told. This cannot be undone.</Text>
-            <Button label="Yes, cancel event" disabled={busy} press={ui.confirmCancel} />
-            <Button label="Keep event" disabled={busy} press={ui.keepEvent} />
-          </View>)}
+        </>}
         <Button label="Back to events" disabled={busy} press={ui.back} />
       </> : <>
         <View style={styles.formRow} accessibilityRole="group" accessibilityLabel="Event period">
@@ -190,18 +185,28 @@ export function GroupEvents(props: EventProps) {
         </View>)}
         {ui.hasMore && <Button label="Load more events" disabled={busy} press={ui.more} />}
       </>)}
+    {ui.confirmingCancel && <Sheet title="Cancel this event?" onClose={ui.keepEvent}>
+      <Text accessibilityRole="header" style={styles.label}>Cancel this event?</Text>
+      <Text>It stays in the list marked as cancelled, and other members are told. This cannot be undone.</Text>
+      <Button label="Yes, cancel event" disabled={busy} press={ui.confirmCancel} />
+      <Button label="Keep event" disabled={busy} press={ui.keepEvent} />
+    </Sheet>}
   </View>;
 }
 
 const styles = StyleSheet.create({
-  panel: { padding: 16, borderRadius: 18, backgroundColor: '#f7f8fb', gap: 12 },
+  panel: { padding: 16, borderRadius: 18, backgroundColor: '#ffffff', gap: 12 },
   circle: { color: '#2348d6', fontWeight: '600' },
-  heading: { color: '#17192f', fontSize: 24, fontWeight: '700' },
-  label: { color: '#17192f', fontSize: 16, fontWeight: '600' },
-  row: { borderTopWidth: 1, borderColor: '#e2e3ea', paddingTop: 12, gap: 8 },
+  heading: { color: '#0e1b2d', fontSize: 24, fontWeight: '700' },
+  detailHero: { minHeight: 220, padding: 20, justifyContent: 'flex-end', borderRadius: 16, overflow: 'hidden', gap: 6 },
+  detailHeroImage: { borderRadius: 16 },
+  detailHeroTitle: { color: '#ffffff', fontSize: 26, fontWeight: '700' },
+  detailHeroTime: { color: '#ffffff', fontSize: 15, fontWeight: '600' },
+  label: { color: '#0e1b2d', fontSize: 16, fontWeight: '600' },
+  row: { borderTopWidth: 1, borderColor: '#e5e8ef', paddingTop: 12, gap: 8 },
   error: { color: '#8d2922' },
   cancelled: { color: '#8d2922', fontWeight: '700' },
-  confirmation: { padding: 12, borderWidth: 1, borderColor: '#8b8fa3', borderRadius: 12, gap: 8 },
+  confirmation: { padding: 12, borderWidth: 1, borderColor: '#a6afbf', borderRadius: 12, gap: 8 },
   formRow: { flexDirection: 'row', flexWrap: 'wrap', gap: 10 },
   full: { width: '100%' },
   half: { flexGrow: 1, flexBasis: '45%' },
@@ -209,8 +214,8 @@ const styles = StyleSheet.create({
     minHeight: 48,
     padding: 12,
     borderWidth: 1,
-    borderColor: '#8b8fa3',
-    color: '#17192f',
+    borderColor: '#a6afbf',
+    color: '#0e1b2d',
     borderRadius: 14,
   },
 });

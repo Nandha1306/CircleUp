@@ -1,5 +1,6 @@
 import React, { useEffect, useRef, useState } from 'react';
 import type { SignInControls } from './SignIn';
+import { InlineDetailPanel, type DetailPanelComponent } from './DetailPanel';
 
 export interface GuardianLinkView {
   id: string;
@@ -251,10 +252,14 @@ export function ParentLinking({
   Field,
   Button,
   onActivated,
+  waitingFrame,
+  Panel = InlineDetailPanel,
 }: SignInControls & {
   api: GuardianApi;
   waiting: boolean;
   onActivated?(): void;
+  waitingFrame?(content: React.ReactNode, step: 'parent' | 'approval'): React.ReactNode;
+  Panel?: DetailPanelComponent;
 }) {
   const [data, setData] = useState<GuardianshipOverview>();
   const [email, setEmail] = useState('');
@@ -262,7 +267,10 @@ export function ParentLinking({
   const [message, setMessage] = useState('');
   const [confirming, setConfirming] = useState<string>();
   const [consented, setConsented] = useState<string>();
+  const [addingParent, setAddingParent] = useState(false);
   const [handingOver, setHandingOver] = useState<string>();
+  const [reviewingRequest, setReviewingRequest] = useState<string>();
+  const [viewHandover, setViewHandover] = useState<string>();
   const [newParent, setNewParent] = useState('');
   const epoch = useRef(0);
   const lifecycle = useRef(0);
@@ -350,8 +358,10 @@ export function ParentLinking({
         press={() =>
           void run(async signal => {
             await api.request(email, signal);
-            if (!signal.aborted)
+            if (!signal.aborted) {
+              setAddingParent(false);
               setMessage('Request saved. Ask your parent to sign in with that email.');
+            }
           })
         }
       />
@@ -361,8 +371,8 @@ export function ParentLinking({
   // A waiting handover does not use up the second parent's place.
   const parentCount = data?.guardians.filter(item => !item.replacesId).length;
 
-  if (waiting)
-    return (
+  if (waiting) {
+    const content = (
       <>
         <Line text="Parent approval is needed before you can use CircleUp." />
         {!data && !message && <Line text="Loading parent links…" />}
@@ -381,12 +391,16 @@ export function ParentLinking({
             )}
           </React.Fragment>
         ))}
-        {requestForm}
+        {(parentCount === 0 || addingParent) && requestForm}
+        {parentCount !== undefined && parentCount > 0 && parentCount < 2 && !addingParent && <Button
+          label="Add another parent" disabled={busy} press={() => setAddingParent(true)} />}
         <Button label="Check approval" disabled={busy} press={() => void run(async () => {})} />
         {data?.guardians.length === 0 && <Line text="No open parent requests yet." />}
         {message && <Line text={message} />}
       </>
     );
+    return waitingFrame ? waitingFrame(content, data?.guardians.some(item => item.status === 'PENDING') ? 'approval' : 'parent') : content;
+  }
   return (
     <>
       <Line text="Parent links" />
@@ -396,11 +410,8 @@ export function ParentLinking({
         data.guardians.length === 0 &&
         data.requests.length === 0 &&
         data.children.length === 0 && <Line text="No open parent requests or links." />}
-      {data?.requests.map(item => (
-        <React.Fragment key={item.id}>
-          <Line
-            text={`Request from ${item.child?.displayName || item.child?.email || 'a teen'}${expires(item.expiresAt)}`}
-          />
+      {data?.requests.map(item => {
+        const review = <>
           <Line text="By accepting, I confirm I am this teen’s parent or legal guardian and consent to their use of CircleUp under the parent-link policy (v1)." />
           <Button
             label={
@@ -421,8 +432,20 @@ export function ParentLinking({
             disabled={busy}
             press={() => void run(signal => api.decide(item.id, 'decline', undefined, signal))}
           />
-        </React.Fragment>
-      ))}
+        </>;
+        return <React.Fragment key={item.id}>
+          <Line text={`Request from ${item.child?.displayName || item.child?.email || 'a teen'}${expires(item.expiresAt)}`} />
+          {Panel === InlineDetailPanel ? review : <>
+            <Button label="Review parent request" disabled={busy} press={() => {
+              setConsented(undefined);
+              setReviewingRequest(item.id);
+            }} />
+            {reviewingRequest === item.id && <Panel title="Review parent request" open onClose={() => {
+              if (!busy) { setReviewingRequest(undefined); setConsented(undefined); }
+            }}>{review}{message && <Line text={message} />}</Panel>}
+          </>}
+        </React.Fragment>;
+      })}
       {data?.guardians.map(item => (
         <React.Fragment key={item.id}>
           <Line text={`Parent: ${item.displayName || item.email || 'linked'} (${item.status})`} />
@@ -461,19 +484,42 @@ export function ParentLinking({
               } else setConfirming(item.id);
             }}
           />
+          {confirming === item.id && <Button label="Keep parent link" disabled={busy} press={() => setConfirming(undefined)} />}
           {item.replacement ? (
-            <>
+            Panel === InlineDetailPanel ? <>
               <Line text={`Waiting for ${item.replacement.email} to accept`} />
               <Button
                 label="Cancel handover"
                 disabled={busy}
                 press={() => void run(signal => api.end(item.replacement!.id, signal))}
               />
+            </> : <>
+              <Button label="View pending handover" disabled={busy} press={() => setViewHandover(item.id)} />
+              {viewHandover === item.id && <Panel title="Pending handover" open onClose={() => {
+                if (!busy) setViewHandover(undefined);
+              }}>
+                <Line text={`Waiting for ${item.replacement.email} to accept`} />
+                <Line text="You stay linked until the new parent accepts." />
+                {message && <Line text={message} />}
+                <Button label="Cancel handover" disabled={busy} press={() => void run(signal => api.end(item.replacement!.id, signal))} />
+              </Panel>}
             </>
-          ) : handingOver === item.id ? (
-            <>
-              <Field label="New parent email" value={newParent} change={setNewParent} />
+          ) : <>
+            {(Panel !== InlineDetailPanel || handingOver !== item.id) && <Button
+              label="Hand over to another parent"
+              disabled={busy}
+              press={() => {
+                setNewParent('');
+                setMessage('');
+                setHandingOver(item.id);
+              }}
+            />}
+            {handingOver === item.id && <Panel title="Hand over to another parent" open onClose={() => {
+              if (!busy) { setHandingOver(undefined); setNewParent(''); }
+            }}>
+              <Field label="New parent email" value={newParent} change={setNewParent} disabled={busy} />
               <Line text="You stay linked until the new parent accepts." />
+              {message && <Line text={message} />}
               <Button
                 label="Send handover request"
                 disabled={busy}
@@ -494,17 +540,12 @@ export function ParentLinking({
                   )
                 }
               />
-            </>
-          ) : (
-            <Button
-              label="Hand over to another parent"
-              disabled={busy}
-              press={() => {
+              <Button label="Cancel handover form" disabled={busy} press={() => {
+                setHandingOver(undefined);
                 setNewParent('');
-                setHandingOver(item.id);
-              }}
-            />
-          )}
+              }} />
+            </Panel>}
+          </>}
         </React.Fragment>
       ))}
       {message && <Line text={message} />}

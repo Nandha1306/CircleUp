@@ -148,7 +148,7 @@ export function mapDiagnosticPlugin(): Plugin {
     enforce: 'post',
     transform(code, id) {
       const sourcePath = id.split('?')[0].replace(/\\/g, '/');
-      if (!sourcePath.endsWith('/apps/web/GeographicMap.tsx') || !code.includes(marker)) return null;
+      if (!sourcePath.endsWith('/packages/browser/GeographicMap.tsx') || !code.includes(marker)) return null;
       return code.replace(marker, marker + mapObserverSource());
     },
   };

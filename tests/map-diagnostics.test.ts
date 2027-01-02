@@ -33,7 +33,7 @@ it('observes WebGL release after map removal without querying missing tile manag
   const transformed = transform.call(
     {} as never,
     'map.current = instance;',
-    '/apps/web/GeographicMap.tsx',
+    '/packages/browser/GeographicMap.tsx',
     {} as never,
   );
   if (typeof transformed !== 'string') throw new Error('Expected injected observer source');

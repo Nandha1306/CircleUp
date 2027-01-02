@@ -20,5 +20,5 @@ export function arrivalAlertForSelection(
 
 /** Explain the fixed destination and who may receive the in-app notice. */
 export function arrivalAlertDisclosure(groupName: string, pinLabel: string) {
-  return `Destination: ${pinLabel}. One in-app alert will go to current eligible members of ${groupName}, except you; group mute preferences are respected. This destination is fixed for this share. Changing it requires a new share and fresh consent.`;
+  return `Destination: ${pinLabel}. Only current eligible members of ${groupName}, except you, may receive one in-app alert unless they muted the group. This destination is fixed for this share. Changing it requires a new share and fresh consent.`;
 }

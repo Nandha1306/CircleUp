@@ -7,10 +7,51 @@ import {
 import type { MemberSessionAccess } from '../packages/member-ui/session.js';
 
 const session: MemberSessionAccess = {
+  identity: { userId: 'teacher', sessionId: 'session-1', email: 'teacher@example.org', expiresAt: 9999999999999 },
   access: async () => 'member-token',
 };
 
 describe('classes API client', () => {
+  it('does not create a roster if the login changes while obtaining a token', async () => {
+    let release!: (token: string) => void;
+    const access = new Promise<string>(resolve => { release = resolve; });
+    const changing = { ...session, identity: { ...session.identity! }, access: () => access };
+    const send = vi.fn();
+    const api = createClassesApi({ origin: '', session: changing, fetch: send });
+    const result = api.createRoster('Class 8B', 'ana@example.org');
+    changing.identity = { ...changing.identity, sessionId: 'session-2' };
+    release('new-token');
+    await expect(result).rejects.toMatchObject({ status: 401 });
+    expect(send).not.toHaveBeenCalled();
+  });
+
+  it('does not expose invitations returned after the account changes', async () => {
+    const changing = { ...session, identity: { ...session.identity! } };
+    const send = vi.fn(async () => {
+      changing.identity = { ...changing.identity, userId: 'other' };
+      return Response.json({ group: { id: 'class', name: 'Class' }, invitations: [] });
+    });
+    const api = createClassesApi({ origin: '', session: changing, fetch: send });
+    await expect(api.createRoster('Class', 'ana@example.org')).rejects.toMatchObject({ status: 401 });
+  });
+  it('creates a roster using the existing authenticated endpoint and preserves invitation results', async () => {
+    const created = { group: { id: 'class-id', name: 'Class 8B' }, invitations: [
+      { email: 'ana@example.org', link: '/join/private', emailStatus: 'off' },
+    ] };
+    const send = vi.fn().mockResolvedValue(Response.json(created, { status: 201 }));
+    const api = createClassesApi({ origin: 'https://groups.example', session, fetch: send });
+    await expect(api.createRoster('Class 8B', 'ana@example.org')).resolves.toEqual(created);
+    expect(send).toHaveBeenCalledWith('https://groups.example/v1/groups/roster', expect.objectContaining({
+      method: 'POST', headers: expect.objectContaining({ Authorization: 'Bearer member-token' }),
+      body: JSON.stringify({ name: 'Class 8B', roster: 'ana@example.org' }),
+    }));
+  });
+
+  it('reports a refused roster creation without returning an invitation', async () => {
+    const send = vi.fn().mockResolvedValue(new Response('{}', { status: 403 }));
+    const api = createClassesApi({ origin: '', session, fetch: send });
+    await expect(api.createRoster('Class 8B', 'ana@example.org')).rejects.toMatchObject({ status: 403 });
+  });
   it('loads classes with bearer auth and no caching', async () => {
     const payload = {
       items: [

@@ -1,4 +1,4 @@
-import React, { useCallback, useEffect, useMemo, useRef, useState, type ComponentType } from 'react';
+import React, { useCallback, useEffect, useMemo, useRef, useState, type ComponentType, type ReactNode } from 'react';
 import { memberName, type NamedMember } from '../member-ui/names';
 import { useWorkspaceHold } from '../member-ui/hold';
 import type { MemberSessionAccess } from '../member-ui/session';
@@ -7,9 +7,13 @@ import { LocationClient } from './client';
 import { readSpot } from './spot';
 import { geographicMarkersFor } from './geographic';
 import type { MapProps, Snapshot } from './model';
+import { InlineDetailPanel, type DetailPanelComponent } from '../member-ui/DetailPanel';
 
 /** Each app supplies its own way of reading the device location. */
 export type LocationBridgeFactory = (failure: (message: string) => void) => LocationBridge;
+
+/** Optional platform layout for the existing map, status and sharing controls. */
+export type LocationLayoutProps = { intro: ReactNode; map: ReactNode; details: ReactNode; controls: ReactNode };
 
 /** What the live map needs from the circles screen. */
 export type LiveLocationProps = {
@@ -207,7 +211,7 @@ export function LiveLocation({
   async function start() {
     if (!consent || !runtime.controller || busy) return;
     const selectedPin = data.pins.find(
-      pin => pin.id === arrivalPinId && Date.parse(pin.expiresAt) > clock,
+      pin => pin.id === arrivalPinId && Date.parse(pin.expiresAt) > Date.now(),
     );
     if (arrivalConsent && !selectedPin) {
       say('Choose a current saved pin before enabling an arrival alert.');
@@ -239,7 +243,15 @@ export function LiveLocation({
         }
       }
     } catch (error) {
-      if (alive.current) say(error instanceof Error ? error.message : 'Location permission is required.');
+      if (alive.current) {
+        const status = (error as { status?: number }).status;
+        if (alertConsent && status === 404) {
+          selectArrivalPin('');
+          say('The saved pin or group is no longer available. Refresh the map and confirm again.');
+        } else if (status === 400) {
+          say('Sharing could not start. Check the duration and saved pin, then confirm again.');
+        } else say(error instanceof Error ? error.message : 'Location permission is required.');
+      }
     } finally {
       if (alive.current) {
         setState(runtime.controller.state);
@@ -288,28 +300,41 @@ export function LiveLocation({
 
   // The member list can still be loading, so the reader's own marker is named separately.
   if (identity) labels[identity] = 'You';
-  const markers = visible ? geographicMarkersFor(data, clock, labels) : [];
+  // Background timers may be throttled; resuming must use the current deadline.
+  const displayTime = Math.max(clock, Date.now());
+  const markers = visible ? geographicMarkersFor(data, displayTime, labels) : [];
 
-  const ownShare = data.shares.find(share => share.userId === identity && Date.parse(share.endsAt) > clock);
+  const ownShare = data.shares.find(share => share.userId === identity && Date.parse(share.endsAt) > displayTime);
   const sharing = state !== 'stopped' || !!ownShare;
 
   const ownPoint =
-    ownShare && Date.parse(ownShare.latestPointExpiresAt ?? '') > clock ? ownShare.latestPoint : undefined;
+    ownShare && Date.parse(ownShare.latestPointExpiresAt ?? '') > displayTime ? ownShare.latestPoint : undefined;
   const selectedArrivalPin = data.pins.find(
-    pin => pin.id === arrivalPinId && Date.parse(pin.expiresAt) > clock,
+    pin => pin.id === arrivalPinId && Date.parse(pin.expiresAt) > displayTime,
   );
   const activeArrivalLabel =
     ownShare?.arrivalAlert?.label ||
     (arrivalAlertShareId ? selectedArrivalPin?.position.label || 'Saved pin' : '');
   const revokableAlertId = arrivalAlertShareId || (ownShare?.arrivalAlert ? ownShare.id : '');
+  const ConsentPanel = (MapView as typeof MapView & { LocationConsent?: DetailPanelComponent }).LocationConsent;
+  const ConsentFrame = ConsentPanel ?? InlineDetailPanel;
+  const closeConsent = () => { if (!busy) { confirm(false); confirmSpot(false); confirmArrival(false); } };
+  const choices = <>
+    {[120, 900].map(choice => <Button key={choice}
+      label={`${seconds === choice ? '✓ ' : ''}Share for ${choice / 60} minutes`}
+      press={() => setSeconds(choice)} disabled={!!status || sharing || busy} />)}
+    <Button label="Share my real location" press={() => confirm(true)} disabled={!!status || sharing || busy} />
+    <Button label="Send my spot once" press={() => confirmSpot(true)} disabled={!!status || sharing || busy} />
+  </>;
 
-  return <>
-    <Line text="Group location map · Location is off until you confirm sharing." />
+  const intro = <>
+    <Line text="Group location map · Your location is shared only after you confirm." />
     {data.school && <Line text="This is a school class. Only the teacher sees what students share here. Under 18, a parent must agree first." />}
     <Line
       text="Map tiles come from OpenFreeMap. The provider can see the area you view, but receives no group credentials or member markers."
     />
-    <MapView mode="real" foreground={foreground} markers={markers} />
+  </>;
+  const details = <>
     <Line
       text={
         status ||
@@ -318,6 +343,8 @@ export function LiveLocation({
     />
     {markers.map(marker => <Line key={marker.key} text={(marker.pin ? 'Pin · ' : '') + marker.label} />)}
     {message && <Line text={message} />}
+  </>;
+  const controls = <>
     {visible && runtime.controller && <>
       <Line
         text={
@@ -330,11 +357,12 @@ export function LiveLocation({
                 : 'Location sharing is off.'
         }
       />
+      {ConsentPanel && <div className="live-location-choices">{choices}</div>}
       {sharing || busy
         ? <Button label="Stop sharing" press={() => void end()} disabled={false} />
-        : consent ? <>
+        : consent ? <ConsentFrame title="Share your location?" open onClose={closeConsent}>
         <Line
-          text={`Share your device location with ${data.school ? 'the teacher of this class' : 'current members of this group'} for ${seconds} seconds? Sharing stops when you close this circle or hide the app. You can stop at any time.`}
+          text={`Share your device location with ${data.school ? 'the teacher of this class' : 'current members of this group'} for up to ${seconds / 60} minutes? Sharing stops when you close this circle or hide the app. You can stop at any time.`}
         />
         {arrivalAlerts && !data.school && <fieldset>
           <legend>Optional arrival alert</legend>
@@ -350,7 +378,7 @@ export function LiveLocation({
             >
               <option value="">No arrival alert</option>
               {data.pins
-                .filter(pin => Date.parse(pin.expiresAt) > clock)
+                .filter(pin => Date.parse(pin.expiresAt) > displayTime)
                 .map(pin => (
                   <option key={pin.id} value={pin.id}>
                     {pin.position.label || 'Saved pin'}
@@ -358,6 +386,7 @@ export function LiveLocation({
                 ))}
             </select>
           </label>
+          {arrivalPinId && !selectedArrivalPin && <Line text="This saved pin is no longer current. Choose another pin or turn off the arrival alert." />}
           <label>
             <input
               type="checkbox"
@@ -374,7 +403,7 @@ export function LiveLocation({
         <Button
           label="Confirm real location sharing"
           press={() => void start()}
-          disabled={busy || !!status || (arrivalConsent && !selectedArrivalPin)}
+          disabled={busy || !!status || (!!arrivalPinId && !selectedArrivalPin) || (arrivalConsent && !selectedArrivalPin)}
         />
         <Button
           label="Cancel location sharing"
@@ -384,22 +413,13 @@ export function LiveLocation({
           }}
           disabled={busy}
         />
-      </> : spotConsent ? <>
+      </ConsentFrame> : spotConsent ? <ConsentFrame title="Send your spot once?" open onClose={closeConsent}>
         <Line
           text={`Send your current spot once to ${data.school ? 'the teacher of this class' : 'current members of this group'}? It stays on the map until the pin expires.`}
         />
         <Button label="Confirm send my spot" press={() => void sendSpot()} disabled={busy || !!status} />
         <Button label="Keep my spot private" press={() => confirmSpot(false)} disabled={busy} />
-      </> : <>
-        {[120, 900].map(choice => <Button
-          key={choice}
-          label={`${seconds === choice ? '✓ ' : ''}Share for ${choice / 60} minutes`}
-          press={() => setSeconds(choice)}
-          disabled={!!status}
-        />)}
-        <Button label="Share my real location" press={() => confirm(true)} disabled={!!status} />
-        <Button label="Send my spot once" press={() => confirmSpot(true)} disabled={!!status} />
-      </>}
+      </ConsentFrame> : !ConsentPanel ? choices : null}
       {arrivalAlerts && revokableAlertId && activeArrivalLabel && <>
         <Line
           text={`Arrival alert for ${activeArrivalLabel}. Other current eligible members of this circle may receive one in-app notice unless they muted it.`}
@@ -414,6 +434,8 @@ export function LiveLocation({
               .then(() => {
                 if (alive.current) {
                   setArrivalAlertShareId('');
+                  setData(previous => ({ ...previous, shares: previous.shares.map(share =>
+                    share.id === revokableAlertId ? { ...share, arrivalAlert: undefined } : share) }));
                   say('Arrival alert revoked. Location sharing remains active.');
                 }
               })
@@ -450,4 +472,7 @@ export function LiveLocation({
       </>}
     </>}
   </>;
+  const map = <MapView mode="real" foreground={foreground} markers={markers} />;
+  const Layout = (MapView as typeof MapView & { LocationLayout?: ComponentType<LocationLayoutProps> }).LocationLayout;
+  return Layout ? <Layout intro={intro} map={map} details={details} controls={controls} /> : <>{intro}{map}{details}{controls}</>;
 }

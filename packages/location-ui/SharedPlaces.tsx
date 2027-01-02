@@ -1,9 +1,10 @@
-import React, { useEffect, useState, type ComponentType } from 'react';
+import React, { useCallback, useContext, useEffect, useState, type ComponentType } from 'react';
 import { memberName, type NamedMember } from '../member-ui/names';
 import type { MemberSessionAccess } from '../member-ui/session';
 import { LocationClient } from './client';
 import { geographicMarkersFor, mapsLink } from './geographic';
-import type { Snapshot } from './model';
+import type { MapProps, Snapshot } from './model';
+import { MapVisibility } from './MapVisibility';
 
 type Props = {
   id: string;
@@ -13,6 +14,7 @@ type Props = {
   liveMode?: boolean;
   liveSnapshot?: Snapshot;
   openUrl?: (url: string) => void;
+  MapView?: ComponentType<MapProps>;
   Line: ComponentType<{ text: string }>;
   Button: ComponentType<{ label: string; press(): void; disabled: boolean }>;
 };
@@ -29,16 +31,24 @@ export function SharedPlaces({
   liveMode,
   liveSnapshot,
   openUrl,
+  MapView,
   Line,
   Button,
 }: Props) {
   const [polled, setPolled] = useState<Snapshot>();
   const [failure, setFailure] = useState('');
   const [clock, tick] = useState(Date.now());
+  // The accessible list remains available before a renderer reports its lifecycle.
+  const [foreground, setForeground] = useState(true);
+  const shown = useContext(MapVisibility);
+  const onForeground = useCallback((active: boolean) => {
+    setForeground(active);
+    if (!active) setPolled(undefined);
+  }, []);
 
   // Without a live feed, ask every two seconds.
   useEffect(() => {
-    if (liveMode) return;
+    if (liveMode || !foreground || !shown) return;
     let client: LocationClient;
 
     try {
@@ -74,7 +84,7 @@ export function SharedPlaces({
       clearTimeout(timer);
       client.close();
     };
-  }, [id, locationOrigin, session, liveMode]);
+  }, [id, locationOrigin, session, liveMode, foreground, shown]);
 
   // Expired positions disappear even while the network is silent.
   useEffect(() => {
@@ -83,16 +93,20 @@ export function SharedPlaces({
   }, []);
 
   // The live snapshot is never copied, so positions leave the screen as soon as access ends.
-  const data = liveMode ? liveSnapshot : polled;
+  const data = foreground && shown ? (liveMode ? liveSnapshot : polled) : undefined;
 
   const labels = Object.fromEntries(
     members.map(member => [member.userId, memberName(members, member.userId)]),
   );
 
-  const places = data ? geographicMarkersFor(data, clock, labels) : [];
+  const places = data ? geographicMarkersFor(data, Math.max(clock, Date.now()), labels) : [];
 
   return <>
     <Line text="Shared places" />
+    {MapView && <>
+      <Line text="Map tiles come from OpenFreeMap. The provider can see the area you view, but receives no group credentials or member markers." />
+      <MapView mode="real" foreground={onForeground} markers={places} />
+    </>}
     {!data && <Line text={failure || 'Loading shared places…'} />}
     {data && !places.length && <Line text="Nobody is sharing a location right now." />}
     {openUrl && places.length > 0 && <Line text="Opening Maps sends that position to your maps app." />}

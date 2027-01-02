@@ -4,6 +4,8 @@ import { photoTimings, enablePhotoTimings } from '../../../packages/media-client
 import { useFolders } from '../../../packages/media-client/useFolders';
 import { useAlbum } from '../../../packages/media-client/useAlbum';
 import { useReport } from '../../../packages/media-client/useReport';
+import { Dialog } from '../../../packages/browser/ui';
+import './album-redesign.css';
 
 if (import.meta.env.DEV && import.meta.env.VITE_MEDIA_TIMING === '1') enablePhotoTimings('web');
 
@@ -86,6 +88,7 @@ export function Album({
   canManage?: boolean;
 }) {
   const [filter, setFilter] = useState<string>();
+  const [uploadOpen, setUploadOpen] = useState(false);
   const album = useAlbum(client, group, true, filter);
   const folders = useFolders(client, group);
   const report = useReport(client, group);
@@ -99,21 +102,15 @@ export function Album({
   const [destination, setDestination] = useState('unfiled');
   const actionScope = useRef(new AbortController());
   const opener = useRef<HTMLElement | null>(null);
-  const formBox = useRef<HTMLDivElement>(null);
+  const cancelFolder = useRef<HTMLButtonElement>(null);
   const foldersHeading = useRef<HTMLHeadingElement>(null);
   // Set only by Cancel and a successful save, so hiding the tab or changing folder keeps focus put.
   const returnFocus = useRef(false);
 
   // The form is drawn away from its button, so bring the keyboard and the page to it.
   useEffect(() => {
-    if (action) {
-      formBox.current?.scrollIntoView({ block: 'nearest' });
-
-      // For a delete, start on Cancel rather than the button that deletes.
-      formBox.current
-        ?.querySelector<HTMLElement>(action.kind === 'delete' ? 'button.secondary' : 'input, select')
-        ?.focus();
-    } else if (returnFocus.current) {
+    if (action?.kind === 'delete') cancelFolder.current?.focus();
+    if (!action && returnFocus.current) {
       returnFocus.current = false;
       (opener.current?.isConnected ? opener.current : foldersHeading.current)?.focus();
     }
@@ -139,6 +136,7 @@ export function Album({
     const cancel = () => {
       if (document.visibilityState !== 'visible') {
         setAction(undefined);
+        setUploadOpen(false);
         setConfirming(undefined);
         report.close();
         closePreview();
@@ -486,7 +484,7 @@ export function Album({
 
   if (album.lost) {
     return (
-      <section aria-label="Shared album">
+      <section className="album-screen" aria-label="Shared album">
         <div className="empty" role="alert">
           <h3>
             {album.lost === 'member' ? 'You are no longer a member' : 'This feature is turned off'}
@@ -506,7 +504,7 @@ export function Album({
 
   if (openId) {
     return (
-      <section aria-label="Shared album">
+      <section className="album-screen" aria-label="Shared album">
         <button className="secondary" onClick={back}>
           Back to {folderName}
         </button>
@@ -516,7 +514,7 @@ export function Album({
             <p>{viewFailed === 'gone' ? 'The person who added it deleted it.' : 'The list changed. Go back to find it.'}</p>
           </div>
         ) : (
-          <>
+          <div className="photo-view-layout">
             <figure className="photo-viewer">
               {preview?.id === openId ? (
                 <>
@@ -533,6 +531,7 @@ export function Album({
                 <p role="status">Loading the photo</p>
               )}
             </figure>
+            <div className="photo-view-actions">
             {canManage && opened.folderId && (
               <button
                 className="secondary"
@@ -567,22 +566,21 @@ export function Album({
             {reportPanel(opened)}
             {confirmPanel(opened)}
             {deleteNotice}
-          </>
+            </div>
+          </div>
         )}
       </section>
     );
   }
 
   return (
-    <section aria-label="Shared album">
+    <section className="album-screen" aria-label="Shared album">
       {photoTimings.enabled && (
         <button onClick={exportTimings}>Export image timing evidence</button>
       )}
       <div className="album-heading">
         <div>
-          <p className="eyebrow">SHARED MOMENTS</p>
-          <h2>Your group album</h2>
-          <p>Keep the moments that bring you together.</p>
+          <h2>Photos</h2>
           <p>Only the uploader or group owner can delete photos.</p>
         </div>
         <button
@@ -617,12 +615,13 @@ export function Album({
             </button>
           )}
         </div>
-        {folders.error && <p role="alert">{folders.error}</p>}
+        {folders.error && !action && <p role="alert">{folders.error}</p>}
         {folders.loading && <p role="status">Loading folders…</p>}
         {!folders.loading && !folders.error && !folders.items.length && <p>No folders yet.</p>}
-        <div className="photo-grid">
+        <div className="photo-grid folder-grid">
           {folders.items.map(folder => (
-            <article className="photo-card" key={folder.id}>
+            <article className="photo-card folder-card" key={folder.id}>
+              {!folder.coverPhotoId && <div className="folder-landscape" aria-hidden="true" />}
               {folder.coverPhotoId && (
                 <Thumbnail
                   photo={{ id: folder.coverPhotoId, status: 'ready' }}
@@ -678,11 +677,16 @@ export function Album({
           </button>
         )}
         {action && canManage && (
-          <div ref={formBox} role="group" aria-label="Folder action">
+          <Dialog title={action.kind === 'create' ? 'New folder' : action.kind === 'rename' ? 'Rename folder'
+            : action.kind === 'delete' ? 'Delete folder?' : 'Move photo'}
+            onClose={() => { if (!folders.busy) closeForm(); }}>
+          <div className="folder-action">
+            {action.kind === 'create' && <p>Everyone in this circle can add photos here.</p>}
+            {folders.error && <p role="alert">{folders.error}</p>}
             {(action.kind === 'create' || action.kind === 'rename') && (
               <label>
                 Folder name
-                <input value={name} maxLength={80} onChange={e => setName(e.target.value)} />
+                <input value={name} maxLength={80} disabled={folders.busy} onChange={e => setName(e.target.value)} />
               </label>
             )}
             {(action.kind === 'create' || action.kind === 'rename') && !name.trim() && (
@@ -696,6 +700,7 @@ export function Album({
                 Destination folder
                 <select
                   aria-label="Destination folder"
+                  disabled={folders.busy}
                   value={destination}
                   onChange={e => setDestination(e.target.value)}
                 >
@@ -727,15 +732,19 @@ export function Album({
             </button>
             <button
               className="secondary"
+              ref={cancelFolder}
               disabled={folders.busy}
               onClick={closeForm}
             >
               Cancel
             </button>
           </div>
+          </Dialog>
         )}
       </section>
-      <div className="upload-card">
+      <button type="button" onClick={() => setUploadOpen(true)}>Add photos</button>
+      {uploadOpen && <Dialog title="Adding photos" onClose={() => { if (!album.busy) setUploadOpen(false); }}>
+      <div className="upload-card album-upload-drawer">
         <div>
           <h3>Add a moment</h3>
           <p>JPEG, PNG or WebP · up to 12 MiB each</p>
@@ -808,7 +817,10 @@ export function Album({
             </button>
           </>
         )}
+        {album.error && <p role="alert">{album.error}</p>}
+        <button type="button" className="secondary" disabled={album.busy} onClick={() => setUploadOpen(false)}>Done</button>
       </div>
+      </Dialog>}
       {album.error && !deleteFailed && (
         <p role="alert" className="error">
           {album.error}

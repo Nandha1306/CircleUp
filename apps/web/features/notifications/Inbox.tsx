@@ -15,6 +15,7 @@ import {
 export function Inbox({ changed, sessionKey = '' }: { changed?: () => void; sessionKey?: string }) {
   const navigate = useContext(WorkspaceNavigation);
   const visible = useContext(WorkspacePageVisible);
+  const [settings, setSettings] = useState(false);
   const [filter, setFilter] = useState<InboxFilter>('all');
   const [items, update] = useState<InboxItem[]>();
   const [cursor, next] = useState<string>();
@@ -163,8 +164,13 @@ export function Inbox({ changed, sessionKey = '' }: { changed?: () => void; sess
   const unread = filterInbox(items ?? [], 'unread');
   const visibleItems = filterInbox(items ?? [], filter);
 
-  return <div className="ni-layout">
-    <div aria-busy={busy}>
+  return <>
+    <nav className="notification-tabs" aria-label="Notification sections">
+      <button type="button" aria-pressed={!settings} onClick={() => setSettings(false)}>Notifications</button>
+      <button type="button" aria-pressed={settings} onClick={() => setSettings(true)}>Settings</button>
+    </nav>
+    <div className="ni-layout">
+    <div aria-busy={busy} hidden={settings}>
       <div className="member-hero">
         <h2 aria-live="polite">
           {items ? unread.length + (cursor ? ' unread on loaded pages' : ' unread') : 'Your inbox'}
@@ -220,6 +226,6 @@ export function Inbox({ changed, sessionKey = '' }: { changed?: () => void; sess
         More
       </button>}
     </div>
-    <Preferences />
-  </div>;
+    <div hidden={!settings}><Preferences /></div>
+  </div></>;
 }

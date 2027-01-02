@@ -1,8 +1,9 @@
-/* The 2026 CircleUp admin design: navy sidebar, yellow active item, white tables. */
+/* The 2026 CircleUp admin design: navy sidebar, white active item, orange accent. */
 @import url('https://fonts.googleapis.com/css2?family=DM+Sans:wght@400;500;700&family=Outfit:wght@600;700&display=swap');
 
+:root { --cu-navy: #0f1c2f; --cu-yellow: #f46b3f; --cu-grey: #f4f5f7; --cu-muted: #586276; --cu-border: #e1e4ea; }
 body { margin: 0; }
-.cu-shell { max-width: none; margin: 0; padding: 0 36px 48px 268px; color: #17192f; font-family: 'DM Sans', system-ui, sans-serif; }
+.cu-shell { max-width: none; margin: 0; padding: 0 36px 48px 224px; color: #0f1c2f; font-family: 'DM Sans', system-ui, sans-serif; background: #f4f5f7; min-height: 100vh; }
 .cu-shell h1, .cu-shell h2, .cu-shell h3 { font-family: Outfit, system-ui, sans-serif; }
 .cu-shell > header { display: none; }
 .cu-shell section > h1 { padding-top: 24px; }
@@ -12,13 +13,13 @@ body { margin: 0; }
   font: 700 .9rem 'DM Sans', system-ui, sans-serif; margin: 0 .4rem .5rem 0; cursor: pointer;
 }
 .cu-shell nav[aria-label=Workspace] {
-  position: fixed; inset: 0 auto 0 0; width: 232px; box-sizing: border-box; overflow-y: auto;
-  flex-direction: column; flex-wrap: nowrap; gap: 2px; padding: 24px 18px; background: #17192f; margin: 0;
+  position: fixed; inset: 0 auto 0 0; width: 178px; box-sizing: border-box; overflow-y: auto;
+  flex-direction: column; flex-wrap: nowrap; gap: 2px; padding: 24px 12px; background: #0f1c2f; margin: 0;
 }
-.cu-shell nav[aria-label=Workspace]::before { content: 'CircleUp'; order: -2; color: #fff; font: 700 1.3rem Outfit, system-ui, sans-serif; margin-left: 8px; padding-left: 30px; background: radial-gradient(circle, transparent 4px, #ffcc2f 5px 10px, transparent 11px) left center / 22px 22px no-repeat; }
+.cu-shell nav[aria-label=Workspace]::before { content: 'CircleUp'; order: -2; color: #fff; font: 700 1.3rem Outfit, system-ui, sans-serif; margin-left: 8px; padding-left: 30px; background: radial-gradient(circle, transparent 4px, #f46b3f 5px 10px, transparent 11px) left center / 22px 22px no-repeat; }
 .cu-shell nav[aria-label=Workspace]::after { content: 'Admin portal'; order: -1; color: #c9cbda; font-size: .85rem; margin: 0 0 20px 38px; }
 .cu-shell nav[aria-label=Workspace] button { background: transparent; border: 0; color: #fff; text-align: left; font-weight: 500; border-radius: 999px; margin: 0; }
-.cu-shell nav[aria-label=Workspace] button[aria-pressed=true] { background: #ffcc2f; color: #17192f; font-weight: 700; }
+.cu-shell nav[aria-label=Workspace] button[aria-pressed=true] { background: #fff; color: #0f1c2f; font-weight: 700; }
 .cu-shell input:not([type=checkbox]):not([type=radio]), .cu-shell select, .cu-shell textarea { border: 1px solid #8b8fa3; border-radius: 14px; padding: .6rem .8rem; font: inherit; }
 .cu-shell table { border-collapse: collapse; width: 100%; }
 .cu-shell th { text-align: left; font-size: .8rem; font-weight: 500; color: #5a5e72; }
@@ -33,6 +34,85 @@ body { margin: 0; }
   .cu-shell { padding: 0 16px 32px; }
   .cu-shell nav[aria-label=Workspace] { position: static; width: auto; flex-direction: row; flex-wrap: wrap; }
 }
+.cu-shell .admin-regions > h2 { padding-top: 24px; }
+.cu-shell .admin-regions article { background: #fff; border: 1px solid #e1e4ea; border-radius: 18px; padding: 8px 18px; }
+.cu-shell .admin-regions table { min-width: 0; }
+.cu-shell .admin-region-policy { color: #586276; }
+.cu-shell button.admin-text-link { display: inline; width: auto; margin: 0; padding: 0; border: 0; color: #0f1c2f; background: transparent; text-decoration: underline; }
+.admin-region-backdrop { position: fixed; z-index: 10; inset: 0; display: grid; place-items: center; padding: 20px; background: rgb(15 28 47 / 52%); }
+.cu-shell .admin-region-dialog { width: min(100%, 430px); box-sizing: border-box; padding: 24px; border-radius: 20px; background: #fff; box-shadow: 0 16px 60px rgb(0 0 0 / 18%); }
+.cu-shell .admin-region-dialog label { display: grid; gap: 8px; margin: 12px 0; font-size: .8rem; font-weight: 700; }
+.cu-shell .admin-region-dialog input { width: 100%; }
+.cu-shell .admin-region-dialog > div { display: flex; justify-content: flex-end; gap: 8px; margin-top: 18px; }
+.cu-shell .admin-region-dialog > div button { margin: 0; }
+.cu-shell .admin-catalog-form { display: grid; gap: 12px; width: min(100%, 500px); margin: 0; }
+.cu-shell .admin-catalog-form > label { display: grid; gap: 7px; font-size: .82rem; font-weight: 700; }
+.cu-shell .admin-catalog-form > label :is(input, select) { width: 100%; }
+.cu-shell .admin-place-preview { min-width: 0; display: grid; gap: 6px; }
+.cu-shell .admin-place-preview p { margin: 0; }
+.cu-shell .admin-place-preview small { color: var(--cu-muted); }
+.cu-shell .admin-catalog-form > div, .cu-shell .admin-dialog-actions { display: flex; flex-wrap: wrap; justify-content: flex-end; gap: 8px; }
+.cu-shell .admin-catalog-form > div button, .cu-shell .admin-dialog-actions button { margin: 0; }
+.cu-shell .admin-rule-card { margin: 0 0 18px; padding: 20px 24px; background: #fff; border: 1px solid #e1e4ea; border-radius: 18px; }
+.cu-shell .admin-rule-card h3 { margin-top: 0; }
+.cu-shell .admin-rules-grid aside { background: #fff; border: 1px solid #e1e4ea; }
+.admin-dashboard-stats { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 16px; }
+.cu-shell .admin-dashboard-stats article { margin: 0; padding: 18px; background: #fff; border: 1px solid #e1e4ea; border-radius: 18px; }
+.admin-dashboard-stats article h2 { margin: 0 0 14px; font-size: 1rem; }
+.admin-dashboard-stats article dl { display: grid; gap: 8px; margin: 0; }
+.admin-dashboard-stats article dl > div { display: flex; justify-content: space-between; gap: 12px; }
+.admin-dashboard-stats article dt { color: #586276; }
+.admin-dashboard-stats article dd { margin: 0; font-size: 1.35rem; font-weight: 700; }
+.admin-dashboard-latest { display: grid; grid-template-columns: minmax(0, 1.15fr) minmax(0, .85fr); gap: 18px; margin-top: 20px; }
+.cu-shell .admin-dashboard-latest article { margin: 0; background: #fff; border: 1px solid #e1e4ea; border-radius: 18px; }
+.admin-dashboard-latest article h2 { margin-top: 0; font-size: 1rem; }
+.admin-dashboard-latest ul { list-style: none; margin: 0; padding: 0; }
+.admin-dashboard-latest li { padding: 12px 0; border-bottom: 1px solid #e1e4ea; }
+.cu-shell .admin-reports > table, .cu-shell .admin-users > table, .cu-shell .admin-groups > table { display: block; overflow-x: auto; margin: 20px 0; padding: 8px 18px; border: 1px solid #e1e4ea; border-radius: 18px; background: #fff; }
+.cu-shell .admin-reports > article, .cu-shell .admin-groups > article { background: #fff; border: 1px solid #e1e4ea; border-radius: 18px; }
+.cu-shell .admin-teachers > article { background: #fff; border: 1px solid #e1e4ea; border-radius: 18px; }
+.cu-shell .admin-rule-history > article { background: #fff; border: 1px solid #e1e4ea; border-radius: 18px; }
+.cu-shell .admin-audit > article { background: #fff; border: 1px solid #e1e4ea; border-radius: 18px; }
+.cu-shell .admin-audit table { min-width: 42rem; }
+.cu-shell .admin-user-details { margin: 0; }
+.admin-user-details dl { display: grid; gap: 10px; }
+.admin-user-details dl > div { padding: 12px; border-radius: 12px; background: #f4f5f7; }
+.admin-user-details dt { color: #586276; font-size: .8rem; }
+.admin-user-details dd { margin: 4px 0 0; font-weight: 700; overflow-wrap: anywhere; }
+.cu-shell .admin-rules-warning { padding: 12px; border-radius: 12px; color: #80320f; background: #fff0e7; }
+.cu-shell .admin-policy-review { margin: 12px 0; padding: 8px; border: 1px solid #e1e4ea; border-radius: 14px; }
+.cu-shell .admin-policy-review table { min-width: 0; width: 100%; }
+.cu-shell .admin-policy-review th, .cu-shell .admin-policy-review td { padding: 8px 4px; }
+.admin-member-preview { display: grid; gap: 12px; padding: 16px; border: 9px solid #0f1c2f; border-radius: 26px; background: #fff; text-align: left; }
+.admin-member-preview > header { display: flex; justify-content: space-between; align-items: center; padding-bottom: 10px; border-bottom: 1px solid #e1e4ea; }
+.admin-member-preview > header strong { font-size: .95rem; }
+.admin-member-preview > header span { color: #586276; font-size: .75rem; }
+.admin-member-preview__size, .admin-member-preview__features { display: grid; gap: 7px; padding: 12px; border-radius: 12px; background: #f4f5f7; }
+.admin-member-preview__size > span, .admin-member-preview__features > span { color: #586276; font-size: .78rem; }
+.admin-member-preview__features ul { display: flex; flex-wrap: wrap; gap: 6px; margin: 0; padding: 0; list-style: none; }
+.admin-member-preview__features li { padding: 3px 10px; border-radius: 999px; background: #e8ecf4; font-size: .8rem; }
+.admin-member-preview small { color: #586276; }
+@media (max-width: 1150px) {
+  .admin-dashboard-stats { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .admin-dashboard-latest { grid-template-columns: minmax(0, 1fr); }
+}
+@media (max-width: 720px) { .admin-dashboard-stats { grid-template-columns: minmax(0, 1fr); } }
+.admin-group-details { display: grid; grid-template-columns: minmax(0, 1.4fr) minmax(220px, .8fr); gap: 24px; }
+.admin-group-details dl { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px; }
+.admin-group-details dl > div { padding: 12px; border-radius: 12px; background: #f4f5f7; }
+.admin-group-details dt { color: #586276; font-size: .8rem; }
+.admin-group-details dd { margin: 4px 0 0; font-weight: 700; overflow-wrap: anywhere; }
+.admin-group-details aside { display: flex; flex-direction: column; align-items: flex-start; gap: 8px; padding: 16px; border-radius: 14px; background: #f4f5f7; }
+.admin-group-details aside h4 { margin: 0; }
+@media (max-width: 800px) { .admin-group-details { grid-template-columns: minmax(0, 1fr); } }
+.cu-shell .admin-region-policies { background: #fff; border: 1px solid #e1e4ea; border-radius: 18px; }
+.admin-region-policy-grid { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 18px; }
+.admin-region-policy-grid > section { min-width: 0; padding: 12px; border: 1px solid #e1e4ea; border-radius: 14px; }
+.admin-region-policy-grid form { display: grid; gap: 10px; }
+.admin-region-policy-grid form label { display: grid; gap: 6px; }
+.admin-region-policy-grid form :is(input, select) { max-width: 100%; }
+.admin-region-policy-grid form button { width: fit-content; }
+@media (max-width: 1050px) { .admin-region-policy-grid { grid-template-columns: minmax(0, 1fr); } }
 
 /* Table pages */
 .admin-tools { display: flex; flex-wrap: wrap; align-items: center; justify-content: flex-end; gap: 16px; }
@@ -88,3 +168,49 @@ body { margin: 0; }
 
 /* The design puts page controls on the title row. */
 @media (min-width: 901px) { .cu-shell .admin-tools, .cu-shell .admin-rules > .admin-scope { margin-top: -58px; margin-bottom: 20px; } }
+
+/* Admin sign-in keeps the three existing verification steps inside one visual flow. */
+.cu-admin:has(> form) {
+  position: relative; isolation: isolate; display: grid; min-height: 100vh; box-sizing: border-box;
+  place-items: center; padding: 32px 20px; overflow: hidden; background: linear-gradient(180deg, #0c1430, #29396d);
+}
+.cu-admin:has(> form)::before {
+  content: ''; position: absolute; z-index: -1; width: min(72vw, 860px); aspect-ratio: 1; bottom: -54%; left: 50%;
+  transform: translateX(-50%); border: 1px solid rgb(255 255 255 / 38%); border-radius: 50%;
+  box-shadow: 0 0 0 18px rgb(255 255 255 / 7%), 0 0 0 36px rgb(255 255 255 / 5%);
+}
+.cu-admin:has(> form)::after {
+  content: ''; position: absolute; z-index: -1; inset: auto 0 0; height: 25%; opacity: .7;
+  background: linear-gradient(90deg, #101a39 0 7%, transparent 7% 10%, #101a39 10% 17%, transparent 17% 20%, #101a39 20% 30%, transparent 30% 34%, #101a39 34% 42%, transparent 42% 47%, #101a39 47% 56%, transparent 56% 60%, #101a39 60% 69%, transparent 69% 74%, #101a39 74% 82%, transparent 82% 86%, #101a39 86% 94%, transparent 94%), linear-gradient(#101a39, #101a39);
+  background-size: 100% 76%, 100% 18%; background-position: bottom, bottom; background-repeat: no-repeat;
+}
+.cu-admin:has(> form) > form {
+  width: min(100%, 340px); box-sizing: border-box; padding: 28px; border-radius: 22px; background: #fff;
+  box-shadow: 0 20px 60px rgb(4 10 29 / 20%); color: #0f1c2f;
+}
+.cu-admin:has(> form) > form h1 { margin: 0 0 12px; font-size: 1.45rem; }
+.cu-admin .admin-auth-help { color: #586276; font-size: .9rem; margin: 0 0 24px; }
+.cu-admin:has(> form) > form label { display: grid; gap: 8px; margin: 16px 0; font-size: .78rem; font-weight: 700; }
+.cu-admin:has(> form) > form input:not([type=checkbox]) { width: 100%; min-height: 48px; border-radius: 14px; }
+.cu-admin:has(> form) > form button { width: 100%; margin: 4px 0 0; border-radius: 14px; min-height: 42px; }
+.cu-admin:has(> form) > form button[type=button] { background: transparent; color: #0f1c2f; border-color: transparent; font-weight: 500; }
+.cu-admin:has(> form) > [role=status] { position: absolute; top: calc(50% + 215px); width: min(340px, calc(100% - 40px)); color: #fff; text-align: center; }
+@media (max-width: 720px) {
+  .cu-admin:has(> form) { min-height: 100svh; }
+  .cu-admin:has(> form) > form { padding: 24px; }
+}
+
+/* Final surface alignment with the updated PDF. */
+.cu-admin button, .cu-admin form button, .cu-admin section:not([aria-label=Groups]) button { border-radius: 11px; font-weight: 500; }
+.cu-admin nav[aria-label=Workspace] button { border-radius: 11px; }
+.cu-admin [role=status] { color: #586276; font-weight: 400; }
+.cu-admin input:not([type=checkbox]):not([type=radio]), .cu-admin select, .cu-admin textarea { border-radius: 11px; }
+.cu-admin:has(> form) > p:not([role]) { position: absolute; top: 12px; left: 20px; color: #e8ecf4; font-size: .8rem; }
+.cu-admin:has(> form) > form { grid-area: 1 / 1; }
+.cu-admin .admin-region-policy-grid fieldset { border: 0; padding: 0; margin: 0; min-width: 0; }
+
+/* Keep the map navigation controls usable inside the admin form. */
+.cu-shell .admin-place-preview .maplibregl-ctrl-group button {
+  width: 29px; height: 29px; min-height: 0; margin: 0; padding: 0;
+  border: 0; border-radius: 0; background: transparent; color: #333;
+}

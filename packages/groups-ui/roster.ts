@@ -1,3 +1,11 @@
+import type { InviteEmailStatus } from './invite-share';
+
+/** The created circle and its recipient-bound invitations. */
+export type RosterCreated = {
+  group: { id: string; name: string };
+  invitations: { email: string; link: string; emailStatus?: InviteEmailStatus }[];
+};
+
 /** Roster input is an email list, not a CSV containing student or guardian records. */
 export function rosterEmails(value: unknown): string[] {
   if (typeof value !== 'string' || value.length > 30000) {

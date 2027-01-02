@@ -14,7 +14,7 @@ const shot = name => page.locator('.member-workspace').screenshot({path:folder+'
 async function login() {
   const email = (await dashboard('status')).accounts[2].email;
   await page.getByLabel('Email',{exact:true}).fill(email);
-  const request = () => Promise.all([page.waitForResponse(r=>r.url().endsWith('/otp/request')),click('Request code')]);
+  const request = () => Promise.all([page.waitForResponse(r=>r.url().endsWith('/otp/request')),click('Send code')]);
   let [response] = await request();
   if (response.status() === 429) {
     const delay = Number(response.headers()['retry-after'] || 60);
@@ -24,7 +24,7 @@ async function login() {
   assert.equal(response.status(),202);
   const items = await dashboard('mailbox?email='+encodeURIComponent(email));
   await page.getByLabel('Verification code').fill(items.at(-1).code);
-  await click('Verify and sign in');
+  await click('Continue');
   await button('Notifications').waitFor();
 }
 async function inbox() {
@@ -64,8 +64,8 @@ try {
   await page.locator('section[aria-label=Groups]').waitFor();
   console.log('Preferences, unavailable push, responsive layout and navigation passed');
   await page.reload();
-  await button('Request code').or(button('Notifications')).waitFor();
-  if (await button('Request code').isVisible()) {
+  await button('Send code').or(button('Notifications')).waitFor();
+  if (await button('Send code').isVisible()) {
     await page.waitForTimeout(61000);
     await login();
   }

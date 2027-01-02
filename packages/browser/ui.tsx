@@ -32,17 +32,33 @@ export function StateView({ state, title, text, action, onAction }: {
 }
 
 /** A modal question. The native dialog element gives focus trapping and Escape to close. */
-export function Dialog({ title, onClose, children }: { title: string; onClose(): void; children: ReactNode }) {
+export function Dialog({ title, onClose, children, open = true }: {
+  title: string;
+  onClose(): void;
+  children: ReactNode;
+  /** Keep draft controls mounted while a drawer is closed. */
+  open?: boolean;
+}) {
   const ref = useRef<HTMLDialogElement>(null);
   const heading = useId();
 
   useEffect(() => {
+    if (!open) return;
+    const dialog = ref.current;
+    const previous = typeof document === 'undefined' ? null : document.activeElement;
     // Test environments have no showModal, so fall back to the plain open attribute.
-    if (ref.current?.showModal) ref.current.showModal();
-    else ref.current?.setAttribute('open', '');
-  }, []);
+    if (dialog?.showModal) dialog.showModal();
+    else dialog?.setAttribute('open', '');
 
-  return <dialog ref={ref} className="cu-dialog" aria-labelledby={heading} onCancel={event => { event.preventDefault(); onClose(); }}>
+    return () => {
+      if (dialog?.open && typeof dialog.close === 'function') dialog.close();
+      // React may remove the dialog before its passive cleanup runs. Keep the
+      // original trigger explicitly so unmounting also restores keyboard focus.
+      if (typeof HTMLElement !== 'undefined' && previous instanceof HTMLElement && previous.isConnected) previous.focus();
+    };
+  }, [open]);
+
+  return <dialog ref={ref} hidden={!open} className="cu-dialog" aria-labelledby={heading} onCancel={event => { event.preventDefault(); onClose(); }}>
     <h2 id={heading}>{title}</h2>
     {children}
   </dialog>;

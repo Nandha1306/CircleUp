@@ -176,7 +176,7 @@ function CallPanel({
   }, [confirmingEnd, busy]);
 
   return (
-    <article className="call-panel" aria-label="Calls">
+    <article className="call-panel" data-phase={joined ? 'joined' : phase} data-notice={notice || undefined} aria-label="Calls">
       <h2>Calls</h2>
       <p role="status" aria-live="polite" className="call-sr">
         {announcement(state, ringing)}

@@ -1,4 +1,4 @@
-import React, { useLayoutEffect, useRef } from 'react';
+import React, { useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { Dialog, StateView } from '../../../packages/browser/ui';
 import { maxMessageLength, useChat, type ChatProps } from '../../../packages/chat-ui/useChat';
 import { ChatPhoto, PhotoDraft } from './ChatPhoto';
@@ -15,9 +15,16 @@ export function GroupChat(props: ChatProps) {
   const report = useMessageReport(props, makeKey);
   const thread = useRef<HTMLDivElement>(null);
   const input = useRef<HTMLTextAreaElement>(null);
+  const [photoOpen, setPhotoOpen] = useState(false);
+  const sentPhoto = useRef(false);
   const newest = chat.messages?.at(-1)?.id;
   const target = chat.messages?.find(message => message.id === chat.confirming);
   const threadShown = !chat.denied && !chat.chatDisabled;
+
+  useEffect(() => {
+    if (chat.photo.chosen) sentPhoto.current = true;
+    else if (sentPhoto.current) { sentPhoto.current = false; setPhotoOpen(false); }
+  }, [chat.photo.chosen]);
 
   // Follow the conversation only when a new message arrives, not when older ones are loaded on top.
   useLayoutEffect(() => {
@@ -42,7 +49,7 @@ export function GroupChat(props: ChatProps) {
   }, [threadShown]);
 
   return <section className="circle-chat" aria-label={props.groupName + ' chat'}>
-    <h2>Chat</h2>
+    <div className="cc-heading"><h2>Chat</h2>{threadShown && <button type="button" onClick={() => setPhotoOpen(true)}>Send a photo</button>}</div>
     {chat.chatDisabled ? <StateView
       state="error"
       title="Chat is turned off"
@@ -81,12 +88,6 @@ export function GroupChat(props: ChatProps) {
           {message.seenBy ? <small>Seen by {message.seenBy}</small> : null}
           {!message.mine && <button type="button" className="cc-quiet" disabled={report.busy}
             aria-label={`Report message from ${message.author}`} onClick={() => report.choose(message.id)}>Report</button>}
-          {report.target === message.id && <div role="group" aria-label="Report message">
-            <label>Reason for reporting<textarea maxLength={1000} value={report.reason}
-              disabled={report.busy} onChange={event => report.edit(event.target.value)} /></label>
-            <button type="button" disabled={report.busy || !report.reason.trim()} onClick={() => void report.send()}>Send report</button>
-            <button type="button" disabled={report.busy} onClick={() => report.choose()}>Cancel</button>
-          </div>}
           {message.canDelete && <button
             type="button"
             className="cc-quiet"
@@ -100,6 +101,15 @@ export function GroupChat(props: ChatProps) {
           </button>}
         </article>)}
       </div>
+      {report.target && <Dialog title="Report message" onClose={() => { if (!report.busy) report.choose(); }}>
+        <div className="cc-report">
+          {report.message && <p role="status">{report.message}</p>}
+          <label>Reason for reporting<textarea maxLength={1000} value={report.reason}
+            disabled={report.busy} onChange={event => report.edit(event.target.value)} /></label>
+          <button type="button" disabled={report.busy || !report.reason.trim()} onClick={() => void report.send()}>Send report</button>
+          <button type="button" disabled={report.busy} onClick={() => report.choose()}>Cancel</button>
+        </div>
+      </Dialog>}
       {/* Always present, so the page does not jump and a screen reader hears the change. */}
       <p className="cc-typing" aria-live="polite">{chat.typingText}</p>
       {report.message && <p role="status">{report.message}</p>}
@@ -126,9 +136,19 @@ export function GroupChat(props: ChatProps) {
           />
         </label>
         <button type="submit" disabled={chat.busy || (!chat.draft.trim() && !chat.photo.chosen)}>Send</button>
-        <PhotoDraft photo={chat.photo} />
       </form>
-      <small>{chat.draft.length.toLocaleString('en-US')} of {maxMessageLength.toLocaleString('en-US')}</small>
+      {photoOpen && <Dialog title="Send a photo" onClose={() => { if (!chat.busy) setPhotoOpen(false); }}>
+        <div className="cc-report"><PhotoDraft photo={chat.photo} />
+          <label>Caption<textarea maxLength={maxMessageLength} value={chat.draft} disabled={chat.busy}
+            onChange={event => chat.setDraft(event.target.value)} /></label>
+          {chat.error && <p role="alert">{chat.error}</p>}
+          <button type="button" disabled={chat.busy || !chat.photo.chosen} onClick={() => void chat.send()}>Send photo</button>
+          <button type="button" disabled={chat.busy} onClick={() => setPhotoOpen(false)}>Close</button>
+        </div>
+      </Dialog>}
+      <small className={chat.draft.length >= maxMessageLength ? 'cc-problem' : undefined}>
+        {chat.draft.length.toLocaleString('en-US')} of {maxMessageLength.toLocaleString('en-US')}
+      </small>
       {chat.confirming && chat.messages && <Dialog
         title={!target ? 'This message is already gone'
           : chat.removeFailed ? 'We couldn’t delete the message'

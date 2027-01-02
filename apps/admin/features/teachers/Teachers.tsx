@@ -1,5 +1,6 @@
 import { useState } from 'react';
 import { api, feedback, HttpError } from '../../../../packages/browser/api';
+import { Dialog } from '../../../../packages/browser/ui';
 import { useFirstVisit } from '../useFirstVisit';
 
 /** One teacher returned by the admin teacher endpoint. */
@@ -24,6 +25,7 @@ export function Teachers() {
   const [teachers, setTeachers] = useState<Teacher[]>([]);
   const [email, setEmail] = useState('');
   const [confirming, setConfirming] = useState<string>();
+  const [formOpen, setFormOpen] = useState(false);
   const [busy, setBusy] = useState(false);
   const [message, setMessage] = useState('');
 
@@ -69,7 +71,10 @@ export function Teachers() {
       const page = await api<{ items: Teacher[] }>('/admin/teachers');
       setTeachers(page.items);
       setConfirming(undefined);
-      if (teacher) setEmail('');
+      if (teacher) {
+        setEmail('');
+        setFormOpen(false);
+      }
       setMessage(teacher ? 'Teacher access granted.' : 'Teacher access removed.');
     } catch (error) {
       handleError(error);
@@ -78,11 +83,13 @@ export function Teachers() {
     }
   }
 
-  return <>
-    <button disabled={busy} onClick={() => void load()}>
-      Refresh teachers
-    </button>
-    <form
+  return <section className="admin-teachers">
+    <h2>Teachers</h2>
+    <div className="admin-tools">
+      <button type="button" className="admin-outline" disabled={busy} onClick={() => void load()}>Refresh teachers</button>
+      <button type="button" disabled={busy} onClick={() => { setEmail(''); setFormOpen(true); }}>Add teacher</button>
+    </div>
+    {formOpen && <Dialog title="Add a teacher" onClose={() => setFormOpen(false)}><form className="admin-catalog-form"
       onSubmit={e => {
         e.preventDefault();
         void update(email, true);
@@ -99,24 +106,23 @@ export function Teachers() {
           onChange={e => setEmail(e.target.value)}
         />
       </label>
-      <button disabled={busy || !email.trim()}>Make teacher</button>
-    </form>
+      <p className="admin-region-policy">Granting teacher access uses the signed-in account email. School verification remains part of the existing Identity flow.</p>
+      <div><button disabled={busy || !email.trim()}>Save teacher</button><button type="button" className="admin-outline" disabled={busy} onClick={() => setFormOpen(false)}>Cancel</button></div>
+    </form></Dialog>}
     <p role="status">{busy ? 'Loading…' : message}</p>
-    {teachers.map(teacher => <article key={teacher.id}>
-      <strong>{teacher.displayName}</strong>
-      <p>{teacher.email}</p>
-      {confirming === teacher.id
-        ? <>
-            <button disabled={busy} onClick={() => void update(teacher.email, false)}>
-              Confirm remove teacher
-            </button>
-            <button disabled={busy} onClick={() => setConfirming(undefined)}>
-              Cancel
-            </button>
-          </>
-        : <button disabled={busy} onClick={() => setConfirming(teacher.id)}>
-            Remove teacher
-          </button>}
-    </article>)}
-  </>;
+    {teachers.length > 0 && <article><table>
+      <thead><tr><th>Teacher</th><th>School email</th><th>Access</th></tr></thead>
+      <tbody>{teachers.map(teacher => <tr key={teacher.id}>
+        <th scope="row">{teacher.displayName}</th><td>{teacher.email}</td>
+        <td><button type="button" className="admin-danger" disabled={busy} onClick={() => setConfirming(teacher.id)}>Remove</button></td>
+      </tr>)}</tbody>
+    </table></article>}
+    {confirming && teachers.find(teacher => teacher.id === confirming) && <Dialog title="Remove teacher access?" onClose={() => setConfirming(undefined)}>
+      <p>{teachers.find(teacher => teacher.id === confirming)?.displayName} will no longer have teacher access.</p>
+      <div className="admin-dialog-actions">
+        <button type="button" className="admin-danger" disabled={busy} onClick={() => void update(teachers.find(teacher => teacher.id === confirming)!.email, false)}>Remove teacher</button>
+        <button type="button" className="admin-outline" disabled={busy} onClick={() => setConfirming(undefined)}>Cancel</button>
+      </div>
+    </Dialog>}
+  </section>;
 }

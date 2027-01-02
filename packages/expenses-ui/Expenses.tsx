@@ -1,5 +1,6 @@
 import React, { useEffect, useMemo, useRef, useState, useSyncExternalStore, type ComponentType } from 'react';
 import type { MemberSessionAccess } from '../member-ui/session';
+import { InlineDetailPanel, type DetailPanelComponent } from '../member-ui/DetailPanel';
 import { memberName } from '../member-ui/names';
 import { createExpenseApi } from './api';
 import { ExpenseController } from './controller';
@@ -10,6 +11,7 @@ import { createParentPaymentApi, parentPaymentKey, type LinkedParent, type Paren
 
 /** The visual controls each platform passes in. */
 export type ExpenseControls = {
+  Heading?: ComponentType<{ text: string; amount?: boolean }>;
   Button: ComponentType<{ label: string; press: () => void; disabled: boolean }>;
   Field: ComponentType<{
     label: string;
@@ -30,6 +32,10 @@ export type GroupExpensesProps = ExpenseControls & {
   version?: number;
   /** Arrange the parts on a wide screen; without it they stack. */
   Layout?: ComponentType<MoneyParts>;
+  /** Present the settlement confirmation on the platform's dialog or sheet. */
+  Confirmation?: DetailPanelComponent;
+  /** Present payment reviews and parent requests in a platform panel. */
+  PaymentPanel?: DetailPanelComponent;
 };
 
 /** The pieces of the expenses panel, for a platform that arranges them itself. */
@@ -46,6 +52,9 @@ export type MoneyParts = {
   add: React.ReactNode;
   /** Optional expense detail view (8.1-8.3) shown in place of the money home. */
   detail?: React.ReactNode;
+  detailTitle?: string;
+  closeDetail?: () => void;
+  detailBusy?: boolean;
 };
 
 /** Label a person in expenses and payments; the signed-in member reads as "You". */
@@ -484,11 +493,12 @@ function SettlementForm({
 }
 
 /** Let a linked parent approve a suggested student-to-creditor payment. */
-function StudentParentPayments({groupId,origin,session,selfId,members,payments,settlements,currency,refreshExpenses,controls}:{
+function StudentParentPayments({groupId,origin,session,selfId,members,payments,settlements,currency,refreshExpenses,controls,Panel}:{
   groupId:string;origin:string;session:MemberSessionAccess;selfId:string;members:ExpenseMember[];
   payments:{fromUserId:string;toUserId:string;amountMinor:string}[];
   settlements:{id:string;status:'pending'|'confirmed'|'cancelled'|'rejected'}[];
   currency:string;refreshExpenses:()=>void;controls:ExpenseControls;
+  Panel: DetailPanelComponent;
 }) {
   const {Button,Field,Line}=controls;
   const api=useMemo(()=>createParentPaymentApi({origin,session}),[origin,session]);
@@ -497,6 +507,7 @@ function StudentParentPayments({groupId,origin,session,selfId,members,payments,s
   const [submitError,setSubmitError]=useState(false); const [linkHint,setLinkHint]=useState(false);
   const [recipient,setRecipient]=useState(''); const [parentId,setParentId]=useState(''); const [amount,setAmount]=useState('');
   const [message,setMessage]=useState(''); const [busy,setBusy]=useState(false); const [version,setVersion]=useState(0);
+  const [open,setOpen]=useState(false);
   const retryKey=useRef(''); const [knownCurrency,setKnownCurrency]=useState(currency);
   const [cursor,setCursor]=useState<string>(); const [nextCursor,setNextCursor]=useState<string>();
   const mounted=useRef(true);
@@ -521,6 +532,9 @@ function StudentParentPayments({groupId,origin,session,selfId,members,payments,s
     finally{if(mounted.current)setBusy(false);}
   }
   return <>
+    <Button label={parents.length > 0 && eligible.length > 0 ? 'Ask a parent to pay' : 'Parent payment requests'}
+      press={()=>setOpen(true)} disabled={busy} />
+    <Panel title="Parent payment requests" open={open} onClose={()=>{if(!busy)setOpen(false);}}>
     <Line text="Parent payment requests" />
     <Button label="Refresh parent payment requests" press={reload} disabled={busy} />
     {items?.map(item=>{
@@ -550,6 +564,8 @@ function StudentParentPayments({groupId,origin,session,selfId,members,payments,s
       {submitError&&<Button label="Try again" press={()=>void submit()} disabled={busy} />}
       <Button label="Send parent payment request" press={()=>void submit()} disabled={busy||!recipient||!parentId} />
     </>}
+    <Button label="Close parent payment requests" press={()=>setOpen(false)} disabled={busy} />
+    </Panel>
   </>;
 }
 
@@ -563,6 +579,9 @@ export function GroupExpenses(props: GroupExpensesProps) {
 /** Balances, suggested payments, history and both forms for the open group. */
 function ExpensePanel(props: GroupExpensesProps) {
   const { groupId, origin, session, members, Button, Line } = props;
+  const Heading = props.Heading ?? Line;
+  const Confirmation = props.Confirmation ?? InlineDetailPanel;
+  const PaymentPanel = props.PaymentPanel ?? InlineDetailPanel;
   const selfId = session.identity?.userId ?? '';
   const [discoveryVersion, setDiscoveryVersion] = useState(0);
 
@@ -576,6 +595,9 @@ function ExpensePanel(props: GroupExpensesProps) {
   const [editingId, setEditingId] = useState<string>();
   const [confirmDeleteId, setConfirmDeleteId] = useState<string>();
   const [confirmSettle, setConfirmSettle] = useState<{ toUserId: string; amountMinor: string }>();
+  const [settlementAttempted, setSettlementAttempted] = useState(false);
+  const [reviewPaymentId, setReviewPaymentId] = useState<string>();
+  const [reviewAttempted, setReviewAttempted] = useState(false);
 
   useEffect(() => {
     void controller.start();
@@ -657,6 +679,18 @@ function ExpensePanel(props: GroupExpensesProps) {
   const pendingToConfirm = ready
     ? state.settlements.filter(payment => payment.status === 'pending' && payment.toUserId === selfId)
     : [];
+  const reviewPayment = pendingToConfirm.find(payment => payment.id === reviewPaymentId);
+  const confirmedReceipts = ready
+    ? state.settlements.filter(payment => payment.status === 'confirmed' && payment.toUserId === selfId)
+    : [];
+
+  /** Close only after the server has finished saving the answer. */
+  function answerPayment(id: string, accept: boolean) {
+    setReviewAttempted(true);
+    void (accept ? controller.confirm(id) : controller.reject(id)).then(ok => {
+      if (ok) setReviewPaymentId(undefined);
+    });
+  }
 
   const settle = ready && <>
       <Line text="Suggested payments" />
@@ -664,7 +698,8 @@ function ExpensePanel(props: GroupExpensesProps) {
         <Line text="Nothing to settle" />
         <Line text="You're all square." />
       </>}
-      {confirmSettle && (
+      {confirmSettle && <Confirmation title="Confirm settlement" open onClose={() => { if (!state.saving) setConfirmSettle(undefined); }}>
+        {(
         state.balances!.suggestedPayments.some(
           payment =>
             payment.fromUserId === selfId &&
@@ -675,6 +710,7 @@ function ExpensePanel(props: GroupExpensesProps) {
           saving={state.saving}
           controls={props}
           onConfirm={() => {
+            setSettlementAttempted(true);
             void controller.settle(confirmSettle).then(ok => {
               if (ok) setConfirmSettle(undefined);
             });
@@ -685,7 +721,9 @@ function ExpensePanel(props: GroupExpensesProps) {
           <Line text={`You're all square with ${name(confirmSettle.toUserId)}.`} />
           <Button label="Not yet" press={() => setConfirmSettle(undefined)} disabled={false} />
         </>
-      )}
+        )}
+        {settlementAttempted && !state.saving && state.notice && <Line text={state.notice} />}
+      </Confirmation>}
       {state.balances!.suggestedPayments.map(payment => <React.Fragment
         key={payment.fromUserId + '/' + payment.toUserId}
       >
@@ -700,7 +738,7 @@ function ExpensePanel(props: GroupExpensesProps) {
           currency={currency}
           saving={state.saving}
           controls={props}
-          onSettle={amountMinor => setConfirmSettle({ toUserId: payment.toUserId, amountMinor })}
+          onSettle={amountMinor => { setSettlementAttempted(false); setConfirmSettle({ toUserId: payment.toUserId, amountMinor }); }}
         />}
         {payment.toUserId === selfId &&
           members.some(member => member.userId === payment.fromUserId) && <Button
@@ -724,7 +762,7 @@ function ExpensePanel(props: GroupExpensesProps) {
         <Line text="Nobody owes you" />
         <Line text="There's no one to remind right now." />
       </>}
-      <StudentParentPayments groupId={groupId} origin={origin} session={session} selfId={selfId} members={members} payments={state.balances!.suggestedPayments} settlements={state.settlements} currency={currency} refreshExpenses={()=>void controller.refresh()} controls={props} />
+      <StudentParentPayments groupId={groupId} origin={origin} session={session} selfId={selfId} members={members} payments={state.balances!.suggestedPayments} settlements={state.settlements} currency={currency} refreshExpenses={()=>void controller.refresh()} controls={props} Panel={PaymentPanel} />
   </>;
 
   const history = ready && <>
@@ -735,22 +773,34 @@ function ExpensePanel(props: GroupExpensesProps) {
       </> : pendingToConfirm.map(payment => <React.Fragment key={'confirm/' + payment.id}>
         <Line text={`${name(payment.fromUserId)} says they paid you`} />
         <Line text={moneyLabel(currency, payment.amountMinor)} />
+        <Button label="Review payment" press={() => { setReviewAttempted(false); setReviewPaymentId(payment.id); }} disabled={state.saving} />
+      </React.Fragment>)}
+      {reviewPaymentId && <PaymentPanel title="Review payment" open onClose={() => { if (!state.saving) setReviewPaymentId(undefined); }}>
+        {reviewPayment ? <>
+        <Line text={`${name(reviewPayment.fromUserId)} says they paid you`} />
+        <Line text={moneyLabel(currency, reviewPayment.amountMinor)} />
         <Line text="Check your bank or wallet first." />
         <Button
           label="Yes, I got it"
-          press={() => {
-            void controller.confirm(payment.id);
-          }}
+          press={() => answerPayment(reviewPayment.id, true)}
           disabled={state.saving}
         />
         <Button
           label="I didn't get it"
-          press={() => {
-            void controller.reject(payment.id);
-          }}
+          press={() => answerPayment(reviewPayment.id, false)}
           disabled={state.saving}
         />
-      </React.Fragment>)}
+        </> : <Line text="This payment is no longer waiting for confirmation." />}
+        <Line text="Earlier confirmed payments" />
+        {confirmedReceipts.length === 0 && <Line text="No earlier confirmed payments on this page." />}
+        {confirmedReceipts.map(payment => <Line key={payment.id}
+          text={`${name(payment.fromUserId)} · ${moneyLabel(currency, payment.amountMinor)}`} />)}
+        {state.settlementCursor && <Button label="Load earlier payments"
+          press={() => { setReviewAttempted(true); void controller.moreSettlements(); }}
+          disabled={state.saving || state.loading || state.loadingSettlements} />}
+        {reviewAttempted && !state.saving && state.notice && <Line text={state.notice} />}
+        <Button label="Close payment review" press={() => setReviewPaymentId(undefined)} disabled={state.saving} />
+      </PaymentPanel>}
       <Line text="Payment history" />
       {state.settlements.length === 0 && <Line text="No payments recorded yet." />}
       {state.settlements.map(payment => <React.Fragment key={payment.id}>
@@ -884,9 +934,9 @@ function ExpensePanel(props: GroupExpensesProps) {
 
     return <>
       <Button label="Back to money" press={closeDetail} disabled={state.saving} />
-      <Line text={selectedItem.description} />
+      <Heading text={selectedItem.description} />
       <Line text={`${name(selectedItem.payerId)} paid`} />
-      <Line text={moneyLabel(selectedItem.currency, selectedItem.totalMinor)} />
+      <Heading amount text={moneyLabel(selectedItem.currency, selectedItem.totalMinor)} />
       <Line text={`${formatExpenseDate(selectedItem.createdAt)} ${expenseSplitSummary(selectedItem)}`} />
       {selectedItem.shares.map(share => <Line
         key={share.userId}
@@ -1005,6 +1055,9 @@ function ExpensePanel(props: GroupExpensesProps) {
       expenses={expenses}
       add={add}
       detail={detail}
+      detailTitle={editingId ? 'Edit expense' : confirmDeleteId ? 'Delete expense' : 'Expense details'}
+      closeDetail={() => { if (!state.saving) closeDetail(); }}
+      detailBusy={state.saving}
     />;
   }
 

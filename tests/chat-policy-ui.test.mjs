@@ -45,6 +45,10 @@ vi.mock('../apps/mobile/features/ChatPhoto', () => ({ ChatPhoto: () => null, Pho
 vi.mock('../packages/browser/api', async importOriginal => ({
   ...(await importOriginal()), api: web.api, feedback: () => 'Service unavailable.',
 }));
+// The hook runtime walks dialog children directly instead of mounting a DOM modal.
+vi.mock('../packages/browser/ui', async importOriginal => ({
+  ...(await importOriginal()), Dialog: ({ children }) => children,
+}));
 
 import { Rules } from '../apps/admin/features/policies/Rules';
 import { Editor } from '../apps/admin/features/policies/Editor';
@@ -134,6 +138,8 @@ describe('admin chat policy controls', () => {
         .props.onChange({ target: { value: 'Synthetic policy check' } });
       press(view, 'Make live now');
       await settle();
+      press(view, 'Yes, make live');
+      await settle();
       const writes = web.api.mock.calls.filter(([, method]) => method === 'PUT');
       expect(writes).toHaveLength(1);
       expect(writes[0][0]).toBe('/admin/policies/groups');
@@ -151,6 +157,8 @@ describe('admin chat policy controls', () => {
     view.all().find(item => item.type === 'input' && item.props.maxLength === 400)
       .props.onChange({ target: { value: 'Synthetic two-service check' } });
     press(view, 'Make live now');
+    await settle();
+    press(view, 'Yes, make live');
     await settle();
     const writes = web.api.mock.calls.filter(([, method]) => method === 'PUT');
     expect(writes.map(([path]) => path).sort()).toEqual(['/admin/policies/groups', '/admin/policies/location']);

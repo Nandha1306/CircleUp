@@ -4,6 +4,7 @@ import { renderToStaticMarkup } from 'react-dom/server';
 import { markersFor, places, inside, type Snapshot } from '../packages/location-ui/model';
 import { mapsLink } from '../packages/location-ui/geographic';
 import { Location } from '../packages/location-ui/Location';
+import { MapVisibility } from '../packages/location-ui/MapVisibility';
 import type { MemberSessionAccess } from '../packages/member-ui/session';
 it('clears revoked points without dropping independent pins', () => {
   const endsAt = new Date(5000).toISOString();
@@ -54,11 +55,11 @@ describe('shared places for a signed-in app without a location bridge', () => {
   const pin = { id: 'p', userId: 'asha', expiresAt: later, position: { ...point, label: 'Library' } };
 
   /** Render with plain web controls, keeping each button so it can be pressed. */
-  function render(liveSnapshot?: Snapshot, signedIn = true) {
+  function render(liveSnapshot?: Snapshot, signedIn = true, shown = true) {
     const buttons: { label: string; press(): void }[] = [];
     const opened: string[] = [];
 
-    const html = renderToStaticMarkup(createElement(Location, {
+    const html = renderToStaticMarkup(createElement(MapVisibility.Provider, { value: shown }, createElement(Location, {
       account: 1,
       id: 'circle',
       members: [{ userId: 'asha', role: 'member', displayName: 'Asha' }],
@@ -73,7 +74,7 @@ describe('shared places for a signed-in app without a location bridge', () => {
       liveMode: signedIn,
       liveSnapshot,
       openUrl: (url: string) => { opened.push(url); },
-    }));
+    })));
 
     return { html, buttons, opened };
   }
@@ -106,6 +107,13 @@ describe('shared places for a signed-in app without a location bridge', () => {
 
     expect(view.html).toContain('Loading shared places…');
     expect(view.html).not.toContain('Asha');
+    expect(view.buttons).toEqual([]);
+  });
+
+  it('hides authorized places and actions while the map tab is hidden', () => {
+    const view = render({ shares: [share], pins: [pin] }, true, false);
+    expect(view.html).not.toContain('<p>Asha</p>');
+    expect(view.html).not.toContain('Pin · Library');
     expect(view.buttons).toEqual([]);
   });
 

@@ -19,6 +19,7 @@ import RealtimeMemberApp from './RealtimeMemberApp';
 import { selectMobileHost } from './features/hostSelection';
 import { colours } from './features/shell/phoneUi';
 import { useInvitationLink, InvitationLinkNotice } from './features/links/InvitationLink';
+import { OfflineHost } from './features/shell/OfflineHost';
 
 /** Show a circle's album, with folder controls only for its owner. */
 function GroupAlbum({
@@ -57,6 +58,11 @@ function GroupAlbum({
 
 /** Choose the demo or signed-in app and connect its services. */
 export default function App() {
+  return <OfflineHost><AppContent /></OfflineHost>;
+}
+
+/** Select the existing app host without replacing it when connectivity changes. */
+function AppContent() {
   const inviteLink = useInvitationLink();
   const host = selectMobileHost(
     __DEV__,

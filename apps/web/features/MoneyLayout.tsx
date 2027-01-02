@@ -1,53 +1,11 @@
 import { useState } from 'react';
+import { Dialog } from '../../../packages/browser/ui';
 import type { MoneyParts } from '../../../packages/expenses-ui/Expenses';
-import { moneyHeadline } from './CircleSummary';
+import { moneyLabel } from '../../../packages/expenses-ui/Expenses';
 
-/** Who pays whom: people on a yellow circle, a thicker arrow for a bigger payment. */
-function Diagram({ payments, name }: Pick<MoneyParts, 'payments' | 'name'>) {
-  const ids = [...new Set(payments.flatMap(payment => [payment.fromUserId, payment.toUserId]))];
-  const largest = Math.max(...payments.map(payment => Number(payment.amountMinor)));
-
-  /** Where one person sits on the circle. */
-  const point = (id: string) => {
-    const angle = (ids.indexOf(id) / ids.length) * 2 * Math.PI - Math.PI / 2;
-
-    return { x: 200 + 150 * Math.cos(angle), y: 200 + 150 * Math.sin(angle) };
-  };
-
-  return <svg className="money-diagram" viewBox="0 0 400 400" aria-hidden="true">
-    <circle cx="200" cy="200" r="150" fill="#ffcc2f" />
-    <defs>
-      <marker id="arrow" viewBox="0 0 10 10" refX="10" refY="5" markerWidth="14" markerHeight="14" markerUnits="userSpaceOnUse" orient="auto">
-        <path d="M0 0 10 5 0 10Z" fill="#17192f" />
-      </marker>
-    </defs>
-    {payments.map(payment => {
-      const from = point(payment.fromUserId);
-      const to = point(payment.toUserId);
-      // Stop the line at the edge of the receiver's dot so the arrow head shows.
-      const length = Math.hypot(to.x - from.x, to.y - from.y);
-
-      return <line
-        key={payment.fromUserId + '/' + payment.toUserId}
-        x1={from.x}
-        y1={from.y}
-        x2={to.x - ((to.x - from.x) * 32) / length}
-        y2={to.y - ((to.y - from.y) * 32) / length}
-        stroke="#17192f"
-        strokeWidth={2 + (6 * Number(payment.amountMinor)) / largest}
-        markerEnd="url(#arrow)"
-      />;
-    })}
-    {ids.map(id => <g key={id}>
-      <circle cx={point(id).x} cy={point(id).y} r="30" fill="#fff" stroke="#17192f" strokeWidth="2" />
-      <text x={point(id).x} y={point(id).y + 5} textAnchor="middle">{name(id).split(' ')[0].slice(0, 8)}</text>
-    </g>)}
-  </svg>;
-}
-
-/** Web money screen: diagram and balance on top, lists below, adding on its own view. */
+/** Balance and payments above expenses; the form stays mounted to retain its draft. */
 export function MoneyLayout(parts: MoneyParts) {
-  const { currency, balances, payments, selfId, name } = parts;
+  const { currency, balances, payments, selfId } = parts;
   const [adding, setAdding] = useState(false);
   const own = balances.find(row => row.userId === selfId)?.netMinor ?? '0';
   const showDetail = Boolean(parts.detail);
@@ -56,10 +14,14 @@ export function MoneyLayout(parts: MoneyParts) {
     <div className="money-status">{parts.status}</div>
     {currency && <>
       <div className="money-home" hidden={adding || showDetail}>
-        <div>
-          {payments.length > 0
-            ? <Diagram payments={payments} name={name} />
-            : <p>Nothing to settle. You&apos;re all square.</p>}
+        <div className="money-balance-card">
+          <svg className="money-gauge" viewBox="0 0 240 132" aria-hidden="true">
+            <path d="M20 120a100 100 0 0 1 200 0" fill="none" stroke="#e5e8ef" strokeWidth="18" />
+            <path d="M20 120a100 100 0 0 1 200 0" fill="none" stroke="#0e1b2d" strokeWidth="18" strokeDasharray="170 315" />
+            <path d="M20 120a100 100 0 0 1 200 0" fill="none" stroke="#fc6637" strokeWidth="18" strokeDasharray="53 315" strokeDashoffset="-173" />
+          </svg>
+          <div className="money-gauge-label"><h3>{moneyLabel(currency, own.replace(/^-/, ''))}</h3>
+            <p>{own === '0' ? 'You’re settled up' : own.startsWith('-') ? 'You owe' : 'You get back'}</p></div>
           <p className="money-note">
             {payments.length === 0
               ? 'Nothing to settle.'
@@ -68,20 +30,26 @@ export function MoneyLayout(parts: MoneyParts) {
                 : `${payments.length} payments settle everything.`}
           </p>
         </div>
-        <div>
-          <h3 className="money-headline">{moneyHeadline(currency, own)}</h3>
+        <div className="money-payments">
           <button type="button" onClick={() => setAdding(true)}>Add expense</button>
           <div className="money-list">{parts.settle}</div>
-          <div className="money-list">{parts.expenses}</div>
-          <div className="money-list">{parts.history}</div>
         </div>
+        <div className="money-expenses">{parts.expenses}</div>
+        <div className="money-history">{parts.history}</div>
       </div>
-      {showDetail && <div className="money-detail">{parts.detail}</div>}
+      {showDetail && (parts.closeDetail ? <Dialog title={parts.detailTitle ?? 'Expense details'} onClose={parts.closeDetail}>
+        <div className="money-detail">
+          <button type="button" disabled={parts.detailBusy} onClick={parts.closeDetail}>Close expense</button>
+          {parts.detail}
+        </div>
+      </Dialog> : <div className="money-detail">{parts.detail}</div>)}
       {/* Kept mounted so a half-typed expense survives a look at the balances. */}
-      <div className="money-add" hidden={!adding || showDetail}>
-        <button type="button" onClick={() => setAdding(false)}>Back to money</button>
-        {parts.add}
-      </div>
+      <Dialog title="Add expense" open={adding && !showDetail} onClose={() => setAdding(false)}>
+        <div className="money-add">
+          <button type="button" onClick={() => setAdding(false)}>Back to money</button>
+          {parts.add}
+        </div>
+      </Dialog>
     </>}
   </div>;
 }

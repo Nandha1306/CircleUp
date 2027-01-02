@@ -3,7 +3,7 @@ import type { EventProps } from '../events-ui/screen';
 import { Roster } from './RosterForm';
 import { JoinApprovals } from './JoinApprovals';
 import { CircleOwner } from './CircleLink';
-import { MyInvites, type MyInvite } from './MyInvites';
+import { MyInvites, type MyInvite, type InvitationCardProps } from './MyInvites';
 import { Location } from '../location-ui/Location';
 import type { MapProps } from '../location-ui/model';
 import type { LocationBridgeFactory } from '../location-ui/LiveLocation';
@@ -13,6 +13,7 @@ import type { MemberSessionAccess } from '../member-ui/session';
 import { createWebClient } from '../realtime-client/web';
 import { createNativeClient } from '../realtime-client/native';
 import type { Snapshot } from '../location-ui/model';
+import { snapshotForGroup } from '../location-ui/snapshot-scope';
 import { memberName, type NamedMember } from '../member-ui/names';
 import { inviteLink } from './invite-link';
 import { Report } from './Report';
@@ -47,13 +48,16 @@ export type CircleParts = {
   /** Keep controls visible for a call that began before the Calls policy changed. */
   callActive?: boolean;
   /** Members of the open circle, already with the name to show. */
-  people: { userId: string; name: string; role: string; self: boolean }[];
+  people: { userId: string; name: string; role: string; self: boolean; sharing?: boolean }[];
   busy: boolean;
   loaded: boolean;
+  loadError?: string;
+  retry(): void;
   open(groupId: string): void;
   status: React.ReactNode;
   invitations: React.ReactNode;
   create: React.ReactNode;
+  roster?: React.ReactNode;
   join: React.ReactNode;
   chat: React.ReactNode;
   events: React.ReactNode;
@@ -61,11 +65,38 @@ export type CircleParts = {
   calls: React.ReactNode;
   money: React.ReactNode;
   map: React.ReactNode;
+  /** Authorized ordinary-circle snapshot, bound to the selected circle. */
+  locationPreview?: Snapshot;
+  /** Existing member rows and their block, report, transfer and removal controls. */
+  memberRows?: React.ReactNode;
+  /** Structured rows let each screen attach member controls to the right person. */
+  memberEntries?: {
+    userId: string;
+    name: string;
+    role: string;
+    self: boolean;
+    sharing?: boolean;
+    controls: React.ReactNode;
+  }[];
+  /** Shared reports or other controls that apply to the whole member list. */
+  memberTools?: React.ReactNode;
+  /** Owner link, join-request, rename and delete controls. */
+  ownerSettings?: React.ReactNode;
+  joinRequests?: React.ReactNode;
+  /** The owner's email, phone or link invitation controls. */
+  inviteControls?: React.ReactNode;
+  /** A leave, transfer or removal confirmation, separated for a native modal. */
+  membershipConfirmation?: React.ReactNode;
+  /** Leave-circle action for a non-owner. */
+  membershipActions?: React.ReactNode;
+  /** Dismisses a confirmation when a platform modal closes with Escape or Back. */
+  dismissMembershipConfirmation?: () => void;
   members: React.ReactNode;
 };
 
 /** What each platform passes in: its own controls plus the optional feature panels. */
 type Controls = {
+  InvitationCard?: ComponentType<InvitationCardProps>;
   /** Arranges the circle screen; without it everything is stacked on one page. */
   Layout?: ComponentType<CircleParts>;
   MapView: ComponentType<MapProps>;
@@ -144,6 +175,7 @@ const connect: typeof fetch = (input, init) => fetch(input, init).catch(error =>
 export function Groups({
   MapView,
   GroupCard,
+  InvitationCard,
   origin,
   webOrigin,
   Button,
@@ -178,6 +210,7 @@ export function Groups({
         account: 0,
         MapView,
         GroupCard,
+        InvitationCard,
         origin,
         availabilityOrigins,
         webOrigin,
@@ -215,7 +248,7 @@ export function Groups({
           <Button key={n} label={'Switch to user ' + n} press={() => switchTo(n)} disabled={false} />
         ))}
       <Panel key={account} {...{
-        account, MapView, GroupCard, origin, availabilityOrigins, webOrigin, Button, Field, Line, initial,
+        account, MapView, GroupCard, InvitationCard, origin, availabilityOrigins, webOrigin, Button, Field, Line, initial,
       }} />
     </>
   );
@@ -226,6 +259,7 @@ function Panel({
   account,
   MapView,
   GroupCard,
+  InvitationCard,
   origin,
   availabilityOrigins,
   webOrigin,
@@ -266,6 +300,7 @@ function Panel({
   const [token, setToken] = useState(initial ?? '');
   /** The invitation just created, so a layout can show it beside the button that made it. */
   const [created, setCreated] = useState<{ groupId: string; link: string }>();
+  const [rosterInvites, setRosterInvites] = useState<{ groupName: string; invitations: { email: string; link: string; emailStatus?: import('./invite-share').InviteEmailStatus }[] }>();
   const [message, say] = useState('');
   /** What the last preview answered, kept with the link it was asked about. */
   const [preview, setPreview] = useState<{ token: string; text: string }>();
@@ -275,7 +310,7 @@ function Panel({
   const [blocking, setBlocking] = useState('');
   const acting = useRef(false);
   const [confirmation, setConfirmation] = useState<{
-    kind: 'remove' | 'transfer' | 'leave';
+    kind: 'remove' | 'transfer' | 'leave' | 'delete';
     groupId: string;
     userId?: string;
     person?: string;
@@ -298,9 +333,11 @@ function Panel({
     : active?.ownerId.startsWith(String(account));
 
   const [liveSnapshot, setLiveSnapshot] = useState<Snapshot>();
+  const [snapshotGroupId, setSnapshotGroupId] = useState<string>();
   const [connection, setConnection] = useState('');
   const [updates, setUpdates] = useState(0);
   const [refreshes, setRefreshes] = useState(0);
+  const [loadError, setLoadError] = useState('');
   const [chats, setChats] = useState(0);
   const featureOrigins = useMemo<FeatureOrigins>(() => ({
     calls: availabilityOrigins?.calls ?? origin,
@@ -376,6 +413,7 @@ function Panel({
 
   /** Reload the circle list and the members of the chosen circle. */
   async function refresh(next = id) {
+    setLoadError('');
     if (next !== id) {
       setInviteShare(undefined);
       setCreated(undefined);
@@ -442,7 +480,9 @@ function Panel({
     try {
       await fn();
     } catch (e) {
-      say(e instanceof Error ? e.message : 'Could not reach Groups');
+      const error = e instanceof Error ? e.message : 'Could not reach Groups';
+      say(error);
+      if (!refreshes) setLoadError(error);
     } finally {
       setBusy(false);
     }
@@ -497,6 +537,7 @@ function Panel({
         setGroups(previous => previous.map(group => group.id === data.current.id ? data.current : group));
         setMembers(data.members.items);
         setLiveSnapshot(data.locations);
+        setSnapshotGroupId(data.current.id);
         setUpdates(count => count + 1);
       },
       chat: () => {
@@ -572,8 +613,8 @@ function Panel({
   }, [session, id, active?.status]);
 
   /** A button that runs the given action through the busy and error handling. */
-  const action = (label: string, fn: () => Promise<void>) => (
-    <Button disabled={busy} label={label} press={() => void run(fn)} />
+  const action = (label: string, fn: () => Promise<void>, blocked = false) => (
+    <Button disabled={busy || blocked} label={label} press={() => void run(fn)} />
   );
 
   useEffect(() => { setConfirmation(undefined); setInviting(false); }, [id]);
@@ -588,11 +629,11 @@ function Panel({
         if (pending.kind === 'transfer') {
           await api('/' + pending.groupId + '/owner', 'PUT', { newOwnerId: pending.userId });
         } else {
-          const path = pending.kind === 'leave' ? '/membership' : '/members/' + pending.userId;
+          const path = pending.kind === 'delete' ? '' : pending.kind === 'leave' ? '/membership' : '/members/' + pending.userId;
           await api('/' + pending.groupId + path, 'DELETE');
         }
         setConfirmation(undefined);
-        await refresh(pending.kind === 'leave' ? '' : pending.groupId);
+        await refresh(pending.kind === 'leave' || pending.kind === 'delete' ? '' : pending.groupId);
       });
     } finally {
       acting.current = false;
@@ -602,11 +643,14 @@ function Panel({
   // Same cross-platform Line/Button pattern as CircleOwner's Delete circle prompt.
   const membershipConfirmation = confirmation?.groupId === id && <>
     <Line text={confirmation.kind === 'leave'
-      ? 'Leave this circle? You will lose access to its shared content.'
+      ? 'Leave this circle? You will lose access to its shared content. Unpaid amounts stay until settled.'
+      : confirmation.kind === 'delete'
+        ? 'Delete this circle for everyone? Shared content becomes unavailable. Only an administrator can restore it.'
       : confirmation.kind === 'transfer'
         ? 'Transfer ownership to ' + confirmation.person + '? You will become a member.'
         : 'Remove ' + confirmation.person + ' from this circle? They will lose access.'} />
     <Button label={confirmation.kind === 'leave' ? 'Confirm leave circle'
+      : confirmation.kind === 'delete' ? 'Confirm delete circle'
       : confirmation.kind === 'transfer' ? 'Confirm transfer ownership' : 'Confirm remove member'}
       disabled={busy} press={() => void confirmMembership()} />
     <Button label="Cancel membership action" disabled={busy} press={() => setConfirmation(undefined)} />
@@ -675,7 +719,7 @@ function Panel({
 
   const statusPart = (
     <>
-      <Line text={busy ? 'Working…' : message || 'My groups'} />
+      <Line text={busy ? 'Working…' : message || (Layout ? '' : 'My groups')} />
       {removed !== '' && (
         <>
           <Line text={'You can no longer open ' + removed + '. It was deleted, or you are no longer a member.'} />
@@ -689,6 +733,7 @@ function Panel({
     <>
       {refreshes > 0 && (
         <MyInvites
+          Card={InvitationCard}
           Button={Button}
           Line={Line}
           version={refreshes}
@@ -780,20 +825,26 @@ function Panel({
     <>
       <Field label="Group name" value={name} change={setName} />
       {action('Create group', async () => {
-        const g = await api('', 'POST', { name });
+        const g = await api('', 'POST', { name: name.trim() });
         setName('');
         await refresh(g.id);
-      })}
-      <Roster
-        Button={Button}
-        Field={Field}
-        Line={Line}
-        webOrigin={webOrigin}
-        create={(name, roster) => api('/roster', 'POST', { name, roster })}
-        selected={groupId => refresh(groupId)}
-      />
+      }, !name.trim())}
     </>
   );
+  const rosterPart = <Roster
+    Button={Button}
+    Field={Field}
+    Line={Line}
+    webOrigin={webOrigin}
+    create={(name, roster) => api('/roster', 'POST', { name, roster })}
+    selected={groupId => refresh(groupId)}
+    onCreated={result => setRosterInvites({ groupName: result.group.name, invitations: result.invitations })}
+  />;
+  const rosterInvitationsPart = rosterInvites && <>
+    <Line text={'Private invitations for ' + rosterInvites.groupName} />
+    {rosterInvites.invitations.map(invite => <Line key={invite.email}
+      text={invite.email + ' — ' + inviteLink(invite.link, webOrigin) + ' — ' + inviteEmailNote(invite.email, invite.emailStatus)} />)}
+  </>;
   const callPart = active && (
     <>
           {/* Keyed by group, so switching circles closes the old call's media. */}
@@ -832,167 +883,148 @@ function Panel({
               {...{ id, account, members, MapView, Line, Button, session, locationOrigin, locationBridge, openUrl }}
               arrivalAlerts={arrivalAlerts}
               liveMode={Boolean(session && feed)}
-              liveSnapshot={liveSnapshot}
+              liveSnapshot={snapshotForGroup(id, snapshotGroupId, liveSnapshot)}
             />
           )}
     </>
   );
-  const memberPart = active && (
-    <>
-          <Line text={active.name + ' · Members'} />
-          {membershipConfirmation}
-          {members.map((m) => {
-            const person = memberName(members, m.userId);
-            const self = session?.identity?.userId === m.userId;
+  // Only show a positive sharing state from an authorized, unexpired snapshot.
+  // Missing data must not be labelled "Off", especially after a permission failure.
+  const isSharing = (userId: string) => !active?.school && availability.location &&
+    snapshotForGroup(active?.id, snapshotGroupId, liveSnapshot)?.shares.some(
+      share => share.userId === userId && Date.parse(share.endsAt) > Date.now(),
+    );
 
-            return (
-              <React.Fragment key={m.userId}>
-                <Line text={(self ? 'You' : person) + ' · ' + m.role + (blocked.includes(m.userId) ? ' · blocked' : '')} />
-                {session && !self && blocked.includes(m.userId) && action('Unblock ' + person, async () => {
-                  await api('/blocks/' + m.userId, 'DELETE');
-                  await refresh();
-                  say(person + ' is unblocked.');
-                })}
-                {session && !self && !blocked.includes(m.userId) && blocking !== m.userId && (
-                  <Button label={'Block ' + person} disabled={busy} press={() => setBlocking(m.userId)} />
-                )}
-                {blocking === m.userId && !blocked.includes(m.userId) && (
-                  <>
-                    <Line text={'Block ' + person + '?'} />
-                    {blockConsequences.map(text => <Line key={text} text={text} />)}
-                    <Line text="They are not told. You can unblock them at any time." />
-                    {action('Yes, block ' + person, async () => {
-                      await block(m.userId);
-                      say(person + ' is blocked.');
-                    })}
-                    <Button label="Cancel" disabled={busy} press={() => setBlocking('')} />
-                  </>
-                )}
-                {owner && m.role === 'member' && (
-                  <>
-                    <Button label={'Transfer ownership to ' + person} disabled={busy}
-                      press={() => setConfirmation({ kind: 'transfer', groupId: id, userId: m.userId, person })} />
-                    <Button label={'Remove ' + person} disabled={busy}
-                      press={() => setConfirmation({ kind: 'remove', groupId: id, userId: m.userId, person })} />
-                  </>
-                )}
-              </React.Fragment>
-            );
+  const memberEntriesPart = active ? members.map(member => {
+      const person = memberName(members, member.userId);
+      const self = session?.identity?.userId === member.userId;
+
+      const controls = <>
+        {session && !self && blocked.includes(member.userId) && action('Unblock ' + person, async () => {
+          await api('/blocks/' + member.userId, 'DELETE');
+          await refresh();
+          say(person + ' is unblocked.');
+        })}
+        {session && !self && !blocked.includes(member.userId) && blocking !== member.userId && (
+          <Button label={'Block ' + person} disabled={busy} press={() => setBlocking(member.userId)} />
+        )}
+        {blocking === member.userId && !blocked.includes(member.userId) && <>
+          <Line text={'Block ' + person + '?'} />
+          {blockConsequences.map(text => <Line key={text} text={text} />)}
+          <Line text="They are not told. You can unblock them at any time." />
+          {action('Yes, block ' + person, async () => {
+            await block(member.userId);
+            say(person + ' is blocked.');
           })}
-          {session && reportOrigin !== undefined && (
-            <Report
-              key={'report/' + id}
-              {...{ Button, Field, Line, session, members }}
-              origin={reportOrigin}
-              circle={active}
-              blocked={blocked}
-              block={block}
-            />
-          )}
-          {owner && session && (
-            <CircleOwner
-              key={'owner/' + id}
-              {...{ api, Button, Field, Line, webOrigin }}
-              groupId={id}
-              school={active.school}
-              version={refreshes + updates}
-              changed={next => refresh(next)}
-            />
-          )}
-          {owner ? (
-            <>
-              <Field
-                label={
-                  session
-                    ? 'Email or phone with country code (blank for link)'
-                    : 'Email or phone (blank for link)'
-                }
-                value={contact}
-                change={value => {
-                  setContact(value);
-                  setInviteShare(undefined);
-                }}
-              />
-              {action('Create invitation', async () => {
-                setInviting(true);
-                setInviteShare(undefined);
+          <Button label="Cancel" disabled={busy} press={() => setBlocking('')} />
+        </>}
+        {owner && member.role === 'member' && <>
+          <Button label={'Transfer ownership to ' + person} disabled={busy}
+            press={() => setConfirmation({ kind: 'transfer', groupId: id, userId: member.userId, person })} />
+          <Button label={'Remove ' + person} disabled={busy}
+            press={() => setConfirmation({ kind: 'remove', groupId: id, userId: member.userId, person })} />
+        </>}
+      </>;
+      return { userId: member.userId, name: person, role: member.role, self, sharing: isSharing(member.userId), controls };
+  }) : undefined;
 
-                if (!session) {
-                  const target = contact.trim();
+  const memberToolsPart = active && session && reportOrigin !== undefined && <Report
+      key={'report/' + id}
+      {...{ Button, Field, Line, session, members }}
+      origin={reportOrigin}
+      circle={active}
+      blocked={blocked}
+      block={block}
+    />;
 
-                  const invite = await api(
-                    '/' + id + '/invites',
-                    'POST',
-                    !target
-                      ? { channel: 'link' }
-                      : target.includes('@')
-                        ? { channel: 'email', email: target }
-                        : { channel: 'phone', phone: target },
-                  );
+  const memberRowsPart = active && <>
+    {memberEntriesPart?.map(entry => <React.Fragment key={entry.userId}>
+      <Line text={(entry.self ? 'You' : entry.name) + ' · ' + entry.role + (blocked.includes(entry.userId) ? ' · blocked' : '')} />
+      {entry.controls}
+    </React.Fragment>)}
+    {memberToolsPart}
+  </>;
 
-                  const demoLink = inviteLink(invite.link, webOrigin);
-                  setToken(demoLink);
-                  setCreated({ groupId: id, link: demoLink });
-                  say(
-                    'Copy the invitation below before switching users. ' +
-                      (target.includes('@') ? inviteEmailNote(target, invite.emailStatus) : 'No message sent.'),
-                  );
-                  return;
-                }
+  const ownerSettingsPart = active && owner && session && <CircleOwner
+    key={'owner/' + id}
+    {...{ api, Button, Field, Line, webOrigin }}
+    groupId={id}
+    school={active.school}
+    version={refreshes + updates}
+    changed={next => refresh(next)}
+    onDeleteRequested={Layout ? () => setConfirmation({ kind: 'delete', groupId: id }) : undefined}
+    view={Layout ? 'settings' : 'all'}
+  />;
+  const joinRequestsPart = active && owner && session && !active.school && <CircleOwner
+    key={'requests/' + id}
+    {...{ api, Button, Field, Line, webOrigin }}
+    groupId={id}
+    version={refreshes + updates}
+    changed={next => refresh(next)}
+    view="requests"
+  />;
 
-                const target = inviteTarget(contact);
+  const inviteControlsPart = active && owner && <>
+    <Field
+      label={session ? 'Email or phone with country code (blank for link)' : 'Email or phone (blank for link)'}
+      value={contact}
+      change={value => { setContact(value); setInviteShare(undefined); }}
+    />
+    {action('Create invitation', async () => {
+      setInviting(true);
+      setInviteShare(undefined);
+      if (!session) {
+        const target = contact.trim();
+        const invite = await api(
+          '/' + id + '/invites',
+          'POST',
+          !target ? { channel: 'link' }
+            : target.includes('@') ? { channel: 'email', email: target }
+              : { channel: 'phone', phone: target },
+        );
+        const demoLink = inviteLink(invite.link, webOrigin);
+        setToken(demoLink);
+        setCreated({ groupId: id, link: demoLink });
+        say('Copy the invitation below before switching users. ' +
+          (target.includes('@') ? inviteEmailNote(target, invite.emailStatus) : 'No message sent.'));
+        return;
+      }
 
-                // Members have no verified phone number, so the server could not match one.
-                // Anyone holding that link can use it until it expires.
-                const payload =
-                  target.channel === 'email' ? target : { channel: 'link' as const };
+      const target = inviteTarget(contact);
+      // Members have no verified phone number, so the server could not match one.
+      // Anyone holding that link can use it until it expires.
+      const payload = target.channel === 'email' ? target : { channel: 'link' as const };
+      const invite = await api('/' + id + '/invites', 'POST', payload);
+      const link = inviteLink(invite.link, webOrigin);
+      setToken(link);
+      setCreated({ groupId: id, link });
+      if (target.channel === 'link') {
+        say('Copy the invitation below before switching users. No message sent.');
+        return;
+      }
+      setInviteShare({ groupId: id, links: inviteShares(target, link, active.name) });
+      say(target.channel === 'email'
+        ? 'Invitation ready. ' + inviteEmailNote(target.email, invite.emailStatus) + ' You can also share it with an app below.'
+        : 'Invitation ready. Choose an app below to send it. CircleUp sends nothing itself.');
+    })}
+    {Layout && inviting && <Line text={busy ? 'Working…' : message} />}
+    {Layout && created?.groupId === id && <Field label="Invitation link or token" value={created.link} change={() => {}} />}
+    {openUrl && inviteShare?.groupId === id && inviteShare.links.map(share => (
+      <Button key={share.label} label={share.label} press={() => openUrl(share.url)} disabled={busy} />
+    ))}
+  </>;
 
-                const invite = await api('/' + id + '/invites', 'POST', payload);
-                const link = inviteLink(invite.link, webOrigin);
+  const membershipActionsPart = active && !owner && <Button label="Leave group" disabled={busy}
+    press={() => setConfirmation({ kind: 'leave', groupId: id })} />;
 
-                setToken(link);
-                setCreated({ groupId: id, link });
-
-                if (target.channel === 'link') {
-                  say('Copy the invitation below before switching users. No message sent.');
-                  return;
-                }
-
-                setInviteShare({
-                  groupId: id,
-                  links: inviteShares(target, link, active.name),
-                });
-
-                say(
-                  target.channel === 'email'
-                    ? 'Invitation ready. ' +
-                        inviteEmailNote(target.email, invite.emailStatus) +
-                        ' You can also share it with an app below.'
-                    : 'Invitation ready. Choose an app below to send it. CircleUp sends nothing itself.',
-                );
-              })}
-              {Layout && inviting && <Line text={busy ? 'Working…' : message} />}
-              {/* The join field is on another panel in a layout, so repeat the new link here. */}
-              {Layout && created?.groupId === id && (
-                <Field label="Invitation link or token" value={created.link} change={() => {}} />
-              )}
-              {openUrl &&
-                inviteShare?.groupId === id &&
-                inviteShare.links.map(share => (
-                  <Button
-                    key={share.label}
-                    label={share.label}
-                    press={() => openUrl(share.url)}
-                    disabled={busy}
-                  />
-                ))}
-            </>
-          ) : (
-            <Button label="Leave group" disabled={busy}
-              press={() => setConfirmation({ kind: 'leave', groupId: id })} />
-          )}
-    </>
-  );
+  const memberPart = active && <>
+    <Line text={active.name + ' · Members'} />
+    {membershipConfirmation}
+    {memberRowsPart}
+    {ownerSettingsPart}
+    {inviteControlsPart}
+    {membershipActionsPart}
+  </>;
   const joinPart = (
     <>
       <Field label="Invitation link or token" value={token} change={setToken} />
@@ -1034,13 +1066,17 @@ function Panel({
         name: memberName(members, member.userId),
         role: member.role,
         self: session?.identity?.userId === member.userId,
+        sharing: isSharing(member.userId),
       }))}
       busy={busy}
       loaded={refreshes > 0}
+      loadError={loadError || undefined}
+      retry={() => void run(() => refresh())}
       open={groupId => void run(() => refresh(groupId))}
       status={<>{statusPart}{refreshPart}</>}
-      invitations={<>{fromLink && joinPart}{invitationPart}</>}
+      invitations={<>{fromLink && joinPart}{invitationPart}{rosterInvitationsPart}</>}
       create={createPart}
+      roster={rosterPart}
       join={fromLink ? null : joinPart}
       chat={chatPart}
       events={eventPart}
@@ -1048,6 +1084,16 @@ function Panel({
       calls={callPart}
       money={moneyPart}
       map={mapPart}
+      locationPreview={availability.location && active && !active.school ? snapshotForGroup(active.id, snapshotGroupId, liveSnapshot) : undefined}
+      memberRows={memberRowsPart}
+      memberEntries={memberEntriesPart}
+      memberTools={memberToolsPart}
+      ownerSettings={ownerSettingsPart}
+      joinRequests={joinRequestsPart}
+      inviteControls={inviteControlsPart}
+      membershipConfirmation={membershipConfirmation}
+      membershipActions={membershipActionsPart}
+      dismissMembershipConfirmation={() => { if (!busy && !acting.current) setConfirmation(undefined); }}
       members={memberPart}
     />;
   }
@@ -1061,6 +1107,7 @@ function Panel({
       {eventPart}
       {pollPart}
       {createPart}
+      {rosterPart}
       {callPart}
       {moneyPart}
       {mapPart}

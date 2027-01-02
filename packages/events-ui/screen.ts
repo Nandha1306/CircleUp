@@ -200,6 +200,8 @@ export function useEventScreen(props: EventProps, makeKey: () => string) {
   function confirmCancel() {
     if (!confirmingCancel || events.busy) return;
     setConfirmingCancel(false);
+    setEditing(false);
+    setTarget(undefined);
     events.cancelEvent();
   }
 

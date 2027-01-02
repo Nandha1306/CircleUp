@@ -122,20 +122,25 @@ export class MemberSession {
       });
 
       if (!response.ok) {
-        // Only the status 409 problem body is read, to explain an account that is being erased.
-        const erasing =
-          response.status === 409 &&
-          (await response.json().catch(() => undefined))?.code === 'ACCOUNT_BEING_ERASED';
+        const problem = await response.json().catch(() => undefined);
+        const erasing = response.status === 409 && problem?.code === 'ACCOUNT_BEING_ERASED';
+        // Only known public codes affect the registration form; never display a server error body.
+        const code = ['PROFILE_REQUIRED', 'INVALID_DATE_OF_BIRTH', 'INVALID_OTP', 'RESEND_COOLDOWN'].includes(problem?.code)
+          ? problem.code as string : undefined;
 
         const error = Object.assign(
           new Error(
             erasing
               ? 'This account is being deleted. You can register again when it is finished.'
+              : code === 'INVALID_OTP'
+                ? 'That code is invalid or expired. Check it or request a new code.'
+                : code === 'INVALID_DATE_OF_BIRTH'
+                  ? 'Enter a valid date of birth.'
               : response.status === 429
                 ? 'Wait before requesting another code.'
                 : 'Identity request denied or unavailable.',
           ),
-          { status: response.status },
+          { status: response.status, code },
         );
 
         throw error;

@@ -96,6 +96,9 @@ try {
     const errors = [];
     page.on('pageerror', error => errors.push(error.message));
     const click = name => page.getByRole('button', { name, exact: true }).click();
+    // These fixture controls simulate external changes even while a native dialog is open.
+    const simulate = name => page.getByRole('button', { name, exact: true, includeHidden: true })
+      .evaluate(element => element.click());
     const text = value => page.getByText(value, { exact: false }).first().waitFor();
     const fill = (label, value) => page.getByLabel(label, { exact: true }).fill(value);
     hold = true;
@@ -123,7 +126,7 @@ try {
     await text('Where shall we meet?');
     assert.equal(writes[0].key, writes[1].key);
     hold = true;
-    await click('Simulate live update');
+    await simulate('Simulate live update');
     await waitForHeldRead();
     await click('Vote for Park');
     await text('Park · 1 votes · Your vote');
@@ -152,11 +155,11 @@ try {
       [401, 'Your session has expired. Sign in again.'],
       [403, 'Your session no longer has access. Sign in again.'],
     ]) {
-      await click('Fail fixture session ' + status);
+      await simulate('Fail fixture session ' + status);
       await text(hint);
       assert.equal(await page.getByText('Where shall we meet?', { exact: true }).count(), 0);
       assert.equal(await page.getByText('Winner · Park', { exact: true }).count(), 0);
-      await click('Restore fixture session');
+      await simulate('Restore fixture session');
       await text('Winner · Park');
     }
     await click('Back to polls');
@@ -189,14 +192,14 @@ try {
       options: [{ id: 'tie-a', label: 'A', votes: 1 }, { id: 'tie-b', label: 'B', votes: 1 }],
       tiedOptionIds: ['tie-a', 'tie-b'], winnerOptionId: null, totalVotes: 2, myOptionId: null,
     });
-    await click('Simulate live update');
+    await simulate('Simulate live update');
     await click('Back to polls');
     await text('It’s a tie');
     await click('Load more polls');
     await text('Park won');
     // Hold a live read, then switch accounts. Old data must not return to the new session.
     hold = true;
-    await click('Simulate live update');
+    await simulate('Simulate live update');
     await waitForHeldRead();
     await click('Switch fixture account');
     await text('Tie poll');

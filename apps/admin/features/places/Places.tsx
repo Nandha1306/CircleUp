@@ -1,6 +1,10 @@
 import { useState, type FormEvent } from 'react';
 import { api, feedback, HttpError } from '../../../../packages/browser/api';
+import { Dialog } from '../../../../packages/browser/ui';
+import { GeographicMap } from '../../../../packages/browser/GeographicMap';
+import { mapsLink } from '../../../../packages/location-ui/geographic';
 import { useFirstVisit } from '../useFirstVisit';
+import { placePreviewMarker } from './place-preview';
 
 type Place = {
   id: string;
@@ -11,14 +15,17 @@ type Place = {
   active: boolean;
 };
 const empty = { name: '', address: '', latitude: '', longitude: '' };
+const ignoreMapVisibility = () => {};
 
 /** Keep the list of places that members see while creating an event. */
 export function Places() {
   const [places, setPlaces] = useState<Place[]>();
   const [draft, setDraft] = useState(empty);
   const [editing, setEditing] = useState<Place>();
+  const [formOpen, setFormOpen] = useState(false);
   const [message, setMessage] = useState('');
   const [busy, setBusy] = useState(false);
+  const preview = placePreviewMarker(draft.latitude, draft.longitude, draft.name);
 
   useFirstVisit(() => void run());
 
@@ -35,6 +42,7 @@ export function Places() {
       if (action) {
         setDraft(empty);
         setEditing(undefined);
+        setFormOpen(false);
       }
     } catch (error) {
       if (error instanceof HttpError && [401, 403].includes(error.status)) setPlaces(undefined);
@@ -78,14 +86,16 @@ export function Places() {
   return (
     <section>
       <h2>Recommended places</h2>
-      <button type="button" disabled={busy} onClick={() => run()}>
-        {places ? 'Refresh' : 'Load places'}
-      </button>
+      <div className="admin-tools">
+        <button type="button" className="admin-outline" disabled={busy} onClick={() => void run()}>
+          {places ? 'Refresh' : 'Load places'}
+        </button>
+        <button type="button" disabled={busy || !places} onClick={() => { setDraft(empty); setEditing(undefined); setFormOpen(true); }}>Add place</button>
+      </div>
       <p role="status">{busy ? 'Working…' : message}</p>
 
-      {places && (
-        <form onSubmit={save}>
-          <h3>{editing ? 'Change ' + editing.name : 'Add a place'}</h3>
+      {places && formOpen && <Dialog title={editing ? 'Edit place' : 'Add a place'} onClose={() => { if (!busy) setFormOpen(false); }}>
+        <form className="admin-catalog-form" onSubmit={save}>
           {(['name', 'address', 'latitude', 'longitude'] as const).map(field => {
             const number = field === 'latitude' || field === 'longitude';
             const limit = field === 'latitude' ? 90 : 180;
@@ -105,50 +115,37 @@ export function Places() {
               </label>
             );
           })}
+          {preview && <section className="admin-place-preview" aria-label="Recommended place preview">
+            <GeographicMap subject="place" foreground={ignoreMapVisibility} markers={[preview]} />
+            <p>Coordinates · {preview.latitude}, {preview.longitude}</p>
+            <a href={mapsLink(preview)} target="_blank" rel="noreferrer">Open coordinates in Maps</a>
+            <small>OpenFreeMap can see the area viewed.</small>
+          </section>}
           <button disabled={busy || !draft.name.trim() || !draft.address.trim()}>Save place</button>
-          {editing && (
-            <button
-              type="button"
-              disabled={busy}
-              onClick={() => {
-                setEditing(undefined);
-                setDraft(empty);
-              }}
-            >
-              Cancel
-            </button>
-          )}
+          <button type="button" className="admin-outline" disabled={busy} onClick={() => setFormOpen(false)}>Cancel</button>
         </form>
-      )}
+      </Dialog>}
 
       {places && !places.length && (
         <p>No places yet. Places you add are suggested when members plan events.</p>
       )}
 
-      {places?.map(place => (
-        <article key={place.id}>
-          <strong>{place.name}</strong> {!place.active && '· hidden'}
-          <p>
-            {place.address} · {place.latitude}, {place.longitude}
-          </p>
-          <button type="button" disabled={busy} onClick={() => edit(place)}>
-            Change
-          </button>
-          <button
-            type="button"
-            disabled={busy}
-            onClick={() => {
-              const { id, ...body } = place;
-              void run(
-                () => api('/admin/places/' + id, 'PUT', { ...body, active: !place.active }),
-                place.active ? 'Members no longer see this place.' : 'Members see this place again.',
-              );
-            }}
-          >
-            {place.active ? 'Hide' : 'Show'}
-          </button>
-        </article>
-      ))}
+      {places && <article>
+        <table>
+          <thead><tr><th>Place</th><th>Address</th><th>Coordinates</th><th>Status</th><th>Actions</th></tr></thead>
+          <tbody>{places.map(place => <tr key={place.id}>
+            <th scope="row">{place.name}</th><td>{place.address}</td><td>{place.latitude}, {place.longitude}</td>
+            <td><span className={'admin-pill ' + (place.active ? 'admin-pill-active' : 'admin-pill-disabled')}>{place.active ? 'Active' : 'Hidden'}</span></td>
+            <td>
+              <button type="button" className="admin-outline" disabled={busy} onClick={() => { edit(place); setFormOpen(true); }}>Edit</button>
+              <button type="button" className="admin-outline" disabled={busy} onClick={() => {
+                const { id, ...body } = place;
+                void run(() => api('/admin/places/' + id, 'PUT', { ...body, active: !place.active }), place.active ? 'Members no longer see this place.' : 'Members see this place again.');
+              }}>{place.active ? 'Hide' : 'Show'}</button>
+            </td>
+          </tr>)}</tbody>
+        </table>
+      </article>}
     </section>
   );
 }

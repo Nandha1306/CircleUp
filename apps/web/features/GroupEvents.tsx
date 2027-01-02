@@ -9,6 +9,7 @@ import {
   type EventProps,
 } from '../../../packages/events-ui/screen';
 import { placeLabel, placeText, usePlaces } from '../../../packages/events-ui/usePlaces';
+import { Dialog } from '../../../packages/browser/ui';
 import './group-events.css';
 import { useCallRinging } from './CallRinging';
 
@@ -183,7 +184,7 @@ export function GroupEvents(props: EventProps) {
           <span aria-hidden="true">+</span> New event
         </button>
       </aside>}
-      {editing ? <form
+      {editing ? <Dialog title={ui.editingSaved ? 'Edit event' : 'New event'} onClose={() => { if (!busy) ui.edit(false); }}><form
         className="ev-form"
         onSubmit={event => {
           event.preventDefault();
@@ -191,6 +192,7 @@ export function GroupEvents(props: EventProps) {
         }}
         noValidate
       >
+        <button type="button" className="ev-close" disabled={busy} onClick={() => ui.edit(false)}>Close</button>
         {(['title', 'place', 'date', 'time'] as const).map(key => <label key={key}>
           {fields[key]}
           <input
@@ -227,8 +229,12 @@ export function GroupEvents(props: EventProps) {
             {ui.editingSaved ? 'Save changes' : 'Create event'}
           </button>
         </div>
-      </form> : detail ? <div className="ev-detail">
+        {ui.editingSaved && <button type="button" className="ev-cancel-edit" disabled={busy} onClick={ui.requestCancel}>
+          Cancel this event
+        </button>}
+      </form></Dialog> : detail ? <div className="ev-detail">
         {detail.cancelledAt && <p className="ev-cancelled">Cancelled</p>}
+        <div className="ev-detail-art" aria-hidden="true" />
         <div className="ev-meta">
           <time dateTime={detail.details.startsAt}>
             <Icon kind="calendar" />
@@ -298,25 +304,23 @@ export function GroupEvents(props: EventProps) {
           </div>}
         </div>}
         {detail.canManage && !detail.cancelledAt && <div className="ev-announce">
-          {!ui.confirmingCancel ? <>
+          <>
             <button type="button" className="ev-quiet" disabled={busy} onClick={ui.editEvent}>
               Edit event
             </button>
             <button type="button" className="ev-quiet" disabled={busy} onClick={ui.requestCancel}>
               Cancel event
             </button>
-          </> : <div role="group" aria-labelledby="ev-cancel-heading">
-            <h3 id="ev-cancel-heading">Cancel this event?</h3>
-            <p>It stays in the list marked as cancelled, and other members are told. This cannot be undone.</p>
-            <button type="button" disabled={busy} onClick={ui.confirmCancel}>
-              Yes, cancel event
-            </button>
-            <button type="button" className="ev-quiet" disabled={busy} onClick={ui.keepEvent}>
-              Keep event
-            </button>
-          </div>}
+          </>
         </div>}
       </div> : null}
     </div>}
+    {ui.confirmingCancel && <Dialog title="Cancel this event?" onClose={ui.keepEvent}>
+      <div className="ev-confirm">
+        <p>It stays in the list marked as cancelled, and other members are told. This cannot be undone.</p>
+        <button type="button" className="ev-danger" disabled={busy} onClick={ui.confirmCancel}>Cancel the event</button>
+        <button type="button" className="ev-quiet" disabled={busy} onClick={ui.keepEvent}>Keep it</button>
+      </div>
+    </Dialog>}
   </section>;
 }
