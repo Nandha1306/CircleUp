@@ -1,5 +1,7 @@
 import { createElement, isValidElement } from 'react';
 import { describe, expect, it, vi } from 'vitest';
+// Native map behavior has its own renderer tests; these tests exercise navigation.
+vi.mock('../apps/mobile/GeographicMap', () => ({ GeographicMap: () => null }));
 
 // No React Native renderer exists here, so hooks run in a tiny runtime and the tree is read directly.
 const hooks = vi.hoisted(() => ({ slots: [], cursor: 0, provided: new Map() }));

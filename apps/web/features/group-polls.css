@@ -17,3 +17,17 @@
 .poll-row span { color: #5a5e72; }
 .poll-error { color: #8d2922; }
 .poll-confirm { background: #fff; padding: 14px; border-radius: 12px; }
+.member-app .circle-polls { background: transparent; border: 0; padding: 0; }
+.poll-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(280px, 100%), 1fr)); gap: 14px; }
+.poll-row { background: #fff; border-radius: 18px; padding: 18px; gap: 10px; align-content: start; }
+.poll-row-heading { display: flex; justify-content: space-between; align-items: start; gap: 10px; }
+.poll-row .poll-badge { background: #f0f1f4; color: #142335; border-radius: 20px; padding: 4px 9px; font-size: 12px; }
+.poll-bars { display: grid; gap: 6px; }
+.poll-bar { display: grid; grid-template-columns: minmax(70px, 1fr) minmax(50px, 2fr) auto; gap: 8px; align-items: center; font-size: 12px; }
+.poll-bar meter { width: 100%; accent-color: #ef6940; }
+.poll-row button, .poll-close { justify-self: stretch; }
+.cu-dialog:has(.poll-form), .cu-dialog:has(.poll-detail) { margin: 0 0 0 auto; position: fixed; inset: 0 0 0 auto; width: min(440px, 100vw); height: 100dvh; max-height: 100dvh; border-radius: 0; padding: 28px; }
+.cu-dialog .poll-form, .cu-dialog .poll-detail { display: grid; gap: 12px; }
+.cu-dialog .poll-form label { display: grid; gap: 6px; }
+.cu-dialog .poll-form input { min-height: 44px; border-radius: 10px; }
+.cu-dialog .poll-close { margin-top: 12px; }

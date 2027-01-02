@@ -2,15 +2,53 @@
 
 For the current native build/setup continuation, use Android APK build and phone setup. Historical build results below are not current device acceptance.
 
+## Redesign native map
+
+The signed-in Map tab and Today preview now use MapLibre Native 11.5.2 with the
+same OpenFreeMap street style as web. The renderer uses authorized snapshots,
+removes expired positions and clears markers when hidden. It does not enable a
+user-location layer or start GPS collection; the existing consent controls still
+own sharing. The list and external Maps actions remain available.
+
+The MapLibre plugin is included in [app.json](app.json). A native development or
+release build must be rebuilt after installing this dependency; Expo Go cannot
+load it. See the [official Expo setup](https://maplibre.org/maplibre-react-native/docs/setup/expo/).
+Current build and device-verification results are recorded in the
+[redesign status](../../REDESIGN_STATUS.md); historical results below are not
+acceptance for this redesign.
+
+### Windows Android builds
+
+Install **CMake 3.31.6** under Android Studio → SDK Tools → Show Package Details.
+The [Windows prebuild plugin](plugins/windows-cmake.cjs) selects it on Windows
+unless an explicit project version already exists. Other build hosts keep
+Expo's default. This avoids the older SDK Ninja's path-handling failure without
+editing dependencies or changing global Gradle settings. Windows long paths
+must also be enabled; see [Expo's setup guidance](https://docs.expo.dev/troubleshooting/windows-long-paths/).
+
+From `apps/mobile`, regenerate the Android configuration with
+`pnpm exec expo prebuild --platform android --no-install --no-clean --skip-dependency-update 'react-native,react'`.
+From `apps/mobile/android`, use a compatible JDK and the installed Android SDK:
+
+```powershell
+.\gradlew.bat :app:assembleDebug --no-daemon --max-workers=2 `
+  '-PreactNativeArchitectures=arm64-v8a' '-Pkotlin.compiler.execution.strategy=in-process'
+```
+
+For an existing generated project that has not run prebuild again, add
+`'-Pandroid.cmakeVersion=3.31.6'`. Quote dotted Gradle properties in PowerShell.
+This command builds an ARM64 debug APK; it requires Metro to load the app and
+does not establish device acceptance or create a signed production release.
+
 App icon and launch screen artwork are configured through [Expo app config](app.json).
 See the icon and splash lesson for
 asset roles, SDK 58 plugin settings and verification limits. Niviya's visual review
 and physical phone/release-build checks are still pending.
 
-Mohan owns this shell; Niviya reviews it. Work is isolated on
-`feat/mo-a01-mobile-login`, based on main `36b9c01`. It does not include the
-independent Media PR changes. Read [the short study guide](STUDY.md) first for
-the flow and changed-file map.
+Mohan owns this shell; Niviya reviews it. The original shell was developed on
+`feat/mo-a01-mobile-login`, based on main `36b9c01`. The current redesign is on
+`feat/full-ui-redesign`, based on `release`; see the status above for its scope.
+Read [the short study guide](STUDY.md) for the original shell flow and changed-file map.
 
 ## iPhone simulator build
 

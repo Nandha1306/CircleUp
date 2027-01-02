@@ -250,7 +250,7 @@ export async function verifyEvents(p: Providers, edge: string, service: string,
         const email = fourth.identity!.email;
         await page.getByLabel('Email', { exact: true }).fill(email);
         const request = () => Promise.all([
-          page.waitForResponse(r => r.url().endsWith('/otp/request')), click('Request code'),
+          page.waitForResponse(r => r.url().endsWith('/otp/request')), click('Send code'),
         ]);
         let [response] = await request();
         if (response.status() === 429) {
@@ -259,7 +259,7 @@ export async function verifyEvents(p: Providers, edge: string, service: string,
         }
         assert.equal(response.status(), 202);
         await page.getByLabel('Verification code').fill(p.mailbox.read(email).at(-1)!.code);
-        await click('Verify and sign in');
+        await click('Continue');
         const inboxLoad = page.waitForResponse(response => response.url().endsWith('/v1/notifications'));
         await click('Notifications');
         assert.equal((await inboxLoad).status(), 200);

@@ -1,6 +1,7 @@
 import { useContext, useEffect, useState } from 'react';
 import { api, feedback, HttpError } from '../../../../packages/browser/api';
 import { WorkspaceNavigation } from '../../../../packages/browser/Workspace';
+import { Dialog } from '../../../../packages/browser/ui';
 import { useFirstVisit } from '../useFirstVisit';
 import { ReportedMessage } from './ReportedMessage';
 
@@ -231,8 +232,7 @@ export function Reports() {
       )}
 
       {report && (
-        <article aria-label="Report details">
-          <h3>{title(report)}</h3>
+        <Dialog title={'Report review · ' + title(report)} onClose={() => open('')}>
           <p>{report.target.reason}</p>
           <p>
             {report.target.targetType} <code>{report.target.targetId}</code> · {new Date(report.createdAt).toLocaleString()} · {report.status}
@@ -330,7 +330,8 @@ export function Reports() {
               </button>
             </>
           )}
-        </article>
+          <div className="admin-dialog-actions"><button type="button" className="admin-outline" onClick={() => open('')}>Back to reports</button></div>
+        </Dialog>
       )}
 
       {cursor && (

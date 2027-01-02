@@ -16,3 +16,30 @@
 .call-tile video { width: 100%; aspect-ratio: 4 / 3; object-fit: cover; border-radius: 10px; background: #17192f; }
 .call-avatar { display: grid; place-items: center; width: 64px; height: 64px; border-radius: 50%; background: #f2f3f7; font-size: 26px; }
 .call-sr { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
+
+.call-panel { border: 1px solid #e2e3ea; border-radius: 22px; padding: 20px; background: white; }
+.call-panel[data-phase="joined"], .call-panel[data-phase="connecting"] { background: #17192f; color: white; }
+.call-panel[data-phase="joined"] h2, .call-panel[data-phase="connecting"] h2 { color: white; }
+.call-panel .call-tiles { margin: 16px 0; }
+.call-panel .call-tile { min-height: 150px; justify-content: center; background: #e9edf7; }
+.call-panel .call-tile:nth-child(3n + 2) { background: #e6e2f2; }
+.call-panel .call-tile:nth-child(3n) { background: #dcebe8; }
+.call-panel .call-avatar { background: #17192f; color: white; font-weight: 700; }
+.call-panel .call-tile[data-speaking="true"] { border-color: #ffcc2f; }
+.call-panel .call-actions { margin-top: 12px; }
+.call-panel[data-notice="ended"], .call-panel[data-notice="full"] { border-color: #b9bccb; }
+.call-ringing .call-banner { background: white; box-shadow: 0 12px 36px #17192f30; }
+.call-ringing-avatar { display: grid; place-items: center; width: 48px; height: 48px; flex: 0 0 48px; border: 3px solid #ffcc2f; border-radius: 50%; background: #17192f; color: white; font-weight: 700; }
+
+.cu-dialog:has(.call-incoming-preview) { box-sizing: border-box; width: min(420px, calc(100vw - 32px)); border: 0; border-radius: 22px; padding: 24px; background: #fff; color: #0e1b2d; }
+.call-incoming-preview { display: grid; gap: 12px; }
+.call-incoming-preview .call-banner { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); padding: 0; background: #fff; }
+.call-incoming-preview .call-banner p { grid-column: 1 / -1; line-height: 1.6; }
+.call-incoming-preview .call-ringing-avatar { grid-column: 1 / -1; margin: 20px auto; width: 72px; height: 72px; border-color: #fc6637; }
+.call-incoming-preview button, .call-preview-close { min-height: 44px; border-radius: 10px; padding: 10px 12px; background: #0e1b2d; color: #fff; border: 0; font: inherit; cursor: pointer; }
+.call-incoming-preview button:last-child { background: #bc2922; }
+.call-preview-close { display: block; margin-top: 12px; background: #fff; color: #0e1b2d; border: 1px solid #e5e8ef; width: 100%; }
+
+.cu-dialog .call-incoming-preview .call-banner button[type=button] { margin: 0; background: #0e1b2d; color: #fff; border-radius: 10px; min-height: 44px; }
+.cu-dialog .call-incoming-preview .call-banner button:nth-last-child(2) { background: #fc6637; color: #0e1b2d; }
+.cu-dialog .call-incoming-preview .call-banner button:last-child { background: #bc2922; color: #fff; }

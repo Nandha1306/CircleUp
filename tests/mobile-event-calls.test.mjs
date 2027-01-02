@@ -1,10 +1,12 @@
 import React, { isValidElement } from 'react';
 import { afterEach, expect, it, vi } from 'vitest';
+// Native map behavior has its own renderer tests; these tests exercise navigation.
+vi.mock('../apps/mobile/GeographicMap', () => ({ GeographicMap: () => null }));
 const hooks = vi.hoisted(() => ({ slots: [], cursor: 0 }));
 const ui = vi.hoisted(() => ({
   busy: false, denied: false, editing: false, starting: undefined,
   detail: { details: { title: 'Synthetic event', startsAt: '2030-01-01T12:00:00Z', timeZone: 'UTC', place: 'Synthetic place' }, rsvpCounts: { yes: 0, no: 0, maybe: 0 } },
-  answers: [], startCall: vi.fn(),
+  answers: [], confirmingCancel: false, confirmingNotify: false, startCall: vi.fn(),
 }));
 const media = vi.hoisted(() => ({ answer: vi.fn(), dispose: vi.fn(), refresh: vi.fn(), end: vi.fn(),
   state: { phase: 'in-call', participants: [], notice: '', busy: false } }));
@@ -32,7 +34,7 @@ const reactMock = vi.hoisted(() => async importOriginal => {
 vi.mock('react', reactMock);
 vi.mock('../apps/mobile/node_modules/react', reactMock);
 vi.mock('../apps/mobile/node_modules/react-native', () => ({
-  Text: 'Text', View: 'View', TextInput: 'TextInput', Pressable: 'Pressable',
+  Text: 'Text', View: 'View', TextInput: 'TextInput', Pressable: 'Pressable', ImageBackground: 'ImageBackground',
   StyleSheet: { create: value => value },
   BackHandler: { addEventListener: () => ({ remove() {} }) },
   AppState: { addEventListener: () => ({ remove() {} }) },
@@ -42,7 +44,7 @@ vi.mock('../apps/mobile/MemberControls', () => ({ memberControls: { Button: 'Nat
 vi.mock('../packages/events-ui/screen', async original => ({ ...await original(), useEventScreen: () => ui }));
 vi.mock('../apps/mobile/features/shell/phoneUi', async () => {
   const { createContext } = await import('react');
-  return { colours: {}, Bubbles: 'Bubbles', Ring: 'Ring', Pill: 'Pill',
+  return { colours: {}, Bubbles: 'Bubbles', Ring: 'Ring', Pill: 'Pill', Sheet: 'Sheet',
     PhoneShell: createContext({ setBar() {}, creating: false }) };
 });
 vi.mock('../packages/calls-ui/controller', () => ({ CallController: class {
@@ -71,7 +73,15 @@ function nodes(tree) {
 afterEach(() => {
   hooks.slots.forEach(slot => slot.value?.cleanup?.()); hooks.slots = []; hooks.cursor = 0;
   AnsweringCall._currentValue = { joined() {} };
-  ui.busy = false; ui.starting = undefined; delete ui.detail.cancelledAt; vi.clearAllMocks();
+  ui.busy = false; ui.starting = undefined; ui.confirmingCancel = false; ui.confirmingNotify = false; delete ui.detail.cancelledAt; vi.clearAllMocks();
+});
+it('shows event cancellation in a native sheet', () => {
+  ui.confirmingCancel = true;
+  ui.detail.canManage = true;
+  const sheet = nodes(draw(GroupEvents, props)).find(node => node.type === 'Sheet' && node.props.title === 'Cancel this event?');
+  expect(sheet).toBeDefined();
+  expect(nodes(sheet).some(node => node.props.label === 'Yes, cancel event')).toBe(true);
+  delete ui.detail.canManage;
 });
 it.each(['audio', 'video'])('phone %s action forwards the accepted call to the existing circle navigation', mode => {
   const joinStarted = vi.fn(); AnsweringCall._currentValue = { joined() {}, joinStarted };

@@ -257,6 +257,18 @@ describe('editing and cancelling on the shared events screen', () => {
     expect(screen().editing).toBe(false);
   });
 
+  it('leaves edit mode after confirming cancellation from the edit form', async () => {
+    const { server, screen, settle, open } = setup();
+    (await open()).editEvent();
+    screen().requestCancel();
+    expect(screen().confirmingCancel).toBe(true);
+    screen().confirmCancel();
+    const ui = await settle();
+
+    expect(server.sent).toEqual([{ method: 'POST', path: '/e1/cancel', key: 'key-1', body: undefined }]);
+    expect(ui).toMatchObject({ editing: false, detail: { cancelledAt: expect.any(String) } });
+  });
+
   it('switches periods, aborts old paging and starts at the correct first page', async () => {
     const { server, screen, settle } = setup();
     server.holdFirstList = true;

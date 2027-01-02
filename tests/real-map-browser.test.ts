@@ -193,13 +193,14 @@ describe.skipIf(process.env.REAL_MAP_BROWSER_TEST !== '1')('real map through API
     const email = randomUUID() + '@example.test';
     await page.goto(env.webOrigin);
     await page.getByLabel('Email', { exact: true }).fill(email);
-    await page.getByRole('button', { name: 'Request code', exact: true }).click();
+    await page.getByRole('button', { name: 'Send code', exact: true }).click();
     await vi.waitFor(() => expect(env.mailbox.read(email).length).toBeGreaterThan(0));
     await page.getByLabel('Verification code').fill(env.mailbox.read(email).at(-1)!.code);
+    await page.getByRole('button', { name: 'Continue', exact: true }).click();
     await page.getByLabel('Display name').fill(name);
     await page.getByLabel('Date of birth (YYYY-MM-DD)').fill('2000-01-01');
-    await page.getByRole('button', { name: 'I accept the terms and privacy policy' }).click();
-    await page.getByRole('button', { name: 'Verify and sign in', exact: true }).click();
+    await page.getByRole('checkbox', { name: 'I accept the terms and privacy policy' }).check();
+    await page.getByRole('button', { name: 'Create account', exact: true }).click();
     await page.getByRole('button', { name: 'My circles', exact: true }).click();
   }
 
@@ -254,6 +255,7 @@ describe.skipIf(process.env.REAL_MAP_BROWSER_TEST !== '1')('real map through API
 
     await login(owner, 'Map owner fixture');
     await login(guest, 'Map guest fixture');
+    await owner.locator('.all-circles-heading').getByRole('button', { name: 'New circle', exact: true }).click();
     await owner.getByLabel('Group name', { exact: true }).fill('Real map fixture');
 
     const created = owner.waitForResponse(
@@ -262,6 +264,8 @@ describe.skipIf(process.env.REAL_MAP_BROWSER_TEST !== '1')('real map through API
 
     await owner.getByRole('button', { name: 'Create group', exact: true }).click();
     const group = await (await created).json();
+    await owner.getByRole('tab', { name: 'Members', exact: true }).click();
+    await owner.getByRole('button', { name: 'Invite', exact: true }).click();
     await owner.getByRole('button', { name: 'Create invitation', exact: true }).click();
 
     await vi.waitFor(async () =>
@@ -269,6 +273,7 @@ describe.skipIf(process.env.REAL_MAP_BROWSER_TEST !== '1')('real map through API
     );
 
     const firstInvite = await owner.getByLabel('Invitation link or token').inputValue();
+    await guest.getByText('Join with a link', { exact: true }).click();
     await guest.getByLabel('Invitation link or token').fill(firstInvite);
     await guest.getByRole('button', { name: 'Accept', exact: true }).click();
     await guest.getByText('Joined group', { exact: true }).waitFor();
@@ -294,8 +299,13 @@ describe.skipIf(process.env.REAL_MAP_BROWSER_TEST !== '1')('real map through API
       ).status,
     ).toBe(204);
 
+    await owner.getByRole('dialog', { name: 'Invite people' }).getByRole('button', { name: 'Close', exact: true }).click();
+    // Joining by invitation reloads the circle list. Open the joined circle explicitly.
     await guest.getByRole('button', { name: 'Refresh', exact: true }).click();
-    await guest.getByRole('button', { name: 'Open circle', exact: true }).click();
+    await guest.getByRole('button', { name: 'Real map fixture', exact: true }).click();
+    await owner.getByRole('button', { name: 'Refresh', exact: true }).click();
+    await owner.getByRole('tab', { name: 'Map', exact: true }).click();
+    await guest.getByRole('tab', { name: 'Map', exact: true }).click();
     await owner.getByText('Live updates connected', { exact: true }).waitFor();
     await guest.getByText('Live updates connected', { exact: true }).waitFor();
 
@@ -439,6 +449,18 @@ describe.skipIf(process.env.REAL_MAP_BROWSER_TEST !== '1')('real map through API
       .locator('section[aria-label="Group geographic map"][data-map-tiles-ready="true"]')
       .waitFor({ timeout: 45000 });
 
+    for (const page of [owner, guest]) {
+      const map = page.locator('section[aria-label="Group geographic map"]');
+      expect((await map.boundingBox())!.width).toBeGreaterThan(0);
+      expect((await map.locator('canvas').boundingBox())!.width).toBeGreaterThan(0);
+    }
+    await owner.screenshot({ path: '.tmp/real-map-desktop.png', fullPage: true });
+    await owner.setViewportSize({ width: 390, height: 844 });
+    const narrowMap = owner.locator('section[aria-label="Group geographic map"]');
+    expect((await narrowMap.boundingBox())!.width).toBeGreaterThan(0);
+    expect(await owner.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
+    await owner.setViewportSize({ width: 1280, height: 720 });
+
     await owner
       .getByRole('link', { name: '© OpenStreetMap contributors', exact: true })
       .first()
@@ -543,12 +565,15 @@ describe.skipIf(process.env.REAL_MAP_BROWSER_TEST !== '1')('real map through API
         response.request().method() === 'DELETE' && response.url().endsWith('/members/' + guestId),
     );
 
+    await owner.getByRole('tab', { name: 'Members', exact: true }).click();
     await owner
       .getByRole('button', {
         name: 'Remove Map guest fixture',
         exact: true,
       })
       .click();
+    await owner.getByRole('dialog', { name: 'Confirm membership action' })
+      .getByRole('button', { name: 'Confirm remove member', exact: true }).click();
 
     expect((await remove).status()).toBe(204);
 

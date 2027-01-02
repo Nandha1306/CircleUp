@@ -1,13 +1,10 @@
 import React, { useState, type ComponentType } from 'react';
-import { rosterEmails } from './roster';
+import { rosterEmails, type RosterCreated } from './roster';
 import { inviteLink } from './invite-link';
-import { inviteEmailNote, type InviteEmailStatus } from './invite-share';
+import { inviteEmailNote } from './invite-share';
 
-/** The new circle plus one private invitation link per email. */
-type Created = {
-  group: { id: string; name: string };
-  invitations: { email: string; link: string; emailStatus?: InviteEmailStatus }[];
-};
+type Created = RosterCreated;
+export type RosterDraft = { name: string; text: string };
 
 /** Controls and actions the roster form needs from the circles screen. */
 type Props = {
@@ -22,6 +19,13 @@ type Props = {
   webOrigin?: string;
   create: (name: string, roster: string) => Promise<Created>;
   selected: (id: string) => Promise<void>;
+  /** Keep the recipient links visible after selecting the newly created circle closes this form. */
+  onCreated?: (result: Created) => void;
+  /** Class screens may retain drafts and submission state outside a closing panel. */
+  draft?: RosterDraft;
+  onDraftChange?: (draft: RosterDraft) => void;
+  onBusyChange?: (busy: boolean) => void;
+  classMode?: boolean;
 };
 
 /** Count the addresses that are ready while the teacher is still typing. */
@@ -35,9 +39,12 @@ export function readyNote(text: string): string {
 }
 
 /** Preview explicit recipients before issuing recipient-bound invitations. */
-export function Roster({ Button, Field, Line, webOrigin, create, selected }: Props) {
-  const [name, setName] = useState('');
-  const [text, setText] = useState('');
+export function Roster({ Button, Field, Line, webOrigin, create, selected, onCreated, draft, onDraftChange, onBusyChange, classMode }: Props) {
+  const [localDraft, setLocalDraft] = useState<RosterDraft>({ name: '', text: '' });
+  const { name, text } = draft ?? localDraft;
+  const updateDraft = (next: RosterDraft) => { if (draft) onDraftChange?.(next); else setLocalDraft(next); };
+  const setName = (name: string) => updateDraft({ name, text });
+  const setText = (text: string) => updateDraft({ name, text });
   const [preview, setPreview] = useState<string[]>([]);
   const [created, setCreated] = useState<Created>();
   const [busy, setBusy] = useState(false);
@@ -47,12 +54,14 @@ export function Roster({ Button, Field, Line, webOrigin, create, selected }: Pro
   async function submit() {
     if (!name.trim() || !preview.length) return;
     setBusy(true);
+    onBusyChange?.(true);
     setMessage('');
 
     try {
       const result = await create(name.trim(), preview.join(','));
       // Retain returned links even if refreshing the main group list fails.
       setCreated(result);
+      onCreated?.(result);
       await selected(result.group.id);
     } catch (error) {
       setMessage(
@@ -61,12 +70,14 @@ export function Roster({ Button, Field, Line, webOrigin, create, selected }: Pro
       );
     } finally {
       setBusy(false);
+      onBusyChange?.(false);
     }
   }
 
   return (
     <>
-      <Line text="Create group from roster" />
+      {!classMode && <Line text="Create group from roster" />}
+      {classMode && <Line text="Students under 18 join once a parent approves." />}
       <Line text="Email invitations only. Members must accept and meet the existing joining-age policy. After you confirm, you see a link and whether an email will be sent for each person." />
       {message && <Line text={message} />}
       {created ? (
@@ -88,9 +99,9 @@ export function Roster({ Button, Field, Line, webOrigin, create, selected }: Pro
         </>
       ) : (
         <>
-          <Field label="Roster title" value={name} change={setName} />
+          <Field label={classMode ? 'Class name' : 'Roster title'} value={name} change={setName} />
           <Field
-            label="Roster emails (comma separated)"
+            label={classMode ? 'Student emails, one per line' : 'Roster emails (comma separated)'}
             multiline
             value={text}
             change={value => {
@@ -117,7 +128,7 @@ export function Roster({ Button, Field, Line, webOrigin, create, selected }: Pro
             <>
               <Line text={preview.length + ' invitations: ' + preview.join(', ')} />
               <Button
-                label="Confirm roster group"
+                label={classMode ? 'Create class' : 'Confirm roster group'}
                 disabled={busy || !name.trim()}
                 press={() => {
                   void submit();

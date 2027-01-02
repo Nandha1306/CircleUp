@@ -1,4 +1,4 @@
-import React, { useRef, type ComponentRef } from 'react';
+import React, { useEffect, useRef, useState, type ComponentRef } from 'react';
 import { ScrollView, StyleSheet, Text, TextInput, View } from 'react-native';
 import { maxMessageLength, useChat, type ChatProps } from '../../../packages/chat-ui/useChat';
 import { ChatPhoto, PhotoDraft } from './ChatPhoto';
@@ -18,11 +18,26 @@ export function GroupChat(props: ChatProps) {
   const thread = useRef<ComponentRef<typeof ScrollView>>(null);
   const followed = useRef<string | undefined>(undefined);
   const input = useRef<ComponentRef<typeof TextInput>>(null);
+  const [photoOpen, setPhotoOpen] = useState(false);
+  const sendingPhoto = useRef(false);
   const newest = chat.messages?.at(-1)?.id;
   const target = chat.messages?.find(message => message.id === chat.confirming);
 
+  useEffect(() => {
+    if (!sendingPhoto.current || chat.busy) return;
+    if (!chat.photo.chosen) setPhotoOpen(false);
+    sendingPhoto.current = false;
+  }, [chat.busy, chat.photo.chosen]);
+
+  /** Keep the sheet open on failure so the same photo and caption can be retried. */
+  function sendPhoto() {
+    sendingPhoto.current = true;
+    void chat.send();
+  }
+
   return <View style={styles.panel}>
     <Text accessibilityRole="header" style={styles.heading}>Chat</Text>
+    {!chat.denied && !chat.chatDisabled && <Button label="Send a photo" disabled={chat.busy} press={() => setPhotoOpen(true)} />}
     {chat.chatDisabled ? <StateView
       state="error"
       title="Chat is turned off"
@@ -57,15 +72,15 @@ export function GroupChat(props: ChatProps) {
       >
         {chat.hasOlder && <Button label="Older messages" disabled={chat.busy} press={() => void chat.older()} />}
         {chat.messages?.map(message => <View key={message.id} style={[styles.message, message.mine && styles.mine]}>
-          <Text style={styles.author}>{message.author} · {message.time}</Text>
+          <Text style={[styles.author, message.mine && styles.light]}>{message.author} · {message.time}</Text>
           {message.photoId ? <ChatPhoto
             client={chat.photo.client}
             groupId={props.groupId}
             photoId={message.photoId}
             author={message.author}
           /> : null}
-          {message.body ? <Text style={styles.body}>{message.body}</Text> : null}
-          {message.seenBy ? <Text style={styles.count}>Seen by {message.seenBy}</Text> : null}
+          {message.body ? <Text style={[styles.body, message.mine && styles.light]}>{message.body}</Text> : null}
+          {message.seenBy ? <Text style={[styles.count, message.mine && styles.light]}>Seen by {message.seenBy}</Text> : null}
           {!message.mine && <Text
             accessibilityRole="button"
             accessibilityLabel={`Report message from ${message.author}`}
@@ -76,19 +91,12 @@ export function GroupChat(props: ChatProps) {
           >
             Report
           </Text>}
-          {report.target === message.id && <View>
-            <Text>Reason for reporting</Text>
-            <TextInput accessibilityLabel="Reason for reporting" maxLength={1000} value={report.reason}
-              editable={!report.busy} onChangeText={report.edit} style={styles.body} />
-            <Button label="Send report" disabled={report.busy || !report.reason.trim()} press={() => void report.send()} />
-            <Button label="Cancel report" disabled={report.busy} press={() => report.choose()} />
-          </View>}
           {message.canDelete && <Text
             accessibilityRole="button"
             accessibilityLabel={message.body
               ? `Delete message from ${message.author}: ${message.body.slice(0, 40)}`
               : `Delete photo from ${message.author}`}
-            style={styles.remove}
+            style={[styles.remove, message.mine && styles.light]}
             onPress={() => chat.setConfirming(message.id)}
           >
             Delete
@@ -96,8 +104,16 @@ export function GroupChat(props: ChatProps) {
         </View>)}
       </ScrollView>
       <Text accessibilityLiveRegion="polite" style={styles.typing}>{chat.typingText}</Text>
+      {report.target && <Sheet title="Report message" onClose={() => { if (!report.busy) report.choose(); }}>
+        {report.message ? <Line text={report.message} /> : null}
+        <Text>Reason for reporting</Text>
+        <TextInput accessibilityLabel="Reason for reporting" maxLength={1000} value={report.reason}
+          editable={!report.busy} onChangeText={report.edit} style={styles.input} />
+        <Button label="Send report" disabled={report.busy || !report.reason.trim()} press={() => void report.send()} />
+        <Button label="Cancel report" disabled={report.busy} press={() => report.choose()} />
+      </Sheet>}
       {report.message ? <Line text={report.message} /> : null}
-      <TextInput
+      {!photoOpen && <TextInput
         ref={input}
         accessibilityLabel="Message"
         placeholder="Message"
@@ -106,13 +122,26 @@ export function GroupChat(props: ChatProps) {
         value={chat.draft}
         onChangeText={chat.setDraft}
         style={styles.input}
-      />
-      <PhotoDraft photo={chat.photo} />
+      />}
+      {chat.photo.chosen && !photoOpen && <Text style={styles.count}>Selected photo · {chat.photo.chosen.name}</Text>}
+      {!photoOpen && <Text accessibilityLiveRegion="polite" style={chat.photo.problem ? styles.error : styles.count}>
+        {chat.photo.problem || chat.photo.status}
+      </Text>}
       <Button
-        label="Send"
-        disabled={chat.busy || (!chat.draft.trim() && !chat.photo.chosen)}
-        press={() => void chat.send()}
+        label={chat.photo.chosen ? 'Review photo' : 'Send'}
+        disabled={chat.photo.chosen ? false : chat.busy || !chat.draft.trim()}
+        press={() => chat.photo.chosen ? setPhotoOpen(true) : void chat.send()}
       />
+      {photoOpen && <Sheet title="Send a photo" onClose={() => setPhotoOpen(false)}>
+        <PhotoDraft photo={chat.photo} disabled={chat.busy} />
+        <Text>Caption</Text>
+        <TextInput accessibilityLabel="Photo caption" multiline maxLength={maxMessageLength}
+          value={chat.draft} editable={!chat.busy} onChangeText={chat.setDraft} style={styles.input} />
+        {chat.error ? <Text accessibilityRole="alert" style={styles.error}>{chat.error}</Text> : null}
+        <Button label={chat.photo.problem || chat.error ? 'Retry sending photo' : 'Send photo'}
+          disabled={chat.busy || !chat.photo.chosen} press={sendPhoto} />
+        <Button label="Close" disabled={false} press={() => setPhotoOpen(false)} />
+      </Sheet>}
       <Text style={styles.count}>
         {chat.draft.length.toLocaleString('en-US')} of {maxMessageLength.toLocaleString('en-US')}
       </Text>
@@ -138,18 +167,19 @@ export function GroupChat(props: ChatProps) {
 }
 
 const styles = StyleSheet.create({
-  panel: { padding: 16, borderRadius: 18, backgroundColor: '#f7f8fb', gap: 12 },
-  heading: { color: '#17192f', fontSize: 24, fontWeight: '700' },
+  panel: { padding: 16, borderRadius: 18, backgroundColor: '#ffffff', gap: 12 },
+  light: { color: '#ffffff' },
+  heading: { color: '#0e1b2d', fontSize: 24, fontWeight: '700' },
   error: { color: '#8d2922' },
-  count: { color: '#62594d', fontSize: 13 },
-  typing: { color: '#62594d', fontSize: 13, minHeight: 18 },
+  count: { color: '#536078', fontSize: 13 },
+  typing: { color: '#536078', fontSize: 13, minHeight: 18 },
   thread: { maxHeight: 420 },
   messages: { gap: 10 },
-  message: { alignSelf: 'flex-start', maxWidth: '85%', padding: 12, borderRadius: 14, backgroundColor: '#ffffff' },
-  mine: { alignSelf: 'flex-end', backgroundColor: '#e1eadf' },
+  message: { alignSelf: 'flex-start', maxWidth: '85%', padding: 12, borderRadius: 14, backgroundColor: '#f5f5f8' },
+  mine: { alignSelf: 'flex-end', backgroundColor: '#0e1b2d' },
   author: { color: '#2348d6', fontSize: 13, fontWeight: '600' },
-  body: { color: '#17192f', fontSize: 16, marginTop: 4 },
-  remove: { color: '#62594d', fontSize: 13, paddingVertical: 10, textDecorationLine: 'underline' },
+  body: { color: '#0e1b2d', fontSize: 16, marginTop: 4 },
+  remove: { color: '#536078', fontSize: 13, paddingVertical: 10, textDecorationLine: 'underline' },
   report: { minHeight: 44, paddingVertical: 14 },
   dimmed: { opacity: 0.5 },
   input: {
@@ -157,8 +187,8 @@ const styles = StyleSheet.create({
     maxHeight: 140,
     padding: 12,
     borderWidth: 1,
-    borderColor: '#8b8fa3',
-    color: '#17192f',
+    borderColor: '#a6afbf',
+    color: '#0e1b2d',
     borderRadius: 10,
   },
 });

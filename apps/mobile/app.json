@@ -8,6 +8,7 @@
       "ios"
     ],
     "plugins": [
+      "@maplibre/maplibre-react-native",
       "expo-secure-store",
       [
         "expo-location",
@@ -45,7 +46,8 @@
           ]
         }
       ],
-      "./plugins/keep-open.cjs"
+      "./plugins/keep-open.cjs",
+      "./plugins/windows-cmake.cjs"
     ],
     "ios": {
       "bundleIdentifier": "com.anonymous.circleup"

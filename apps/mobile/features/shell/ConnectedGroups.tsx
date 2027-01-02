@@ -1,5 +1,5 @@
 import React, { useEffect, useMemo, useState } from 'react';
-import { Text } from 'react-native';
+import { Text, View } from 'react-native';
 import { GroupChat } from '../GroupChat';
 import { GroupEvents } from '../GroupEvents';
 import { GroupPolls } from '../GroupPolls';
@@ -17,11 +17,20 @@ import { controllerMemberSession } from './member-session';
 import { GroupExpenses } from './GroupExpenses';
 import { GroupCalls } from '../calls/GroupCalls';
 import { ParentLinking } from '../../../../packages/member-ui/guardians';
+import { FamilyPanel, ClassStudentRow } from './FamilyPanel';
 import { controllerGuardianApi } from '../auth/parent-links';
 import { ExportMyData } from './ExportMyData';
 import { DeleteMyAccount } from './DeleteMyAccount';
+import { CircleInvitation } from './CircleInvitation';
 import { PhoneCircle, PhoneCircleLayout } from './PhoneCircleLayout';
+import { legalSummary } from '../../../../packages/member-ui/legal-summary';
+import { BlockedPeople } from '../../../../packages/member-ui/BlockedPeople';
+import { Pill, colours } from './phoneUi';
 import { MobileProfile } from '../auth/MobileProfile';
+
+function MemberRecordCard({ children }: { children?: React.ReactNode }) {
+  return <View style={{ gap: 12, padding: 18, borderWidth: 1, borderColor: colours.border, borderRadius: 18, backgroundColor: '#fff' }}>{children}</View>;
+}
 
 /** The circles area for a signed-in member, with parent links and the family list below it. */
 export function ConnectedGroups({
@@ -39,6 +48,8 @@ export function ConnectedGroups({
   location?: React.ContextType<typeof PhoneCircle>['location'];
 }) {
   const [session, setSession] = useState<MemberSessionAccess>();
+  const [familySection, setFamilySection] = useState<'children' | 'payments' | 'classes'>('children');
+  const [accountPage, setAccountPage] = useState<'Profile' | 'Blocked' | 'Parent link' | 'My data' | 'Delete account' | 'Terms'>('Profile');
   const [failed, setFailed] = useState(false);
   const guardianEpoch = controller.sessionEpoch;
 
@@ -70,9 +81,16 @@ export function ConnectedGroups({
 
   // Account and family tools sit under the circles home, not under every circle.
   const footer = <>
-    <MobileProfile key={'profile/' + guardianEpoch} controller={controller} baseUrl={baseUrl} />
-    <ParentLinking key={guardianEpoch} {...memberControls} api={guardianApi} waiting={false} />
-    <ExportMyData
+    <View style={{ gap: 12, padding: 16, borderWidth: 1, borderColor: colours.border, borderRadius: 18, backgroundColor: '#fff' }}>
+      <Text accessibilityRole="header" style={{ color: colours.navy, fontSize: 22, fontWeight: '700' }}>Your account</Text>
+      <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 8 }}>
+        {(['Profile', 'Blocked', 'Parent link', 'My data', 'Delete account', 'Terms'] as const).map(name => <Pill key={name} label={name} chosen={accountPage === name} press={() => setAccountPage(name)} />)}
+      </View>
+      {accountPage === 'Profile' && <MobileProfile key={'profile/' + guardianEpoch} controller={controller} baseUrl={baseUrl} />}
+      {accountPage === 'Terms' && <View style={{ gap: 12 }}><Text accessibilityRole="header" style={{ color: colours.navy, fontSize: 20, fontWeight: '700' }}>Terms and privacy</Text>{legalSummary.map(section => <View key={section.title} style={{ gap: 6 }}><Text style={{ color: colours.navy, fontWeight: '700' }}>{section.title}</Text><Text style={{ color: colours.muted, lineHeight: 22 }}>{section.text}</Text></View>)}</View>}
+      {accountPage === 'Blocked' && <BlockedPeople session={session} origin={origin} {...memberControls} />}
+    {accountPage === 'Parent link' && <ParentLinking key={guardianEpoch} {...memberControls} api={guardianApi} waiting={false} />}
+    {accountPage === 'My data' && <ExportMyData
       sessionKey={guardianEpoch}
       access={signal => session.access(signal)}
       current={() => controller.sessionEpoch === guardianEpoch}
@@ -87,7 +105,8 @@ export function ConnectedGroups({
         events: origin,
       }}
     />
-    <DeleteMyAccount
+    }
+    {accountPage === 'Delete account' && <DeleteMyAccount
       sessionKey={guardianEpoch}
       identityOrigin={origin}
       groupsOrigin={origin}
@@ -95,8 +114,16 @@ export function ConnectedGroups({
       signedOut={notice => controller.endForDeletion(notice)}
       current={() => controller.sessionEpoch === guardianEpoch}
     />
-    <Family
-      embedded
+    }
+    </View>
+    <View style={{ gap: 14 }}>
+    <Text accessibilityRole="header" style={{ color: colours.navy, fontSize: 22, fontWeight: '700' }}>Family and classes</Text>
+    <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 8 }}>{(['children', 'payments', 'classes'] as const).map(name => <Pill key={name}
+      label={{ children: 'Children', payments: 'Payments', classes: 'Classes' }[name]} chosen={familySection === name} press={() => setFamilySection(name)} />)}</View>
+    {familySection !== 'classes' && <Family
+      section={familySection}
+      Panel={FamilyPanel}
+      Card={MemberRecordCard}
       Button={memberControls.Button}
       Line={memberControls.Line}
       session={session}
@@ -104,25 +131,31 @@ export function ConnectedGroups({
       notificationsOrigin={process.env.EXPO_PUBLIC_NOTIFICATIONS_ORIGIN ?? origin}
       expensesOrigin={process.env.EXPO_PUBLIC_EXPENSES_ORIGIN ?? origin}
     />
-    <Classes
+    }
+    {familySection === 'classes' && <Classes
+      Card={MemberRecordCard}
+      StudentRow={ClassStudentRow}
+      Panel={FamilyPanel}
+      Field={memberControls.Field}
       renderSplit={groupId => <TeacherSplit
         {...memberControls}
         groupId={groupId}
         session={session}
         origin={process.env.EXPO_PUBLIC_EXPENSES_ORIGIN ?? origin}
       />}
-      embedded
       Button={memberControls.Button}
       Line={memberControls.Line}
       session={session}
       origin={origin}
       webOrigin={process.env.EXPO_PUBLIC_WEB_ORIGIN}
-    />
+    />}
+    </View>
   </>;
 
-  return <PhoneCircle.Provider value={{ photos, location, footer }}>
+  return <PhoneCircle.Provider value={{ photos, location, footer, origin }}>
     <Groups
       Layout={PhoneCircleLayout}
+      InvitationCard={CircleInvitation}
       Chat={GroupChat}
       Events={GroupEvents}
       Polls={GroupPolls}

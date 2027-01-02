@@ -29,11 +29,21 @@ export function differences(live: View['values'], restored: View['values']) {
     .map(name => [name, live[name], restored[name]] as const);
 }
 
+/** Save a service policy with its version and scope; separate from catalog name updates. */
+export function savePolicyVersion(domain: Domain, view: View, reason: string) {
+  return api<View>(
+    '/admin/policies/' + domain,
+    'PUT',
+    { scope: view.scope, expectedVersion: view.version, values: view.values, reason: reason.trim() },
+    crypto.randomUUID(),
+  );
+}
+
 // Keep a separate draft per owner. Changing the scope invalidates its version.
 /** Form to load, edit, save and roll back one service's policy. */
-export function Editor({ domain }: { domain: Domain }) {
-  const [scope, change] = useState('global');
-  const [id, identify] = useState('');
+export function Editor({ domain, regionCode }: { domain: Domain; regionCode?: string }) {
+  const [scope, change] = useState(regionCode ? 'region' : 'global');
+  const [id, identify] = useState(regionCode ?? '');
   const [view, show] = useState<View>();
   const [reason, explain] = useState('');
   const [busy, wait] = useState(false);
@@ -161,17 +171,7 @@ export function Editor({ domain }: { domain: Domain }) {
 
       const result =
         save && view
-          ? await api<View>(
-              path,
-              'PUT',
-              {
-                scope: view.scope,
-                expectedVersion: view.version,
-                values: view.values,
-                reason: reason.trim(),
-              },
-              crypto.randomUUID(),
-            )
+          ? await savePolicyVersion(domain, view!, reason)
           : await api<View>(readPath, 'GET', undefined, undefined, {
               etag: previous?.etag,
               cached: previous?.value,
@@ -214,7 +214,7 @@ export function Editor({ domain }: { domain: Domain }) {
     >
       <label>
         Scope
-        <select
+        {regionCode ? <input readOnly value="region" aria-label="Scope" /> : <select
           disabled={busy}
           value={scope}
           onChange={e => {
@@ -224,7 +224,7 @@ export function Editor({ domain }: { domain: Domain }) {
           }}
         >
           {['global', 'region', 'organization'].map(s => <option key={s}>{s}</option>)}
-        </select>
+        </select>}
       </label>
       {scope !== 'global' && <label>
         {scope === 'region' ? 'Region code' : 'Organization UUID'}
@@ -236,6 +236,7 @@ export function Editor({ domain }: { domain: Domain }) {
             scope === 'region' ? '[A-Z]{2}' : '[a-fA-F0-9]{8}(-[a-fA-F0-9]{4}){3}-[a-fA-F0-9]{12}'
           }
           value={id}
+          readOnly={Boolean(regionCode)}
           onChange={e => {
             reset();
             identify(e.target.value);
@@ -257,7 +258,15 @@ export function Editor({ domain }: { domain: Domain }) {
       <strong>Version {view.version}</strong>
       <fieldset disabled={busy || blocked}>
         {Object.entries(view.values).map(([name, value]) => <label key={name}>
-          {name.replace(/([A-Z])/g, ' $1')}
+          {domain === 'calls' && name === 'enabled'
+            ? 'Calls (audio and video)'
+            : domain === 'location' && name === 'enabled'
+              ? 'Location sharing'
+              : domain === 'identity' && name === 'registrationAgeMin'
+                ? 'Youngest age to sign up'
+                : domain === 'identity' && name === 'registrationAgeMax'
+                  ? 'Oldest age to sign up'
+                  : name.replace(/([A-Z])/g, ' $1')}
           <input
             {...(typeof value === 'boolean'
               ? { type: 'checkbox', checked: value }
@@ -344,6 +353,7 @@ export function Audit() {
   const [cursor, next] = useState<string>();
   const [message, report] = useState('');
   const [busy, wait] = useState(false);
+  const [search, setSearch] = useState('');
 
   useFirstVisit(() => void load());
 
@@ -356,7 +366,7 @@ export function Audit() {
         '/admin/audit' + (after ? '?cursor=' + encodeURIComponent(after) : ''),
       );
 
-      show(after ? entries.concat(page.items) : page.items);
+      show(current => after ? current.concat(page.items) : page.items);
       next(page.nextCursor);
       report(page.items.length ? '' : 'No changes yet. Every admin action is saved here.');
     } catch (error) {
@@ -368,21 +378,39 @@ export function Audit() {
     }
   }
 
-  return <>
-    <button disabled={busy} onClick={() => load()}>
-      Refresh audit history
-    </button>
-    <p role="status">{busy ? 'Loading…' : message}</p>
-    {entries.map(entry => <article key={entry.id}>
-      <strong>{entry.action}</strong>
-      <p>
-        {entry.occurredAt} · {entry.resourceId}
-      </p>
-      Actor {entry.actorId}
-      <p>{entry.reason}</p>
-    </article>)}
-    {cursor && <button disabled={busy} onClick={() => load(cursor)}>
-      More
-    </button>}
-  </>;
+  const visible = entries.filter(entry =>
+    [entry.action, entry.actorId, entry.resourceId, entry.reason ?? '']
+      .join(' ').toLocaleLowerCase().includes(search.trim().toLocaleLowerCase()));
+
+  function exportRows() {
+    const quote = (value: string) => '"' + value.replaceAll('"', '""') + '"';
+    const rows = [
+      ['When', 'Admin', 'Action', 'Target', 'Reason'],
+      ...visible.map(entry => [entry.occurredAt, entry.actorId, entry.action, entry.resourceId, entry.reason ?? '']),
+    ];
+    const file = new Blob([rows.map(row => row.map(quote).join(',')).join('\r\n')], { type: 'text/csv;charset=utf-8' });
+    const address = URL.createObjectURL(file);
+    const link = document.createElement('a');
+    link.href = address;
+    link.download = 'circleup-admin-audit-loaded.csv';
+    link.click();
+    URL.revokeObjectURL(address);
+  }
+
+  return <section className="admin-audit">
+    <div className="admin-tools">
+      <label className="admin-find">Search actions<input type="search" value={search} onChange={event => setSearch(event.target.value)} /></label>
+      <button type="button" className="admin-outline" disabled={busy || !entries.length} onClick={exportRows}>Export loaded rows</button>
+      <button type="button" className="admin-soft" disabled={busy} onClick={() => void load()}>Refresh audit history</button>
+    </div>
+    <p role="status">{busy ? 'Loading…' : message || `${visible.length} matching audit entries from loaded pages.`}</p>
+    {entries.length > 0 && <article><table>
+      <thead><tr><th>When</th><th>Admin</th><th>Action</th><th>Target</th><th>Reason</th></tr></thead>
+      <tbody>{visible.map(entry => <tr key={entry.id}>
+        <td>{new Date(entry.occurredAt).toLocaleString()}</td><td><code>{entry.actorId}</code></td>
+        <td>{entry.action}</td><td><code>{entry.resourceId}</code></td><td>{entry.reason || '—'}</td>
+      </tr>)}</tbody>
+    </table></article>}
+    {cursor && <button className="admin-soft" disabled={busy} onClick={() => void load(cursor)}>More audit entries</button>}
+  </section>;
 }

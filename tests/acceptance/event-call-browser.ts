@@ -13,7 +13,7 @@ async function signIn(context: BrowserContext, email: string) {
   await page.getByLabel('Email', { exact: true }).fill(email);
 
   const requested = page.waitForResponse(response => response.url().endsWith('/v1/auth/otp/request'));
-  await page.getByRole('button', { name: 'Request code', exact: true }).click();
+  await page.getByRole('button', { name: 'Send code', exact: true }).click();
   assert.equal((await requested).status(), 202);
 
   const mailbox = await fetch('http://127.0.0.1:5175/api/mailbox?email=' + encodeURIComponent(email));
@@ -22,7 +22,7 @@ async function signIn(context: BrowserContext, email: string) {
   await page.getByLabel('Verification code').fill(messages.at(-1)!.code);
 
   const verified = page.waitForResponse(response => response.url().endsWith('/v1/auth/otp/verify'));
-  await page.getByRole('button', { name: 'Verify and sign in', exact: true }).click();
+  await page.getByRole('button', { name: 'Continue', exact: true }).click();
   const body = await (await verified).json() as { accessToken: string };
   assert.ok(body.accessToken);
   await page.getByRole('button', { name: 'My circles', exact: true }).waitFor();

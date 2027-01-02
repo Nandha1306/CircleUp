@@ -6,7 +6,17 @@ const hooks = vi.hoisted(() => ({ slots: [], cursor: 0, pending: [], chat: {} })
 
 vi.mock('react', async importOriginal => ({
   ...await importOriginal(),
+  useState: initial => {
+    const held = (hooks.slots[hooks.cursor++] ??= { value: initial });
+    return [held.value, value => { held.value = value; }];
+  },
   useRef: initial => (hooks.slots[hooks.cursor++] ??= { current: initial }),
+  useEffect: (effect, deps) => {
+    const held = (hooks.slots[hooks.cursor++] ??= {});
+    if (held.deps?.every((value, index) => Object.is(value, deps[index]))) return;
+    held.deps = deps;
+    hooks.pending.push(() => { held.cleanup?.(); held.cleanup = effect(); });
+  },
   useLayoutEffect: (effect, deps) => {
     const held = (hooks.slots[hooks.cursor++] ??= {});
     if (held.deps?.every((value, index) => Object.is(value, deps[index]))) return;

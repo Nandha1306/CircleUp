@@ -147,3 +147,36 @@ it.each([
   await vi.waitFor(() => expect(shows(screen, ended)).toBe(true));
   expect(screen.draw().parts.active).toBeUndefined();
 });
+
+
+it('keeps circle deletion behind one explicit confirmation and blocks dismiss while saving', async () => {
+  const screen = await mount('web');
+  screen.draw().parts.ownerSettings.props.onDeleteRequested();
+  screen.draw().parts.dismissMembershipConfirmation();
+  expect(screen.mutations).toHaveLength(0);
+  screen.draw().parts.ownerSettings.props.onDeleteRequested();
+  const confirm = screen.draw().button('Confirm delete circle').props.press;
+  confirm(); confirm();
+  await vi.waitFor(() => expect(screen.mutations).toHaveLength(1));
+  screen.draw().parts.dismissMembershipConfirmation();
+  expect(screen.draw().button('Confirm delete circle')).toBeDefined();
+  expect(screen.mutations[0]).toMatchObject({ method: 'DELETE', url: 'https://synthetic.invalid/v1/groups/circle' });
+  screen.finish();
+  await vi.waitFor(() => expect(screen.draw().parts.active).toBeUndefined());
+});
+
+it('shows sharing only for an authorized unexpired ordinary-circle snapshot', async () => {
+  const screen = await mount('web');
+  expect(screen.draw().parts.memberEntries.find(entry => entry.userId === other).sharing).toBeUndefined();
+  const current = { id: 'circle', name: 'Synthetic circle', ownerId: me, status: 'active', memberCount: 2 };
+  const members = { items: [{ userId: me, role: 'owner' }, { userId: other, role: 'member' }] };
+  const share = { id: 'share', userId: other, endsAt: new Date(Date.now() + 3600000).toISOString() };
+  live.options.apply('circle', { current, members, locations: { shares: [share], pins: [] } });
+  expect(screen.draw().parts.memberEntries.find(entry => entry.userId === other).sharing).toBe(true);
+  expect(screen.draw().parts.locationPreview.shares[0].id).toBe('share');
+  live.options.apply('circle', { current, members, locations: { shares: [{ ...share, endsAt: '2000-01-01' }], pins: [] } });
+  expect(screen.draw().parts.memberEntries.find(entry => entry.userId === other).sharing).toBeFalsy();
+  live.options.apply('circle', { current: { ...current, school: true }, members, locations: { shares: [share], pins: [] } });
+  expect(screen.draw().parts.memberEntries.some(entry => entry.sharing)).toBe(false);
+  expect(screen.draw().parts.locationPreview).toBeUndefined();
+});

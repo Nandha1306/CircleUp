@@ -1,10 +1,11 @@
-import React, { useEffect, useMemo, useRef, useState, type ComponentType } from 'react';
+import React, { useEffect, useMemo, useRef, useState, type ComponentType, type ReactNode } from 'react';
 import type { MemberSessionAccess } from '../member-ui/session';
 import { createFamilyApi, type ChildCircle, type FamilyChild } from './family-api';
 import { JoinApprovals } from './JoinApprovals';
 import { createParentPaymentApi, parentPaymentKey, type ParentPayment } from '../expenses-ui/parent-payments-api';
 import { formatCurrency } from '../expenses-ui/form';
 import { NotificationLock } from './NotificationLock';
+import { type DetailPanelComponent } from '../member-ui/DetailPanel';
 
 /** Parent dashboard: join requests, each linked teen and the circles they are in. */
 export function Family({
@@ -15,6 +16,9 @@ export function Family({
   Button,
   Line,
   embedded = false,
+  Card = React.Fragment,
+  section = 'all',
+  Panel,
 }: {
   origin: string;
   notificationsOrigin?: string;
@@ -24,6 +28,9 @@ export function Family({
   Line: ComponentType<{ text: string }>;
   /** Below the circles screen, which already lists the requests; stay silent without teens. */
   embedded?: boolean;
+  Card?: ComponentType<{ children?: ReactNode }>;
+  section?: 'all' | 'children' | 'payments';
+  Panel?: DetailPanelComponent;
 }) {
   const api = useMemo(() => createFamilyApi({ origin, notificationsOrigin, session }), [origin, notificationsOrigin, session]);
   const paymentApi = useMemo(() => createParentPaymentApi({origin:expensesOrigin??origin,session}),[expensesOrigin,origin,session]);
@@ -33,6 +40,7 @@ export function Family({
   const [version, setVersion] = useState(0);
   // The removal waiting for a second press, written as child id + circle id.
   const [confirming, confirm] = useState('');
+  const [selectedChild, selectChild] = useState<string>();
   const [paymentRequests,setPaymentRequests]=useState<ParentPayment[]>();
   const [paymentMessage,setPaymentMessage]=useState('');
   const [paymentBusy,setPaymentBusy]=useState(false);
@@ -122,10 +130,11 @@ export function Family({
   return (
     <>
       {message && <Line text={message} />}
-      {!embedded && (
+      {section !== 'payments' && !embedded && (
         <JoinApprovals
           Button={Button}
           Line={Line}
+          Panel={Panel}
           version={version}
           load={api.approvals}
           empty="Nothing to approve. Join requests from your teens show here."
@@ -135,11 +144,11 @@ export function Family({
           }}
         />
       )}
+      {section !== 'payments' && <>
       {!children && !message && <Line text="Loading your family…" />}
       {children?.length === 0 && <Line text="No teens are linked to your account yet." />}
-      {children?.map(child => (
-        <React.Fragment key={child.id}>
-          <Line text={child.displayName + (child.groups.length ? '' : ' · Not in any circle')} />
+      {children?.map(child => {
+        const settings = <>
           <NotificationLock
             childId={child.id}
             childName={child.displayName}
@@ -189,8 +198,18 @@ export function Family({
               </React.Fragment>
             );
           })}
-        </React.Fragment>
-      ))}
+        </>;
+        return <Card key={child.id}>
+          <Line text={child.displayName + (child.groups.length ? '' : ' · Not in any circle')} />
+          {Panel ? <>
+            <Button label={`${child.displayName}’s settings`} disabled={busy} press={() => selectChild(child.id)} />
+            {selectedChild === child.id && <Panel title={`${child.displayName}’s settings`} open
+              onClose={() => { if (!busy) { selectChild(undefined); confirm(''); } }}>{settings}</Panel>}
+          </> : settings}
+        </Card>;
+      })}
+      </>}
+      {section !== 'children' && <>
       <Line text="Parent payment requests" />
       <Button disabled={paymentBusy} label="Refresh payment requests" press={()=>{setPaymentMessage('');setPaymentRequests(undefined);setPaymentCursor(undefined);setPaymentVersion(value=>value+1);}} />
       {!paymentRequests&&<Line text="Loading payment requests…" />}
@@ -198,15 +217,16 @@ export function Family({
       {paymentMessage&&<Line text={paymentMessage} />}
       {paymentRequests?.map(item=>{
         const child=children?.find(value=>value.id===item.childId);
-        return <React.Fragment key={item.id}>
+        return <Card key={item.id}>
           <Line text={`${child?.displayName??'Your child'} · ${formatCurrency(item.amountMinor,item.currency)} · ${item.status}`} />
           {item.status==='pending'&&<>
             <Button disabled={paymentBusy} label="Approve payment request" press={()=>void decidePayment(item,'approve')} />
             <Button disabled={paymentBusy} label="Decline payment request" press={()=>void decidePayment(item,'decline')} />
           </>}
-        </React.Fragment>;
+        </Card>;
       })}
       {nextPaymentCursor&&<Button disabled={paymentBusy} label="Load more payment requests" press={()=>setPaymentCursor(nextPaymentCursor)} />}
+      </>}
       <Button disabled={busy} label="Refresh family" press={refresh} />
     </>
   );

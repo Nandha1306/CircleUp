@@ -1,15 +1,16 @@
 import { useContext, useEffect, useId, useState, type CSSProperties } from 'react';
 import { createPortal } from 'react-dom';
+import { Dialog, StateView } from '../../../packages/browser/ui';
 import { WorkspacePageVisible, WorkspacePollTarget } from '../../../packages/browser/Workspace';
 import type { CircleParts } from '../../../packages/groups-ui/Groups';
 import { MemberAlbums } from './MemberAlbums';
 import { CircleSummary } from './CircleSummary';
 import { useCallRinging } from './CallRinging';
-import { memberCount, memberWord } from '../../../packages/groups-ui/member-count';
+import { memberCount } from '../../../packages/groups-ui/member-count';
 import { ChatOnScreen } from '../../../packages/chat-ui/visibility';
 import { allFeaturesAvailable, type CircleFeature } from '../../../packages/groups-ui/feature-availability';
 
-const tabs = ['Circle', 'Chat', 'Map', 'Money', 'Photos', 'Polls', 'Events', 'Members'] as const;
+const tabs = ['Circle', 'Events', 'Chat', 'Polls', 'Photos', 'Money', 'Map', 'Members'] as const;
 type Tab = (typeof tabs)[number] | 'Call';
 const tabFeature: Partial<Record<Tab, CircleFeature>> = {
   Chat: 'chat', Map: 'location', Money: 'expenses', Photos: 'media', Polls: 'events', Events: 'events', Call: 'calls',
@@ -42,9 +43,11 @@ export function CircleLayout(parts: CircleParts) {
   const visible = useContext(WorkspacePageVisible);
   const [tab, setTab] = useState<Tab>('Circle');
   const [adding, setAdding] = useState(false);
+  const [allCircles, setAllCircles] = useState(!active);
+  const [memberPanel, setMemberPanel] = useState<'invite' | 'settings' | 'requests' | undefined>();
   const [slot, setSlot] = useState<HTMLElement | null>(null);
   const shownTabs = tabs.filter(name => !tabFeature[name] || availability[tabFeature[name]!]);
-  const showNew = adding || !active;
+  const showNew = adding || allCircles || !active;
   const ready = active?.status === 'active';
   const callControl = ready && availability.calls;
   const ringing = useCallRinging();
@@ -54,14 +57,11 @@ export function CircleLayout(parts: CircleParts) {
 
   useEffect(() => setSlot(document.getElementById('circle-list-slot')), []);
 
-  // Open the first circle, so the page is never an empty frame.
-  useEffect(() => {
-    if (loaded && !active && !busy && groups.length) open(groups[0].id);
-  }, [loaded, active?.id, groups.length]);
-
   useEffect(() => {
     setTab('Circle');
     setAdding(false);
+    setAllCircles(!active);
+    setMemberPanel(undefined);
   }, [active?.id]);
 
   useEffect(() => {
@@ -71,12 +71,12 @@ export function CircleLayout(parts: CircleParts) {
 
   // A chat notice opens its circle on the chat. Declared after the reset above so it wins.
   useEffect(() => {
-    if (chatRequest && availability.chat) setTab('Chat');
+    if (chatRequest && availability.chat) { setTab('Chat'); setAllCircles(false); }
   }, [chatRequest, availability.chat]);
 
   // A call answered on the ringing bar is shown at once. Declared after the reset above so it wins.
   useEffect(() => {
-    if (answering && availability.calls) setTab('Call');
+    if (answering && availability.calls) { setTab('Call'); setAllCircles(false); }
   }, [answering, availability.calls]);
 
   /** Keep every panel mounted, so a call or location share survives a change of tab. */
@@ -118,24 +118,38 @@ export function CircleLayout(parts: CircleParts) {
       aria-current={!showNew && group.id === active?.id ? 'true' : undefined}
       onClick={() => {
         setAdding(false);
+        setAllCircles(false);
         open(group.id);
       }}
     >
       {group.name}
     </button>)}
-    <button type="button" className="circle-new" onClick={() => setAdding(true)}>New group</button>
+    <button type="button" className="circle-all" aria-label="All circles" aria-current={allCircles ? 'page' : undefined} onClick={() => setAllCircles(true)}>All circles</button>
+    <button type="button" className="circle-new" onClick={() => setAdding(true)}>New circle</button>
   </div>;
 
   return <>
     {slot && visible && createPortal(list, slot)}
     <div className="circle-status">{parts.status}</div>
     {parts.invitations}
-    {showNew && <div className="circle-panel">
-      <h2>New group</h2>
-      {parts.create}
-      <h2>Join with a link</h2>
-      {parts.join}
-    </div>}
+    {(allCircles || !active) && <section className="all-circles" aria-label="Your circles">
+      <div className="all-circles-heading"><h2>Your circles</h2>
+        <button type="button" onClick={() => setAdding(true)}>New circle</button></div>
+      {!loaded ? parts.loadError ? <StateView state="error" title="We couldn’t load your circles" text={parts.loadError} onAction={parts.retry} />
+        : <p role="status">Loading your circles…</p> : groups.length === 0 ? <StateView state="empty"
+        title="You are not in a circle yet" text="Create a circle or join using an invitation." action="New circle" onAction={() => setAdding(true)} />
+        : <div className="all-circle-cards">{groups.map(group => <button key={group.id} type="button" disabled={busy}
+          className="all-circle-card" onClick={() => { setAllCircles(false); open(group.id); }}>
+          <strong>{group.name}</strong><span>{memberCount(group.memberCount)} · {{ active: 'Ready', forming: 'Invite more people', disabled: 'Turned off' }[group.status]}</span>
+        </button>)}</div>}
+      <details className="circle-join"><summary>Join with a link</summary>{parts.join}</details>
+    </section>}
+    {adding && <Dialog title="New circle" onClose={() => { if (!busy) setAdding(false); }}>
+      <div className="circle-create">{parts.create}
+        {parts.roster && <details><summary>Invite people from an email roster</summary>{parts.roster}</details>}
+        <button type="button" disabled={busy} onClick={() => setAdding(false)}>Close</button>
+      </div>
+    </Dialog>}
     {active && !showNew && <header className="circle-head">
       <h2>{active.name}</h2>
       <div className="circle-tabs" role="tablist" aria-label="Circle sections">
@@ -150,7 +164,7 @@ export function CircleLayout(parts: CircleParts) {
           onKeyDown={event => selectByKey(event, shownTabs.indexOf(name))}
           onClick={() => setTab(name)}
         >
-          {name}
+          {name === 'Circle' ? 'Today' : name}
         </button>)}
       </div>
       {callControl && <button
@@ -160,19 +174,21 @@ export function CircleLayout(parts: CircleParts) {
         aria-controls={idPrefix + '-panel-call'}
         aria-expanded={tab === 'Call'}
         onClick={() => setTab('Call')}
-      >Start call</button>}
+      >Call</button>}
     </header>}
     {active && <>
       {!showNew && !ready && <p className="circle-note">
         This circle needs more members before the map, money, chat, events and calls open. Invite people under Members.
       </p>}
       {panel('Circle', <div className="circle-home">
-        <Ring people={people} title={active.name} note={memberCount(active.memberCount)} />
+        {!ready && <Ring people={people} title={active.name} note={memberCount(active.memberCount)} />}
         {ready && parts.session && !showNew && tab === 'Circle' && <CircleSummary
           groupId={active.id}
           session={parts.session}
           open={setTab}
           availability={availability}
+          locationPreview={parts.locationPreview}
+          names={Object.fromEntries(people.map(person => [person.userId, person.name]))}
         />}
       </div>)}
       {panel('Chat', <ChatOnScreen.Provider value={tab === 'Chat' && !showNew}>{parts.chat}</ChatOnScreen.Provider>)}
@@ -183,8 +199,36 @@ export function CircleLayout(parts: CircleParts) {
       {panel('Polls', parts.polls)}
       {panel('Events', parts.events)}
       {panel('Members', <div className="circle-members">
-        <Ring people={people} title={`${active.memberCount}`} note={memberWord(active.memberCount)} />
-        <div>{parts.members}</div>
+        {memberPanel === 'settings' || memberPanel === 'requests' ? <section className="circle-settings" aria-label={memberPanel === 'settings' ? 'Circle settings' : 'Join requests'}>
+          <button type="button" onClick={() => setMemberPanel(undefined)}>Back to members</button>
+          <h3>{memberPanel === 'settings' ? 'Circle settings' : 'Join requests'}</h3>
+          {memberPanel === 'settings' ? parts.ownerSettings : parts.joinRequests}
+        </section> : <>
+          <div className="member-roster-head"><h3>Members · {active.memberCount}</h3>
+            <p>Invite people, review requests and manage your circle.</p></div>
+          {parts.memberEntries === undefined ? <div className="member-roster-actions">{parts.members}</div> : <>
+            <ul className="member-roster-list">{parts.memberEntries.map(person => <li key={person.userId}>
+              <span className="member-roster-avatar" aria-hidden="true">{person.name.slice(0, 1)}</span>
+              <span className="member-roster-identity"><strong>{person.self ? 'You' : person.name}</strong><small>{person.role}</small>{person.sharing && <small>Sharing location</small>}</span>
+              <div className="member-entry-controls">{person.controls}</div>
+            </li>)}</ul>
+            {parts.memberTools && <section className="member-row-controls" aria-label="Member tools">{parts.memberTools}</section>}
+            <div className="member-roster-actions">
+              {parts.ownerSettings && <button type="button" onClick={() => setMemberPanel('settings')}>Settings</button>}
+              {parts.joinRequests && <button type="button" onClick={() => setMemberPanel('requests')}>Join requests</button>}
+              {parts.membershipActions}
+              {parts.inviteControls && <button type="button" className="member-invite-trigger" onClick={() => setMemberPanel('invite')}>Invite</button>}
+            </div>
+          </>}
+        </>}
+        {parts.membershipConfirmation && <Dialog title="Confirm membership action" onClose={() => parts.dismissMembershipConfirmation?.()}>
+          {parts.membershipConfirmation}
+        </Dialog>}
+        {memberPanel === 'invite' && <Dialog title="Invite people" onClose={() => setMemberPanel(undefined)}>
+          <div className="circle-invite">{parts.inviteControls}
+            <button type="button" className="member-dialog-close" onClick={() => setMemberPanel(undefined)}>Close</button>
+          </div>
+        </Dialog>}
       </div>)}
       {panel('Call', parts.calls)}
     </>}

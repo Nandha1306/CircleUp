@@ -1,7 +1,8 @@
-import { useState, type CSSProperties } from 'react';
+import { useState } from 'react';
 import { api, feedback, HttpError } from '../../../../packages/browser/api';
+import { Dialog } from '../../../../packages/browser/ui';
 import { useFirstVisit } from '../useFirstVisit';
-import { Editor, type Domain, type View } from './Editor';
+import type { Domain, View } from './Editor';
 
 const domains: Domain[] = ['identity', 'groups', 'media', 'location', 'expenses', 'events', 'calls'];
 
@@ -55,6 +56,7 @@ export function Rules() {
   const [reason, explain] = useState('');
   const [busy, wait] = useState(false);
   const [message, report] = useState('');
+  const [confirming, setConfirming] = useState(false);
 
   /** Read every service's policy; one that refuses only disables its own rows. */
   async function load(next: string) {
@@ -149,8 +151,16 @@ export function Rules() {
 
   const min = Number(rules.groups?.values?.groupMin) || 0;
   const max = Number(rules.groups?.values?.groupMax) || 0;
-  const dots = Math.min(max, 24);
   const problems = domains.filter(domain => rules[domain]?.problem);
+  const changes = dirty.flatMap(domain => {
+    const current = rules[domain]?.saved?.values;
+    const next = rules[domain]?.values;
+    if (!current || !next) return [];
+    return Object.entries(next)
+      .filter(([name, value]) => current[name] !== value)
+      .map(([name, value]) => ({ domain, name, old: current[name], next: value }));
+  });
+  const scopeName = scope === 'global' ? 'Everyone' : places.find(item => item.value === scope)?.label ?? scope;
 
   return <section className="admin-rules">
     <label className="admin-scope">
@@ -164,7 +174,7 @@ export function Rules() {
     {problems.map(domain => <p key={domain} role="alert">{domain}: {rules[domain]!.problem}</p>)}
     <div className="admin-rules-grid">
       {[1, 2].map(column => <div key={column}>
-        {column === 2 && <>
+        {column === 2 && <article className="admin-rule-card">
           <h3>Features</h3>
           <ul>
             {features.map(({ domain, label, valueField = 'enabled' }) => <li key={domain}>
@@ -179,56 +189,52 @@ export function Rules() {
               />
             </li>)}
           </ul>
-        </>}
+        </article>}
         {sections.filter(section => section.column === column).map(section => <div key={section.title}>
-          <h3>{section.title}</h3>
-          <ul>{section.rules.map(row)}</ul>
+          <article className="admin-rule-card">
+            <h3>{section.title}</h3>
+            <ul>{section.rules.map(row)}</ul>
+          </article>
         </div>)}
       </div>)}
       <aside aria-label="What members get">
-        <h3>What members get</h3>
-        <div className="admin-ring">
-          <p><strong>{max ? `${min} to ${max}` : '—'}</strong>people in a group</p>
-          {Array.from({ length: dots }, (_, index) => <i
-            key={index}
-            aria-hidden="true"
-            data-needed={index < min || undefined}
-            style={{ '--turn': `${(index * 360) / dots}deg` } as CSSProperties}
-          />)}
+        <h3>Member preview</h3>
+        <div className="admin-member-preview" aria-label="Preview from the current policy values">
+          <header><strong>CircleUp</strong><span>{dirty.length ? 'Draft' : 'Live'}</span></header>
+          <div className="admin-member-preview__size">
+            <span>Group size</span>
+            <strong>{max ? `${min} to ${max} people` : 'Not loaded'}</strong>
+          </div>
+          <div className="admin-member-preview__features">
+            <span>Available features</span>
+            <ul>{features.filter(({ domain, valueField = 'enabled' }) => rules[domain]?.values?.[valueField] === true).map(({ chip }) => <li key={chip}>{chip}</li>)}</ul>
+          </div>
+          <small>This view uses the selected policy values. It does not include member data.</small>
         </div>
-        <p className="admin-chips">
-          <span>Circle</span>
-          {features.filter(({ domain, valueField = 'enabled' }) => rules[domain]?.values?.[valueField] === true).map(({ chip }) => <span key={chip}>{chip}</span>)}
-        </p>
         <p><strong>{dirty.length ? 'Not live yet' : 'Live now'}</strong></p>
         {dirty.length > 0 && <label>
           Reason for change
           <input maxLength={400} value={reason} onChange={event => explain(event.target.value)} />
         </label>}
-        <button type="button" disabled={busy || !dirty.length || !reason.trim()} onClick={() => void publish()}>Make live now</button>
+        <button type="button" disabled={busy || !dirty.length || !reason.trim()} onClick={() => setConfirming(true)}>Make live now</button>
         <p role="status">{busy ? 'Working…' : message}</p>
         <small>No app update needed. The server checks every rule.</small>
       </aside>
     </div>
-    <History />
+    {confirming && <Dialog title="Make rules live?" onClose={() => setConfirming(false)}>
+      <p>These rule changes will apply to {scopeName} right away.</p>
+      <article className="admin-policy-review"><table>
+        <thead><tr><th>Rule</th><th>Live now</th><th>New</th></tr></thead>
+        <tbody>{changes.map(change => <tr key={change.domain + ':' + change.name}>
+          <th scope="row">{change.name.replace(/([A-Z])/g, ' $1')}</th>
+          <td>{String(change.old)}</td><td>{String(change.next)}</td>
+        </tr>)}</tbody>
+      </table></article>
+      <p className="admin-rules-warning">Each policy service saves separately. A failed service stays unchanged and is reported after the others finish.</p>
+      <div className="admin-dialog-actions">
+        <button type="button" className="admin-outline" onClick={() => setConfirming(false)}>Cancel</button>
+        <button type="button" disabled={busy} onClick={() => { setConfirming(false); void publish(); }}>Yes, make live</button>
+      </div>
+    </Dialog>}
   </section>;
-}
-
-/** The per-service editors, for history, restore and scopes that are not in the list. */
-function History() {
-  const [shown, show] = useState<Domain>('identity');
-
-  return <details>
-    <summary>History, restore and single-service editing</summary>
-    <label>
-      Service
-      <select value={shown} onChange={event => show(event.target.value as Domain)}>
-        {domains.map(domain => <option key={domain}>{domain}</option>)}
-      </select>
-    </label>
-    {/* All stay mounted, so switching service keeps each draft. */}
-    {domains.map(domain => <div key={domain} hidden={domain !== shown} aria-label={domain + ' policy'} role="group">
-      <Editor domain={domain} />
-    </div>)}
-  </details>;
 }

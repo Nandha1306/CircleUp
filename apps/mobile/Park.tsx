@@ -1,14 +1,22 @@
-import React, { useEffect } from 'react';
+import React, { useContext, useEffect } from 'react';
 import { AppState, View, Text } from 'react-native';
 import { park, type MapProps } from '../../packages/location-ui/model';
+import { MapVisibility } from '../../packages/location-ui/MapVisibility';
+import { GeographicMap } from './GeographicMap';
+
+/** Keep simulated park coordinates separate from real geographic positions. */
+export function Park(props: MapProps) {
+  return props.mode === 'real' ? <GeographicMap {...props} /> : <DemoPark {...props} />;
+}
 
 // AppState is the native equivalent of the web visibility event.
-export function Park({ foreground, markers }: MapProps) {
+function DemoPark({ foreground, markers }: MapProps) {
+  const shown = useContext(MapVisibility);
   useEffect(() => {
-    foreground(AppState.currentState === 'active');
-    const sub = AppState.addEventListener('change', s => foreground(s === 'active'));
+    foreground(shown && AppState.currentState === 'active');
+    const sub = AppState.addEventListener('change', s => foreground(shown && s === 'active'));
     return () => sub.remove();
-  }, [foreground]);
+  }, [foreground, shown]);
 
   return (
     <View

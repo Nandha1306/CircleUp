@@ -4,6 +4,7 @@ import {
   AppState,
   BackHandler,
   KeyboardAvoidingView,
+  ImageBackground,
   Platform,
   Pressable,
   SafeAreaView,
@@ -100,7 +101,6 @@ export function LoginShell({
     [controller, config.baseUrl, guardianEpoch],
   );
 
-  const [signup, setSignup] = useState(false);
   const [email, setEmail] = useState('');
   const [code, setCode] = useState('');
   const [name, setName] = useState('');
@@ -193,11 +193,9 @@ export function LoginShell({
       setRegion('IN');
       setConsent(false);
       setEmail('');
-      setSignup(false);
     }
 
     if (state.screen === 'email' && state.signupRequired) {
-      setSignup(true);
       setCode('');
       setConsent(false);
     }
@@ -208,7 +206,6 @@ export function LoginShell({
       setBirthDate('');
       setRegion('IN');
       setConsent(false);
-      setSignup(false);
     }
   }, [state.screen, state.signupRequired]);
 
@@ -315,7 +312,16 @@ export function LoginShell({
               </View>
             ) : state.screen === 'waiting' ? (
               <>
-                <ParentLinking key={guardianEpoch} {...memberControls} api={guardianApi} waiting />
+                <ParentLinking key={guardianEpoch} {...memberControls} api={guardianApi} waiting
+                  waitingFrame={(content, stage) => <>
+                    {/* eslint-disable-next-line @typescript-eslint/no-require-imports -- Metro bundles this static image into the native app. */}
+                    <ImageBackground source={require('../../../../assets/redesign/sunset.png')} style={styles.welcome} imageStyle={{ borderRadius: 20 }}>
+                      <Text style={styles.welcomeTitle}>{stage === 'approval' ? 'Waiting for approval' : 'One more step'}</Text>
+                      <Text style={styles.welcomeLabel}>{stage === 'approval' ? 'Your parent can approve the request after signing in.' : 'A grown-up helps you in.'}</Text>
+                    </ImageBackground>
+                    <View style={styles.card}>{content}</View>
+                  </>}
+                />
                 <Button
                   secondary
                   label="Sign out"
@@ -511,61 +517,19 @@ export function LoginShell({
               </>
             ) : (
               <>
-                {state.screen === 'email' && (
-                  <View style={styles.welcome}>
-                    <Text style={styles.welcomeLabel}>YOUR PRIVATE SPACE</Text>
-                    <Text style={styles.welcomeTitle}>Closer, wherever life takes you.</Text>
-                    {[
-                      ['01  Your circles', 'Create groups and bring people together.'],
-                      ['02  Live location', 'Share your whereabouts on your terms.'],
-                      ['03  Shared memories', 'Keep the little moments in one place.'],
-                    ].map(([title, detail]) => (
-                      <View key={title} style={styles.welcomeFeature}>
-                        <Text style={styles.welcomeFeatureTitle}>{title}</Text>
-                        <Text style={styles.welcomeLabel}>{detail}</Text>
-                      </View>
-                    ))}
-                  </View>
-                )}
-                <Text style={styles.eyebrow}>BETTER, TOGETHER</Text>
-                <Text style={styles.title}>
-                  {state.signupRequired
-                    ? 'When were you\nborn?'
-                    : state.screen === 'code'
-                    ? 'Check your\nemail.'
-                    : signup
-                      ? 'Make room for\nyour people.'
-                      : 'Life is better\ntogether.'}
-                </Text>
-                <Text style={styles.subtitle}>
-                  {state.signupRequired
-                    ? 'We only use this to check age rules.'
-                    : state.screen === 'code'
+                {/* eslint-disable-next-line @typescript-eslint/no-require-imports -- Metro bundles this static image into the native app. */}
+                <ImageBackground source={require('../../../../assets/redesign/sunset.png')} style={styles.welcome} imageStyle={{ borderRadius: 20 }}>
+                  <Text style={styles.welcomeTitle}>{state.signupRequired
+                    ? 'Good to meet you'
+                    : state.screen === 'code' ? 'Check your email' : 'Your people, one day at a time'}</Text>
+                  <Text style={styles.welcomeLabel}>{state.screen === 'code'
                     ? `Enter the six-digit code sent to ${state.email}.`
-                    : 'Share moments. Stay connected. Start with your email.'}
-                </Text>
+                    : 'Plans, money, photos and calls in one circle.'}</Text>
+                </ImageBackground>
                 <View style={styles.card}>
                   {state.screen === 'email' ? (
                     <>
-                      {!state.signupRequired && (
-                        <View style={styles.modeRow}>
-                          {[false, true].map(mode => (
-                            <Pressable
-                              key={String(mode)}
-                              accessibilityRole="button"
-                              accessibilityState={{ selected: signup === mode }}
-                              disabled={state.busy}
-                              onPress={() => setSignup(mode)}
-                              style={[styles.mode, signup === mode && styles.modeSelected]}
-                            >
-                              <Text style={signup === mode ? styles.link : styles.hint}>
-                                {mode ? 'Create account' : 'Sign in'}
-                              </Text>
-                            </Pressable>
-                          ))}
-                        </View>
-                      )}
-                      <Field
+                      {!state.signupRequired && <Field
                         label="Email address"
                         value={state.signupRequired ? state.email : email}
                         onChangeText={setEmail}
@@ -576,8 +540,8 @@ export function LoginShell({
                         autoCapitalize="none"
                         autoCorrect={false}
                         autoComplete="email"
-                      />
-                      {signup && (
+                      />}
+                      {state.signupRequired && (
                         <>
                           <Field
                             label="Your name"
@@ -620,7 +584,7 @@ export function LoginShell({
                               <Text style={styles.checkText}>{consent ? '✓' : ''}</Text>
                             </View>
                             <Text style={styles.consentText}>
-                              I consent to creating my account and using group features.
+                              I accept the terms and privacy policy.
                             </Text>
                           </Pressable>
                         </>
@@ -631,9 +595,9 @@ export function LoginShell({
                             ? 'Please wait…'
                             : state.signupRequired
                               ? 'Create account'
-                              : 'Send sign-in code'
+                              : 'Send code'
                         }
-                        disabled={state.busy || (signup && !consent)}
+                        disabled={state.busy || (state.signupRequired ? !consent || !name.trim() || !birthDate || !/^[A-Z]{2}$/.test(region) : !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email.trim()))}
                         onPress={() => {
                           setCode('');
 
@@ -645,7 +609,7 @@ export function LoginShell({
                           };
 
                           if (state.signupRequired) void controller.completeRegistration(profile);
-                          else void controller.requestCode(email, signup ? profile : undefined);
+                          else void controller.requestCode(email.trim());
                         }}
                       />
                       {state.signupRequired && (
@@ -672,7 +636,7 @@ export function LoginShell({
                         textContentType="oneTimeCode"
                       />
                       <Button
-                        label={state.busy ? 'Please wait…' : 'Verify and continue'}
+                        label={state.busy ? 'Please wait…' : 'Continue'}
                         disabled={state.busy || code.length !== 6}
                         onPress={() => {
                           void controller.verify(code);
@@ -723,8 +687,8 @@ export function LoginShell({
 }
 
 const styles = StyleSheet.create({
-  welcome: { backgroundColor: '#17192f', borderRadius: 26, padding: 24, gap: 16 },
-  welcomeLabel: { color: '#ffcc2f', fontSize: 12, lineHeight: 18 },
+  welcome: { backgroundColor: '#30254f', borderRadius: 20, padding: 24, gap: 12, minHeight: 285 },
+  welcomeLabel: { color: '#ffffff', fontSize: 12, lineHeight: 18 },
   welcomeTitle: { color: '#f7f8fb', fontSize: 28, lineHeight: 35, fontWeight: '600' },
   welcomeFeature: { backgroundColor: '#292823', borderRadius: 12, padding: 12, gap: 4 },
   welcomeFeatureTitle: { color: '#f7f8fb', fontSize: 14, fontWeight: '600' },
@@ -744,7 +708,7 @@ const styles = StyleSheet.create({
   },
   container: { width: '100%', maxWidth: 520, gap: 18 },
   brandRow: { flexDirection: 'row', alignItems: 'center', gap: 10, marginBottom: 28 },
-  mark: { width: 30, height: 30, borderRadius: 15, borderWidth: 7, borderColor: '#ffcc2f' },
+  mark: { width: 30, height: 30, borderRadius: 15, borderWidth: 7, borderColor: '#fc6637' },
   round: {
     width: 44,
     height: 44,
@@ -753,8 +717,8 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     justifyContent: 'center',
   },
-  roundText: { color: '#17192f', fontSize: 28, lineHeight: 32 },
-  brand: { color: '#17192f', fontWeight: '700', fontSize: 22 },
+  roundText: { color: '#0e1b2d', fontSize: 28, lineHeight: 32 },
+  brand: { color: '#0e1b2d', fontWeight: '700', fontSize: 22 },
   badge: {
     marginLeft: 'auto',
     borderRadius: 20,
@@ -763,36 +727,36 @@ const styles = StyleSheet.create({
     paddingVertical: 6,
   },
   badgeText: { color: '#087767', fontSize: 12, fontWeight: '600' },
-  eyebrow: { fontSize: 11, letterSpacing: 2.1, fontWeight: '700', color: '#5a5e72' },
-  title: { color: '#17192f', fontSize: 39, lineHeight: 46, fontWeight: '700', letterSpacing: -1.2 },
-  subtitle: { color: '#5a5e72', fontSize: 16, lineHeight: 24 },
+  eyebrow: { fontSize: 11, letterSpacing: 2.1, fontWeight: '700', color: '#536078' },
+  title: { color: '#0e1b2d', fontSize: 39, lineHeight: 46, fontWeight: '700', letterSpacing: -1.2 },
+  subtitle: { color: '#536078', fontSize: 16, lineHeight: 24 },
   card: {
     gap: 18,
     borderRadius: 24,
     backgroundColor: '#FFFFFF',
   },
-  cardTitle: { color: '#17192f', fontSize: 20, fontWeight: '600' },
+  cardTitle: { color: '#0e1b2d', fontSize: 20, fontWeight: '600' },
   field: { gap: 8 },
   label: { color: '#35312B', fontWeight: '600', fontSize: 13 },
   input: {
-    backgroundColor: '#f7f8fb',
+    backgroundColor: '#ffffff',
     borderWidth: 1,
-    borderColor: '#8b8fa3',
+    borderColor: '#a6afbf',
     borderRadius: 14,
     paddingHorizontal: 14,
     paddingVertical: 14,
     fontSize: 16,
-    color: '#17192f',
+    color: '#0e1b2d',
     minHeight: 50,
   },
   modeRow: { flexDirection: 'row', backgroundColor: '#f2f3f7', borderRadius: 12, padding: 4 },
   mode: { flex: 1, paddingVertical: 10, alignItems: 'center', borderRadius: 9 },
   modeSelected: { backgroundColor: '#FFFFFF' },
-  link: { color: '#17192f', fontWeight: '600', fontSize: 14 },
-  hint: { color: '#5a5e72', fontSize: 13, lineHeight: 20 },
+  link: { color: '#0e1b2d', fontWeight: '600', fontSize: 14 },
+  hint: { color: '#536078', fontSize: 13, lineHeight: 20 },
   button: {
-    backgroundColor: '#17192f',
-    borderRadius: 26,
+    backgroundColor: '#0e1b2d',
+    borderRadius: 10,
     minHeight: 52,
     padding: 14,
     alignItems: 'center',
@@ -800,7 +764,7 @@ const styles = StyleSheet.create({
   },
   buttonText: { color: '#FFFFFF', fontWeight: '600', fontSize: 15 },
   secondary: { backgroundColor: '#f2f3f7' },
-  secondaryText: { color: '#17192f' },
+  secondaryText: { color: '#0e1b2d' },
   dim: { opacity: 0.5 },
   consent: { flexDirection: 'row', alignItems: 'center', gap: 10, paddingVertical: 5 },
   checkbox: {
@@ -812,9 +776,9 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     justifyContent: 'center',
   },
-  checked: { backgroundColor: '#17192f', borderColor: '#17192f' },
+  checked: { backgroundColor: '#0e1b2d', borderColor: '#0e1b2d' },
   checkText: { color: '#FFFFFF', fontWeight: '700' },
-  consentText: { flex: 1, fontSize: 13, lineHeight: 20, color: '#5a5e72' },
+  consentText: { flex: 1, fontSize: 13, lineHeight: 20, color: '#536078' },
   textAction: { paddingVertical: 12, alignItems: 'center' },
   error: {
     color: '#A51E32',
@@ -824,7 +788,7 @@ const styles = StyleSheet.create({
     lineHeight: 21,
     fontSize: 14,
   },
-  footer: { textAlign: 'center', color: '#5a5e72', fontSize: 12, marginTop: 5 },
+  footer: { textAlign: 'center', color: '#536078', fontSize: 12, marginTop: 5 },
   topline: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between' },
   loading: { flexDirection: 'row', alignItems: 'center', gap: 10 },
   actions: { gap: 10 },

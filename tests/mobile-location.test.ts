@@ -97,7 +97,7 @@ describe('A06 sharing safety boundary', () => {
 
     expect(disclosure).toContain('Destination: Library gate');
     expect(disclosure).toContain('current eligible members of Study Circle, except you');
-    expect(disclosure).toContain('group mute preferences are respected');
+    expect(disclosure).toContain('unless they muted the group');
     expect(disclosure).toContain('new share and fresh consent');
   });
 

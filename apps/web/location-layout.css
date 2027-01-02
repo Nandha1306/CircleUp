@@ -1,0 +1,22 @@
+.tab-map:not([hidden]):has(> .live-location-layout) { display: block; }
+.live-location-layout { display: grid; grid-template-columns: minmax(0, 1fr) minmax(260px, 340px); gap: 20px; align-items: start; }
+.live-location-map, .live-location-card { background: white; border: 1px solid #e2e3ea; border-radius: 22px; padding: 16px; min-width: 0; }
+.live-location-map [aria-label="Interactive group map"] { height: clamp(400px, 62vh, 720px) !important; }
+.live-location-sidebar { display: grid; gap: 14px; min-width: 0; }
+.live-location-card { overflow-wrap: anywhere; }
+.live-location-card fieldset { min-width: 0; border: 1px solid #e2e3ea; border-radius: 12px; }
+.live-location-card select { max-width: 100%; }
+.live-location-card h2 { font-size: 1.15rem; margin: 0 0 10px; }
+.location-consent-content { display: grid; gap: 12px; }
+.location-consent-content p { margin: 0; }
+.location-consent-content fieldset { min-width: 0; border: 1px solid #e2e3ea; border-radius: 12px; padding: 12px; }
+.location-consent-content fieldset label { display: flex; gap: 8px; align-items: flex-start; margin: 8px 0; }
+.location-consent-content fieldset label:has(select) { flex-direction: column; }
+.location-consent-content input[type="checkbox"] { flex: 0 0 auto; margin-top: 4px; }
+.location-consent-content select { width: 100%; max-width: 100%; }
+.location-consent-content > button { width: 100%; }
+.cu-shell.member-app .location-consent-content > button:last-child,
+.cu-shell.member-app .live-location-choices button:not(:nth-child(3)) { background: white; color: #17192f; border: 1px solid #a6afbf; }
+.live-location-choices { display: grid; gap: 8px; }
+.live-location-choices button { width: 100%; }
+@media (max-width: 850px) { .live-location-layout { grid-template-columns: minmax(0, 1fr); } }

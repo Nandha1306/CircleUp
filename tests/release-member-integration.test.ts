@@ -32,6 +32,8 @@ import { OutboxDispatcher } from '../services/media/src/outbox';
 import { EventStream } from '../packages/events/stream';
 import { createWebClient } from '../packages/realtime-client/web';
 import { createNativeClient } from '../packages/realtime-client/native';
+import { startRedesignBusiness } from './helpers/redesign-business';
+import { verifyRedesignBusinessBrowser } from './helpers/redesign-business-browser';
 import type { RealtimeClient, SocketTransport } from '../packages/realtime-client/client';
 
 // Real Identity credentials and Groups RPC; email delivery and object storage are local fixtures.
@@ -39,6 +41,7 @@ describe.skipIf(process.env.RELEASE_MEMBER_TEST !== '1')('release member integra
   let env: Awaited<ReturnType<typeof completeEnvironment>>;
   let pool: pg.Pool;
   let notificationPool: pg.Pool;
+  const notificationSchema = 'release_member_' + randomUUID().replace(/-/g, '');
   let media: FastifyInstance;
   let notifications: FastifyInstance;
   let peer: GrpcMembership;
@@ -46,6 +49,7 @@ describe.skipIf(process.env.RELEASE_MEMBER_TEST !== '1')('release member integra
   let gateway: ReturnType<typeof releaseGateway> | undefined;
   let vite: ViteDevServer | undefined;
   let browser: Browser | undefined;
+  let business: Awaited<ReturnType<typeof startRedesignBusiness>> | undefined;
   const frontendSockets = new Set<Socket>();
 
   async function request(
@@ -141,7 +145,16 @@ describe.skipIf(process.env.RELEASE_MEMBER_TEST !== '1')('release member integra
     );
 
     await media.ready();
-    notificationPool = new pg.Pool({ connectionString: process.env.NOTIFICATIONS_TEST_URL });
+    // A fresh owned schema keeps non-idempotent migrations away from prior fixture tables.
+    const notificationUrl = new URL(process.env.NOTIFICATIONS_TEST_URL!);
+    const setupPool = new pg.Pool({ connectionString: notificationUrl.href });
+    try {
+      await setupPool.query(`CREATE SCHEMA "${notificationSchema}"`);
+    } finally {
+      await setupPool.end();
+    }
+    notificationUrl.searchParams.set('options', '-csearch_path=' + notificationSchema);
+    notificationPool = new pg.Pool({ connectionString: notificationUrl.href });
 
     for (const file of readdirSync('services/notifications/migrations')
       .filter(file => file.endsWith('.sql'))
@@ -151,18 +164,19 @@ describe.skipIf(process.env.RELEASE_MEMBER_TEST !== '1')('release member integra
       );
     }
 
-    vi.stubEnv('DATABASE_URL', process.env.NOTIFICATIONS_TEST_URL!);
+    vi.stubEnv('DATABASE_URL', notificationUrl.href);
     notifications = createService('notifications', notificationRoutes);
     await notifications.ready();
 
     if (process.env.RELEASE_GATEWAY_TEST === '1') {
+      if (process.env.RELEASE_BUSINESS_TEST === '1') business = await startRedesignBusiness(env);
       const address = async (app: FastifyInstance) =>
         (await app.listen({ host: env.fixtureHost, port: 0 }))
           .replace('http:', 'https:')
           .replace('0.0.0.0', '127.0.0.1');
 
       gateway = releaseGateway(
-        { ...env.urls, media: await address(media), notifications: await address(notifications) },
+        { ...env.urls, ...business?.urls, media: await address(media), notifications: await address(notifications) },
         env.tls,
         env.clientTls,
       );
@@ -198,14 +212,26 @@ describe.skipIf(process.env.RELEASE_MEMBER_TEST !== '1')('release member integra
     await vite?.close();
     trace('feature HTTP');
     await Promise.all([notifications?.close(), media?.close()]);
+    await business?.close();
     trace('membership peer');
     peer?.close();
     trace('notification pool');
-    await notificationPool?.end();
+    if (notificationPool) {
+      try { await notificationPool.query(`DROP SCHEMA IF EXISTS "${notificationSchema}" CASCADE`); }
+      finally { await notificationPool.end(); }
+    }
     trace('media pool');
     await pool?.end();
     trace('providers');
-    await env?.close();
+    try {
+      await env?.close();
+    } catch (error) {
+      if (error instanceof AggregateError) {
+        const details = error.errors.map(cause => cause instanceof Error ? cause.message : 'Unknown cleanup failure');
+        throw new Error('Local provider cleanup failed: ' + details.join('; '), { cause: error });
+      }
+      throw error;
+    }
     trace('complete');
     vi.unstubAllGlobals();
   }, 30_000);
@@ -644,14 +670,16 @@ describe.skipIf(process.env.RELEASE_MEMBER_TEST !== '1')('release member integra
 
       const email = randomUUID() + '@example.test';
       await page.getByLabel('Email', { exact: true }).fill(email);
-      await page.getByRole('button', { name: 'Request code', exact: true }).click();
+      await page.getByRole('button', { name: 'Send code', exact: true }).click();
       await vi.waitFor(() => expect(env.mailbox.read(email).length).toBe(1));
       await page.getByLabel('Verification code').fill(env.mailbox.read(email)[0].code);
+      await page.getByRole('button', { name: 'Continue', exact: true }).click();
       await page.getByLabel('Display name').fill('Integrated browser');
       await page.getByLabel('Date of birth (YYYY-MM-DD)').fill('2000-01-01');
-      await page.getByRole('button', { name: 'I accept the terms and privacy policy' }).click();
-      await page.getByRole('button', { name: 'Verify and sign in' }).click();
+      await page.getByRole('checkbox', { name: 'I accept the terms and privacy policy' }).check();
+      await page.getByRole('button', { name: 'Create account' }).click();
       await page.getByRole('button', { name: 'My circles', exact: true }).click();
+      await page.locator('.all-circles-heading').getByRole('button', { name: 'New circle', exact: true }).click();
       await page.getByLabel('Group name').fill('Browser circle');
 
       const createdGroup = page.waitForResponse(
@@ -666,7 +694,7 @@ describe.skipIf(process.env.RELEASE_MEMBER_TEST !== '1')('release member integra
       expect(groupResponse.status()).toBe(201);
       const groupId: string = (await groupResponse.json()).id;
       await page.getByRole('tab', { name: 'Members', exact: true }).click();
-      await page.getByRole('button', { name: 'Create invitation', exact: true }).waitFor();
+      await page.getByRole('button', { name: 'Invite', exact: true }).waitFor();
       await page.screenshot({ path: '.tmp/release-connected-web.png', fullPage: true });
       await page.getByRole('button', { name: 'Memories', exact: true }).click();
       await page.getByLabel('Choose group').selectOption({ label: 'Browser circle' });
@@ -718,6 +746,7 @@ describe.skipIf(process.env.RELEASE_MEMBER_TEST !== '1')('release member integra
       await page.getByText('No unread notifications on loaded pages.', { exact: true }).waitFor();
       await page.getByRole('button', { name: 'Unread only', exact: true }).click();
       await page.getByRole('heading', { name: 'Browser circle update', exact: true }).waitFor();
+      await page.locator('nav[aria-label="Notification sections"]').getByRole('button', { name: 'Settings', exact: true }).click();
       expect(await page.locator('select[name=email]').inputValue()).toBe('off');
       expect(await page.locator('select[name=push]').inputValue()).toBe('on');
       await page.locator('select[name=email]').selectOption('on');
@@ -739,10 +768,12 @@ describe.skipIf(process.env.RELEASE_MEMBER_TEST !== '1')('release member integra
         })
         .waitFor();
 
+      await page.locator('nav[aria-label="Notification sections"]').getByRole('button', { name: 'Notifications', exact: true }).click();
       await page.getByRole('button', { name: 'Open my circles', exact: true }).click();
       await page.locator('section[aria-label=Groups]').waitFor();
       await page.getByRole('button', { name: 'Browser circle', exact: true }).click();
       await page.getByRole('tab', { name: 'Members', exact: true }).click();
+      await page.getByRole('button', { name: 'Invite', exact: true }).click();
       await page.getByRole('button', { name: 'Create invitation', exact: true }).waitFor();
 
       // Chat between the browser and a second member who uses the phone's API.
@@ -763,6 +794,7 @@ describe.skipIf(process.env.RELEASE_MEMBER_TEST !== '1')('release member integra
 
       await page.getByLabel('Email or phone with country code (blank for link)').fill(friend.identity!.email);
       await page.getByRole('button', { name: 'Create invitation', exact: true }).click();
+      await page.keyboard.press('Escape');
       const [invite] = await vi.waitFor(async () => {
         const { items } = await (await asFriend('/invites/mine')).json();
         expect(items).toHaveLength(1);
@@ -791,6 +823,28 @@ describe.skipIf(process.env.RELEASE_MEMBER_TEST !== '1')('release member integra
       await chat.getByRole('log').getByText('Hello from the phone', { exact: true }).waitFor({ state: 'detached' });
       expect((await (await asFriend(`/${groupId}/messages`)).json()).items).toHaveLength(1);
 
+      // Reconnection must retain the draft and wait for the person's explicit Send.
+      await context.setOffline(true);
+      await chat.getByRole('textbox', { name: 'Message' }).fill('Manual offline draft');
+      await chat.getByRole('button', { name: 'Send', exact: true }).click();
+      await chat.getByRole('alert').waitFor();
+      await expect.poll(() => chat.getByRole('button', { name: 'Send', exact: true }).isEnabled()).toBe(true);
+      expect(await chat.getByRole('textbox', { name: 'Message' }).inputValue()).toBe('Manual offline draft');
+      await page.screenshot({ path: '.tmp/release-chat-offline.png', fullPage: true });
+      await context.setOffline(false);
+      await page.getByText('Live updates connected').waitFor();
+      expect((await (await asFriend(`/${groupId}/messages`)).json()).items.some(
+        (item: { body: string }) => item.body === 'Manual offline draft',
+      )).toBe(false);
+      expect(await chat.getByRole('textbox', { name: 'Message' }).inputValue()).toBe('Manual offline draft');
+      await chat.getByRole('button', { name: 'Send', exact: true }).click();
+      await chat.getByRole('log').getByText('Manual offline draft', { exact: true }).waitFor();
+      expect((await (await asFriend(`/${groupId}/messages`)).json()).items.filter(
+        (item: { body: string }) => item.body === 'Manual offline draft',
+      )).toHaveLength(1);
+
+      if (business) await verifyRedesignBusinessBrowser(page, groupId, asFriend, userId, friend.identity!.userId);
+
       await page.getByRole('button', { name: 'Profile', exact: true }).click();
       await page.getByLabel('Display name', { exact: true }).fill('Updated browser member');
       await page.getByRole('button', { name: 'Save profile', exact: true }).click();
@@ -803,10 +857,10 @@ describe.skipIf(process.env.RELEASE_MEMBER_TEST !== '1')('release member integra
         .toBe('Updated browser member');
 
       await page.getByRole('button', { name: 'Sign out', exact: true }).click();
-      await page.getByRole('button', { name: 'Request code', exact: true }).waitFor();
+      await page.getByRole('button', { name: 'Send code', exact: true }).waitFor();
       await context.close();
     },
-    60_000,
+    120_000,
   );
 
   it('persists only the current member name through APISIX and rejects DOB changes and logout', async () => {
@@ -920,4 +974,111 @@ describe.skipIf(process.env.RELEASE_MEMBER_TEST !== '1')('release member integra
       ).status,
     ).toBe(401);
   });
+
+  it.skipIf(process.env.RELEASE_BUSINESS_TEST !== '1')('uses real MFA and scoped grants for the redesigned admin catalogs', async () => {
+    if (!business || !gateway) throw new Error('Business services and gateway required');
+    const member = await env.nativeLogin();
+    const secret = new Secret({ size: 20 });
+    writeFileSync(env.adminGrantsFile, JSON.stringify([{
+      accountId: member.identity!.userId,
+      secret: secret.base32,
+      grants: [{ domain: 'places', type: 'global' }, { domain: 'organizations', type: 'global' }],
+    }]));
+    const plainToken = await member.access();
+    const denied = await env.trustedFetch(gateway.origin + '/v1/admin/regions', {
+      headers: { Authorization: 'Bearer ' + plainToken },
+    });
+    expect(denied.status).toBe(403);
+    const elevation = await env.trustedFetch(gateway.origin + '/v1/auth/admin/session', {
+      method: 'POST',
+      headers: { Authorization: 'Bearer ' + plainToken, 'X-CircleUp-Client': 'mobile', 'Content-Type': 'application/json' },
+      body: JSON.stringify({ code: new TOTP({ secret }).generate() }),
+    });
+    expect(elevation.status).toBe(200);
+    const token: string = (await elevation.json()).accessToken;
+    const catalog = async (path: string, method = 'GET', body?: object) => {
+      const response = await env.trustedFetch(gateway!.origin + '/v1/admin/' + path, {
+        method,
+        headers: { Authorization: 'Bearer ' + token, ...(body ? { 'Content-Type': 'application/json' } : {}) },
+        body: body && JSON.stringify(body),
+      });
+      return { status: response.status, body: await response.json() };
+    };
+    expect(await catalog('regions/CA', 'PUT', { name: 'Connected Canada' })).toMatchObject({ status: 200 });
+    expect((await catalog('regions/CA', 'PUT', { name: 'Invalid combined write', ageMin: 16 })).status).toBe(400);
+    expect((await catalog('regions')).body.items).toContainEqual({ code: 'CA', name: 'Connected Canada' });
+    const place = { name: 'Connected riverside', address: 'Local integration fixture', latitude: 15.5, longitude: 73.8 };
+    const created = await catalog('places', 'POST', place);
+    expect(created.status).toBe(201);
+    expect((await catalog('places/' + created.body.id, 'PUT', { ...place, active: false })).status).toBe(200);
+    expect((await catalog('places')).body.items).toContainEqual(expect.objectContaining({ id: created.body.id, active: false }));
+    expect((await catalog('places', 'POST', { ...place, latitude: 100 })).status).toBe(400);
+    const organization = await catalog('organizations', 'POST', { name: 'Connected fixture school', region: 'CA' });
+    expect(organization.status).toBe(201);
+    expect((await catalog('organizations')).body.items).toContainEqual(expect.objectContaining({ name: 'Connected fixture school', region: 'CA' }));
+
+    // Reuse the owned frontend port for the real admin app after the member context has closed.
+    for (const socket of frontendSockets) socket.destroy();
+    await vite?.close();
+    vite = undefined;
+    const uiAdmin = await env.nativeLogin();
+    const uiSecret = new Secret({ size: 20 });
+    const grants = JSON.parse(readFileSync(env.adminGrantsFile, 'utf8')) as object[];
+    writeFileSync(env.adminGrantsFile, JSON.stringify([...grants, {
+      accountId: uiAdmin.identity!.userId, secret: uiSecret.base32,
+      grants: [{ domain: 'places', type: 'global' }, { domain: 'organizations', type: 'global' }],
+    }]));
+    // This fixture account just consumed its signup code. Remove only that consumed challenge
+    // so the browser can request a fresh code without waiting for the resend cooldown.
+    await env.identityPool.query('DELETE FROM identity.email_challenges WHERE email=$1 AND consumed=true', [uiAdmin.identity!.email]);
+    vite = await createServer({
+      configFile: false, root: 'apps/admin', mode: 'gateway',
+      server: {
+        host: '127.0.0.1', port: env.frontendPort, strictPort: true,
+        https: { key: readFileSync(env.tls + '/key.pem'), cert: readFileSync(env.tls + '/cert.pem') },
+        fs: { allow: [process.cwd()] },
+        proxy: { '/v1': { target: gateway.origin, changeOrigin: true, agent: new Agent({ ca: env.ca }) } },
+      },
+    });
+    vite.httpServer?.on('connection', socket => {
+      frontendSockets.add(socket);
+      socket.once('close', () => frontendSockets.delete(socket));
+    });
+    await vite.listen();
+    const adminContext = await browser!.newContext({ ignoreHTTPSErrors: true });
+    try {
+      const page = await adminContext.newPage();
+      await page.goto(env.webOrigin);
+      await page.getByLabel('Email', { exact: true }).fill(uiAdmin.identity!.email);
+      await page.getByRole('button', { name: 'Send code', exact: true }).click();
+      await vi.waitFor(() => expect(env.mailbox.read(uiAdmin.identity!.email).length).toBeGreaterThan(1));
+      await page.getByLabel('6-digit code', { exact: true }).fill(env.mailbox.read(uiAdmin.identity!.email).at(-1)!.code);
+      await page.getByRole('button', { name: 'Continue', exact: true }).click();
+      await page.getByRole('heading', { name: 'Enter your authenticator code' }).waitFor();
+      await page.getByLabel('6-digit code', { exact: true }).fill(new TOTP({ secret: uiSecret }).generate());
+      await page.getByRole('button', { name: 'Verify', exact: true }).click();
+      const nav = page.getByRole('navigation', { name: 'Workspace' });
+      await nav.getByRole('button', { name: 'Regions', exact: true }).click();
+      await page.getByRole('row', { name: /Connected Canada/ }).waitFor();
+      await page.getByRole('button', { name: 'Add region', exact: true }).click();
+      const region = page.getByRole('dialog', { name: 'Add region' });
+      await region.getByLabel('Code', { exact: true }).fill('NZ');
+      await region.getByLabel('Name', { exact: true }).fill('Connected New Zealand');
+      await region.getByRole('button', { name: 'Save region', exact: true }).click();
+      await page.getByRole('row', { name: /Connected New Zealand/ }).waitFor();
+      expect((await catalog('regions')).body.items).toContainEqual({ code: 'NZ', name: 'Connected New Zealand' });
+      await nav.getByRole('button', { name: 'Places', exact: true }).click();
+      await page.getByRole('button', { name: 'Add place', exact: true }).click();
+      const placeForm = page.getByRole('dialog', { name: 'Add a place' });
+      await placeForm.getByLabel('Name', { exact: true }).fill('Connected browser place');
+      await placeForm.getByLabel('Address', { exact: true }).fill('Local browser fixture');
+      await placeForm.getByLabel('Latitude', { exact: true }).fill('15.6');
+      await placeForm.getByLabel('Longitude', { exact: true }).fill('73.7');
+      await placeForm.getByRole('button', { name: 'Save place', exact: true }).click();
+      await page.getByRole('row', { name: /Connected browser place/ }).waitFor();
+      expect((await catalog('places')).body.items).toContainEqual(expect.objectContaining({ name: 'Connected browser place', latitude: 15.6, longitude: 73.7 }));
+    } finally {
+      await adminContext.close();
+    }
+  }, 120_000);
 });

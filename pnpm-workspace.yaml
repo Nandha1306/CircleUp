@@ -1,5 +1,8 @@
 packages:
   - apps/mobile
   - services/*
+# Keep native codegen source paths below Windows toolchain limits.
+virtualStoreDir: node_modules/.p
+virtualStoreDirMaxLength: 32
 onlyBuiltDependencies:
   - esbuild

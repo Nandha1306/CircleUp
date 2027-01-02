@@ -18,10 +18,12 @@ export function Shell({
   admin = false,
   pages,
   initial,
+  labels,
 }: {
   admin?: boolean;
   pages: Pages;
   initial?: string;
+  labels?: Record<string, string>;
 }) {
   const [step, setStep] = useState<'email' | 'code' | 'mfa' | 'ready'>('email');
   const [signup, setSignup] = useState(false);
@@ -88,7 +90,7 @@ export function Shell({
     });
   }
 
-  return <main className="cu-shell">
+  return <main className={`cu-shell${admin ? ' cu-admin' : ''}`}>
     <header>
       <strong>CircleUp</strong> / {admin ? 'Administration' : 'Members'}
     </header>
@@ -97,6 +99,7 @@ export function Shell({
       retainGroups={admin}
       pages={pages}
       initial={initial}
+      labels={labels}
       actions={
         <>
           <button
@@ -137,7 +140,12 @@ export function Shell({
         </>
       }
     /> : <form key={step} onSubmit={submit}>
-      <h1>{step === 'mfa' ? 'Authenticator check' : signup ? 'Create account' : 'Sign in'}</h1>
+      <h1>{admin
+        ? step === 'mfa' ? 'Enter your authenticator code' : step === 'code' ? 'Check your email' : 'Sign in to CircleUp Admin'
+        : step === 'mfa' ? 'Authenticator check' : signup ? 'Create account' : 'Sign in'}</h1>
+      {admin && <p className="admin-auth-help">{step === 'mfa'
+        ? 'Open your authenticator app and type the 6 digits for CircleUp Admin.'
+        : step === 'code' ? `Type the 6 digits we sent to ${email}.` : 'We will email you a 6-digit code.'}</p>}
       {step === 'email' ? <>
         <label>
           Email
@@ -155,7 +163,7 @@ export function Shell({
         </label>}
       </> : <>
         <label>
-          {step === 'mfa' ? 'Authenticator code' : 'Email code for ' + email}
+          {step === 'mfa' ? (admin ? '6-digit code' : 'Authenticator code') : admin ? '6-digit code' : 'Email code for ' + email}
           <input
             required
             name="code"
@@ -181,7 +189,7 @@ export function Shell({
             <input required type="checkbox" /> I accept the terms and privacy policy
           </label>
         </>}
-        <button
+        {(!admin || step === 'code') && <button
           disabled={busy}
           type="button"
           onClick={() => {
@@ -190,7 +198,7 @@ export function Shell({
           }}
         >
           Use a different email
-        </button>
+        </button>}
         {step === 'code' && <button
           disabled={busy || resend.seconds > 0}
           type="button"
@@ -205,7 +213,7 @@ export function Shell({
           {resend.seconds ? `New code in ${resend.seconds} s` : 'Resend code'}
         </button>}
       </>}
-      <button disabled={busy}>{step === 'email' ? 'Request email code' : 'Verify'}</button>
+      <button disabled={busy}>{step === 'email' ? (admin ? 'Send code' : 'Request email code') : step === 'mfa' && admin ? 'Verify' : step === 'code' && admin ? 'Continue' : 'Verify'}</button>
     </form>}
     <p role="status">{busy ? 'Working…' : message}</p>
   </main>;

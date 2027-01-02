@@ -1,5 +1,7 @@
 import { createContext, createElement, isValidElement } from 'react';
 import { afterEach, describe, expect, it, vi } from 'vitest';
+// Native map behavior has its own renderer tests; these tests exercise navigation.
+vi.mock('../apps/mobile/GeographicMap', () => ({ GeographicMap: () => null }));
 
 const hooks = vi.hoisted(() => ({ slots: [], cursor: 0, cleanups: [], contexts: new Map() }));
 const reactMock = vi.hoisted(() => async importOriginal => {
@@ -220,7 +222,7 @@ describe('web and phone circle feature navigation', () => {
     globalThis.document = { getElementById: () => null };
     const value = parts(disabled, true);
     let view = await mount(() => createElement(CircleLayout, value));
-    expect(view.all().filter(node => node.props.role === 'tab').map(node => node.props.children)).toEqual(['Circle', 'Members']);
+    expect(view.all().filter(node => node.props.role === 'tab').map(node => node.props.children)).toEqual(['Today', 'Members']);
     expect(view.all().some(node => node.props.className === 'circle-call')).toBe(false);
     expect(view.text()).toContain('chat panel retained');
 
@@ -230,7 +232,7 @@ describe('web and phone circle feature navigation', () => {
     view.all();
     value.availability = disabled;
     view.all();
-    expect(view.all().find(node => node.props.role === 'tab' && node.props.children === 'Circle').props['aria-selected']).toBe(true);
+    expect(view.all().find(node => node.props.role === 'tab' && node.props.children === 'Today').props['aria-selected']).toBe(true);
     expect(view.all().some(node => node.props.role === 'tab' && node.props.children === 'Chat')).toBe(false);
     expect(view.text()).not.toContain('Open the album');
     expect(view.text()).not.toContain('See who is sharing');
@@ -263,7 +265,7 @@ describe('web and phone circle feature navigation', () => {
     const view = await mount(() => createElement('screen', null,
       createElement(PhoneCircleLayout, parts(disabled)), bar));
     expect(view.all().filter(node => node.type === 'Pressable' && node.props.accessibilityRole === 'tab')
-      .map(node => node.props.children.props.children)).toEqual(['Circle']);
+      .map(node => node.props.children.props.children)).toEqual(['Today']);
     expect(view.text()).not.toContain('Group chat');
     expect(view.text()).not.toContain('Who is sharing');
     expect(view.text()).toContain('chat panel retained');
@@ -280,7 +282,7 @@ describe('web and phone circle feature navigation', () => {
     expect(tabs()).toContain('Chat');
     value.availability = disabled;
     view.all();
-    expect(tabs()).toEqual(['Circle']);
+    expect(tabs()).toEqual(['Today']);
   });
 
   it('keeps an existing web call panel visible after Calls is disabled, then hides it when the call ends', async () => {

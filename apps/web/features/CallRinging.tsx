@@ -150,6 +150,7 @@ export function RingingBar() {
   // Drawn outside the menu, so it floats above every page.
   return createPortal(
     <IncomingCalls
+      modal
       ringing={calls.ringing}
       inCall={calls.inCall}
       decline={calls.decline}

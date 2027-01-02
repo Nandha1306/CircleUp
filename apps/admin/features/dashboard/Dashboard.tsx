@@ -181,10 +181,13 @@ function Latest({ title, path, page, empty, read }: {
 /** The first admin page: totals from four services, then what is waiting and what changed. */
 export function Dashboard() {
   return (
-    <>
+    <section className="admin-dashboard">
+      <div className="admin-dashboard-stats">
       {cards.map(card => (
         <Card key={card.path} {...card} />
       ))}
+      </div>
+      <div className="admin-dashboard-latest">
       <Latest
         title="Needs an answer"
         path="/admin/reports"
@@ -198,7 +201,7 @@ export function Dashboard() {
       <Latest
         title="Changed lately"
         path="/admin/audit"
-        page="Audit"
+        page="Audit history"
         empty="No changes yet."
         read={items => items
           .slice(0, 3)
@@ -207,6 +210,7 @@ export function Dashboard() {
             text: entry.action + ' · ' + new Date(entry.occurredAt!).toLocaleString(),
           }))}
       />
-    </>
+      </div>
+    </section>
   );
 }

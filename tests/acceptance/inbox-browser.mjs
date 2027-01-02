@@ -27,7 +27,7 @@ async function signIn(index) {
   for (let attempt = 0; attempt < 2; attempt++) {
     const [sent] = await Promise.all([
       page.waitForResponse(r => r.url().endsWith('/otp/request')),
-      button(page, 'Request code').click(),
+      button(page, 'Send code').click(),
     ]);
     if (sent.status() === 202) break;
     assert.equal(sent.status(), 429);
@@ -35,7 +35,7 @@ async function signIn(index) {
   }
   const mail = await dashboard('mailbox?email=' + encodeURIComponent(email));
   await page.getByLabel('Verification code').fill(mail.at(-1).code);
-  await button(page, 'Verify and sign in').click();
+  await button(page, 'Continue').click();
   await button(page, 'Notifications').waitFor();
   return page;
 }
@@ -98,7 +98,7 @@ try {
   const saved = await load(first);
   assert.equal(saved.items.find(item => item.id === target.id)?.read, true);
   await button(first, 'Sign out').click();
-  await button(first, 'Request code').waitFor();
+  await button(first, 'Send code').waitFor();
   const again = await signIn(1);
   assert.equal((await load(again)).items.find(item => item.id === target.id)?.read, true);
   console.log('CU-076 PASS two accounts, isolation, cursor, filters, count, widths, navigation, reload and login');

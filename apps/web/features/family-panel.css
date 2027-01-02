@@ -1,0 +1,9 @@
+.class-student-row { border-top: 1px solid #e2e3ea; padding: 12px 0; display: flex; flex-wrap: wrap; align-items: center; gap: 12px; }
+.class-student-row p { margin: 0; }
+
+.family-panel { display: grid; gap: 12px; }
+.family-panel > p { margin-block: 4px; color: #536078; line-height: 1.6; }
+.family-panel label { display: grid; gap: 8px; font-size: .9rem; }
+.family-panel input, .family-panel textarea { box-sizing: border-box; width: 100%; min-height: 44px; border: 1px solid #a6afbf; border-radius: 10px; padding: 12px; font: inherit; }
+.family-panel button { min-height: 44px; padding: 10px 12px; border-radius: 10px; }
+.cu-dialog:has(.class-create) { margin: 0 0 0 auto; position: fixed; inset: 0 0 0 auto; width: min(460px, 100vw); max-width: 100vw; height: 100dvh; max-height: 100dvh; border-radius: 0; padding: 28px; }

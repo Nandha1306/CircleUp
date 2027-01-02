@@ -2,6 +2,7 @@ import React, { useMemo } from 'react';
 import { createGuardianApi, ParentLinking } from '../../../../packages/member-ui/guardians';
 import type { MemberSession } from '../../../../packages/member-ui/session';
 import { memberControls } from '../../MemberControls';
+import { FamilyPanel } from './FamilyPanel';
 
 /** The standalone native entry shares its existing Identity login and transport. */
 export function MemberParentLinks({ session, origin }: { session: MemberSession; origin: string }) {
@@ -22,5 +23,5 @@ export function MemberParentLinks({ session, origin }: { session: MemberSession;
     [session, origin, epoch],
   );
 
-  return <ParentLinking key={epoch} {...memberControls} api={api} waiting={false} />;
+  return <ParentLinking key={epoch} {...memberControls} api={api} waiting={false} Panel={FamilyPanel} />;
 }

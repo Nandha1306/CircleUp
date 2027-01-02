@@ -27,6 +27,7 @@ export type MapProps = {
   markers: Marker[];
   foreground: (visible: boolean) => void;
   mode?: 'demo' | 'real';
+  compact?: boolean;
 };
 export const places = [
   { label: 'West gate', latitude: 0.002, longitude: 0.0015 },

@@ -501,3 +501,14 @@ it('ignores a saved login that is still being restored once somebody else signs 
   expect(member.identity?.sessionId).toBe('new-session');
   expect(changed).toHaveBeenCalledTimes(1);
 });
+
+
+it('exposes only known registration codes for the separate account-details step', async () => {
+  const fetch = vi.fn().mockResolvedValueOnce(Response.json({ code: 'PROFILE_REQUIRED', message: 'internal detail' }, { status: 400 }))
+    .mockResolvedValueOnce(Response.json({ code: 'INTERNAL_SECRET', message: 'private failure' }, { status: 500 }));
+  vi.stubGlobal('fetch', fetch);
+  const member = new MemberSession({ origin: '', platform: 'web', changed() {} });
+  await expect(member.verify('new@example.test', '123456')).rejects.toMatchObject({ status: 400, code: 'PROFILE_REQUIRED' });
+  await expect(member.verify('new@example.test', '123456')).rejects.toMatchObject({ status: 500, code: undefined });
+  member.dispose(false);
+});

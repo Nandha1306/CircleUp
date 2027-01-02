@@ -2,7 +2,7 @@ import React from 'react';
 import { Pressable, StyleSheet, Text, TextInput, View } from 'react-native';
 import { winningOption } from '../../../packages/events-ui/winner';
 import { WinnerEvent } from './WinnerEvent';
-import { StateView } from './shell/phoneUi';
+import { Sheet, StateView } from './shell/phoneUi';
 import { canVote, pollHeadline, pollStatus, type Poll } from '../../../packages/polls-ui/model';
 import { usePollScreen, type PollProps } from '../../../packages/polls-ui/usePolls';
 
@@ -36,7 +36,8 @@ function PollPanel(props: PollProps) {
   const empty = !ui.loading && !ui.error && !ui.items.length;
   /** One list row with its own Vote or See result button. */
   const row = (item: Poll) => <View key={item.id} style={styles.row}>
-    <Text style={styles.label}>{item.question}</Text>
+    <View style={styles.rowHeading}><Text style={[styles.label, styles.flex]}>{item.question}</Text>
+      <Text style={styles.badge}>{canVote(item, ui.now) ? 'Open' : 'Closed'}</Text></View>
     <Text>{canVote(item, ui.now) ? `${item.totalVotes} votes · closes ${new Date(item.closesAt).toLocaleString()}`
       : pollHeadline(item, 'won') ?? pollStatus(item, ui.now)}</Text>
     <Action label={(canVote(item, ui.now) ? 'Vote: ' : 'See result: ') + item.question}
@@ -82,13 +83,12 @@ function PollPanel(props: PollProps) {
         </View>)}
         {poll.state !== 'closed' && <>
           <Text>Only the creator or circle owner can close a poll while an active member.</Text>
-          {ui.confirming ? <View style={styles.row}>
-            <Text style={styles.label}>Close this poll permanently?</Text>
+          {ui.confirming ? <Sheet title="Close this poll permanently?" onClose={() => ui.askClose(false)}>
             <Text>Voting will end and results will become final.</Text>
             {alert}
             <Action label="Cancel" disabled={ui.busy} press={() => ui.askClose(false)} />
             <Action label="Confirm close" disabled={ui.busy} press={ui.close} />
-          </View> : canVote(poll, ui.now) && <Action label="Close poll" disabled={ui.busy} press={() => ui.askClose(true)} />}
+          </Sheet> : canVote(poll, ui.now) && <Action label="Close poll" disabled={ui.busy} press={() => ui.askClose(true)} />}
         </>}
         {winningOption(poll) && (winnerOpen === poll.id
           ? <WinnerEvent key={poll.id} props={props} poll={poll}
@@ -117,12 +117,15 @@ function PollPanel(props: PollProps) {
 }
 
 const styles = StyleSheet.create({
-  panel: { padding: 16, borderRadius: 18, backgroundColor: '#f7f8fb', gap: 12, borderWidth: 1, borderColor: '#ffcc2f' },
+  panel: { padding: 16, borderRadius: 18, backgroundColor: '#ffffff', gap: 12, borderWidth: 1, borderColor: '#e5e8ef' },
   circle: { color: '#2348d6', fontWeight: '600' },
-  heading: { color: '#17192f', fontSize: 24, fontWeight: '700' },
-  label: { color: '#17192f', fontWeight: '600', fontSize: 16 },
-  field: { gap: 6 }, row: { gap: 8, paddingTop: 12, borderTopWidth: 1, borderColor: '#ffcc2f' },
-  input: { minHeight: 48, padding: 12, borderWidth: 1, borderColor: '#8b8fa3', color: '#17192f', borderRadius: 10 },
-  button: { minHeight: 44, justifyContent: 'center', paddingHorizontal: 14, borderWidth: 1, borderColor: '#8b8fa3', borderRadius: 10, backgroundColor: '#fff' },
-  buttonText: { color: '#17192f', fontWeight: '600' }, disabled: { opacity: 0.55 }, error: { color: '#8d2922' },
+  heading: { color: '#0e1b2d', fontSize: 24, fontWeight: '700' },
+  label: { color: '#0e1b2d', fontWeight: '600', fontSize: 16 },
+  field: { gap: 6 }, row: { gap: 8, paddingTop: 12, borderTopWidth: 1, borderColor: '#e5e8ef' },
+  rowHeading: { flexDirection: 'row', alignItems: 'center', gap: 8 },
+  flex: { flex: 1 },
+  badge: { backgroundColor: '#f0f1f4', borderRadius: 16, color: '#142335', fontSize: 12, paddingHorizontal: 10, paddingVertical: 5 },
+  input: { minHeight: 48, padding: 12, borderWidth: 1, borderColor: '#a6afbf', color: '#0e1b2d', borderRadius: 10 },
+  button: { minHeight: 44, justifyContent: 'center', paddingHorizontal: 14, borderWidth: 1, borderColor: '#a6afbf', borderRadius: 10, backgroundColor: '#fff' },
+  buttonText: { color: '#0e1b2d', fontWeight: '600' }, disabled: { opacity: 0.55 }, error: { color: '#8d2922' },
 });

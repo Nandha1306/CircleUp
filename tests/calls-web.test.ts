@@ -87,10 +87,10 @@ describe.skipIf(process.env.CALLS_WEB_TEST !== '1')('Calls web screen with real 
     await page.goto(env.webOrigin);
     await page.getByLabel('Email', { exact: true }).fill(email);
     const sent = env.mailbox.read(email).length;
-    await page.getByRole('button', { name: 'Request code', exact: true }).click();
+    await page.getByRole('button', { name: 'Send code', exact: true }).click();
     await vi.waitFor(() => expect(env.mailbox.read(email).length).toBeGreaterThan(sent));
     await page.getByLabel('Verification code').fill(env.mailbox.read(email).at(-1)!.code);
-    await page.getByRole('button', { name: 'Verify and sign in' }).click();
+    await page.getByRole('button', { name: 'Continue' }).click();
     await page.getByRole('button', { name: 'My circles', exact: true }).waitFor();
   }
 

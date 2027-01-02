@@ -23,7 +23,7 @@ function RemoteVideo({ track }: { track: TrackReference }) {
 }
 
 /** Show one person's picture, name and microphone state. */
-export function CallTile({ person, name }: { person: Participant; name: string }) {
+export function CallTile({ person, name, compact = false }: { person: Participant; name: string; compact?: boolean }) {
   const [track, setTrack] = useState<TrackReference>();
   const { video } = person;
 
@@ -38,7 +38,7 @@ export function CallTile({ person, name }: { person: Participant; name: string }
   const microphone = !person.micOn ? 'Muted' : person.speaking ? 'Speaking' : 'Microphone on';
 
   return (
-    <View style={[styles.tile, person.speaking && styles.speaking]}>
+    <View style={[styles.tile, compact && styles.compact, person.speaking && styles.speaking]}>
       {video && track ? (
         person.self
           ? <VideoTrack trackRef={track} style={styles.video} mirror />
@@ -59,10 +59,11 @@ const styles = StyleSheet.create({
     gap: 6,
     alignItems: 'center',
     borderWidth: 2,
-    borderColor: '#e2e3ea',
+    borderColor: '#474b66',
     borderRadius: 24,
-    backgroundColor: '#ffffff',
+    backgroundColor: '#292d48',
   },
+  compact: { width: '48%' },
   speaking: { borderColor: '#ffcc2f', borderWidth: 4 },
   video: { width: '100%', aspectRatio: 4 / 3 },
   avatar: {
@@ -70,6 +71,6 @@ const styles = StyleSheet.create({
     alignItems: 'center', justifyContent: 'center',
   },
   initial: { color: '#17192f', fontSize: 28, fontWeight: '700' },
-  name: { color: '#17192f', fontSize: 16, fontWeight: '600' },
-  status: { color: '#5a5e72' },
+  name: { color: '#ffffff', fontSize: 16, fontWeight: '600' },
+  status: { color: '#d6d8e6' },
 });

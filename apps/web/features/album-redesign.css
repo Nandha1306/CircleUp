@@ -1,0 +1,24 @@
+.album-screen .album-heading { margin-bottom: 16px; }
+.album-screen .album-heading h2 { margin: 0; color: #142335; }
+.album-screen .upload-card { background: transparent; border: 0; padding: 0; margin: 18px 0; }
+.album-screen .upload-card[aria-label="Album folders"] { display: block; }
+.album-screen .upload-card[aria-label="Album folders"] > div:first-of-type { margin-bottom: 14px; }
+.album-screen .folder-grid { grid-template-columns: repeat(auto-fit, minmax(min(150px, 100%), 1fr)); gap: 14px; }
+.album-screen .folder-card { background: transparent; border: 0; border-radius: 12px; }
+.album-screen .folder-card .folder-landscape { height: auto; aspect-ratio: 1.45; border-radius: 12px; background: #793c67 url('../../../assets/redesign/sunset.svg') center / cover; }
+.album-screen .folder-card img { height: auto; aspect-ratio: 1.45; border-radius: 12px; }
+.album-screen .folder-card > button { margin: 4px 4px 0 0; }
+.album-screen .photo-grid:not(.folder-grid) { grid-template-columns: repeat(auto-fit, minmax(min(145px, 100%), 1fr)); gap: 10px; }
+.album-screen .photo-grid:not(.folder-grid) .photo-card { border-radius: 12px; }
+.album-screen .photo-grid:not(.folder-grid) .photo-card img, .album-screen .photo-grid:not(.folder-grid) .photo-placeholder { height: auto; aspect-ratio: 1.2; }
+.album-screen .photo-viewer { margin: 12px 0 20px; }
+.album-screen .photo-viewer img { max-width: 100%; max-height: 65vh; object-fit: contain; border-radius: 16px; }
+.album-screen .photo-view-layout { display: grid; grid-template-columns: minmax(0, 3fr) minmax(180px, 1fr); gap: 16px; align-items: start; }
+.album-screen .photo-view-actions { display: grid; gap: 10px; padding: 18px; background: #fff; border: 1px solid #d9dbe4; border-radius: 16px; }
+@media (max-width: 700px) { .album-screen .photo-view-layout { grid-template-columns: minmax(0, 1fr); } }
+.folder-action { display: grid; gap: 10px; }
+.folder-action p { margin: 0; }
+.cu-dialog:has(.album-upload-drawer) { margin: 0 0 0 auto; position: fixed; inset: 0 0 0 auto; width: min(440px, 100vw); height: 100dvh; max-height: 100dvh; border-radius: 0; padding: 28px; }
+.cu-dialog .album-upload-drawer { display: grid; gap: 12px; }
+.album-upload-drawer ul { list-style: none; padding: 0; display: grid; gap: 10px; }
+.album-upload-drawer li { padding: 10px 0; border-bottom: 1px solid #d9dbe4; }

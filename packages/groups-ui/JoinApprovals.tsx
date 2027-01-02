@@ -1,4 +1,5 @@
 import React, { useEffect, useState, type ComponentType } from 'react';
+import type { DetailPanelComponent } from '../member-ui/DetailPanel';
 
 /** Joins waiting for this parent ("items") and this teen's own requests ("mine"). */
 export interface JoinApprovalList {
@@ -14,6 +15,7 @@ export function JoinApprovals({
   Button,
   Line,
   empty,
+  Panel,
 }: {
   load(): Promise<JoinApprovalList>;
   decide(id: string, decision: 'accept' | 'decline'): Promise<unknown>;
@@ -23,11 +25,13 @@ export function JoinApprovals({
   Line: ComponentType<{ text: string }>;
   /** Shown when nothing waits; pages that only show requests pass this. */
   empty?: string;
+  Panel?: DetailPanelComponent;
 }) {
   const [list, setList] = useState<JoinApprovalList>({ items: [], mine: [] });
   const [loaded, setLoaded] = useState(false);
   const [message, say] = useState('');
   const [busy, setBusy] = useState(false);
+  const [selected, select] = useState<string>();
 
   useEffect(() => {
     let current = true;
@@ -58,6 +62,7 @@ export function JoinApprovals({
     try {
       await decide(item.id, decision);
       say(names + (decision === 'accept' ? ' · Approved' : ' · Declined'));
+      select(undefined);
     } catch (error) {
       say(error instanceof Error ? error.message : 'Could not save your answer');
     }
@@ -76,23 +81,27 @@ export function JoinApprovals({
       {message && <Line text={message} />}
       {empty && !message && !loaded && <Line text="Loading requests…" />}
       {empty && !message && loaded && !list.items.length && !list.mine.length && <Line text={empty} />}
-      {list.items.map(item => (
+      {list.items.map(item => {
+        const actions = <>
+          <Button disabled={busy} label={`Approve ${item.child.displayName} for ${item.groupName}`}
+            press={() => void answer(item, 'accept')} />
+          <Button disabled={busy} label={`Decline ${item.child.displayName} for ${item.groupName}`}
+            press={() => void answer(item, 'decline')} />
+        </>;
+        return (
         <React.Fragment key={item.id}>
           <Line
             text={`${item.child.displayName} wants to join ${item.groupName} · Members: ${item.memberCount}`}
           />
-          <Button
-            disabled={busy}
-            label={`Approve ${item.child.displayName} for ${item.groupName}`}
-            press={() => void answer(item, 'accept')}
-          />
-          <Button
-            disabled={busy}
-            label={`Decline ${item.child.displayName} for ${item.groupName}`}
-            press={() => void answer(item, 'decline')}
-          />
+          {Panel ? <>
+            <Button disabled={busy} label={`Review ${item.child.displayName}’s request`} press={() => select(item.id)} />
+            {selected === item.id && <Panel title="Review join request" open onClose={() => { if (!busy) select(undefined); }}>
+              <Line text={`${item.child.displayName} wants to join ${item.groupName}. Members: ${item.memberCount}`} />
+              {actions}
+            </Panel>}
+          </> : actions}
         </React.Fragment>
-      ))}
+      );})}
       {list.mine.map(item => (
         <Line
           key={item.id}

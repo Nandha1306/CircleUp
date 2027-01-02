@@ -2,11 +2,11 @@ import React, { createContext, type ReactNode } from 'react';
 import { ActivityIndicator, Modal, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
 
 export const colours = {
-  navy: '#17192f', yellow: '#ffcc2f', grey: '#f2f3f7', muted: '#5a5e72',
-  border: '#e2e3ea', inputBorder: '#8b8fa3', link: '#2348d6', red: '#c62f26',
+  navy: '#0e1b2d', yellow: '#fc6637', grey: '#f5f5f8', muted: '#536078',
+  border: '#e5e8ef', inputBorder: '#a6afbf', link: '#2348d6', red: '#c62f26',
 };
 const bubbleColours = ['#ffcc2f', '#a9ccf8', '#a9e3c6', '#f4c0d8', '#d8c8f8', '#ffb4a0'];
-const bubbleSizes = [230, 165, 140, 120];
+const circleScapes = ['#793c67', '#287b9e', '#303769'];
 
 /** What the signed-in shell offers the circle screens: a fixed bottom bar and the "New group" intent. */
 export const PhoneShell = createContext<{ setBar(bar: ReactNode): void; creating: boolean }>({
@@ -22,8 +22,6 @@ export function Bubbles({ groups, disabled, open }: {
 }) {
   return <View style={styles.bubbles}>
     {groups.map((group, index) => {
-      const size = bubbleSizes[Math.min(index, bubbleSizes.length - 1)];
-
       return <Pressable
         key={group.id}
         accessibilityRole="button"
@@ -31,14 +29,15 @@ export function Bubbles({ groups, disabled, open }: {
         disabled={disabled}
         onPress={() => open(group.id)}
         style={[styles.bubble, {
-          width: size,
-          height: size,
-          borderRadius: size / 2,
-          backgroundColor: bubbleColours[index % bubbleColours.length],
+          width: '100%',
+          minHeight: 112,
+          borderRadius: 16,
+          backgroundColor: circleScapes[index % circleScapes.length],
         }]}
       >
-        <Text numberOfLines={3} style={[styles.bubbleName, index === 0 && styles.bubbleBig]}>{group.name}</Text>
-        <Text style={styles.bubbleNote}>
+        <View style={styles.cardSun} />
+        <Text numberOfLines={3} style={styles.circleName}>{group.name}</Text>
+        <Text style={styles.circleNote}>
           {group.memberCount} {group.memberCount === 1 ? 'member' : 'members'}
         </Text>
       </Pressable>;
@@ -83,7 +82,7 @@ export function Pill({ label, press, disabled = false, tone = 'navy', chosen }: 
   chosen?: boolean;
 }) {
   const choice = chosen !== undefined;
-  const fill = choice ? (chosen ? 'yellow' : 'grey') : tone;
+  const fill = choice ? (chosen ? 'navy' : 'grey') : tone;
 
   return <Pressable
     accessibilityRole="button"
@@ -182,8 +181,11 @@ const styles = StyleSheet.create({
   stateText: { color: colours.muted, fontSize: 14, textAlign: 'center' },
   shade: { flex: 1, backgroundColor: 'rgba(23,25,47,0.5)' },
   sheet: { maxHeight: '75%', backgroundColor: '#ffffff', borderTopLeftRadius: 28, borderTopRightRadius: 28, padding: 24 },
-  bubbles: { flexDirection: 'row', flexWrap: 'wrap', justifyContent: 'center', alignItems: 'center', gap: 14 },
-  bubble: { alignItems: 'center', justifyContent: 'center', padding: 12 },
+  bubbles: { gap: 12 },
+  cardSun: { position: 'absolute', right: 22, top: 22, width: 30, height: 30, borderRadius: 15, backgroundColor: '#ffe4ad', borderWidth: 6, borderColor: '#ffffff30' },
+  circleName: { color: '#fff', fontSize: 20, fontWeight: '600', paddingRight: 54 },
+  circleNote: { color: '#fff', fontSize: 13, marginTop: 8 },
+  bubble: { justifyContent: 'center', padding: 18, overflow: 'hidden' },
   bubbleName: { color: colours.navy, fontSize: 18, fontWeight: '700', textAlign: 'center' },
   bubbleBig: { fontSize: 28 },
   bubbleNote: { color: colours.navy, fontSize: 13, textAlign: 'center' },
@@ -204,10 +206,10 @@ const styles = StyleSheet.create({
     paddingHorizontal: 6, overflow: 'hidden',
   },
   pill: {
-    minHeight: 52, borderRadius: 26, paddingHorizontal: 20, paddingVertical: 8,
+    minHeight: 48, borderRadius: 10, paddingHorizontal: 20, paddingVertical: 8,
     alignItems: 'center', justifyContent: 'center',
   },
-  smallPill: { minHeight: 48, borderRadius: 24, paddingHorizontal: 16 },
+  smallPill: { minHeight: 44, borderRadius: 10, paddingHorizontal: 16 },
   pillText: { color: '#ffffff', fontWeight: '700', fontSize: 15, textAlign: 'center' },
   dim: { opacity: 0.5 },
 });

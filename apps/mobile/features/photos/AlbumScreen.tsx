@@ -4,6 +4,7 @@ import {
   AppState,
   Platform,
   Image,
+  ImageBackground,
   Pressable,
   StyleSheet,
   Text,
@@ -19,6 +20,8 @@ import { useAlbum } from '../../../../packages/media-client/useAlbum';
 import { useFolders } from '../../../../packages/media-client/useFolders';
 import { useReport } from '../../../../packages/media-client/useReport';
 import { DeleteConfirmation } from './confirmation';
+import { Sheet } from '../shell/phoneUi';
+import folderArtwork from '../../../../assets/redesign/sunset.png';
 
 if (__DEV__ && process.env.EXPO_PUBLIC_MEDIA_TIMING === '1') {
   enablePhotoTimings(
@@ -106,6 +109,7 @@ export function AlbumScreen({
 }) {
   const [active, setActive] = useState(AppState.currentState === 'active');
   const [filter, setFilter] = useState<string>();
+  const [uploadOpen, setUploadOpen] = useState(false);
   const album = useAlbum(client, group, active, filter);
   const folders = useFolders(client, group, active);
   const report = useReport(client, group);
@@ -243,6 +247,7 @@ export function AlbumScreen({
 
   useEffect(() => {
     setFilter(undefined);
+    setUploadOpen(false);
     setOpenId(undefined);
     setDeleteFailed(undefined);
   }, [group, client]);
@@ -486,13 +491,19 @@ export function AlbumScreen({
 
   /** The folder form, shared by the folder list and the photo view (move). */
   const folderForm = action && canManage && (
-    <View style={styles.card}>
+    <Sheet title={action.kind === 'create' ? 'New folder' : action.kind === 'rename' ? 'Rename folder'
+      : action.kind === 'delete' ? 'Delete folder?' : 'Move photo'} onClose={() => {
+      if (!folders.busy) { ++actionEpoch.current; setAction(undefined); }
+    }}>
+      {action.kind === 'create' && <Text style={styles.muted}>Everyone in this circle can add photos here.</Text>}
+      {!!folders.error && <Text accessibilityRole="alert" style={styles.error}>{folders.error}</Text>}
       {(action.kind === 'create' || action.kind === 'rename') && (
         <TextInput
           accessibilityLabel="Folder name"
           style={styles.input}
           value={name}
           maxLength={80}
+          editable={!folders.busy}
           onChangeText={setName}
         />
       )}
@@ -542,6 +553,7 @@ export function AlbumScreen({
       </Pressable>
       <Pressable
         accessibilityRole="button"
+        disabled={folders.busy}
         onPress={() => {
           ++actionEpoch.current;
           setAction(undefined);
@@ -549,7 +561,7 @@ export function AlbumScreen({
       >
         <Text style={styles.link}>Cancel</Text>
       </Pressable>
-    </View>
+    </Sheet>
   );
 
   if (album.lost) {
@@ -720,7 +732,7 @@ export function AlbumScreen({
           <Text style={styles.link}>Export image timing evidence</Text>
         </Pressable>
       )}
-      <Text style={styles.title}>Your shared album</Text>
+      <Text style={styles.title}>Photos</Text>
       <Text style={styles.muted}>Keep your favourite moments together.</Text>
       <Text style={styles.muted}>Only the uploader or group owner can delete photos.</Text>
       <View style={styles.card}>
@@ -741,7 +753,7 @@ export function AlbumScreen({
           </Pressable>
         )}
         {folders.loading && <Text>Loading folders…</Text>}
-        {folders.error && (
+        {folders.error && !action && (
           <Text accessibilityRole="alert" style={styles.error}>
             {folders.error}
           </Text>
@@ -749,16 +761,22 @@ export function AlbumScreen({
         {!folders.loading && !folders.error && !folders.items.length && (
           <Text>No folders yet.</Text>
         )}
-        {folders.items.map(folder => (
-          <View key={folder.id} style={styles.card}>
+        <View style={styles.grid}>{folders.items.map(folder => (
+          <View key={folder.id} style={styles.folderCell}>
+            <Pressable accessibilityRole="button" accessibilityLabel={'Open ' + folder.name}
+              onPress={() => navigate(folder.id)} style={styles.folderCover}>
             {active && folder.coverPhotoId && (
               <Preview
                 photo={{ id: folder.coverPhotoId, status: 'ready' }}
                 client={client}
                 group={group}
                 onError={album.fail}
+                small
               />
             )}
+            {(!active || !folder.coverPhotoId) && <ImageBackground source={folderArtwork} style={styles.folderArt}
+              imageStyle={styles.folderArtImage} accessibilityElementsHidden />}
+            </Pressable>
             <Pressable accessibilityRole="button" onPress={() => navigate(folder.id)}>
               <Text style={styles.link}>{folder.name}</Text>
             </Pressable>
@@ -790,7 +808,7 @@ export function AlbumScreen({
               </>
             )}
           </View>
-        ))}
+        ))}</View>
         {folders.next && (
           <Pressable
             accessibilityRole="button"
@@ -805,10 +823,14 @@ export function AlbumScreen({
       <Pressable
         accessibilityRole="button"
         disabled={album.busy}
-        onPress={() => void pick()}
+        onPress={() => setUploadOpen(true)}
         style={[styles.button, styles.add]}
       >
         <Text style={[styles.buttonText, styles.addText]}>Add photos</Text>
+      </Pressable>
+      {uploadOpen && <Sheet title="Adding photos" onClose={() => { if (!album.busy) setUploadOpen(false); }}>
+      <Pressable accessibilityRole="button" disabled={album.busy} onPress={() => void pick()} style={styles.button}>
+        <Text style={styles.buttonText}>Choose photos</Text>
       </Pressable>
       <Text style={styles.muted}>JPEG, PNG or WebP · up to 12 MiB</Text>
       {album.queue.map((item, index) => (
@@ -876,6 +898,11 @@ export function AlbumScreen({
           </Pressable>
         </View>
       )}
+      {album.error && <Text accessibilityRole="alert" style={styles.error}>{album.error}</Text>}
+      <Pressable accessibilityRole="button" disabled={album.busy} onPress={() => setUploadOpen(false)}>
+        <Text style={styles.link}>Done</Text>
+      </Pressable>
+      </Sheet>}
       {album.error && !deleteFailed && (
         <Text accessibilityRole="alert" style={styles.error}>
           {album.error}
@@ -951,30 +978,34 @@ export function AlbumScreen({
 
 const styles = StyleSheet.create({
   stack: { gap: 16 },
-  title: { fontSize: 24, fontWeight: '700', color: '#17192f' },
-  muted: { color: '#5a5e72', lineHeight: 22 },
-  button: { backgroundColor: '#17192f', borderRadius: 26, padding: 16, alignItems: 'center' },
-  add: { backgroundColor: '#ffcc2f' },
-  addText: { color: '#17192f' },
+  title: { fontSize: 24, fontWeight: '700', color: '#0e1b2d' },
+  muted: { color: '#536078', lineHeight: 22 },
+  button: { backgroundColor: '#0e1b2d', borderRadius: 10, padding: 16, alignItems: 'center' },
+  add: { backgroundColor: '#e5e8ef' },
+  addText: { color: '#0e1b2d' },
   grid: { flexDirection: 'row', flexWrap: 'wrap', gap: 6 },
+  folderCell: { width: '48%', gap: 4 },
+  folderCover: { width: '100%', aspectRatio: 1.45, borderRadius: 12, overflow: 'hidden', backgroundColor: '#f2f3f7' },
+  folderArt: { width: '100%', height: '100%' },
+  folderArtImage: { borderRadius: 12 },
   cell: {
-    width: '23%', aspectRatio: 1, borderRadius: 12,
+    width: '31%', aspectRatio: 1, borderRadius: 12,
     overflow: 'hidden', alignItems: 'center', justifyContent: 'center', backgroundColor: '#f2f3f7',
   },
   full: { width: '100%', height: 360, resizeMode: 'contain' },
   thumb: { width: '100%', height: '100%', resizeMode: 'cover' },
   buttonText: { color: 'white', fontWeight: '600' },
-  link: { color: '#17192f', fontWeight: '600', paddingVertical: 10 },
+  link: { color: '#0e1b2d', fontWeight: '600', paddingVertical: 10 },
   card: {
     backgroundColor: 'white',
-    borderColor: '#e2e3ea',
+    borderColor: '#e5e8ef',
     borderWidth: 1,
     borderRadius: 16,
     padding: 18,
     gap: 14,
   },
   image: { width: '100%', height: 220, borderRadius: 10, resizeMode: 'cover' },
-  placeholder: { paddingVertical: 42, textAlign: 'center', color: '#5a5e72' },
-  input: { borderWidth: 1, borderColor: '#ffcc2f', borderRadius: 9, padding: 12 },
+  placeholder: { paddingVertical: 42, textAlign: 'center', color: '#536078' },
+  input: { borderWidth: 1, borderColor: '#e5e8ef', borderRadius: 9, padding: 12 },
   error: { color: '#9E352D', padding: 12, backgroundColor: '#FFF1ED' },
 });

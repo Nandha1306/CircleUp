@@ -5,6 +5,8 @@ import { MemberProfile } from './features/MemberProfile';
 import { Inbox } from './features/notifications/Inbox';
 import { stopBrowserPush } from './features/notifications/browserPush';
 import { Park } from './Park';
+import { OfflineNotice } from './features/OfflineNotice';
+import { CircleInvitation } from './features/CircleInvitation';
 import { CircleLayout } from './features/CircleLayout';
 import { browserLocationBridge } from './location-bridge';
 import { GroupChat } from './features/GroupChat';
@@ -18,33 +20,56 @@ import { createGuardianApi, ParentLinking } from '../../packages/member-ui/guard
 import { circlesChanged } from '../../packages/calls-ui/ringer';
 import { Groups } from '../../packages/groups-ui/Groups';
 import { memberCount as countMembers } from '../../packages/groups-ui/member-count';
-import { Family } from '../../packages/groups-ui/Family';
+import { FamilyPage } from './features/FamilyPage';
+import { FamilyPanel, ClassStudentRow } from './features/FamilyPanel';
 import { Classes } from '../../packages/groups-ui/Classes';
 import { TeacherSplit } from '../../packages/expenses-ui/TeacherSplit';
 import './groups.css';
 import './member.css';
 import './theme.css';
+import './redesign.css';
 import { Workspace, WorkspacePageVisible, WorkspacePollTarget, takeInvite } from '../../packages/browser/Workspace';
 import { useUnread } from '../../packages/browser/useUnread';
+import { MemberAuthFrame } from './features/MemberAuthFrame';
 import { MemberSignIn, type SignInControls } from '../../packages/member-ui/SignIn';
+
+/** Shared family and class records use the same calm surface as circle member lists. */
+function MemberRecordCard({ children }: { children?: React.ReactNode }) {
+  return <article className="member-record-card">{children}</article>;
+}
 
 /** The web versions of the text, input and button that the shared screens expect. */
 const controls: SignInControls = {
-  Line: ({ text }) => <p aria-live="polite">{text}</p>,
-  Field: ({ label, value, change, multiline, numeric }) => <label>
+  Line: ({ text, tone }) => <p role={tone === 'error' ? 'alert' : 'status'} className={tone === 'error' ? 'auth-error' : undefined}>{text}</p>,
+  Field: ({ label, value, change, multiline, numeric, disabled }) => <label>
     {label}
     {multiline
-      ? <textarea rows={6} value={value} onChange={event => change(event.target.value)} />
+      ? <textarea rows={6} disabled={disabled} value={value} onChange={event => change(event.target.value)} />
       : <input
-          inputMode={numeric ? 'decimal' : undefined}
+          disabled={disabled}
+          maxLength={label === 'Verification code' ? 6 : undefined}
+          type={label === 'Email' || label === 'Parent email' ? 'email' : label.startsWith('Date of birth') ? 'date' : 'text'}
+          autoComplete={label === 'Email' || label === 'Parent email' ? 'email' : label === 'Verification code' ? 'one-time-code' : undefined}
+          inputMode={numeric ? label === 'Verification code' ? 'numeric' : 'decimal' : undefined}
           value={value}
           onChange={event => change(event.target.value)}
         />}
   </label>,
-  Button: ({ label, press, disabled }) => <button disabled={disabled} onClick={press}>
-    {label}
-  </button>,
+  Button: ({ label, press, disabled }) => {
+    const consent = label === 'I accept the terms and privacy policy' || label === 'Terms and privacy policy accepted';
+    if (consent) return <label className="sign-in-consent">
+      <input type="checkbox" disabled={disabled} checked={label === 'Terms and privacy policy accepted'} onChange={press} />
+      I accept the terms and privacy policy
+    </label>;
+    const secondary = ['Cancel pending request', 'Check approval', 'Add another parent', 'Sign out', 'Delete account', 'Back to parent approval'].includes(label) || label === 'Use a different email' || label === 'Resend code' || label.startsWith('New code in');
+    const destructive = ['Delete circle', 'Confirm delete circle', 'Confirm remove member', 'Confirm leave circle'].includes(label);
+    const primary = ['Create group', 'Create invitation', 'Rename circle', 'Confirm roster group'].includes(label);
+    return <button className={secondary ? 'sign-in-secondary' : undefined} data-intent={destructive ? 'danger' : primary ? 'primary' : undefined}
+      disabled={disabled} onClick={press}>{label}</button>;
+  },
 };
+
+export const memberWebControls = controls;
 
 /** The parent-link section for the signed-in web member. */
 function MemberParentLinks({ session }: { session: MemberSession }) {
@@ -65,7 +90,7 @@ function MemberParentLinks({ session }: { session: MemberSession }) {
     [session, epoch],
   );
 
-  return <ParentLinking key={epoch} {...controls} api={api} waiting={false} />;
+  return <ParentLinking key={epoch} {...controls} api={api} waiting={false} Panel={FamilyPanel} />;
 }
 
 /** The web card for one circle in the list. */
@@ -181,6 +206,7 @@ function MemberGroups({ session, token }: { session: MemberSession; token: strin
   return <Groups
     {...controls}
     Layout={CircleLayout}
+    InvitationCard={CircleInvitation}
     MapView={Park}
     locationBridge={browserLocationBridge}
     arrivalAlerts
@@ -232,6 +258,7 @@ function MemberWorkspace({ session, token }: { session: MemberSession; token: st
   const groups = <MemberGroups session={session} token={token} />;
 
   return <div className="member-workspace">
+    <OfflineNotice />
     <CallRingingProvider session={session} feed={liveFeed()}>
       <Workspace
         actions={<><div id="circle-list-slot" /><RingingBar /></>}
@@ -260,17 +287,7 @@ function MemberWorkspace({ session, token }: { session: MemberSession; token: st
               <h2>Family</h2>
               <p>See the circles your teens are in and answer their requests.</p>
             </div>
-            <MemberParentLinks session={session} />
-            <Family
-              Button={controls.Button}
-              Line={controls.Line}
-              session={session}
-              origin={import.meta.env.VITE_GROUPS_ORIGIN ?? ''}
-              notificationsOrigin={
-                import.meta.env.VITE_NOTIFICATIONS_ORIGIN ?? import.meta.env.VITE_GROUPS_ORIGIN ?? ''
-              }
-              expensesOrigin={import.meta.env.VITE_EXPENSES_ORIGIN ?? ''}
-            />
+            <FamilyPage session={session} controls={controls} parentLinks={<MemberParentLinks session={session} />} />
           </>,
           Classes: <>
             <div className="member-hero">
@@ -278,6 +295,10 @@ function MemberWorkspace({ session, token }: { session: MemberSession; token: st
               <p>See who has joined your school classes and who is still waiting.</p>
             </div>
             <Classes
+              Card={MemberRecordCard}
+              StudentRow={ClassStudentRow}
+              Panel={FamilyPanel}
+              Field={controls.Field}
               renderSplit={groupId => <TeacherSplit
                 {...controls}
                 groupId={groupId}
@@ -317,6 +338,7 @@ export function RealtimeMemberApp() {
     </header>
     <MemberSignIn
       {...controls}
+      frame={(content, step) => <MemberAuthFrame step={step}>{content}</MemberAuthFrame>}
       ended={() => setToken('')}
       platform="web"
       origin={import.meta.env.VITE_IDENTITY_ORIGIN ?? ''}

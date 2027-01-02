@@ -1,4 +1,4 @@
-import React, { useEffect, useMemo, useState } from 'react';
+import React, { useContext, useEffect, useMemo, useRef, useState } from 'react';
 import {
   createDeletionApi,
   DeleteAccount,
@@ -9,6 +9,9 @@ import {
   type ExportOrigins,
   type MemberDataExport,
 } from '../../../packages/member-ui/export';
+import { legalSummary } from '../../../packages/member-ui/legal-summary';
+import { BlockedPeople } from '../../../packages/member-ui/BlockedPeople';
+import { WorkspaceNavigation } from '../../../packages/browser/Workspace';
 import type { MemberProfile as Profile, MemberSession } from '../../../packages/member-ui/session';
 
 /** The eight service origins for the web member app, falling back to same-origin proxy paths. */
@@ -79,11 +82,15 @@ const DeletionField = ({
 
 /** The member's profile page, where only the display name can be changed. */
 export function MemberProfile({ session }: { session: MemberSession }) {
+  const navigate = useContext(WorkspaceNavigation);
+  const [page, setPage] = useState<'Profile' | 'Blocked' | 'My data' | 'Delete account' | 'Terms'>('Profile');
   const [profile, setProfile] = useState<Profile>();
   const [name, setName] = useState('');
   const [message, setMessage] = useState('');
   const [busy, setBusy] = useState(false);
   const [attempt, retry] = useState(0);
+  const saving = useRef<AbortController | undefined>(undefined);
+  useEffect(() => () => saving.current?.abort(), [session]);
 
   useEffect(() => {
     const controller = new AbortController();
@@ -106,18 +113,23 @@ export function MemberProfile({ session }: { session: MemberSession }) {
   /** Save the new display name. */
   async function save(event: React.FormEvent) {
     event.preventDefault();
+    if (saving.current) return;
+    const controller = new AbortController();
+    saving.current = controller;
     setBusy(true);
     setMessage('');
 
     try {
-      const value = await session.profile(name);
+      const value = await session.profile(name, controller.signal);
+      if (controller.signal.aborted) return;
       setProfile(value);
       setName(value.displayName);
       setMessage('Profile saved.');
     } catch {
-      setMessage('Could not save your profile. Please try again.');
+      if (!controller.signal.aborted) setMessage('Could not save your profile. Please try again.');
     } finally {
-      setBusy(false);
+      if (saving.current === controller) saving.current = undefined;
+      if (!controller.signal.aborted) setBusy(false);
     }
   }
 
@@ -135,8 +147,12 @@ export function MemberProfile({ session }: { session: MemberSession }) {
     [session, epoch],
   );
 
-  return <article>
-    <h2>Your profile</h2>
+  return <div className="account-page">
+    <nav className="account-tabs" aria-label="Account sections">
+      {(['Profile', 'Blocked', 'My data', 'Delete account', 'Terms'] as const).map(name => <button key={name} type="button" aria-pressed={page === name} onClick={() => setPage(name)}>{name}</button>)}
+    </nav>
+    <div className="account-columns"><article hidden={page !== 'Profile'}>
+    <h2>Profile</h2>
     {profile ? <form onSubmit={save}>
       <p>{profile.email}</p>
       <p>Region: {profile.region}</p>
@@ -157,8 +173,21 @@ export function MemberProfile({ session }: { session: MemberSession }) {
       {message && <button onClick={() => retry(value => value + 1)}>Retry profile</button>}
     </>}
     <p role="status">{message}</p>
-    <section>
-      <h3>Your data</h3>
+    <div className="account-actions">
+      <button type="button" onClick={() => navigate?.('Inbox')}>Notification settings</button>
+      <button type="button" onClick={() => setPage('Terms')}>Terms and privacy</button>
+      <button type="button" onClick={() => setPage('Blocked')}>Blocked people</button>
+      <button type="button" onClick={() => setPage('My data')}>Download my data</button>
+      <button type="button" onClick={() => setPage('Delete account')}>Delete account</button>
+    </div>
+    </article>
+    {page === 'Terms' && <article><h2>Terms and privacy</h2>{legalSummary.map(section => <section key={section.title}><h3>{section.title}</h3><p>{section.text}</p></section>)}</article>}
+    {page === 'Blocked' && <article><h2>Blocked people</h2>
+      <BlockedPeople session={session} origin={exportOrigins.groups} Line={ExportLine} Button={ExportButton} />
+    </article>}
+    <article hidden={page !== 'My data'}>
+      <h2>Download my data</h2>
+      <p>Your own profile, circles, expenses and messages in one download.</p>
       <ExportData
         platform="web"
         origins={exportOrigins}
@@ -169,6 +198,9 @@ export function MemberProfile({ session }: { session: MemberSession }) {
         Line={ExportLine}
         Button={ExportButton}
       />
+    </article>
+    <article hidden={page !== 'Delete account'}>
+      <h2>Delete account</h2>
       <DeleteAccount
         api={deletionApi}
         sessionKey={epoch}
@@ -183,6 +215,12 @@ export function MemberProfile({ session }: { session: MemberSession }) {
         Button={ExportButton}
         Field={DeletionField}
       />
-    </section>
-  </article>;
+    </article>
+    <aside className="account-privacy"><h3>Your privacy</h3>
+      <p><strong>You choose when to share</strong><br />Location sharing starts when you turn it on.</p>
+      <p><strong>Your data is yours</strong><br />Download your data any time.</p>
+      <p><strong>Report or block</strong><br />Manage people in your circle’s Members section.</p>
+    </aside>
+    </div>
+  </div>;
 }

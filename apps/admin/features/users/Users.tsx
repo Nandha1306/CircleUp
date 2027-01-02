@@ -1,5 +1,6 @@
 import { useMemo, useState } from 'react';
 import { api, feedback, HttpError } from '../../../../packages/browser/api';
+import { Dialog } from '../../../../packages/browser/ui';
 import { useFirstVisit } from '../useFirstVisit';
 
 type User = { id: string; displayName: string; status: 'active' | 'suspended' };
@@ -30,6 +31,7 @@ export function Users() {
   const [search, setSearch] = useState('');
   const [status, setStatus] = useState<'all' | User['status']>('all');
   const [pending, setPending] = useState<Confirmation>();
+  const [detailId, setDetailId] = useState<string>();
   const [busy, setBusy] = useState(false);
   const [message, setMessage] = useState('');
 
@@ -39,6 +41,7 @@ export function Users() {
     setUsers(undefined);
     setCursor(undefined);
     setPending(undefined);
+    setDetailId(undefined);
     setSearch('');
     setStatus('all');
     setMessage(text);
@@ -53,6 +56,7 @@ export function Users() {
     setBusy(true);
     setMessage('');
     setPending(undefined);
+    setDetailId(undefined);
     try {
       const query = new URLSearchParams({ limit: '25' });
       if (after) query.set('cursor', after);
@@ -79,6 +83,7 @@ export function Users() {
   }
 
   function begin(user: User) {
+    setDetailId(undefined);
     setMessage('');
     setPending({
       userId: user.id,
@@ -140,6 +145,7 @@ export function Users() {
     (status === 'all' || user.status === status) &&
     user.displayName.toLocaleLowerCase().includes(search.trim().toLocaleLowerCase())), [users, search, status]);
   const target = pending && users?.find(user => user.id === pending.userId);
+  const detail = users?.find(user => user.id === detailId);
   const actionName = pending?.action === 'suspend' ? 'suspension' : 'reinstatement';
 
   return <section className="admin-users">
@@ -163,25 +169,35 @@ export function Users() {
     <p role="status" aria-live="polite">{busy ? 'Working…' : message || (users ? `${visible.length} users shown from loaded pages.` : 'User data has not been loaded.')}</p>
     {users && <>
       <table>
-        <thead><tr><th scope="col">Name</th><th scope="col">User ID</th><th scope="col">Status</th><th scope="col"><span className="admin-hidden">Action</span></th></tr></thead>
+        <thead><tr><th scope="col">Name</th><th scope="col">User ID</th><th scope="col">Status</th><th scope="col">Action</th></tr></thead>
         <tbody>{visible.map(user => <tr key={user.id}>
           <th scope="row">{user.displayName}</th>
           <td><code>{user.id}</code></td>
           <td><span className={'admin-pill admin-pill-' + user.status}>{user.status}</span></td>
-          <td><button type="button" className="admin-soft" disabled={busy || !!pending} onClick={() => begin(user)}
-            aria-label={(user.status === 'active' ? 'Suspend ' : 'Restore ') + user.displayName}>
-            {user.status === 'active' ? 'Suspend' : 'Restore'}
-          </button></td>
+          <td><button type="button" className="admin-outline" disabled={busy || !!pending} onClick={() => setDetailId(user.id)}>Open</button></td>
         </tr>)}</tbody>
       </table>
       {visible.length === 0 && <p>No users match the loaded-page search and status filter.</p>}
       {cursor && <button type="button" className="admin-soft" disabled={busy || !!pending} onClick={() => void load(cursor)}>More users</button>}
     </>}
-    {pending && target && <form className="admin-users__confirm" onSubmit={event => {
+    {detail && <Dialog title="User details" onClose={() => setDetailId(undefined)}>
+      <article className="admin-user-details">
+        <h3>{detail.displayName}</h3>
+        <dl>
+          <div><dt>User ID</dt><dd><code>{detail.id}</code></dd></div>
+          <div><dt>Status</dt><dd><span className={'admin-pill admin-pill-' + detail.status}>{detail.status}</span></dd></div>
+        </dl>
+        <p>Circle memberships and report context are not included in the users response. Open Groups or Reports to review those records.</p>
+        <div className="admin-dialog-actions">
+          <button type="button" disabled={busy || !!pending} onClick={() => begin(detail)}>{detail.status === 'active' ? 'Suspend account' : 'Restore account'}</button>
+          <button type="button" className="admin-outline" onClick={() => setDetailId(undefined)}>Close</button>
+        </div>
+      </article>
+    </Dialog>}
+    {pending && target && <Dialog title={`Confirm ${actionName}`} onClose={cancel}><form className="admin-users__confirm" onSubmit={event => {
       event.preventDefault();
       void confirm();
     }}>
-      <h2>Confirm {actionName}</h2>
       <p>{pending.action === 'suspend'
         ? 'All sessions will end. Sign-in will be blocked until reinstatement.'
         : 'A fresh sign-in will be required. Old sessions stay revoked.'}</p>
@@ -196,6 +212,6 @@ export function Users() {
         </button>
         <button type="button" disabled={busy} onClick={cancel}>Cancel</button>
       </div>
-    </form>}
+    </form></Dialog>}
   </section>;
 }

@@ -1,0 +1,34 @@
+import assert from 'node:assert/strict';
+import { mkdirSync } from 'node:fs';
+import { chromium } from 'playwright-core';
+const browser = await chromium.launch({ executablePath: process.env.CHROME_PATH ?? 'C:/Program Files/Google/Chrome/Application/chrome.exe', headless: true });
+mkdirSync('.tmp/redesign-evidence', { recursive: true });
+try {
+  const page = await browser.newPage({ viewport: { width: 1440, height: 1000 } });
+  const errors = [];
+  page.on('pageerror', error => errors.push(error.message));
+  await page.goto((process.env.CIRCLEUP_REDESIGN_URL ?? 'http://127.0.0.1:5190') + '/tests/fixtures/redesign-incoming.html');
+  const trigger = page.getByRole('button', { name: 'Ring fixture', exact: true });
+  await trigger.click();
+  const dialog = page.getByRole('dialog', { name: 'Incoming call', exact: true });
+  await dialog.waitFor();
+  await page.screenshot({ path: '.tmp/redesign-evidence/incoming-desktop.png', fullPage: true });
+  await page.keyboard.press('Escape');
+  assert.equal(await dialog.count(), 0);
+  assert.equal(await trigger.evaluate(element => element === document.activeElement), true);
+  await page.getByRole('button', { name: 'Audio', exact: true }).click();
+  await page.getByText('Answered audio only', { exact: true }).waitFor();
+  await trigger.click();
+  await dialog.waitFor();
+  await page.getByRole('button', { name: 'Video', exact: true }).click();
+  await page.getByText('Answered video', { exact: true }).waitFor();
+  await page.setViewportSize({ width: 390, height: 844 });
+  await trigger.click();
+  await dialog.waitFor();
+  await page.screenshot({ path: '.tmp/redesign-evidence/incoming-narrow.png', fullPage: true });
+  assert.equal(await page.evaluate(() => document.documentElement.scrollWidth > innerWidth), false);
+  await page.getByRole('button', { name: 'Decline', exact: true }).click();
+  await page.getByText('Declined', { exact: true }).waitFor();
+  assert.deepEqual(errors, []);
+  console.log('PASS: incoming call modal, Escape/focus return with banner retained, audio/video answer, decline and narrow layout (synthetic calls only).');
+} finally { await browser.close(); }

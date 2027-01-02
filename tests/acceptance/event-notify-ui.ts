@@ -12,7 +12,7 @@ async function login(browser: Browser, name: 'nandha' | 'pavi') {
   await page.getByLabel('Email', { exact: true }).fill(email);
   async function requestCode() {
     const sent = page.waitForResponse(r => r.url().endsWith('/auth/otp/request'));
-    await page.getByRole('button', { name: 'Request code' }).click();
+    await page.getByRole('button', { name: 'Send code' }).click();
     return sent;
   }
   let response = await requestCode();
@@ -24,7 +24,7 @@ async function login(browser: Browser, name: 'nandha' | 'pavi') {
   const mail = await fetch('http://127.0.0.1:5175/api/mailbox?email=' + encodeURIComponent(email));
   const entries = await mail.json() as { code: string }[];
   await page.getByLabel('Verification code').fill(entries.at(-1)!.code);
-  await page.getByRole('button', { name: 'Verify and sign in' }).click();
+  await page.getByRole('button', { name: 'Continue' }).click();
   await page.getByRole('button', { name: 'My circles', exact: true }).waitFor();
   return page;
 }

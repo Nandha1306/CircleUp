@@ -594,13 +594,14 @@ describe.skipIf(process.env.A05_FULL_TEST !== '1')(
         await page.goto(env.webOrigin);
         const email = randomUUID() + '@example.test';
         await page.getByLabel('Email', { exact: true }).fill(email);
-        await page.getByRole('button', { name: 'Request code', exact: true }).click();
+        await page.getByRole('button', { name: 'Send code', exact: true }).click();
         await vi.waitFor(() => expect(env.mailbox.read(email).length).toBe(1));
         await page.getByLabel('Verification code').fill(env.mailbox.read(email)[0].code);
+        await page.getByRole('button', { name: 'Continue', exact: true }).click();
         await page.getByLabel('Display name').fill('Browser owner');
         await page.getByLabel('Date of birth (YYYY-MM-DD)').fill('2000-01-01');
-        await page.getByRole('button', { name: 'I accept the terms and privacy policy' }).click();
-        await page.getByRole('button', { name: 'Verify and sign in' }).click();
+        await page.getByRole('checkbox', { name: 'I accept the terms and privacy policy' }).check();
+        await page.getByRole('button', { name: 'Create account' }).click();
         await page.getByRole('button', { name: 'My circles', exact: true }).click();
         await page.getByLabel('Group name').fill('Browser integration');
         await page.getByRole('button', { name: 'Create group', exact: true }).click();
@@ -726,7 +727,7 @@ describe.skipIf(process.env.A05_FULL_TEST !== '1')(
         }
 
         await page.getByRole('button', { name: 'Sign out', exact: true }).click();
-        await page.getByRole('button', { name: 'Request code' }).waitFor();
+        await page.getByRole('button', { name: 'Send code' }).waitFor();
         await context.close();
       },
     );

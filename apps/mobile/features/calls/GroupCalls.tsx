@@ -118,7 +118,7 @@ function CallPanel({
   }, [joined]);
 
   return (
-    <View style={[styles.panel, joined && styles.inCall]}>
+    <View style={[styles.panel, joined && styles.inCall, ringing && styles.ringing]}>
       <Text accessibilityRole="header" style={[styles.heading, joined && styles.light]}>
         Calls
       </Text>
@@ -227,13 +227,16 @@ function CallPanel({
             <Text style={styles.light}>Camera blocked. Allow it in Settings.</Text>
           )}
 
-          {state.participants.map(person => (
-            <CallTile
-              key={person.id}
-              person={person}
-              name={person.id === selfId ? 'You' : memberName(members, person.id)}
-            />
-          ))}
+          <View style={styles.tiles}>
+            {state.participants.map(person => (
+              <CallTile
+                key={person.id}
+                person={person}
+                compact={state.participants.length > 1}
+                name={person.id === selfId ? 'You' : memberName(members, person.id)}
+              />
+            ))}
+          </View>
 
           <View style={styles.controls}>
             <Pill
@@ -283,6 +286,8 @@ const styles = StyleSheet.create({
   },
   heading: { fontSize: 24, fontWeight: '700' },
   inCall: { backgroundColor: '#17192f' },
+  ringing: { borderWidth: 2, borderColor: '#ffcc2f' },
+  tiles: { flexDirection: 'row', flexWrap: 'wrap', gap: 8 },
   light: { color: '#ffffff' },
   controls: { gap: 10 },
 });
