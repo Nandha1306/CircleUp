@@ -1,6 +1,6 @@
 # Status and next steps
 
-**Updated:** 30 December 2026, night · `release` after [#229](https://github.com/Nandha1306/CircleUp/pull/229) and [#224](https://github.com/Nandha1306/CircleUp/pull/224) · **Demo:** about 31 December 2026
+**Updated:** 1 January 2027 · status reconciliation at `release` `8894536cca1e7fd305834f1adf586a68608e5d77` · dated acceptance records below retain their original scope
 
 The planned stories are built, and chat is added. Some things in the newer design are not (see [Marked for future](#marked-for-future)). Pull requests [#163](https://github.com/Nandha1306/CircleUp/pull/163) to [#193](https://github.com/Nandha1306/CircleUp/pull/193), [#195](https://github.com/Nandha1306/CircleUp/pull/195) to [#199](https://github.com/Nandha1306/CircleUp/pull/199), [#202](https://github.com/Nandha1306/CircleUp/pull/202) to [#229](https://github.com/Nandha1306/CircleUp/pull/229) are merged into `release`. All 17 GitHub checks passed on [#214](https://github.com/Nandha1306/CircleUp/pull/214) to [#229](https://github.com/Nandha1306/CircleUp/pull/229).
 
@@ -115,16 +115,34 @@ These are in the design and are **not built**. Most need a new server route, fie
 | A locked phone rang without vibrating and without a page to answer | [#224](https://github.com/Nandha1306/CircleUp/pull/224) |
 | Raw date on parent requests; the result of an invitation far from its button; parent links hidden behind "Invitations and join links" on the phone | [#225](https://github.com/Nandha1306/CircleUp/pull/225), [#227](https://github.com/Nandha1306/CircleUp/pull/227), [#228](https://github.com/Nandha1306/CircleUp/pull/228) |
 
-**Added on 31 December, checked by automated tests only** (not merged, not tried on a phone):
+**Added on 31 December; merged in release `8894536` as verified on 1 January.**
+PR235 merged as `598d4a0`; the closed-app Decline fix was already merged in PR232.
+Existing automated evidence is reused here; these changes have not been accepted
+on a physical phone merely because they are merged:
 
-- Blocked members no longer see each other's location or pins, outside school classes.
+- Blocked members no longer see each other's location or pins, outside school classes. Shares keep running and school rules are preserved; both people still appear in the member list. Author-reported database coverage: [location-blocks](../tests/location-blocks.test.ts). Physical verification of this change remains pending.
 - The server refuses a second record of a payment that is already waiting.
 - Sign-in codes: 30 requests in 10 minutes from one address (gateway test runs in CI).
-- A new chat message makes one notice per circle, and it opens that circle's chat. Reading the chat without tapping the notice does not mark it read.
-- A report about an unknown circle, person or message is refused.
+- A new chat message makes one unread notice per circle and offers Open chat on web/phone; sender and active readers are excluded. Reading the chat without tapping the notice does not immediately mark it read. Actual deployed provider delivery remains unverified; deploy Realtime and Notifications before Groups.
+- A report about an unknown or unseen circle, person or message is refused when Admin's Groups target check is configured and answers. Photo/call reports are not checked. Missing configuration or a Groups failure accepts the report; the mTLS settings are in [Staging](12-staging.md).
 - The phone asks for a position every 2 seconds while open. The delay is not measured again.
 - Decline on a closed app is sent after the app signs in again ([#232](https://github.com/Nandha1306/CircleUp/pull/232)). Not tried on a phone.
 - [Data retention](14-data-retention.md) is written down.
+
+PR235's final head `95fc154` passed all 17 hosted checks
+([CI](https://github.com/Nandha1306/CircleUp/actions/runs/52910020631)). Its PR
+retains the author's earlier local full-check failure: 1,140 passed, 6 failed,
+527 skipped; four affected files then passed 17 tests and the build passed. The
+full local check was not repeated after the mock fix. This reconciliation did
+not rerun those tests, measure location delay or perform physical acceptance.
+
+[Admin names evidence PR234](https://github.com/Nandha1306/CircleUp/pull/234) is
+merged as `8894536`; its final head `b5e9bc1` passed all 17 hosted checks
+([CI](https://github.com/Nandha1306/CircleUp/actions/runs/52906631996)). Pavi's
+three focused local Chrome screen checks and sanitized screenshots are
+[recorded here](evidence/pavi/final-acceptance-handover-2026-12-30.md#admin-names-acceptance-evidence--31-december-2026).
+Evidence is complete; no explicit acceptance sign-off was recorded in the checked
+PR reviews/comments, so formal acceptance by Nandha remains pending.
 
 Accepted limits: a removed member stays in a call for up to 5 seconds; no virus scan or photo moderation.
 
