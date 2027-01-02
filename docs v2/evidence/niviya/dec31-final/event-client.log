@@ -1,0 +1,9 @@
+
+ RUN  v3.2.7 C:/project/CircleUp/Niviya-Final-Release
+
+ ✓ tests/mobile-event-calls.test.mjs (9 tests) 104ms
+
+ Test Files  1 passed (1)
+      Tests  9 passed (9)
+   Start at  10:24:12
+   Duration  2.94s (transform 773ms, setup 0ms, collect 1.51s, tests 104ms, environment 1ms, prepare 510ms)

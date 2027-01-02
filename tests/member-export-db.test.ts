@@ -172,7 +172,7 @@ describe.skipIf(!testUrl)('member export across all eight service databases', ()
       expect(exported.joinRequests[0].circleName).toBe('Alpha');
       expectNoSecrets(exported, [userB, emailB, fingerprint]);
 
-      expect(await exportGroups(db, emptyUser)).toEqual({ circles: [], joinRequests: [] });
+      expect(await exportGroups(db, emptyUser)).toEqual({ circles: [], joinRequests: [], messages: [], chatReads: [] });
     });
   }, 30_000);
 
@@ -325,6 +325,12 @@ describe.skipIf(!testUrl)('member export across all eight service databases', ()
         [randomUUID(), userA, secretToken],
       );
 
+      await db.query(
+        `INSERT INTO notification_parent_locks(child_id,guardian_id,created_at)
+         VALUES ($1,$2,'2026-12-29T10:00:00Z'),($2,$1,'2026-12-29T11:00:00Z'),
+                ($3,$4,'2026-12-29T12:00:00Z')`,
+        [userA, groupA, userB, groupB],
+      );
       const exported = await exportNotifications(db, userA);
 
       expect(exported.notifications).toHaveLength(1);
@@ -332,12 +338,19 @@ describe.skipIf(!testUrl)('member export across all eight service databases', ()
       expect(exported.preferences).toEqual({ email: true, push: false, mutedGroupIds: [groupA] });
       expect(exported.devices).toHaveLength(1);
       expect(exported.devices[0].platform).toBe('android');
+      expect(exported.parentNotificationLocks).toHaveLength(2);
+      expect(exported.parentNotificationLocks).toEqual(expect.arrayContaining([
+        { childId: userA, createdAt: '2026-12-29T10:00:00.000Z' },
+        { childId: groupA, createdAt: '2026-12-29T11:00:00.000Z' },
+      ]));
+      expect(JSON.stringify(exported.parentNotificationLocks)).not.toContain('guardianId');
       expectNoSecrets(exported, [userB, secretToken, 'Hello Ben']);
 
       expect(await exportNotifications(db, emptyUser)).toEqual({
         notifications: [],
         preferences: null,
         devices: [],
+        parentNotificationLocks: [],
       });
     });
   }, 30_000);

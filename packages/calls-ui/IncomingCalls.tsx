@@ -12,7 +12,7 @@ export function IncomingCalls({
 }: {
   ringing: RingingCall[];
   inCall: boolean;
-  answer: (call: RingingCall) => void;
+  answer: (call: RingingCall, audioOnly?: boolean) => void;
   decline: (call: RingingCall) => void;
 }) {
   // No ring sound while the person is talking in another call.
@@ -27,15 +27,27 @@ export function IncomingCalls({
           <p>
             <strong>{item.circle.name}</strong>
             {item.call.calleeId
-              ? `: a member is calling only you (${item.call.mode})`
+              ? `: ${item.caller ?? 'a member'} is calling only you (${item.call.mode})`
               : item.call.mode === 'video'
                 ? ' is starting a video call'
                 : ' is starting an audio call'}
+            {!item.call.calleeId && item.caller && `. ${item.caller} is calling`}
             {inCall && '. Answering leaves your current call.'}
           </p>
-          <button type="button" onClick={() => answer(item)}>
-            Answer
-          </button>
+          {item.call.mode === 'video' ? (
+            <>
+              <button type="button" onClick={() => answer(item, true)}>
+                Audio
+              </button>
+              <button type="button" onClick={() => answer(item)}>
+                Video
+              </button>
+            </>
+          ) : (
+            <button type="button" onClick={() => answer(item)}>
+              Answer
+            </button>
+          )}
           <button type="button" onClick={() => decline(item)}>
             Decline
           </button>

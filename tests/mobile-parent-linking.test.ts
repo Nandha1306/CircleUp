@@ -81,6 +81,21 @@ describe('native parent linking', () => {
     expect(api.groups).not.toHaveBeenCalled();
   });
 
+  it('sends a parent\'s handover from the phone with the signed-in bearer token', async () => {
+    const { api, controller } = fixture();
+    vi.mocked(api.verify).mockResolvedValueOnce(active);
+    await verify(controller);
+    const send = vi.spyOn(globalThis, 'fetch').mockResolvedValue(Response.json({}, { status: 201 }));
+    try {
+      await controllerGuardianApi(controller, 'https://identity.example/v1')
+        .replace('00000000-0000-4000-8000-000000000001', 'next@example.test');
+      expect(send.mock.calls[0][0]).toBe(
+        'https://identity.example/v1/auth/guardian-links/00000000-0000-4000-8000-000000000001/replacement');
+      expect(send.mock.calls[0][1]).toMatchObject({ method: 'POST', credentials: 'omit',
+        headers: { Authorization: `Bearer ${active.accessToken}` } });
+    } finally { send.mockRestore(); }
+  });
+
   it('does not let an old parent-link client act on a replacement session', async () => {
     const { controller } = fixture();
     await verify(controller);

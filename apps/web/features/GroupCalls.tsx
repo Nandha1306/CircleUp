@@ -11,11 +11,13 @@ export function GroupCalls({
   members,
   version,
   session,
+  activityChanged,
 }: {
   groupId: string;
   members: CallMember[];
   version: number;
   session: MemberSessionAccess;
+  activityChanged?: (active: boolean) => void;
 }) {
   const calls = useCallRinging();
 
@@ -32,8 +34,10 @@ export function GroupCalls({
       selfId={session.identity?.userId ?? ''}
       version={version}
       answering={calls?.answering?.groupId === groupId ? calls.answering.callId : undefined}
+      answeringAudioOnly={calls?.answering?.audioOnly}
       answered={calls?.answered}
       handled={calls?.handled}
+      activityChanged={activityChanged}
     />
   );
 }

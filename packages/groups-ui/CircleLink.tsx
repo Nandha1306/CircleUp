@@ -107,6 +107,7 @@ export function CircleOwner({
               setLink('');
               await load();
             })}
+          {state?.needsApproval && !requests.length && <Line text="Nobody is waiting to join." />}
           {requests.map(person => (
             <React.Fragment key={person.id}>
               <Line text={person.displayName + ' wants to join'} />

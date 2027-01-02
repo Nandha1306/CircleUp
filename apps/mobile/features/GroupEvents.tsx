@@ -1,4 +1,4 @@
-import React from 'react';
+import React, { useContext } from 'react';
 import * as Location from 'expo-location';
 import { StyleSheet, Text, TextInput, View } from 'react-native';
 import {
@@ -12,6 +12,7 @@ import {
 } from '../../../packages/events-ui/screen';
 import { placeLabel, placeText, usePlaces } from '../../../packages/events-ui/usePlaces';
 import { memberControls } from '../MemberControls';
+import { AnsweringCall } from './calls/answering';
 
 const { Button, Line } = memberControls;
 // This is a request identifier, scoped to the signed-in organizer by Events.
@@ -48,26 +49,37 @@ function PlacePicker({ session, origin, disabled, choose }: Pick<EventProps, 'se
 /** Mobile events screen of one circle: list, detail with RSVP, and the form for new and edited events. */
 export function GroupEvents(props: EventProps) {
   const ui = useEventScreen(props, makeKey);
+  const calls = useContext(AnsweringCall);
   const { busy, detail, denied, editing } = ui;
+  const problem = ui.validation || ui.error || (denied ? 'You no longer have access to these events.' : '');
+  const alert = problem ? <>
+    <Text accessibilityRole="alert" style={styles.error}>{problem}</Text>
+    {!denied && !editing && ui.canRetry && !!ui.error &&
+      <Button label="Try again" disabled={busy} press={ui.retry} />}
+  </> : null;
+  // The buttons of a form or an event are low on the screen. A message at the top would be out of sight.
+  const alertInPlace = !denied && (editing || !!detail);
 
   return <View style={styles.panel}>
     <Text style={styles.circle}>{props.groupName}</Text>
     <Text accessibilityRole="header" style={styles.heading}>
       {denied ? 'Events unavailable' : editing ? ui.editingSaved ? 'Edit event' : 'New event' : detail?.details.title ?? 'Events'}
     </Text>
-    {(ui.validation || ui.error || denied) ? <Text accessibilityRole="alert" style={styles.error}>
-      {ui.validation || ui.error || 'You no longer have access to these events.'}
-    </Text> : null}
-    {!denied && !editing && ui.canRetry && !!ui.error &&
-      <Button label="Try again" disabled={busy} press={ui.retry} />}
+    {!alertInPlace && alert}
     {ui.starting === 'notify'
       ? <Line text="Sending notification…" />
+      : ui.starting === 'audio' || ui.starting === 'video'
+        ? <Line text={'Starting ' + ui.starting + ' call…'} />
       : busy
         ? <Line text="Updating events…" />
         : !denied && !editing && ui.notice ? <Line text={ui.notice} /> : null}
     {!denied &&
       (editing ? <>
-        {(['title', 'place', 'date', 'time'] as const).map(key => <View key={key}>
+        <View style={styles.formRow}>
+        {(['title', 'place', 'date', 'time'] as const).map(key => <View
+          key={key}
+          style={key === 'date' || key === 'time' ? styles.half : styles.full}
+        >
           <Text style={styles.label}>{captions[key]}</Text>
           <TextInput
             accessibilityLabel={captions[key]}
@@ -83,6 +95,7 @@ export function GroupEvents(props: EventProps) {
             }
           />
         </View>)}
+        </View>
         <PlacePicker
           session={props.session}
           origin={props.origin}
@@ -97,6 +110,7 @@ export function GroupEvents(props: EventProps) {
           press={() => ui.toggleReminder(option.minutes)}
         />)}
         <Text>{ui.editingSaved ? 'Event time zone' : 'Local time'} · {ui.formTimeZone}</Text>
+        {alert}
         <Button
           disabled={busy}
           label={ui.editingSaved ? 'Save changes' : 'Create event'}
@@ -109,12 +123,22 @@ export function GroupEvents(props: EventProps) {
         <Text>{detail.details.place}</Text>
         {!detail.cancelledAt && <Text style={styles.label}>Can you make it?</Text>}
         <Line text={counts(detail)} />
+        {ui.answers.map(line => <Text key={line}>{line}</Text>)}
         {!detail.cancelledAt && choices.map(choice => <Button
           key={choice}
           label={'RSVP ' + labels[choice]}
           disabled={busy}
           press={() => ui.answer(choice)}
         />)}
+        {calls.joinStarted && !detail.cancelledAt && <View>
+          <Text style={styles.label}>Start call</Text>
+          {(['audio', 'video'] as const).map(mode => <Button key={mode}
+            label={'Start ' + mode + ' call'}
+            disabled={busy || Boolean(calls.inCall) || Boolean(calls.call)}
+            press={() => ui.startCall(mode, id => calls.joinStarted!(props.groupId, id))} />)}
+          <Text>{calls.inCall ? 'Use the Call tab to manage your call.' : 'Rings the members of this circle.'}</Text>
+        </View>}
+        {alert}
         {detail.cancelledAt ? null : !ui.confirmingNotify
           ? <Button label="Notify everyone" disabled={busy} press={ui.requestNotify} />
           : <View
@@ -144,6 +168,11 @@ export function GroupEvents(props: EventProps) {
           </View>)}
         <Button label="Back to events" disabled={busy} press={ui.back} />
       </> : <>
+        <View style={styles.formRow} accessibilityRole="group" accessibilityLabel="Event period">
+          <Button label="Upcoming" disabled={busy} press={() => ui.changePeriod('upcoming')} />
+          <Button label="Past" disabled={busy} press={() => ui.changePeriod('past')} />
+        </View>
+        <Line text={`Showing ${ui.period} events.`} />
         <Button label="New event" disabled={busy} press={() => ui.edit(true)} />
         <Button label="Refresh events" disabled={busy} press={ui.refresh} />
         {!busy && !ui.error && !ui.items.length && <Line text="No events yet" />}
@@ -165,20 +194,23 @@ export function GroupEvents(props: EventProps) {
 }
 
 const styles = StyleSheet.create({
-  panel: { padding: 16, borderRadius: 18, backgroundColor: '#fffaf2', gap: 12 },
-  circle: { color: '#38533f', fontWeight: '600' },
-  heading: { color: '#181818', fontSize: 24, fontWeight: '700' },
-  label: { color: '#181818', fontSize: 16, fontWeight: '600' },
-  row: { borderTopWidth: 1, borderColor: '#ded1bf', paddingTop: 12, gap: 8 },
+  panel: { padding: 16, borderRadius: 18, backgroundColor: '#f7f8fb', gap: 12 },
+  circle: { color: '#2348d6', fontWeight: '600' },
+  heading: { color: '#17192f', fontSize: 24, fontWeight: '700' },
+  label: { color: '#17192f', fontSize: 16, fontWeight: '600' },
+  row: { borderTopWidth: 1, borderColor: '#e2e3ea', paddingTop: 12, gap: 8 },
   error: { color: '#8d2922' },
   cancelled: { color: '#8d2922', fontWeight: '700' },
-  confirmation: { padding: 12, borderWidth: 1, borderColor: '#b3a38b', borderRadius: 12, gap: 8 },
+  confirmation: { padding: 12, borderWidth: 1, borderColor: '#8b8fa3', borderRadius: 12, gap: 8 },
+  formRow: { flexDirection: 'row', flexWrap: 'wrap', gap: 10 },
+  full: { width: '100%' },
+  half: { flexGrow: 1, flexBasis: '45%' },
   input: {
     minHeight: 48,
     padding: 12,
     borderWidth: 1,
-    borderColor: '#b3a38b',
-    color: '#181818',
-    borderRadius: 10,
+    borderColor: '#8b8fa3',
+    color: '#17192f',
+    borderRadius: 14,
   },
 });

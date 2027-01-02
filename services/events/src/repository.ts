@@ -207,6 +207,19 @@ async function recentlyNotified(client: PoolClient, groupId: string, eventId: st
 export class EventRepository {
   constructor(private readonly pool: Pool) {}
 
+  /** Read only identities and choices; an event from another circle must not reveal its attendees. */
+  async rsvps(groupId: string, eventId: string) {
+    await this.get(groupId, eventId);
+    const { rows } = await this.pool.query<{ userId: string; choice: 'yes' | 'no' | 'maybe' }>(
+      `SELECT r.user_id AS "userId",r.choice
+       FROM event_rsvps r JOIN events e ON e.id=r.event_id
+       WHERE e.group_id=$1 AND e.id=$2 ORDER BY r.user_id`,
+      [groupId, eventId],
+    );
+
+    return rows;
+  }
+
   /** Create an event once per idempotency key; a retry returns the first result. */
   async create(
     groupId: string,
@@ -329,13 +342,15 @@ export class EventRepository {
     }
   }
 
-  /** One page of a group's events in start-time order. */
+  /** One page of upcoming or past events, using the period's matching cursor direction. */
   async list(
     groupId: string,
     limit: number,
     cursor?: string,
+    period: 'upcoming' | 'past' = 'upcoming',
   ): Promise<{ items: Event[]; nextCursor?: string }> {
     if (!Number.isInteger(limit) || limit < 1 || limit > 100) throw new Error('invalid_input');
+    if (period !== 'upcoming' && period !== 'past') throw new Error('invalid_input');
     let cursorTime: string | undefined;
     let cursorId: string | undefined;
 
@@ -346,9 +361,13 @@ export class EventRepository {
       cursorId = match[2];
     }
 
+    const comparison = period === 'upcoming' ? '>' : '<';
+    const ordering = period === 'upcoming' ? 'ASC' : 'DESC';
     const result = await this.pool.query<EventRow>(
-      `${selection} WHERE e.group_id=$1 AND ($2::timestamptz IS NULL OR (e.starts_at,e.id)>($2::timestamptz,$3::uuid))
-       GROUP BY e.id ORDER BY e.starts_at,e.id LIMIT $4`,
+      `${selection} WHERE e.group_id=$1
+         AND ${period === 'upcoming' ? 'e.starts_at >= statement_timestamp()' : 'e.starts_at < statement_timestamp()'}
+         AND ($2::timestamptz IS NULL OR (e.starts_at,e.id)${comparison}($2::timestamptz,$3::uuid))
+       GROUP BY e.id ORDER BY e.starts_at ${ordering},e.id ${ordering} LIMIT $4`,
       [groupId, cursorTime ?? null, cursorId ?? null, limit + 1],
     );
 

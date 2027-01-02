@@ -75,13 +75,29 @@ for (const [path, methods] of Object.entries(spec.paths)) {
       if ([8108, 8110, 8111].includes(port)) continue; // Unbuilt Stage B remains separate.
       throw new Error('Unknown Stage A upstream port: ' + port);
     }
+    const uri = '/v1' + path.replace(/\{(\w+)\}/g, ':$1');
+    const httpMethod = method.toUpperCase();
+    const isOtpRequest = httpMethod === 'POST' && uri === '/v1/auth/otp/request';
     routes.push({
       id: operation.operationId,
-      uri: '/v1' + path.replace(/\{(\w+)\}/g, ':$1'),
-      methods: [method.toUpperCase()],
+      uri,
+      methods: [httpMethod],
       upstream_id: serviceByPort.get(port),
       enable_websocket: operation.operationId === 'connectRealtime',
       priority: 10,
+      ...(isOtpRequest
+        ? {
+            // Limit code requests per address without locking out shared networks.
+            plugins: {
+              'limit-count': {
+                count: 30,
+                time_window: 600,
+                key: 'remote_addr',
+                rejected_code: 429,
+              },
+            },
+          }
+        : {}),
     });
   }
 }

@@ -1,13 +1,13 @@
 import type { Pool, PoolClient } from 'pg';
 import { bump } from './joining.js';
 
-/** Take one member out of one circle, handing it over first when they own it. */
+/** Hand over ordinary circles, but close a school class when its owner is erased. */
 async function leaveCircle(db: PoolClient, groupId: string, userId: string): Promise<void> {
   // Not joining.lock: a disabled circle must still give up its rows.
   const {
     rows: [group],
-  } = await db.query<{ is_disabled: boolean }>(
-    'SELECT is_disabled FROM groups WHERE id=$1 FOR UPDATE',
+  } = await db.query<{ is_disabled: boolean; is_school: boolean }>(
+    'SELECT is_disabled,is_school FROM groups WHERE id=$1 FOR UPDATE',
     [groupId],
   );
 
@@ -24,9 +24,11 @@ async function leaveCircle(db: PoolClient, groupId: string, userId: string): Pro
     const {
       rows: [successor],
     } = await db.query<{ user_id: string }>(
+      // School members must never inherit the location authority of a teacher.
       `SELECT user_id FROM memberships WHERE group_id=$1 AND user_id<>$2 AND status='active'
+       AND NOT $3::boolean
        ORDER BY joined_at,user_id LIMIT 1`,
-      [groupId, userId],
+      [groupId, userId, group.is_school],
     );
 
     // Only one active owner is allowed, so step down before the successor steps up.
@@ -66,6 +68,7 @@ export async function eraseMember(pool: Pool, userId: string, email?: string): P
       `SELECT group_id FROM memberships WHERE user_id=$1
        UNION SELECT group_id FROM group_join_approvals WHERE user_id=$1
        UNION SELECT group_id FROM group_join_requests WHERE user_id=$1
+       UNION SELECT group_id FROM group_messages WHERE sender_id=$1
        ORDER BY group_id`,
       [userId],
     );
@@ -75,6 +78,10 @@ export async function eraseMember(pool: Pool, userId: string, email?: string): P
     await db.query('DELETE FROM memberships WHERE user_id=$1', [userId]);
     await db.query('DELETE FROM group_join_approvals WHERE user_id=$1', [userId]);
     await db.query('DELETE FROM group_join_requests WHERE user_id=$1', [userId]);
+
+    await db.query('DELETE FROM group_messages WHERE sender_id=$1', [userId]);
+    await db.query('DELETE FROM chat_reads WHERE user_id=$1', [userId]);
+    await db.query('DELETE FROM chat_typing WHERE user_id=$1', [userId]);
 
     await db.query('DELETE FROM member_blocks WHERE blocker_id=$1 OR blocked_id=$1', [userId]);
 

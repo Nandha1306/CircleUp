@@ -8,12 +8,24 @@ import {
 import { loadSync } from '@grpc/proto-loader';
 import { readFileSync } from 'node:fs';
 
+const uuidPattern = /^[0-9a-f]{8}-(?:[0-9a-f]{4}-){3}[0-9a-f]{12}$/i;
+
 type Page = { user_ids: string[]; next_page_token: string };
 type MemberListClient = Client & {
   listEligibleGroupMembers(
     input: { group_id: string; page_size: number; page_token: string; include_forming: boolean; caused_by: string },
     options: { deadline: Date },
     callback: (error: ServiceError | null, result?: Page) => void,
+  ): unknown;
+  checkMembership(
+    input: { group_id: string; user_id: string },
+    options: { deadline: Date },
+    callback: (error: ServiceError | null, result?: { active?: boolean; role?: string | number }) => void,
+  ): unknown;
+  getInviteRecipient(
+    input: { invite_id: string },
+    options: { deadline: Date },
+    callback: (error: ServiceError | null, result?: { recipient?: string }) => void,
   ): unknown;
 };
 
@@ -42,7 +54,7 @@ export class EligibleMembersGrpc {
   }
 
   /** Fetch every page, without members who blocked the person behind the notification. */
-  async currentMembers(groupId: string, causedBy = ''): Promise<string[]> {
+  async currentMembers(groupId: string, causedBy = '', includeForming = true): Promise<string[]> {
     if (!/^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i.test(groupId))
       throw Error('Invalid group ID');
     const ids = new Set<string>();
@@ -52,7 +64,7 @@ export class EligibleMembersGrpc {
     for (let pageNumber = 0; pageNumber < 1000; pageNumber++) {
       if (Date.now() >= deadline) throw Error('Groups member list timed out');
       const page = await new Promise<Page>((resolve, reject) => this.client.listEligibleGroupMembers(
-        { group_id: groupId, page_size: 200, page_token: pageToken, include_forming: true, caused_by: causedBy },
+        { group_id: groupId, page_size: 200, page_token: pageToken, include_forming: includeForming, caused_by: causedBy },
         { deadline: new Date(deadline) },
         (error, response) => error || !response
           ? reject(Error('Groups member list unavailable'))
@@ -73,6 +85,41 @@ export class EligibleMembersGrpc {
       pageToken = page.next_page_token;
     }
     throw Error('Groups member page limit exceeded');
+  }
+
+  /** Confirm that an event's owner ID is still the active owner before inbox delivery. */
+  async isOwner(groupId: string, userId: string): Promise<boolean> {
+    if (!uuidPattern.test(groupId) || !uuidPattern.test(userId)) throw Error('Invalid owner context');
+
+    const result = await new Promise<{ active?: boolean; role?: string | number }>((resolve, reject) => {
+      this.client.checkMembership(
+        { group_id: groupId, user_id: userId },
+        { deadline: new Date(Date.now() + 1200) },
+        (error, response) => error || !response
+          ? reject(Error('Owner lookup unavailable'))
+          : resolve(response),
+      );
+    });
+
+    return result.active === true && (result.role === 'ROLE_OWNER' || result.role === 2);
+  }
+
+  /** Read the invite address privately; delivery setting is intentionally not consulted. */
+  async inviteRecipient(inviteId: string): Promise<string | undefined> {
+    if (!uuidPattern.test(inviteId)) throw Error('Invalid invite ID');
+
+    return new Promise<string | undefined>((resolve, reject) => {
+      this.client.getInviteRecipient(
+        { invite_id: inviteId },
+        { deadline: new Date(Date.now() + 1200) },
+        (error, response) => {
+          if (error?.code === 5) return resolve(undefined);
+          if (error || !response) return reject(Error('Invite lookup unavailable'));
+          if (!response.recipient) return resolve(undefined);
+          resolve(response.recipient);
+        },
+      );
+    });
   }
 
   close() { this.client.close(); }

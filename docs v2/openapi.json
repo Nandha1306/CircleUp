@@ -750,6 +750,111 @@
         }
       }
     },
+    "/auth/guardian-links/{linkId}/replacement": {
+      "post": {
+        "operationId": "replaceGuardian",
+        "summary": "Hand a parent link over to another parent",
+        "tags": [
+          "Identity"
+        ],
+        "x-upstream-port": 8101,
+        "x-use-cases": [
+          "UC-01"
+        ],
+        "description": "Only the current parent of an approved link can start this; anyone else gets 404. The invited adult accepts or declines like any parent request. Accepting ends the old link and records both consents in one step, so the teen stays signed in; declining changes nothing. The teen or the current parent can cancel it while it waits. A request expires after seven days. Repeating it for the same email returns it with 200. 400 OWN_EMAIL for the teen's or the caller's own email. 409 LINK_CLOSED when the teen is 18 or older, 409 LINK_EXISTS when another handover of this link or another link to that email is open. Counts toward the teen's five requests in 24 hours, not toward the two-link limit.",
+        "security": [
+          {
+            "bearerAuth": []
+          },
+          {
+            "webSession": []
+          }
+        ],
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/ProfileClient"
+          },
+          {
+            "name": "linkId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            },
+            "example": "00000000-0000-4000-8000-000000000009"
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/GuardianRequest"
+              },
+              "example": {
+                "email": "newparent@example.org"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "The handover was already open",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/GuardianLink"
+                },
+                "example": {
+                  "id": "00000000-0000-4000-8000-00000000000a",
+                  "status": "PENDING",
+                  "createdAt": "2026-12-24T09:00:00.000Z",
+                  "expiresAt": "2026-12-31T09:00:00.000Z"
+                }
+              }
+            }
+          },
+          "201": {
+            "description": "Handover requested",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/GuardianLink"
+                },
+                "example": {
+                  "id": "00000000-0000-4000-8000-00000000000a",
+                  "status": "PENDING",
+                  "createdAt": "2026-12-24T09:00:00.000Z",
+                  "expiresAt": "2026-12-31T09:00:00.000Z"
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/Error400"
+          },
+          "401": {
+            "$ref": "#/components/responses/Error401"
+          },
+          "403": {
+            "$ref": "#/components/responses/Error403"
+          },
+          "404": {
+            "$ref": "#/components/responses/Error404"
+          },
+          "409": {
+            "$ref": "#/components/responses/Error409"
+          },
+          "429": {
+            "$ref": "#/components/responses/Error429"
+          },
+          "503": {
+            "$ref": "#/components/responses/Error503"
+          }
+        }
+      }
+    },
     "/auth/guardian-links/{linkId}": {
       "delete": {
         "operationId": "endGuardianLink",
@@ -761,7 +866,7 @@
         "x-use-cases": [
           "UC-01"
         ],
-        "description": "A teen can cancel an unanswered request. A parent can withdraw an approved link; when no other parent remains, every login of the teen is revoked.",
+        "description": "A teen can cancel an unanswered request, including a handover. A parent can cancel a handover of their own link, or withdraw an approved link; when no other parent remains, every login of the teen is revoked.",
         "security": [
           {
             "bearerAuth": []
@@ -2553,7 +2658,7 @@
           "Groups"
         ],
         "x-upstream-port": 8102,
-        "description": "Returns only this member's circle memberships (including left and removed) and own join-approval requests without other people's ids or invitation tokens. Responses are no-store.",
+        "description": "Returns only this member's circle memberships (including left and removed) own join-approval requests, own chat messages and when they last read each chat, without other people's ids or invitation tokens. Responses are no-store.",
         "responses": {
           "200": {
             "description": "Own Groups data export; Cache-Control: no-store",
@@ -2564,7 +2669,9 @@
                   "additionalProperties": false,
                   "required": [
                     "circles",
-                    "joinRequests"
+                    "joinRequests",
+                    "messages",
+                    "chatReads"
                   ],
                   "properties": {
                     "circles": {
@@ -2651,6 +2758,46 @@
                           }
                         }
                       }
+                    },
+                    "messages": {
+                      "type": "array",
+                      "items": {
+                        "type": "object",
+                        "additionalProperties": false,
+                        "required": [
+                          "circleName",
+                          "body",
+                          "createdAt"
+                        ],
+                        "properties": {
+                          "circleName": {
+                            "type": "string"
+                          },
+                          "body": {
+                            "type": "string"
+                          },
+                          "createdAt": {
+                            "type": "string",
+                            "format": "date-time"
+                          },
+                          "photoId": {
+                            "type": "string",
+                            "format": "uuid"
+                          }
+                        }
+                      }
+                    },
+                    "chatReads": {
+                      "type": "array",
+                      "items": {
+                        "type": "object",
+                        "additionalProperties": false,
+                        "required": ["circleName", "readAt"],
+                        "properties": {
+                          "circleName": { "type": "string" },
+                          "readAt": { "type": "string", "format": "date-time" }
+                        }
+                      }
                     }
                   }
                 },
@@ -2664,7 +2811,20 @@
                       "joinedAt": "2026-12-20T10:00:00.000Z"
                     }
                   ],
-                  "joinRequests": []
+                  "joinRequests": [],
+                  "messages": [
+                    {
+                      "circleName": "Weekend crew",
+                      "body": "See you at noon!",
+                      "createdAt": "2026-12-20T10:05:00.000Z"
+                    }
+                  ],
+                  "chatReads": [
+                    {
+                      "circleName": "Weekend crew",
+                      "readAt": "2026-12-20T10:06:00.000Z"
+                    }
+                  ]
                 }
               }
             }
@@ -5915,7 +6075,8 @@
       },
       "get": {
         "operationId": "listEvents",
-        "summary": "List group events",
+        "summary": "List upcoming or past group events",
+        "description": "Upcoming events are returned first in ascending start-time and ID order. Pass period=past to view previous events in descending start-time and ID order. Cursors continue within the selected period; changing periods starts a new page sequence.",
         "tags": [
           "Events"
         ],
@@ -5990,6 +6151,20 @@
           },
           {
             "$ref": "#/components/parameters/Limit"
+          },
+          {
+            "name": "period",
+            "in": "query",
+            "description": "Which events to browse. Defaults to upcoming.",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "enum": [
+                "upcoming",
+                "past"
+              ],
+              "default": "upcoming"
+            }
           }
         ]
       }
@@ -8929,7 +9104,7 @@
         "x-use-cases": [
           "UC-09"
         ],
-        "description": "Returns only the signed-in member's preferences. A member who never saved any gets the values used for sending: email off, push on and nothing muted. Responses are no-store.",
+        "description": "Returns only the signed-in member's preferences. A member who never saved any gets email off, push on and nothing muted. When Identity confirms an active parent lock, lockedByParent is true and both channel values are on. The optional response-only field is not accepted in PUT bodies. Responses are no-store.",
         "responses": {
           "200": {
             "description": "Own notification preferences; Cache-Control: no-store",
@@ -8939,9 +9114,10 @@
                   "$ref": "#/components/schemas/Prefs"
                 },
                 "example": {
-                  "email": false,
+                  "email": true,
                   "push": true,
-                  "mutedGroupIds": []
+                  "mutedGroupIds": [],
+                  "lockedByParent": true
                 }
               }
             }
@@ -8967,6 +9143,7 @@
         "x-use-cases": [
           "UC-09"
         ],
+        "description": "Only email, push and mutedGroupIds may be sent. A direct channel-off request during an active parent lock returns 403 PARENT_NOTIFICATION_LOCKED; an Identity lookup failure returns 503 and leaves the saved values unchanged.",
         "responses": {
           "200": {
             "description": "Success",
@@ -9019,6 +9196,59 @@
         }
       }
     },
+    "/notifications/children/{childId}/parent-lock": {
+      "get": {
+        "operationId": "getParentNotificationLock",
+        "summary": "Read the signed-in parent's notification lock for a linked teen",
+        "tags": ["Notifications"],
+        "x-upstream-port": 8107,
+        "parameters": [{
+          "name": "childId",
+          "in": "path",
+          "required": true,
+          "schema": { "type": "string", "format": "uuid" }
+        }],
+        "responses": {
+          "200": {
+            "description": "The caller's own switch and effective lock state; no other parent identity is returned.",
+            "content": { "application/json": { "schema": { "$ref": "#/components/schemas/ParentNotificationLock" } } }
+          },
+          "401": { "$ref": "#/components/responses/Error401" },
+          "400": { "$ref": "#/components/responses/Error400" },
+          "403": { "$ref": "#/components/responses/Error403" },
+          "503": { "$ref": "#/components/responses/Error503" }
+        }
+      },
+      "put": {
+        "operationId": "lockParentNotificationPreferences",
+        "summary": "Keep a linked teen's email and push preferences on",
+        "tags": ["Notifications"],
+        "x-upstream-port": 8107,
+        "parameters": [{ "name": "childId", "in": "path", "required": true, "schema": { "type": "string", "format": "uuid" } }],
+        "description": "Identity must confirm an active guardian link and that the child is under 18. Device permission and external delivery are not guaranteed.",
+        "responses": {
+          "200": { "description": "The caller's lock is active.", "content": { "application/json": { "schema": { "$ref": "#/components/schemas/ParentNotificationLock" } } } },
+          "401": { "$ref": "#/components/responses/Error401" },
+          "400": { "$ref": "#/components/responses/Error400" },
+          "403": { "$ref": "#/components/responses/Error403" },
+          "503": { "$ref": "#/components/responses/Error503" }
+        }
+      },
+      "delete": {
+        "operationId": "unlockParentNotificationPreferences",
+        "summary": "Remove only the signed-in parent's notification lock",
+        "tags": ["Notifications"],
+        "x-upstream-port": 8107,
+        "parameters": [{ "name": "childId", "in": "path", "required": true, "schema": { "type": "string", "format": "uuid" } }],
+        "responses": {
+          "200": { "description": "The caller's lock is removed; another current guardian may still keep the effective lock active.", "content": { "application/json": { "schema": { "$ref": "#/components/schemas/ParentNotificationLock" } } } },
+          "401": { "$ref": "#/components/responses/Error401" },
+          "400": { "$ref": "#/components/responses/Error400" },
+          "403": { "$ref": "#/components/responses/Error403" },
+          "503": { "$ref": "#/components/responses/Error503" }
+        }
+      }
+    },
     "/notifications/export": {
       "get": {
         "operationId": "exportNotificationsData",
@@ -9027,7 +9257,7 @@
           "Notifications"
         ],
         "x-upstream-port": 8107,
-        "description": "Returns this member's notifications, notification preferences (or null) and device platforms without push tokens, endpoints or encryption keys. Responses are no-store.",
+        "description": "Returns this member's notifications, preferences, device platforms without push credentials, and stored parent-lock records involving the member without another guardian's identity. A stored record does not prove the guardian link remains active. Responses are no-store.",
         "responses": {
           "200": {
             "description": "Own Notifications data export; Cache-Control: no-store",
@@ -9039,7 +9269,8 @@
                   "required": [
                     "notifications",
                     "preferences",
-                    "devices"
+                    "devices",
+                    "parentNotificationLocks"
                   ],
                   "properties": {
                     "notifications": {
@@ -9112,6 +9343,19 @@
                           }
                         }
                       }
+                    },
+                    "parentNotificationLocks": {
+                      "type": "array",
+                      "description": "Stored lock records involving this member. No other guardian identity is included, and a record does not imply the link remains active.",
+                      "items": {
+                        "type": "object",
+                        "additionalProperties": false,
+                        "required": ["childId", "createdAt"],
+                        "properties": {
+                          "childId": { "type": "string", "format": "uuid" },
+                          "createdAt": { "type": "string", "format": "date-time" }
+                        }
+                      }
                     }
                   }
                 },
@@ -9135,7 +9379,8 @@
                       "platform": "android",
                       "updatedAt": "2026-12-20T12:00:00.000Z"
                     }
-                  ]
+                  ],
+                  "parentNotificationLocks": []
                 }
               }
             }
@@ -9673,7 +9918,8 @@
                     "groupMin": 2,
                     "groupMax": 12,
                     "joinAgeMin": 18,
-                    "joinAgeMax": 90
+                    "joinAgeMax": 90,
+                    "chatEnabled": true
                   }
                 }
               }
@@ -9775,7 +10021,8 @@
                     "groupMin": 2,
                     "groupMax": 12,
                     "joinAgeMin": 18,
-                    "joinAgeMax": 90
+                    "joinAgeMax": 90,
+                    "chatEnabled": true
                   }
                 }
               }
@@ -9819,7 +10066,8 @@
                   "groupMin": 2,
                   "groupMax": 12,
                   "joinAgeMin": 18,
-                  "joinAgeMax": 90
+                  "joinAgeMax": 90,
+                  "chatEnabled": true
                 },
                 "reason": "Synthetic policy editor example"
               }
@@ -11366,10 +11614,10 @@
                             "type": "string"
                           },
                           "before": {
-                            "$ref": "#/components/schemas/GroupsPolicyView"
+                            "$ref": "#/components/schemas/GroupsPolicyHistoricalView"
                           },
                           "after": {
-                            "$ref": "#/components/schemas/GroupsPolicyView"
+                            "$ref": "#/components/schemas/GroupsPolicyHistoricalView"
                           },
                           "createdAt": {
                             "type": "string",
@@ -13330,6 +13578,7 @@
       "get": {
         "operationId": "listPolls",
         "summary": "List group polls",
+        "description": "Returns the newest polls first, ordered by creation time and ID descending. The cursor continues towards older polls.",
         "tags": [
           "Events"
         ],
@@ -15103,6 +15352,645 @@
         }
       }
     },
+    "/groups/{groupId}/calls/availability": {
+      "get": {
+        "operationId": "callsAvailability",
+        "summary": "Current members read feature availability; disabled returns false",
+        "tags": [
+          "Member support"
+        ],
+        "x-upstream-port": 8109,
+        "parameters": [
+          {
+            "name": "groupId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Success",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "enabled": {
+                      "type": "boolean"
+                    }
+                  },
+                  "required": [
+                    "enabled"
+                  ]
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid, unauthorized, conflicting or unavailable request"
+          },
+          "401": {
+            "description": "Invalid, unauthorized, conflicting or unavailable request"
+          },
+          "403": {
+            "description": "Invalid, unauthorized, conflicting or unavailable request"
+          },
+          "404": {
+            "description": "Invalid, unauthorized, conflicting or unavailable request"
+          },
+          "409": {
+            "description": "Invalid, unauthorized, conflicting or unavailable request"
+          },
+          "429": {
+            "description": "Invalid, unauthorized, conflicting or unavailable request"
+          },
+          "503": {
+            "description": "Invalid, unauthorized, conflicting or unavailable request"
+          }
+        }
+      }
+    },
+    "/groups/{groupId}/media/availability": {
+      "get": {
+        "operationId": "mediaAvailability",
+        "summary": "Current members read feature availability; disabled returns false",
+        "tags": [
+          "Member support"
+        ],
+        "x-upstream-port": 8106,
+        "parameters": [
+          {
+            "name": "groupId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Success",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "enabled": {
+                      "type": "boolean"
+                    }
+                  },
+                  "required": [
+                    "enabled"
+                  ]
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid, unauthorized, conflicting or unavailable request"
+          },
+          "401": {
+            "description": "Invalid, unauthorized, conflicting or unavailable request"
+          },
+          "403": {
+            "description": "Invalid, unauthorized, conflicting or unavailable request"
+          },
+          "404": {
+            "description": "Invalid, unauthorized, conflicting or unavailable request"
+          },
+          "409": {
+            "description": "Invalid, unauthorized, conflicting or unavailable request"
+          },
+          "429": {
+            "description": "Invalid, unauthorized, conflicting or unavailable request"
+          },
+          "503": {
+            "description": "Invalid, unauthorized, conflicting or unavailable request"
+          }
+        }
+      }
+    },
+    "/groups/{groupId}/expenses/availability": {
+      "get": {
+        "operationId": "expensesAvailability",
+        "summary": "Current members read feature availability; disabled returns false",
+        "tags": [
+          "Member support"
+        ],
+        "x-upstream-port": 8108,
+        "parameters": [
+          {
+            "name": "groupId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Success",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "enabled": {
+                      "type": "boolean"
+                    }
+                  },
+                  "required": [
+                    "enabled"
+                  ]
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid, unauthorized, conflicting or unavailable request"
+          },
+          "401": {
+            "description": "Invalid, unauthorized, conflicting or unavailable request"
+          },
+          "403": {
+            "description": "Invalid, unauthorized, conflicting or unavailable request"
+          },
+          "404": {
+            "description": "Invalid, unauthorized, conflicting or unavailable request"
+          },
+          "409": {
+            "description": "Invalid, unauthorized, conflicting or unavailable request"
+          },
+          "429": {
+            "description": "Invalid, unauthorized, conflicting or unavailable request"
+          },
+          "503": {
+            "description": "Invalid, unauthorized, conflicting or unavailable request"
+          }
+        }
+      }
+    },
+    "/groups/{groupId}/events/availability": {
+      "get": {
+        "operationId": "eventsAvailability",
+        "summary": "Current members read feature availability; disabled returns false",
+        "tags": [
+          "Member support"
+        ],
+        "x-upstream-port": 8110,
+        "parameters": [
+          {
+            "name": "groupId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Success",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "enabled": {
+                      "type": "boolean"
+                    }
+                  },
+                  "required": [
+                    "enabled"
+                  ]
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid, unauthorized, conflicting or unavailable request"
+          },
+          "401": {
+            "description": "Invalid, unauthorized, conflicting or unavailable request"
+          },
+          "403": {
+            "description": "Invalid, unauthorized, conflicting or unavailable request"
+          },
+          "404": {
+            "description": "Invalid, unauthorized, conflicting or unavailable request"
+          },
+          "409": {
+            "description": "Invalid, unauthorized, conflicting or unavailable request"
+          },
+          "429": {
+            "description": "Invalid, unauthorized, conflicting or unavailable request"
+          },
+          "503": {
+            "description": "Invalid, unauthorized, conflicting or unavailable request"
+          }
+        }
+      }
+    },
+    "/groups/{groupId}/location/availability": {
+      "get": {
+        "operationId": "locationAvailability",
+        "summary": "Current members read feature availability; disabled returns false",
+        "tags": [
+          "Member support"
+        ],
+        "x-upstream-port": 8105,
+        "parameters": [
+          {
+            "name": "groupId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Success",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "enabled": {
+                      "type": "boolean"
+                    }
+                  },
+                  "required": [
+                    "enabled"
+                  ]
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid, unauthorized, conflicting or unavailable request"
+          },
+          "401": {
+            "description": "Invalid, unauthorized, conflicting or unavailable request"
+          },
+          "403": {
+            "description": "Invalid, unauthorized, conflicting or unavailable request"
+          },
+          "404": {
+            "description": "Invalid, unauthorized, conflicting or unavailable request"
+          },
+          "409": {
+            "description": "Invalid, unauthorized, conflicting or unavailable request"
+          },
+          "429": {
+            "description": "Invalid, unauthorized, conflicting or unavailable request"
+          },
+          "503": {
+            "description": "Invalid, unauthorized, conflicting or unavailable request"
+          }
+        }
+      }
+    },
+    "/notifications/unread-count": {
+      "get": {
+        "operationId": "notificationUnreadCount",
+        "summary": "Count unread notifications of the authenticated account",
+        "tags": [
+          "Member support"
+        ],
+        "x-upstream-port": 8107,
+        "parameters": [],
+        "responses": {
+          "200": {
+            "description": "Success",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "count": {
+                      "type": "integer",
+                      "minimum": 0
+                    }
+                  },
+                  "required": [
+                    "count"
+                  ]
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid, unauthorized, conflicting or unavailable request"
+          },
+          "401": {
+            "description": "Invalid, unauthorized, conflicting or unavailable request"
+          },
+          "403": {
+            "description": "Invalid, unauthorized, conflicting or unavailable request"
+          },
+          "404": {
+            "description": "Invalid, unauthorized, conflicting or unavailable request"
+          },
+          "409": {
+            "description": "Invalid, unauthorized, conflicting or unavailable request"
+          },
+          "429": {
+            "description": "Invalid, unauthorized, conflicting or unavailable request"
+          },
+          "503": {
+            "description": "Invalid, unauthorized, conflicting or unavailable request"
+          }
+        }
+      }
+    },
+    "/groups/{groupId}/events/{eventId}/rsvps": {
+      "get": {
+        "operationId": "listEventRsvps",
+        "summary": "Members read RSVP identities and choices for an event in this circle",
+        "tags": [
+          "Member support"
+        ],
+        "x-upstream-port": 8110,
+        "parameters": [
+          {
+            "name": "groupId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          {
+            "name": "eventId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Success",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "items": {
+                      "type": "array",
+                      "items": {
+                        "type": "object",
+                        "properties": {
+                          "userId": {
+                            "type": "string",
+                            "format": "uuid"
+                          },
+                          "choice": {
+                            "type": "string",
+                            "enum": [
+                              "yes",
+                              "no",
+                              "maybe"
+                            ]
+                          }
+                        },
+                        "required": [
+                          "userId",
+                          "choice"
+                        ]
+                      }
+                    }
+                  },
+                  "required": [
+                    "items"
+                  ]
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid, unauthorized, conflicting or unavailable request"
+          },
+          "401": {
+            "description": "Invalid, unauthorized, conflicting or unavailable request"
+          },
+          "403": {
+            "description": "Invalid, unauthorized, conflicting or unavailable request"
+          },
+          "404": {
+            "description": "Invalid, unauthorized, conflicting or unavailable request"
+          },
+          "409": {
+            "description": "Invalid, unauthorized, conflicting or unavailable request"
+          },
+          "429": {
+            "description": "Invalid, unauthorized, conflicting or unavailable request"
+          },
+          "503": {
+            "description": "Invalid, unauthorized, conflicting or unavailable request"
+          }
+        }
+      }
+    },
+    "/admin/users/names": {
+      "post": {
+        "operationId": "reportUserNames",
+        "summary": "Global report readers resolve current public names without persisting them in reports",
+        "tags": [
+          "Identity"
+        ],
+        "x-upstream-port": 8101,
+        "parameters": [],
+        "responses": {
+          "200": {
+            "description": "Success",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "items": {
+                      "type": "array",
+                      "items": {
+                        "type": "object",
+                        "properties": {
+                          "id": {
+                            "type": "string",
+                            "format": "uuid"
+                          },
+                          "displayName": {
+                            "type": "string"
+                          }
+                        },
+                        "required": [
+                          "id",
+                          "displayName"
+                        ]
+                      }
+                    }
+                  },
+                  "required": [
+                    "items"
+                  ]
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid, unauthorized, conflicting or unavailable request"
+          },
+          "401": {
+            "description": "Invalid, unauthorized, conflicting or unavailable request"
+          },
+          "403": {
+            "description": "Invalid, unauthorized, conflicting or unavailable request"
+          },
+          "404": {
+            "description": "Invalid, unauthorized, conflicting or unavailable request"
+          },
+          "409": {
+            "description": "Invalid, unauthorized, conflicting or unavailable request"
+          },
+          "429": {
+            "description": "Invalid, unauthorized, conflicting or unavailable request"
+          },
+          "503": {
+            "description": "Invalid, unauthorized, conflicting or unavailable request"
+          }
+        },
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "ids": {
+                    "type": "array",
+                    "items": {
+                      "type": "string",
+                      "format": "uuid"
+                    },
+                    "maxItems": 100
+                  }
+                },
+                "required": [
+                  "ids"
+                ],
+                "additionalProperties": false
+              }
+            }
+          }
+        }
+      }
+    },
+    "/admin/groups/names": {
+      "post": {
+        "operationId": "reportGroupNames",
+        "summary": "Global report readers resolve current public names without persisting them in reports",
+        "tags": [
+          "Groups"
+        ],
+        "x-upstream-port": 8102,
+        "parameters": [],
+        "responses": {
+          "200": {
+            "description": "Success",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "items": {
+                      "type": "array",
+                      "items": {
+                        "type": "object",
+                        "properties": {
+                          "id": {
+                            "type": "string",
+                            "format": "uuid"
+                          },
+                          "name": {
+                            "type": "string"
+                          }
+                        },
+                        "required": [
+                          "id",
+                          "name"
+                        ]
+                      }
+                    }
+                  },
+                  "required": [
+                    "items"
+                  ]
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid, unauthorized, conflicting or unavailable request"
+          },
+          "401": {
+            "description": "Invalid, unauthorized, conflicting or unavailable request"
+          },
+          "403": {
+            "description": "Invalid, unauthorized, conflicting or unavailable request"
+          },
+          "404": {
+            "description": "Invalid, unauthorized, conflicting or unavailable request"
+          },
+          "409": {
+            "description": "Invalid, unauthorized, conflicting or unavailable request"
+          },
+          "429": {
+            "description": "Invalid, unauthorized, conflicting or unavailable request"
+          },
+          "503": {
+            "description": "Invalid, unauthorized, conflicting or unavailable request"
+          }
+        },
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "ids": {
+                    "type": "array",
+                    "items": {
+                      "type": "string",
+                      "format": "uuid"
+                    },
+                    "maxItems": 100
+                  }
+                },
+                "required": [
+                  "ids"
+                ],
+                "additionalProperties": false
+              }
+            }
+          }
+        }
+      }
+    },
     "/groups/{groupId}/settlements/received": {
       "post": {
         "operationId": "recordReceivedSettlement",
@@ -15303,6 +16191,538 @@
           }
         }
       }
+    },
+    "/groups/{groupId}/messages": {
+      "get": {
+        "operationId": "listChatMessages",
+        "summary": "Read a circle's chat, newest first",
+        "tags": [
+          "Groups"
+        ],
+        "x-upstream-port": 8102,
+        "description": "Active members only. Messages from people the caller blocked are left out. Effective organization, region, then global policy must enable chat. Responses are no-store.",
+        "parameters": [
+          {
+            "name": "groupId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            },
+            "example": "00000000-0000-4000-8000-000000000003"
+          },
+          {
+            "name": "cursor",
+            "in": "query",
+            "required": false,
+            "description": "nextCursor of the previous page",
+            "schema": {
+              "type": "string",
+              "pattern": "^\\d{1,18}$"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Up to 50 messages; nextCursor is present when older ones exist",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "additionalProperties": false,
+                  "required": [
+                    "items"
+                  ],
+                  "properties": {
+                    "items": {
+                      "type": "array",
+                      "maxItems": 50,
+                      "items": {
+                        "$ref": "#/components/schemas/ChatMessage"
+                      }
+                    },
+                    "nextCursor": {
+                      "type": "string"
+                    },
+                    "typing": {
+                      "type": "array",
+                      "description": "Newest page only. Other members typing now.",
+                      "items": { "type": "string", "format": "uuid" }
+                    },
+                    "readBy": {
+                      "type": "array",
+                      "description": "Newest page only. For each other member, the newest message on this page they have read.",
+                      "items": {
+                        "type": "object",
+                        "additionalProperties": false,
+                        "required": ["userId", "messageId"],
+                        "properties": {
+                          "userId": { "type": "string", "format": "uuid" },
+                          "messageId": { "type": "string", "format": "uuid" }
+                        }
+                      }
+                    }
+                  }
+                },
+                "example": {
+                  "items": [
+                    {
+                      "id": "00000000-0000-4000-8000-000000000009",
+                      "senderId": "00000000-0000-4000-8000-000000000001",
+                      "body": "See you at noon!",
+                      "createdAt": "2027-01-15T12:00:00Z"
+                    }
+                  ],
+                  "nextCursor": "41",
+                  "typing": [],
+                  "readBy": [
+                    {
+                      "userId": "00000000-0000-4000-8000-000000000002",
+                      "messageId": "00000000-0000-4000-8000-000000000009"
+                    }
+                  ]
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/Error400"
+          },
+          "401": {
+            "$ref": "#/components/responses/Error401"
+          },
+          "403": {
+            "$ref": "#/components/responses/ChatDisabled"
+          },
+          "404": {
+            "$ref": "#/components/responses/Error404"
+          },
+          "429": {
+            "$ref": "#/components/responses/Error429"
+          },
+          "503": {
+            "$ref": "#/components/responses/Error503"
+          }
+        }
+      },
+      "post": {
+        "operationId": "sendChatMessage",
+        "summary": "Send a message to a circle's chat",
+        "tags": [
+          "Groups"
+        ],
+        "x-upstream-port": 8102,
+        "description": "Active members only, at most 20 messages a minute. Effective organization, region, then global policy must enable chat. A message needs text, a photo of the circle's album, or both. Repeating a key with the same text and photo returns the first message; with different text or photo it is refused.",
+        "parameters": [
+          {
+            "name": "groupId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            },
+            "example": "00000000-0000-4000-8000-000000000003"
+          },
+          {
+            "$ref": "#/components/parameters/IdempotencyKey"
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "additionalProperties": false,
+                "anyOf": [
+                  {
+                    "required": [
+                      "body"
+                    ]
+                  },
+                  {
+                    "required": [
+                      "photoId"
+                    ]
+                  }
+                ],
+                "properties": {
+                  "body": {
+                    "type": "string",
+                    "maxLength": 2000
+                  },
+                  "photoId": {
+                    "type": "string",
+                    "format": "uuid"
+                  }
+                }
+              },
+              "example": {
+                "body": "See you at noon!"
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": "Sent",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ChatMessage"
+                },
+                "example": {
+                  "id": "00000000-0000-4000-8000-000000000009",
+                  "senderId": "00000000-0000-4000-8000-000000000001",
+                  "body": "See you at noon!",
+                  "createdAt": "2027-01-15T12:00:00Z"
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/Error400"
+          },
+          "401": {
+            "$ref": "#/components/responses/Error401"
+          },
+          "403": {
+            "$ref": "#/components/responses/ChatDisabled"
+          },
+          "404": {
+            "$ref": "#/components/responses/Error404"
+          },
+          "409": {
+            "$ref": "#/components/responses/Error409"
+          },
+          "429": {
+            "$ref": "#/components/responses/Error429"
+          },
+          "503": {
+            "$ref": "#/components/responses/Error503"
+          }
+        }
+      }
+    },
+    "/groups/{groupId}/messages/availability": {
+      "get": {
+        "operationId": "getChatAvailability",
+        "summary": "Check whether chat is enabled for a circle",
+        "tags": ["Groups"],
+        "x-upstream-port": 8102,
+        "description": "Requires active membership even when chat is off. Resolves organization, then region, then global policy. This endpoint never exposes message content.",
+        "parameters": [
+          {
+            "name": "groupId",
+            "in": "path",
+            "required": true,
+            "schema": { "type": "string", "format": "uuid" },
+            "example": "00000000-0000-4000-8000-000000000003"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Effective chat setting",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "additionalProperties": false,
+                  "required": ["enabled"],
+                  "properties": { "enabled": { "type": "boolean" } }
+                },
+                "example": { "enabled": false }
+              }
+            }
+          },
+          "400": { "$ref": "#/components/responses/Error400" },
+          "401": { "$ref": "#/components/responses/Error401" },
+          "404": { "$ref": "#/components/responses/Error404" },
+          "503": { "$ref": "#/components/responses/Error503" }
+        }
+      }
+    },
+    "/groups/{groupId}/messages/read": {
+      "put": {
+        "operationId": "markChatRead",
+        "summary": "Mark a circle's chat as read up to one message",
+        "tags": ["Groups"],
+        "x-upstream-port": 8102,
+        "description": "Active members only, and effective group policy must enable chat. A mark never moves backwards, and a message that is not in this circle changes nothing.",
+        "parameters": [
+          {
+            "name": "groupId",
+            "in": "path",
+            "required": true,
+            "schema": { "type": "string", "format": "uuid" },
+            "example": "00000000-0000-4000-8000-000000000003"
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "additionalProperties": false,
+                "required": ["messageId"],
+                "properties": { "messageId": { "type": "string", "format": "uuid" } }
+              },
+              "example": { "messageId": "00000000-0000-4000-8000-000000000009" }
+            }
+          }
+        },
+        "responses": {
+          "204": { "description": "Done" },
+          "400": { "$ref": "#/components/responses/Error400" },
+          "401": { "$ref": "#/components/responses/Error401" },
+          "403": { "$ref": "#/components/responses/ChatDisabled" },
+          "404": { "$ref": "#/components/responses/Error404" },
+          "429": { "$ref": "#/components/responses/Error429" },
+          "503": { "$ref": "#/components/responses/Error503" }
+        }
+      }
+    },
+    "/groups/{groupId}/messages/typing": {
+      "post": {
+        "operationId": "reportChatTyping",
+        "summary": "Say the caller is typing",
+        "tags": ["Groups"],
+        "x-upstream-port": 8102,
+        "description": "Active members only, and effective group policy must enable chat. The caller is listed as typing for 8 seconds, or until they send a message. Repeating it early changes nothing.",
+        "parameters": [
+          {
+            "name": "groupId",
+            "in": "path",
+            "required": true,
+            "schema": { "type": "string", "format": "uuid" },
+            "example": "00000000-0000-4000-8000-000000000003"
+          }
+        ],
+        "responses": {
+          "204": { "description": "Done" },
+          "400": { "$ref": "#/components/responses/Error400" },
+          "401": { "$ref": "#/components/responses/Error401" },
+          "403": { "$ref": "#/components/responses/ChatDisabled" },
+          "404": { "$ref": "#/components/responses/Error404" },
+          "429": { "$ref": "#/components/responses/Error429" },
+          "503": { "$ref": "#/components/responses/Error503" }
+        }
+      }
+    },
+    "/groups/{groupId}/messages/{messageId}": {
+      "delete": {
+        "operationId": "deleteChatMessage",
+        "summary": "Delete a chat message",
+        "tags": [
+          "Groups"
+        ],
+        "x-upstream-port": 8102,
+        "description": "Active members only, and effective group policy must enable chat. The sender deletes their own message; the circle owner may delete anyone's. Repeating it is harmless.",
+        "parameters": [
+          {
+            "name": "groupId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            },
+            "example": "00000000-0000-4000-8000-000000000003"
+          },
+          {
+            "name": "messageId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            },
+            "example": "00000000-0000-4000-8000-000000000009"
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "Deleted"
+          },
+          "400": {
+            "$ref": "#/components/responses/Error400"
+          },
+          "401": {
+            "$ref": "#/components/responses/Error401"
+          },
+          "403": {
+            "$ref": "#/components/responses/Error403",
+            "description": "Either the sender/owner delete permission denied the action, or effective policy is off and the response uses code CHAT_DISABLED (see ChatDisabled). A generic delete permission denial does not use CHAT_DISABLED."
+          },
+          "404": {
+            "$ref": "#/components/responses/Error404"
+          },
+          "429": {
+            "$ref": "#/components/responses/Error429"
+          },
+          "503": {
+            "$ref": "#/components/responses/Error503"
+          }
+        }
+      }
+    },
+    "/admin/messages/{messageId}/preview": {
+      "get": {
+        "operationId": "previewReportedMessage",
+        "summary": "Read an open reported message and audit access",
+        "description": "Needs a global reports grant and an open report about this photo. Returns the processed image, never the original, and adds an audit entry each time.",
+        "tags": [
+          "Media"
+        ],
+        "x-upstream-port": 8102,
+        "x-use-cases": [
+          "UC-04",
+          "UC-08"
+        ],
+        "security": [
+          {
+            "adminBearer": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "messageId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Audited message access",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "additionalProperties": false,
+                  "required": [
+                    "id",
+                    "body",
+                    "createdAt"
+                  ],
+                  "properties": {
+                    "id": {
+                      "type": "string",
+                      "format": "uuid"
+                    },
+                    "body": {
+                      "type": "string"
+                    },
+                    "createdAt": {
+                      "type": "string",
+                      "format": "date-time"
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/Error400"
+          },
+          "401": {
+            "$ref": "#/components/responses/Error401"
+          },
+          "403": {
+            "$ref": "#/components/responses/Error403"
+          },
+          "404": {
+            "$ref": "#/components/responses/Error404"
+          },
+          "503": {
+            "$ref": "#/components/responses/Error503"
+          }
+        }
+      }
+    },
+    "/admin/messages/{messageId}/remove": {
+      "post": {
+        "operationId": "removeReportedMessage",
+        "summary": "Remove an open reported message with a reason",
+        "description": "Needs a global reports grant and a reason. Deletes the photo for everyone, like the circle owner can. A retry with the same Idempotency-Key succeeds again and frees storage once. The removal then appears in the audit list and closes the open reports about the photo. If the photo was already deleted, nothing is recorded and its reports stay open.",
+        "tags": [
+          "Media"
+        ],
+        "x-upstream-port": 8102,
+        "x-use-cases": [
+          "UC-04",
+          "UC-08"
+        ],
+        "security": [
+          {
+            "adminBearer": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "messageId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "reason": {
+                    "type": "string",
+                    "minLength": 1,
+                    "maxLength": 1000
+                  }
+                },
+                "required": [
+                  "reason"
+                ],
+                "additionalProperties": false
+              },
+              "example": {
+                "reason": "Shared without permission"
+              }
+            }
+          }
+        },
+        "responses": {
+          "204": {
+            "description": "Removed or already removed"
+          },
+          "400": {
+            "$ref": "#/components/responses/Error400"
+          },
+          "401": {
+            "$ref": "#/components/responses/Error401"
+          },
+          "403": {
+            "$ref": "#/components/responses/Error403"
+          },
+          "404": {
+            "$ref": "#/components/responses/Error404"
+          },
+          "409": {
+            "$ref": "#/components/responses/Error409"
+          },
+          "503": {
+            "$ref": "#/components/responses/Error503"
+          }
+        }
+      }
     }
   },
   "components": {
@@ -15380,6 +16800,15 @@
           "requestId"
         ],
         "additionalProperties": false
+      },
+      "ParentNotificationLock": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": ["enabledByMe", "enabled"],
+        "properties": {
+          "enabledByMe": { "type": "boolean", "description": "Whether the signed-in parent owns a current lock row." },
+          "enabled": { "type": "boolean", "description": "Whether any currently linked parent maintains a lock." }
+        }
       },
       "Otp": {
         "type": "object",
@@ -16085,6 +17514,10 @@
               "null"
             ],
             "format": "uuid"
+          },
+          "mine": {
+            "type": "boolean",
+            "description": "True when the caller uploaded this photo."
           }
         },
         "required": [
@@ -16866,7 +18299,8 @@
               "group",
               "user",
               "photo",
-              "call"
+              "call",
+              "message"
             ]
           },
           "targetId": {
@@ -17218,6 +18652,11 @@
               "type": "string",
               "format": "uuid"
             }
+          },
+          "lockedByParent": {
+            "type": "boolean",
+            "readOnly": true,
+            "description": "Present only when Identity confirms at least one active under-18 guardian lock. It never identifies a guardian."
           }
         },
         "required": [
@@ -17540,7 +18979,8 @@
           "groupMin",
           "groupMax",
           "joinAgeMin",
-          "joinAgeMax"
+          "joinAgeMax",
+          "chatEnabled"
         ],
         "properties": {
           "groupMin": {
@@ -17558,8 +18998,62 @@
           "joinAgeMax": {
             "type": "integer",
             "minimum": 1
+          },
+          "chatEnabled": {
+            "type": "boolean",
+            "description": "Whether members may read, send, and delete chat messages in this scope."
           }
         }
+      },
+      "GroupsPolicyHistoricalView": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "scope",
+          "version",
+          "values"
+        ],
+        "properties": {
+          "scope": {
+            "$ref": "#/components/schemas/Scope"
+          },
+          "version": {
+            "type": "string"
+          },
+          "values": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": [
+              "groupMin",
+              "groupMax",
+              "joinAgeMin",
+              "joinAgeMax"
+            ],
+            "properties": {
+              "groupMin": {
+                "type": "integer",
+                "minimum": 1
+              },
+              "groupMax": {
+                "type": "integer",
+                "minimum": 1
+              },
+              "joinAgeMin": {
+                "type": "integer",
+                "minimum": 13
+              },
+              "joinAgeMax": {
+                "type": "integer",
+                "minimum": 1
+              },
+              "chatEnabled": {
+                "type": "boolean",
+                "description": "Whether members may read, send, and delete chat messages in this scope."
+              }
+            }
+          }
+        },
+        "description": "Archived policy snapshots may predate chatEnabled. Restoring a snapshot with that field absent defaults chat to on; current reads and writes require the field."
       },
       "GroupsPolicyView": {
         "type": "object",
@@ -18047,6 +19541,11 @@
                 },
                 "displayName": {
                   "type": "string"
+                },
+                "replacesId": {
+                  "type": "string",
+                  "format": "uuid",
+                  "description": "Set on a waiting handover: the approved link it would replace."
                 }
               }
             }
@@ -18154,6 +19653,31 @@
                       "type": "string",
                       "format": "email",
                       "maxLength": 254
+                    }
+                  }
+                },
+                "replacement": {
+                  "type": "object",
+                  "additionalProperties": false,
+                  "required": [
+                    "id",
+                    "email",
+                    "expiresAt"
+                  ],
+                  "description": "A waiting handover of this link, started by the signed-in parent.",
+                  "properties": {
+                    "id": {
+                      "type": "string",
+                      "format": "uuid"
+                    },
+                    "email": {
+                      "type": "string",
+                      "format": "email",
+                      "maxLength": 254
+                    },
+                    "expiresAt": {
+                      "type": "string",
+                      "format": "date-time"
                     }
                   }
                 }
@@ -19226,6 +20750,39 @@
             }
           }
         }
+      },
+      "ChatMessage": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "id",
+          "senderId",
+          "body",
+          "createdAt"
+        ],
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "senderId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "body": {
+            "type": "string",
+            "minLength": 0,
+            "maxLength": 2000
+          },
+          "createdAt": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "photoId": {
+            "type": "string",
+            "format": "uuid"
+          }
+        }
       }
     },
     "responses": {
@@ -19293,6 +20850,21 @@
               "title": "Blocked by role or policy",
               "status": 403,
               "code": "HTTP_403",
+              "requestId": "demo-123"
+            }
+          }
+        }
+      },
+      "ChatDisabled": {
+        "description": "The caller is an active member, but effective group policy currently has chatEnabled=false.",
+        "content": {
+          "application/problem+json": {
+            "schema": { "$ref": "#/components/schemas/Problem" },
+            "example": {
+              "type": "urn:circleup:error:chat-disabled",
+              "title": "Chat is disabled by policy",
+              "status": 403,
+              "code": "CHAT_DISABLED",
               "requestId": "demo-123"
             }
           }

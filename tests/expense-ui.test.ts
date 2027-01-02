@@ -1,9 +1,11 @@
 import { describe, expect, it, vi } from 'vitest';
 import { createExpenseApi } from '../packages/expenses-ui/api';
 import { ExpenseController } from '../packages/expenses-ui/controller';
-import { draftFromExpense, expenseMemberName } from '../packages/expenses-ui/Expenses';
+import { draftFromExpense, expenseMemberName, OwnDebt, waitingMinor } from '../packages/expenses-ui/Expenses';
 import { basisPoints, currencyMinor, expenseInput, formatCurrency, formatInputAmount } from '../packages/expenses-ui/form';
 import { ExpenseRequestError, type ExpenseApi, type ExpenseInput, type ExpensePage } from '../packages/expenses-ui/model';
+import { createElement } from 'react';
+import { renderToStaticMarkup } from 'react-dom/server';
 import type { MemberSessionAccess } from '../packages/member-ui/session';
 
 const members = [{ userId: 'a', role: 'owner' }, { userId: 'b', role: 'member' }];
@@ -89,6 +91,36 @@ describe('expense amounts and splits', () => {
     expect(formatCurrency('-1001', 'GBP')).toBe('GBP -10.01');
     expect(formatCurrency('1', 'KWD')).toBe('KWD 0.001');
     expect(formatCurrency('12', 'JPY')).toBe('JPY 12');
+  });
+
+  it('reads a keypad comma as the decimal mark but never a thousands separator', () => {
+    expect(currencyMinor('1,5', 'GBP')).toBe('150');
+    expect(currencyMinor(' 12,50 ', 'GBP')).toBe('1250');
+    expect(currencyMinor('0,00', 'GBP', true)).toBe('0');
+    expect(basisPoints('33,33')).toBe(3333);
+
+    for (const value of ['1,000', '1,234.50', '1.234,50', '1,50,000', '1,', ',5', '012,5']) {
+      expect(currencyMinor(value, 'GBP'), value).toBeUndefined();
+      expect(basisPoints(value), value).toBeUndefined();
+    }
+
+    // Three digits after a comma read as thousands, even where the currency has three decimals.
+    expect(currencyMinor('1,005', 'KWD')).toBeUndefined();
+    expect(currencyMinor('12,50', 'JPY')).toBeUndefined();
+
+    const draft = {
+      description: 'Lunch', payerId: 'a', total: '10,01', mode: 'fixed' as const,
+      participants: { a: { selected: true, value: '5,01' }, b: { selected: true, value: '5,00' } },
+    };
+
+    expect(expenseInput(draft, members, 'GBP')).toEqual(
+      expenseInput({
+        ...draft,
+        total: '10.01',
+        participants: { a: { selected: true, value: '5.01' }, b: { selected: true, value: '5.00' } },
+      }, members, 'GBP'),
+    );
+    expect(expenseInput(draft, members, 'GBP')).toHaveProperty('input.totalMinor', '1001');
   });
 
   it('validates fixed amounts and percentages before creating a payload', () => {
@@ -249,7 +281,7 @@ describe('expense access and retry boundaries', () => {
     late.resolve({ items: [expense] });
     await refresh;
     expect(controller.getState()).toMatchObject({
-      balances: undefined, items: [], settlements: [], notice: 'You no longer have access to these expenses.',
+      balances: undefined, items: [], settlements: [], notice: 'You are no longer a member. You left this circle or the owner removed you.',
     });
   });
 
@@ -285,7 +317,7 @@ describe('expense access and retry boundaries', () => {
     api.list.mockRejectedValueOnce(new ExpenseRequestError(503));
     await controller.more();
     expect(controller.getState()).toMatchObject({ items: [expense], nextCursor: 'next' });
-    expect(controller.getState().notice).toContain('Could not load more');
+    expect(controller.getState().notice).toContain("couldn't load more");
   });
 });
 
@@ -396,7 +428,7 @@ describe('payment reminder screen state', () => {
     api.remind.mockRejectedValueOnce(new ExpenseRequestError(503));
     expect(await controller.remind('b')).toBe(false);
     expect(controller.getState().balances).toBe(balances);
-    expect(controller.getState().notice).toContain('uncertain');
+    expect(controller.getState().notice).toContain("couldn't send the reminder");
     expect(await controller.remind('b')).toBe(true);
     expect(api.remind.mock.calls[0][1]).toBe(api.remind.mock.calls[1][1]);
     expect(controller.getState().notice).toBe('Payment reminder sent.');
@@ -440,4 +472,52 @@ it('keeps the message, older pages and data when the circle changes underneath',
   await controller.sync();
   expect(controller.getState().balances).toBeDefined();
   expect(controller.getState().items).toHaveLength(2);
+});
+
+describe('a debt that waits for confirmation', () => {
+  const controls = {
+    Line: ({ text }: { text: string }) => createElement('p', null, text),
+    Button: ({ label }: { label: string }) => createElement('button', null, label),
+  };
+
+  /** The debt row as text; "[...]" marks a button. */
+  function row(owedMinor: string, waiting: string) {
+    return renderToStaticMarkup(createElement(OwnDebt, {
+      recipientName: 'Ana', owedMinor, waitingMinor: waiting, currency: 'GBP', saving: false,
+      controls: controls as never, onSettle: () => undefined,
+    })).replace(/<button>/g, '[').replace(/<\/button>/g, ']').replace(/<[^>]*>/g, '');
+  }
+
+  it('adds up only my own unconfirmed payments to that person', () => {
+    expect(waitingMinor([
+      settlement,
+      { ...settlement, id: 's2', amountMinor: '50' },
+      { ...settlement, id: 's3', status: 'confirmed' },
+      { ...settlement, id: 's4', status: 'cancelled' },
+      { ...settlement, id: 's5', status: 'rejected' },
+      { ...settlement, id: 's6', fromUserId: 'b', toUserId: 'a' },
+      { ...settlement, id: 's7', toUserId: 'c' },
+    ], 'a', 'b')).toBe('150');
+    expect(waitingMinor([], 'a', 'b')).toBe('0');
+  });
+
+  it('does not offer to settle the same money twice', () => {
+    expect(row('500', '0')).toBe('[Mark settled · Ana]');
+    expect(row('500', '500')).toContain('Waiting for Ana to confirm');
+    expect(row('500', '500')).not.toContain('Mark settled');
+    expect(row('500', '700')).not.toContain('Mark settled');
+    // A new expense came after the payment: the rest can still be paid.
+    expect(row('800', '500')).toMatch(/Waiting for Ana to confirm .*\[Mark settled · Ana\]/);
+  });
+
+  it('explains when a pending payment was already recorded', async () => {
+    const { api, controller } = setup();
+    await controller.start();
+
+    api.settle.mockRejectedValueOnce(new ExpenseRequestError(409, 'SETTLEMENT_BALANCE_EXCEEDED'));
+    expect(await controller.settle({ toUserId: 'b', amountMinor: '500' })).toBe(false);
+    expect(controller.getState().notice).toBe(
+      'You already recorded this payment. Wait for them to confirm it, or cancel it first.',
+    );
+  });
 });

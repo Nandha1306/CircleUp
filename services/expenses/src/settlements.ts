@@ -310,7 +310,21 @@ export async function createSettlement(
       return settlementView(existing);
     }
 
-    if (args.departedRecipient) {
+    const hasPending = args.departedRecipient
+      ? false
+      : Boolean(
+          (
+            await client.query(
+              `SELECT 1 FROM expense_settlements
+               WHERE group_id=$1 AND currency=$2 AND from_user_id=$3 AND to_user_id=$4
+                 AND status='pending'
+               LIMIT 1`,
+              [groupId, currency, actorId, input.toUserId],
+            )
+          ).rowCount,
+        );
+
+    if (args.departedRecipient || hasPending) {
       const balances = await readBalances(client, groupId, currency, args.policyContext);
       const reserved = await reservedSettlementAmounts(client, groupId, actorId, input.toUserId);
       assertOwedAmount(balances, actorId, input.toUserId, input.amountMinor, reserved.from, reserved.to);

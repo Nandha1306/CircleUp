@@ -134,8 +134,9 @@ export async function verifyPaymentReminders(p: Providers, edge: string, notific
       [[apiGroup.groupId, uiGroup.groupId]],
     )).rowCount, 0);
     const debtorWeb = await webLogin(debtor);
+    const inboxLoad = debtorWeb.page.waitForResponse(response => response.url().endsWith('/v1/notifications'));
     await debtorWeb.page.getByRole('button', { name: 'Notifications', exact: true }).click();
-    await debtorWeb.page.getByRole('button', { name: 'Load inbox', exact: true }).click();
+    assert.equal((await inboxLoad).status(), 200);
     await debtorWeb.page.getByRole('heading', { name: 'Payment reminder', exact: true }).first().waitFor();
     await captureClientLayout(debtorWeb.page, 'app-us-035', 'recipient-inbox');
     await debtorWeb.page.screenshot({ path: '.tmp/payment-reminders-evidence/debtor-inbox.png' });

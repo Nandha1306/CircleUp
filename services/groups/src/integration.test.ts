@@ -69,6 +69,10 @@ it.skipIf(!process.env.GROUPS_TEST_URL)(
         '013_join_links',
         // 014 is left out: it moves the policy version this test starts from.
         '015_closed_groups',
+        '016_chat',
+        '017_chat_policy',
+        '018_chat_photos',
+        '019_chat_marks',
       ])
         await db.query(
           readFileSync('services/groups/migrations/' + file + '.sql', 'utf8'),
@@ -85,6 +89,7 @@ it.skipIf(!process.env.GROUPS_TEST_URL)(
             groupMax: max_size,
             joinAgeMin: 18,
             joinAgeMax: 90,
+            chatEnabled: true,
           },
         });
       expect((await update(1)).statusCode).toBe(400);

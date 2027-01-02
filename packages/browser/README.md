@@ -2,7 +2,7 @@
 
 From the root install with pnpm install --frozen-lockfile. Run pnpm web
 and pnpm admin separately on ports 5173 and 5174. See the
-[learning path](../../learning/browser/README.md) and [group map guide](../../learning/PA-A06-group-maps.md).
+learning path and group map guide.
 
 Start pnpm mock for the default sign-in examples. Use synthetic email and six test digits only. The Groups page mounts Pavi's existing components in Vite development mode.
 Use only synthetic demo accounts. Local Groups and Location require the
@@ -55,10 +55,10 @@ Identity handlers and disposable PostgreSQL 16. The OTP mailbox and TLS
 certificates were fixtures. The development test also passed Groups, Park,
 and sign-out followed by a second user with no inherited invitation.
 
-Admin policy reads require MFA and a matching scope. See [Scoped policies](../../learning/browser/03-policies.md).
+Admin policy reads require MFA and a matching scope. See Scoped policies.
 
 Saves require a reason and loaded version. Reload after conflicts. Audit requires the shared audit endpoint.
 
-After building and installing the Chrome test harness, run `node tests/acceptance/browser.mjs` from the root for intercepted web and admin flows. See [Acceptance](../../learning/browser/04-acceptance.md).
+After building and installing the Chrome test harness, run `node tests/acceptance/browser.mjs` from the root for intercepted web and admin flows. See Acceptance.
 
 [Stage A regression matrix](../../tests/NI-STAGE-A.md)

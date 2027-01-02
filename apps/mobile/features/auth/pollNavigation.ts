@@ -1,4 +1,4 @@
-export type PollTarget = { groupId: string; pollId: string; requestId: number };
+export type PollTarget = { groupId: string; pollId?: string; requestId: number };
 
 const uuid = /^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
 
@@ -7,13 +7,13 @@ export function isValidPollTarget(groupId: string, pollId: string): boolean {
   return uuid.test(groupId) && uuid.test(pollId);
 }
 
-/** Build the next poll navigation target with a fresh requestId so reopening the same poll works. */
+/** Build the next poll (or, without a poll, chat) target; a fresh requestId lets it reopen. */
 export function createPollTarget(
   groupId: string,
-  pollId: string,
+  pollId: string | undefined,
   previousRequestId: number,
 ): PollTarget | undefined {
-  if (!isValidPollTarget(groupId, pollId)) return undefined;
+  if (!isValidPollTarget(groupId, pollId ?? groupId)) return undefined;
   return { groupId, pollId, requestId: previousRequestId + 1 };
 }
 

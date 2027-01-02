@@ -1,0 +1,27 @@
+
+ RUN  v3.2.7 C:/project/CircleUp/Niviya-Final-Release
+
+node.exe : stderr | tests/call-push.test.ts > call push delivery on disposable PostgreSQL > retries only the failed
+phone after partial retry failure and retains rejected devices
+At C:\nvm4w\nodejs\pnpm.ps1:16 char:5
++     & "$basedir/node$exe"  "$basedir/node_modules/pnpm/bin/pnpm.cjs"  ...
++     ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+    + CategoryInfo          : NotSpecified: (stderr | tests/...ejected devices:String) [], RemoteException
+    + FullyQualifiedErrorId : NativeCommandError
+
+Rejected call push devices: 1
+
+stderr | tests/call-push.test.ts > call push delivery on disposable PostgreSQL > retries only the failed phone after
+partial network failure and retains rejected devices
+Rejected call push devices: 1
+
+ ✓ tests/call-push.test.ts (23 tests) 3196ms
+   ✓ call message freshness and privacy > uses high priority, a bounded TTL and generic call-only data with a fake Firebase endpoint  345ms
+ ✓ tests/phone-ringing.test.mjs (14 tests) 174ms
+ ✓ tests/pending-call-decline.test.ts (14 tests) 50ms
+ ✓ tests/closed-call-native.test.mjs (5 tests) 15ms
+
+ Test Files  4 passed (4)
+      Tests  56 passed (56)
+   Start at  10:18:43
+   Duration  9.53s (transform 608ms, setup 0ms, collect 2.84s, tests 3.44s, environment 2ms, prepare 1.42s)

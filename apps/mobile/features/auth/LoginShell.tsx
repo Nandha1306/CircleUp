@@ -22,12 +22,14 @@ import { memberControls } from '../../MemberControls';
 import { controllerGuardianApi } from './parent-links';
 import { backAction, subscribeBack } from './backPolicy';
 import { MobileInbox } from './MobileInbox';
+import { useUnread } from './useUnread';
 import { PhoneNotifications } from '../notifications/PhoneNotifications';
 import type { PendingInvitation } from '../links/InvitationLink';
 import { PendingInvitation as InvitationPreview } from '../links/PendingInvitation';
 import { MobilePreferences } from './MobilePreferences';
 import { AnsweringCall, type Answering } from '../calls/answering';
 import { PhoneRinging } from '../calls/PhoneRinging';
+import { Bubbles, Pill, PhoneShell } from '../shell/phoneUi';
 import { createPollTarget, shouldClearSelectedGroup } from './pollNavigation';
 
 /** Draw the shared button style. */
@@ -67,7 +69,7 @@ function Field({ label, ...props }: React.ComponentProps<typeof TextInput> & { l
       <TextInput
         {...props}
         accessibilityLabel={label}
-        placeholderTextColor="#756F66"
+        placeholderTextColor="#5a5e72"
         style={styles.input}
       />
     </View>
@@ -118,17 +120,40 @@ export function LoginShell({
   const [settingsOpen, setSettingsOpen] = useState(false);
   const savingSettings = useRef(false);
   const [communityOpen, setCommunityOpen] = useState(false);
+  const [creating, setCreating] = useState(false);
+  const [bar, setBar] = useState<React.ReactNode>();
+  const phoneShell = useMemo(() => ({ setBar, creating }), [creating]);
   const [selectedId, setSelectedId] = useState<string>();
   const [pollTarget, setPollTarget] = useState<GroupPollTarget>();
   const [pollRequest, setPollRequest] = useState(0);
   const [awaitingPollGroup, setAwaitingPollGroup] = useState(false);
   const [answering, setAnswering] = useState<Answering>();
+  const [inCall, setInCall] = useState(false);
+  const unread = useUnread(
+    controller,
+    config.baseUrl,
+    config.mode === 'gateway' && state.screen === 'groups' && !inboxOpen && !communityOpen && !selectedId,
+  );
   // Outlives the join, so the circle stays open after the call has been picked up.
   const [callGroup, setCallGroup] = useState<string>();
 
+  const openCall = useCallback((call: Answering) => {
+    setInboxOpen(false);
+    setSelectedId(undefined);
+    setPollTarget(undefined);
+    setAnswering(call);
+    setCallGroup(call.groupId);
+    setCommunityOpen(true);
+  }, []);
   const answeringCall = useMemo(
-    () => ({ call: answering, joined: () => setAnswering(undefined) }),
-    [answering],
+    () => ({
+      call: answering,
+      joined: () => setAnswering(undefined),
+      joinStarted: (groupId: string, callId: string) => openCall({ groupId, callId }),
+      inCall,
+      setInCall,
+    }),
+    [answering, openCall, inCall],
   );
 
   // The countdown is display-only. Identity remains responsible for OTP expiry,
@@ -157,6 +182,7 @@ export function LoginShell({
       setCommunityOpen(false);
       setInboxOpen(false);
       setAnswering(undefined);
+      setInCall(false);
       setCallGroup(undefined);
     }
 
@@ -253,41 +279,41 @@ export function LoginShell({
   const resendSeconds = Math.max(0, Math.ceil((state.resendAt - clock) / 1000));
 
   return (
+    <AnsweringCall.Provider value={answeringCall}>
     <SafeAreaView style={styles.safe}>
       <StatusBar barStyle="dark-content" />
-      <KeyboardAvoidingView
-        style={styles.flex}
-        behavior={Platform.OS === 'ios' ? 'padding' : undefined}
-      >
+      {/* Android does not shrink an edge-to-edge window for the keyboard, so both systems need this. */}
+      <KeyboardAvoidingView style={styles.flex} behavior="padding">
         {/* Outside the scrolling page, so a call is visible wherever the person has scrolled. */}
         {state.screen === 'groups' && config.mode === 'gateway' && (
           <PhoneRinging
             controller={controller}
             origin={new URL(config.baseUrl).origin}
-            answer={call => {
-              setInboxOpen(false);
-              setSelectedId(undefined);
-              setPollTarget(undefined);
-              setAnswering(call);
-              setCallGroup(call.groupId);
-              setCommunityOpen(true);
-            }}
+            answer={openCall}
           />
         )}
-        <ScrollView keyboardShouldPersistTaps="handled" contentContainerStyle={styles.page}>
+        <ScrollView style={styles.flex} keyboardShouldPersistTaps="handled" contentContainerStyle={styles.page}>
           <View style={styles.container}>
             <View style={styles.brandRow}>
-              <View style={styles.mark}>
-                <Text style={styles.markText}>C</Text>
-              </View>
-              <Text style={styles.brand}>circleup.</Text>
+              <View style={styles.mark} />
+              <Text style={styles.brand}>CircleUp</Text>
               {config.mode === 'mock' && (
                 <View style={styles.badge}>
                   <Text style={styles.badgeText}>Demo API</Text>
                 </View>
               )}
             </View>
-            {state.screen === 'waiting' ? (
+            {state.restoring ? (
+              <View style={{ gap: 16, paddingTop: 48 }}>
+                {state.restoring === 'trying'
+                  ? <ActivityIndicator color="#17192f" accessibilityLabel="Opening CircleUp" />
+                  : <>
+                    <Text accessibilityRole="alert" style={{ textAlign: 'center' }}>{state.error}</Text>
+                    <Button label="Try again" disabled={state.busy} onPress={() => void controller.restore()} />
+                    <Button secondary label="Sign in with email" onPress={() => controller.forgetSavedSession()} />
+                  </>}
+              </View>
+            ) : state.screen === 'waiting' ? (
               <>
                 <ParentLinking key={guardianEpoch} {...memberControls} api={guardianApi} waiting />
                 <Button
@@ -325,6 +351,8 @@ export function LoginShell({
                   controller={controller}
                   baseUrl={config.baseUrl}
                   openInbox={openPhoneInbox}
+                  visible={inboxOpen && settingsOpen}
+                  home={!inboxOpen && !communityOpen && !selected}
                 />}
                 {inboxOpen && settingsOpen ? (
                   <MobilePreferences
@@ -359,19 +387,22 @@ export function LoginShell({
                   />
                 ) : communityOpen && community ? (
                   <>
-                    <Button
-                      secondary
-                      label="Back to my circles"
-                      disabled={false}
+                    <Pressable
+                      accessibilityRole="button"
+                      accessibilityLabel="Back to my circles"
                       onPress={() => {
                         setCommunityOpen(false);
+                        setCallGroup(undefined);
                         setPollTarget(undefined);
                         void controller.loadGroups();
                       }}
-                    />
-                    <AnsweringCall.Provider value={answeringCall}>
+                      style={styles.round}
+                    >
+                      <Text style={styles.roundText}>‹</Text>
+                    </Pressable>
+                    <PhoneShell.Provider value={phoneShell}>
                       {community(callGroup)}
-                    </AnsweringCall.Provider>
+                    </PhoneShell.Provider>
                   </>
                 ) : selected ? (
                   <GroupScreen
@@ -386,8 +417,7 @@ export function LoginShell({
                   />
                 ) : (
                   <>
-                    <Text style={styles.title}>Good to have{'\n'}you here.</Text>
-                    <Text style={styles.subtitle}>Your people, all in one place.</Text>
+                    <Text style={styles.title}>Your circles</Text>
                     {state.error && (
                       <Text
                         accessibilityRole="alert"
@@ -399,13 +429,13 @@ export function LoginShell({
                     )}
                     {state.busy && (
                       <View style={styles.loading}>
-                        <ActivityIndicator color="#181818" />
+                        <ActivityIndicator color="#17192f" />
                         <Text style={styles.hint}>Loading your groups…</Text>
                       </View>
                     )}
                     {config.mode === 'gateway' && (
                       <Button
-                        label="Notifications"
+                        label={unread ? `Notifications (${unread} unread)` : 'Notifications'}
                         disabled={state.busy}
                         onPress={() => {
                           setSettingsOpen(false);
@@ -413,32 +443,20 @@ export function LoginShell({
                         }}
                       />
                     )}
-                    {state.groups.map(group => (
-                      <Pressable
-                        key={group.id}
-                        accessibilityRole="button"
-                        accessibilityLabel={`Open ${group.name}`}
-                        onPress={() => {
-                          setPollTarget(undefined);
-                          setSelectedId(group.id);
-                        }}
-                        style={styles.groupCard}
-                      >
-                        <View style={styles.groupIcon}>
-                          <Text style={styles.groupInitial}>
-                            {group.name.charAt(0).toUpperCase()}
-                          </Text>
-                        </View>
-                        <View style={styles.flex}>
-                          <Text style={styles.groupTitle}>{group.name}</Text>
-                          <Text style={styles.hint}>
-                            {group.memberCount} {group.memberCount === 1 ? 'member' : 'members'} ·{' '}
-                            {group.currency}
-                          </Text>
-                        </View>
-                        <Text style={styles.chevron}>›</Text>
-                      </Pressable>
-                    ))}
+                    <Bubbles
+                      groups={state.groups}
+                      disabled={false}
+                      open={groupId => {
+                        setPollTarget(undefined);
+                        if (!community) {
+                          setSelectedId(groupId);
+                          return;
+                        }
+                        setCreating(false);
+                        setCallGroup(groupId);
+                        setCommunityOpen(true);
+                      }}
+                    />
                     {!state.busy && !state.error && !state.groups.length && (
                       <View style={styles.card}>
                         <Text style={styles.cardTitle}>Your next circle starts here</Text>
@@ -448,13 +466,27 @@ export function LoginShell({
                       </View>
                     )}
                     <View style={styles.actions}>
-                      {community && (
-                        <Button
-                          label="Manage circles and invitations"
+                      {community && <>
+                        <Pill
+                          label="New group"
                           disabled={state.busy}
-                          onPress={() => setCommunityOpen(true)}
+                          press={() => {
+                            setCreating(true);
+                            setCallGroup(undefined);
+                            setCommunityOpen(true);
+                          }}
                         />
-                      )}
+                        <Pill
+                          tone="grey"
+                          label="Invitations, family and account"
+                          disabled={state.busy}
+                          press={() => {
+                            setCreating(false);
+                            setCallGroup(undefined);
+                            setCommunityOpen(true);
+                          }}
+                        />
+                      </>}
                       <Button
                         secondary
                         label="Refresh groups"
@@ -497,14 +529,18 @@ export function LoginShell({
                 )}
                 <Text style={styles.eyebrow}>BETTER, TOGETHER</Text>
                 <Text style={styles.title}>
-                  {state.screen === 'code'
+                  {state.signupRequired
+                    ? 'When were you\nborn?'
+                    : state.screen === 'code'
                     ? 'Check your\nemail.'
                     : signup
                       ? 'Make room for\nyour people.'
                       : 'Life is better\ntogether.'}
                 </Text>
                 <Text style={styles.subtitle}>
-                  {state.screen === 'code'
+                  {state.signupRequired
+                    ? 'We only use this to check age rules.'
+                    : state.screen === 'code'
                     ? `Enter the six-digit code sent to ${state.email}.`
                     : 'Share moments. Stay connected. Start with your email.'}
                 </Text>
@@ -679,20 +715,22 @@ export function LoginShell({
             )}
           </View>
         </ScrollView>
+        {state.screen === 'groups' && !inboxOpen && communityOpen && bar}
       </KeyboardAvoidingView>
     </SafeAreaView>
+    </AnsweringCall.Provider>
   );
 }
 
 const styles = StyleSheet.create({
-  welcome: { backgroundColor: '#181818', borderRadius: 26, padding: 24, gap: 16 },
-  welcomeLabel: { color: '#D8C7AD', fontSize: 12, lineHeight: 18 },
-  welcomeTitle: { color: '#FFFAF2', fontSize: 28, lineHeight: 35, fontWeight: '600' },
+  welcome: { backgroundColor: '#17192f', borderRadius: 26, padding: 24, gap: 16 },
+  welcomeLabel: { color: '#ffcc2f', fontSize: 12, lineHeight: 18 },
+  welcomeTitle: { color: '#f7f8fb', fontSize: 28, lineHeight: 35, fontWeight: '600' },
   welcomeFeature: { backgroundColor: '#292823', borderRadius: 12, padding: 12, gap: 4 },
-  welcomeFeatureTitle: { color: '#FFFAF2', fontSize: 14, fontWeight: '600' },
+  welcomeFeatureTitle: { color: '#f7f8fb', fontSize: 14, fontWeight: '600' },
   safe: {
     flex: 1,
-    backgroundColor: '#F5EFE5',
+    backgroundColor: '#ffffff',
     // React Native's core SafeAreaView does not inset Android edge-to-edge content.
     paddingTop: Platform.OS === 'android' ? (StatusBar.currentHeight ?? 0) : 0,
   },
@@ -706,16 +744,17 @@ const styles = StyleSheet.create({
   },
   container: { width: '100%', maxWidth: 520, gap: 18 },
   brandRow: { flexDirection: 'row', alignItems: 'center', gap: 10, marginBottom: 28 },
-  mark: {
-    width: 36,
-    height: 36,
-    borderRadius: 12,
-    backgroundColor: '#181818',
+  mark: { width: 30, height: 30, borderRadius: 15, borderWidth: 7, borderColor: '#ffcc2f' },
+  round: {
+    width: 44,
+    height: 44,
+    borderRadius: 22,
+    backgroundColor: '#f2f3f7',
     alignItems: 'center',
     justifyContent: 'center',
   },
-  markText: { color: '#FFFFFF', fontWeight: '800', fontSize: 24 },
-  brand: { color: '#181818', fontWeight: '700', fontSize: 22 },
+  roundText: { color: '#17192f', fontSize: 28, lineHeight: 32 },
+  brand: { color: '#17192f', fontWeight: '700', fontSize: 22 },
   badge: {
     marginLeft: 'auto',
     borderRadius: 20,
@@ -724,47 +763,44 @@ const styles = StyleSheet.create({
     paddingVertical: 6,
   },
   badgeText: { color: '#087767', fontSize: 12, fontWeight: '600' },
-  eyebrow: { fontSize: 11, letterSpacing: 2.1, fontWeight: '700', color: '#756F66' },
-  title: { color: '#181818', fontSize: 39, lineHeight: 46, fontWeight: '700', letterSpacing: -1.2 },
-  subtitle: { color: '#756F66', fontSize: 16, lineHeight: 24 },
+  eyebrow: { fontSize: 11, letterSpacing: 2.1, fontWeight: '700', color: '#5a5e72' },
+  title: { color: '#17192f', fontSize: 39, lineHeight: 46, fontWeight: '700', letterSpacing: -1.2 },
+  subtitle: { color: '#5a5e72', fontSize: 16, lineHeight: 24 },
   card: {
-    padding: 22,
     gap: 18,
     borderRadius: 24,
     backgroundColor: '#FFFFFF',
-    borderWidth: 1,
-    borderColor: '#D8C7AD',
   },
-  cardTitle: { color: '#181818', fontSize: 20, fontWeight: '600' },
+  cardTitle: { color: '#17192f', fontSize: 20, fontWeight: '600' },
   field: { gap: 8 },
   label: { color: '#35312B', fontWeight: '600', fontSize: 13 },
   input: {
-    backgroundColor: '#FFFAF2',
+    backgroundColor: '#f7f8fb',
     borderWidth: 1,
-    borderColor: '#D8C7AD',
-    borderRadius: 12,
+    borderColor: '#8b8fa3',
+    borderRadius: 14,
     paddingHorizontal: 14,
     paddingVertical: 14,
     fontSize: 16,
-    color: '#181818',
+    color: '#17192f',
     minHeight: 50,
   },
-  modeRow: { flexDirection: 'row', backgroundColor: '#EAE0D2', borderRadius: 12, padding: 4 },
+  modeRow: { flexDirection: 'row', backgroundColor: '#f2f3f7', borderRadius: 12, padding: 4 },
   mode: { flex: 1, paddingVertical: 10, alignItems: 'center', borderRadius: 9 },
   modeSelected: { backgroundColor: '#FFFFFF' },
-  link: { color: '#181818', fontWeight: '600', fontSize: 14 },
-  hint: { color: '#756F66', fontSize: 13, lineHeight: 20 },
+  link: { color: '#17192f', fontWeight: '600', fontSize: 14 },
+  hint: { color: '#5a5e72', fontSize: 13, lineHeight: 20 },
   button: {
-    backgroundColor: '#181818',
-    borderRadius: 12,
-    minHeight: 50,
+    backgroundColor: '#17192f',
+    borderRadius: 26,
+    minHeight: 52,
     padding: 14,
     alignItems: 'center',
     justifyContent: 'center',
   },
   buttonText: { color: '#FFFFFF', fontWeight: '600', fontSize: 15 },
-  secondary: { backgroundColor: '#D8C7AD' },
-  secondaryText: { color: '#181818' },
+  secondary: { backgroundColor: '#f2f3f7' },
+  secondaryText: { color: '#17192f' },
   dim: { opacity: 0.5 },
   consent: { flexDirection: 'row', alignItems: 'center', gap: 10, paddingVertical: 5 },
   checkbox: {
@@ -776,9 +812,9 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     justifyContent: 'center',
   },
-  checked: { backgroundColor: '#181818', borderColor: '#181818' },
+  checked: { backgroundColor: '#17192f', borderColor: '#17192f' },
   checkText: { color: '#FFFFFF', fontWeight: '700' },
-  consentText: { flex: 1, fontSize: 13, lineHeight: 20, color: '#756F66' },
+  consentText: { flex: 1, fontSize: 13, lineHeight: 20, color: '#5a5e72' },
   textAction: { paddingVertical: 12, alignItems: 'center' },
   error: {
     color: '#A51E32',
@@ -788,29 +824,8 @@ const styles = StyleSheet.create({
     lineHeight: 21,
     fontSize: 14,
   },
-  footer: { textAlign: 'center', color: '#756F66', fontSize: 12, marginTop: 5 },
+  footer: { textAlign: 'center', color: '#5a5e72', fontSize: 12, marginTop: 5 },
   topline: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between' },
-  groupCard: {
-    flexDirection: 'row',
-    gap: 14,
-    alignItems: 'center',
-    backgroundColor: '#FFFFFF',
-    padding: 18,
-    borderRadius: 18,
-    borderWidth: 1,
-    borderColor: '#D8C7AD',
-  },
-  groupIcon: {
-    width: 48,
-    height: 48,
-    borderRadius: 16,
-    backgroundColor: '#D8C7AD',
-    alignItems: 'center',
-    justifyContent: 'center',
-  },
-  groupInitial: { color: '#181818', fontSize: 22, fontWeight: '700' },
-  groupTitle: { color: '#181818', fontWeight: '600', fontSize: 17, marginBottom: 4 },
-  chevron: { fontSize: 28, color: '#756F66' },
   loading: { flexDirection: 'row', alignItems: 'center', gap: 10 },
   actions: { gap: 10 },
 });

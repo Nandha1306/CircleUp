@@ -2,6 +2,7 @@ import { createHash, randomBytes } from 'node:crypto';
 import type { FastifyInstance, FastifyRequest } from 'fastify';
 import type { PoolClient } from 'pg';
 import { askParent, isWaiting } from './approvals.js';
+import { queueGroupNotice } from './activity-events.js';
 import type { Account, JoinDecision } from './eligibility.js';
 import {
   addMember,
@@ -253,10 +254,30 @@ export function joinLinkRoutes(app: FastifyInstance, options: Options): void {
         if (waiting.mine) return { status: 'waiting_for_owner', groupId: group.id };
         if (waiting.count >= MAX_PENDING) fail(409);
 
-        await db.query(
-          'INSERT INTO group_join_requests(group_id,user_id,link_id) VALUES($1,$2,$3)',
+        const {
+          rows: [owner],
+        } = await db.query<{ user_id: string }>(
+          `SELECT user_id FROM memberships
+           WHERE group_id=$1 AND role='owner' AND status='active'`,
+          [group.id],
+        );
+        if (!owner) fail(404);
+
+        const {
+          rows: [joinRequest],
+        } = await db.query<{ id: string }>(
+          `INSERT INTO group_join_requests(group_id,user_id,link_id)
+           VALUES($1,$2,$3) RETURNING id`,
           [group.id, user.id, link.id],
         );
+
+        await queueGroupNotice(db, {
+          type: 'join.requested',
+          groupId: group.id,
+          userId: user.id,
+          ownerId: owner.user_id,
+          joinRequestId: joinRequest.id,
+        });
       } else {
         added = !(await isWaiting(db, group.id, user.id));
         await admit(db, group.id, user.id, needsParent);

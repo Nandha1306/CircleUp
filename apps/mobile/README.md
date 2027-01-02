@@ -1,9 +1,9 @@
 # Mobile shell and email login — MO-A01
 
-For the current native build/setup continuation, use [Android APK build and phone setup](../../learning/mobile/08-android-device-build.md). Historical build results below are not current device acceptance.
+For the current native build/setup continuation, use Android APK build and phone setup. Historical build results below are not current device acceptance.
 
 App icon and launch screen artwork are configured through [Expo app config](app.json).
-See [the icon and splash lesson](../../learning/mobile/07-app-icon-splash.md) for
+See the icon and splash lesson for
 asset roles, SDK 58 plugin settings and verification limits. Niviya's visual review
 and physical phone/release-build checks are still pending.
 
@@ -12,7 +12,53 @@ Mohan owns this shell; Niviya reviews it. Work is isolated on
 independent Media PR changes. Read [the short study guide](STUDY.md) first for
 the flow and changed-file map.
 
+## iPhone simulator build
+
+The [iPhone simulator workflow](../../.github/workflows/ios-simulator.yml) generates the
+native iPhone project on a GitHub macOS machine, installs its CocoaPods libraries and
+compiles a Release app for the simulator. It runs on a push to `feat/ios-simulator` that
+touches phone code, shared packages or the workflow. The manual button appears only after
+the workflow file is on the default branch.
+
+A green run proves that the app **builds for iPhone**. It does not prove that the app
+starts or works: nothing is launched in a simulator or installed on a phone, no Apple
+signing is used, and no public `EXPO_PUBLIC_*` settings are supplied. It says nothing
+about App Store or TestFlight readiness. Phone notices use Firebase on Android only, and
+on iPhone the app says so.
+
 ## What works
+
+### P3 HTTPS invitation links
+
+Set the public build setting `EXPO_PUBLIC_CIRCLEUP_INVITE_HOST` to the approved
+DNS host only, for example `circleup.example` for an isolated test build. Do not
+include `https://`, a port, path or wildcard. The Android filter requests
+`autoVerify` for exactly `https://HOST/join`; the existing `circleup://join#TOKEN`
+scheme remains supported. The token stays in the fragment and in memory while
+signing in. HTTPS accepts existing 64-character lowercase hexadecimal personal
+tokens and `g_` circle tokens. Other hosts, paths, credentials, queries and ports
+are refused. Keep the invitation web origin aligned with the approved HTTPS host.
+
+Public association is external configuration, not completed by this code. The
+domain owner must serve `https://HOST/.well-known/assetlinks.json` associating
+`com.anonymous.circleup` with the approved Android signing SHA-256 fingerprint.
+Mohan obtains it locally with `keytool -list -v` against the approved signing key;
+do not send passwords/keys through chat. No fingerprint or ownership is invented.
+No association file is deployed before the real host and signing identity exist.
+
+After an authorized build, an approved Android 12+ test device may use the
+official plan's example-host check:
+
+```sh
+adb shell pm set-app-links --package com.anonymous.circleup 2 circleup.example
+adb shell pm get-app-links com.anonymous.circleup
+adb shell am start -a android.intent.action.VIEW -d "https://circleup.example/join#SYNTHETIC_TOKEN"
+```
+
+Use an actual synthetic token for that run. A forced `approved` state is not
+public-domain `verified` evidence. See the [Android verification guide](https://developer.android.com/training/app-links/verify-applinks).
+None of these device commands, an APK build or public-domain verification was
+performed as part of this implementation.
 
 The member flow requests an email OTP, verifies a six-digit code and opens the
 group list. Registration adds display name, birth date, region and explicit
@@ -97,6 +143,11 @@ selection also gates the realtime member and local groups demo flags behind
 `__DEV__`, so a production bundle always proceeds through normal mobile config
 validation and cannot use either alternate host to skip it.
 
+The signed-in circle screen mounts the album on the first visit to Photos and then
+only hides it, like the map. Removing it would run `useAlbum`'s cleanup, which calls
+`abort()` and drops the rest of an upload. Leaving the circle or the app still stops
+the upload, and the hidden album keeps refreshing.
+
 `features/shell/GroupScreen.tsx` exposes `overview`, `photos` and `location`
 render slots. Pavi and the Media owner can supply feature screens using
 `LoginShell`'s `slots` prop without replacing authentication. Defaults are empty
@@ -175,7 +226,7 @@ URL. If configuration is rejected, supply a valid `/v1` URL and restart Expo to
 replace bundled settings. Expired OTPs need a fresh code. Server sign-out failure
 still clears local tokens and reports that revocation was not confirmed.
 
-MO-A06 adds the normal Map-slot sharing controls. See [the run guide](features/location/README.md) and [learning lesson](../../learning/mobile/02-android-location-sharing.md). Default-off real GPS, native/deployed acceptance pending.
+MO-A06 adds the normal Map-slot sharing controls. See [the run guide](features/location/README.md) and learning lesson. Default-off real GPS, native/deployed acceptance pending.
 
 MO-A05 adds the Photos slot: see [the album guide](../../services/media/album/README.md). Native picker/share/device evidence remains pending.
 
@@ -186,5 +237,5 @@ After a valid code, Identity may request a registration profile or reject the
 birth date under the current age policy. Complete the profile and consent to
 retry the unconsumed challenge. Expired codes can be resent after cooldown.
 Identity owns eligibility and the locked birth date. The current registration
-contract has no student/teacher type. See the [onboarding lesson](../../learning/mobile/05-mobile-onboarding.md)
+contract has no student/teacher type. See the onboarding lesson
 for the flow and verification limits.

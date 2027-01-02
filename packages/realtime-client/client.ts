@@ -32,6 +32,8 @@ export interface ClientOptions {
   snapshot(groupId: string, signal: AbortSignal): Promise<unknown>;
   apply(groupId: string, snapshot: unknown): void;
   clear(groupId: string): void;
+  /** Only the chat changed. Without this, a chat message reloads the whole snapshot. */
+  chat?(groupId: string): void;
   state?(state: ClientState): void;
   retryMs?: number;
 }
@@ -54,6 +56,8 @@ export class RealtimeClient {
   private watchdog?: ReturnType<typeof setTimeout>;
   private generation = 0;
   private attempt = 0;
+  /** Token renewals tried since the last accepted connection. */
+  private renewals = 0;
   private stopped = true;
   private authenticated = false;
   private pendingGroup?: string;
@@ -174,7 +178,9 @@ export class RealtimeClient {
         'status' in error &&
         [401, 403].includes(Number(error.status))
       ) {
-        this.deny();
+        // The phone's clock can count the old token as valid a moment longer than the server.
+        if (error.status === 401 && this.renewals === 1) this.renew(epoch);
+        else this.deny();
       } else {
         this.lost(epoch);
       }
@@ -185,11 +191,14 @@ export class RealtimeClient {
   private enqueue(message: ServerFrame, epoch: number): void {
     if (message.type === 'heartbeat') return;
 
+    if (message.type === 'error' && message.code === 'INVALID_SESSION') {
+      this.renew(epoch);
+      return;
+    }
+
     if (
       message.type === 'error' &&
-      ['SUBSCRIPTION_DENIED', 'INVALID_SESSION', 'AUTHENTICATION_REQUIRED'].includes(
-        message.code
-      )
+      ['SUBSCRIPTION_DENIED', 'AUTHENTICATION_REQUIRED'].includes(message.code)
     ) {
       this.deny();
       return;
@@ -215,7 +224,11 @@ export class RealtimeClient {
       group.received = message.cursor;
       const tail = this.queue.at(-1);
 
-      if (tail?.type === 'event' && tail.groupId === message.groupId) this.queue.pop();
+      if (tail?.type === 'event' && tail.groupId === message.groupId) {
+        this.queue.pop();
+        // A chat message must not hide a change that still needs the full reload.
+        if (message.kind === 'chat.changed') message = { ...message, kind: tail.kind };
+      }
     } else if (message.type === 'resync_required') {
       const group = this.groups.get(message.groupId);
       if (group) group.received = message.cursor;
@@ -242,6 +255,7 @@ export class RealtimeClient {
           clearTimeout(this.deadline);
           this.authenticated = true;
           this.attempt = 0;
+          this.renewals = 0;
           this.options.state?.('subscribing');
 
           for (const group of this.groups.values()) {
@@ -251,22 +265,19 @@ export class RealtimeClient {
 
           for (const groupId of this.groups.keys()) this.sendSubscription(groupId);
         } else if (message.type === 'error') {
-          if (
-            [
-              'SUBSCRIPTION_DENIED',
-              'INVALID_SESSION',
-              'AUTHENTICATION_REQUIRED'
-            ].includes(message.code)
-          ) {
-            this.deny();
-          } else {
-            this.lost(epoch);
-          }
+          // Refusals and ended sessions were already handled before queueing.
+          this.lost(epoch);
         } else if ('groupId' in message) {
           const group = this.groups.get(message.groupId);
           if (!group) continue;
 
           if (message.type === 'event' || message.type === 'resync_required') {
+            if (message.type === 'event' && message.kind === 'chat.changed' && this.options.chat) {
+              this.options.chat(message.groupId);
+              group.cursor = message.cursor;
+              continue;
+            }
+
             if (message.type === 'resync_required') group.ready = false;
             this.options.state?.(message.type === 'event' ? 'replaying' : 'resyncing');
             const data = await this.load(message.groupId, epoch);
@@ -412,6 +423,16 @@ export class RealtimeClient {
       () => void this.open(),
       delay + Math.floor(Math.random() * delay / 4)
     );
+  }
+
+  /**
+   * The server ends a connection when its access token runs out, which happens to every member.
+   * Reconnect with a renewed token and keep the circle open. A signed-out or revoked session
+   * gets no new ticket, so the next attempts end in deny().
+   */
+  private renew(epoch: number): void {
+    this.renewals++;
+    this.lost(epoch);
   }
 
   /** Denial must clear protected state and stop automatic retries. */

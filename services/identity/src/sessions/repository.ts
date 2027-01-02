@@ -199,7 +199,7 @@ export class SessionRepository {
     await this.pool.query('SELECT id FROM identity.sessions LIMIT 0');
     await this.pool.query('SELECT digest FROM identity.refresh_credentials LIMIT 0');
     await this.pool.query('SELECT id FROM identity.event_outbox LIMIT 0');
-    await this.pool.query('SELECT id FROM identity.guardian_links LIMIT 0');
+    await this.pool.query('SELECT replaces_id FROM identity.guardian_links LIMIT 0');
     await this.pool.query('SELECT suspended FROM identity.accounts LIMIT 0');
   }
 

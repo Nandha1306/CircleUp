@@ -1,4 +1,5 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
+import type { Pool } from 'pg';
 import { createService } from '../packages/server/index.js';
 import { register } from '../services/media/src/routes.js';
 import { assertLocalDemo, demoAccess, demoGroup, demoToken } from '../services/media/src/demo.js';
@@ -26,6 +27,40 @@ async function setup() {
 }
 
 describe('Media reservation boundary', () => {
+  it('checks media availability using member scope even when features are disabled', async () => {
+    vi.stubEnv('CIRCLEUP_LOCAL', '1');
+    const client = { query: vi.fn().mockResolvedValue({ rows: [] }), release: vi.fn() };
+    const pool = { connect: async () => client } as unknown as Pool;
+    const effective = vi.fn().mockResolvedValue({ enabled: false });
+    const access = { ...demoAccess };
+    const app = createService('media', instance => register(instance, {
+      pool, access,
+      policies: { effective } as unknown as PolicyStore,
+      store: {} as ReservationStore,
+    }));
+    const request = (groupId = demoGroup) => app.inject({
+      url: `/v1/groups/${groupId}/media/availability`,
+      headers: { authorization: `Bearer ${demoToken}` },
+    });
+
+    try {
+      expect((await request()).json()).toEqual({ enabled: false });
+      effective.mockResolvedValue({ enabled: true });
+      expect((await request()).json()).toEqual({ enabled: true });
+      expect(effective).toHaveBeenCalledWith(client, { region: 'IN' });
+      access.membership = vi.fn().mockResolvedValue({
+        active: true, role: 'member', region: 'IN', groupFeaturesAvailable: false,
+      });
+      expect((await request()).json()).toEqual({ enabled: false });
+      access.membership = vi.fn().mockResolvedValue({ active: false });
+      expect((await request()).statusCode).toBe(404);
+      expect((await request('wrong')).statusCode).toBe(400);
+      expect((await app.inject(`/v1/groups/${demoGroup}/media/availability`)).statusCode).toBe(401);
+    } finally {
+      await app.close();
+    }
+  });
+
   it.each([
     [{ bytes: 1, contentType: 'image/gif' }, 415],
     [{ bytes: 1 }, 400],

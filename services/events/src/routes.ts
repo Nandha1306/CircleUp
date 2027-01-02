@@ -2,6 +2,7 @@ import type { FastifyInstance, FastifyRequest } from 'fastify';
 import type { Pool } from 'pg';
 import type { EventMembership } from './membership.js';
 import { registerPolls } from './poll-routes.js';
+import { eventsEnabled } from './policies.js';
 import { registerPolicies } from './policies.js';
 import type { EventCalls } from './calls.js';
 import { installMembers, memberFor } from '../../../packages/member-auth/requests.js';
@@ -158,6 +159,20 @@ export function register(
   registerPolls(app, pool, authorize);
   registerPolicies(app, pool);
 
+  app.get(collection + '/availability', async request => {
+    const { region, organizationId, groupFeaturesAvailable } = await authorize(request, false, true);
+
+    return {
+      enabled: groupFeaturesAvailable && await eventsEnabled(pool, region, organizationId),
+    };
+  });
+
+  app.get(item + '/rsvps', async request => {
+    const { groupId, eventId } = await authorize(request);
+
+    return { items: await repository.rsvps(groupId, eventId) };
+  });
+
   // Download everything Events stores about this signed-in member.
   app.get('/v1/events/export', async (request, reply) => {
     reply.header('Cache-Control', 'no-store');
@@ -191,10 +206,11 @@ export function register(
 
   app.get(collection, async request => {
     const { groupId, userId, role } = await authorize(request);
-    const { limit = '25', cursor } = request.query as Record<string, string>;
+    const { limit = '25', cursor, period = 'upcoming' } = request.query as Record<string, string>;
     if (typeof limit !== 'string' || !/^(?:[1-9][0-9]?|100)$/.test(limit) ||
-        (cursor !== undefined && (typeof cursor !== 'string' || !cursor))) throw Error('invalid_input');
-    const page = await repository.list(groupId, Number(limit), cursor);
+        (cursor !== undefined && (typeof cursor !== 'string' || !cursor)) ||
+        (period !== 'upcoming' && period !== 'past')) throw Error('invalid_input');
+    const page = await repository.list(groupId, Number(limit), cursor, period);
 
     return { ...page, items: page.items.map(event => view(event, { userId, role })) };
   });

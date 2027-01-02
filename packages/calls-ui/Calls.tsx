@@ -58,8 +58,10 @@ export function Calls({
   selfId,
   version,
   answering,
+  answeringAudioOnly,
   answered,
   handled,
+  activityChanged,
 }: {
   api: CallApi;
   createRoom: RoomFactory;
@@ -68,9 +70,13 @@ export function Calls({
   version: number;
   /** A call already answered on the ringing bar; join it at once. */
   answering?: string;
+  /** The person answered a video call without their camera. */
+  answeringAudioOnly?: boolean;
   answered?: () => void;
   /** Called when the member joins or declines here, so the ringing bar stops. */
   handled?: (callId: string) => void;
+  /** Lets circle navigation preserve access to controls for an existing call. */
+  activityChanged?: (active: boolean) => void;
 }) {
   const [controller, setController] = useState<CallController>();
 
@@ -109,11 +115,17 @@ export function Calls({
     if (!controller || !answering) return;
 
     answered?.();
-    void controller.answer(answering);
+    void controller.answer(answering, answeringAudioOnly);
   }, [controller, answering]);
 
   return controller
-    ? <CallPanel controller={controller} members={members} selfId={selfId} handled={handled} />
+    ? <CallPanel
+        controller={controller}
+        members={members}
+        selfId={selfId}
+        handled={handled}
+        activityChanged={activityChanged}
+      />
     : null;
 }
 
@@ -123,16 +135,20 @@ function CallPanel({
   members,
   selfId,
   handled,
+  activityChanged,
 }: {
   controller: CallController;
   members: CallMember[];
   selfId: string;
   handled?: (callId: string) => void;
+  activityChanged?: (active: boolean) => void;
 }) {
   const state = useSyncExternalStore(controller.subscribe, controller.getState, controller.getState);
   const { call, phase, notice, busy } = state;
   const ringing = useRinging(call, selfId) && !state.declined;
   const joined = phase === 'in-call' || phase === 'reconnecting';
+  const active = joined || phase === 'connecting';
+  useEffect(() => activityChanged?.(active), [activityChanged, active]);
   const selectId = useId();
   useWorkspaceHold(joined || phase === 'connecting', 'You are in a call.');
   const [picked, setPicked] = useState('');
@@ -140,6 +156,24 @@ function CallPanel({
   // Treat a person who left the member list as no longer chosen.
   const calleeId = others.some(person => person.userId === picked) ? picked : '';
   const direct = Boolean(call?.calleeId);
+  // Ending cuts off everyone, so it is asked first. The question belongs to one call only.
+  const [endAsked, setEndAsked] = useState<string>();
+  const confirmingEnd = joined && !!call && endAsked === call.id;
+  const endButton = useRef<HTMLButtonElement>(null);
+  const keepButton = useRef<HTMLButtonElement>(null);
+  const wasConfirming = useRef(false);
+
+  useEffect(() => {
+    if (!joined) setEndAsked(undefined);
+  }, [joined]);
+
+  // Keep the keyboard in place: start on the safe answer, also after a failed try has
+  // re-enabled it, and go back to the first button when the question closes.
+  useEffect(() => {
+    if (confirmingEnd && !busy) keepButton.current?.focus();
+    else if (!confirmingEnd && wasConfirming.current) endButton.current?.focus();
+    wasConfirming.current = confirmingEnd;
+  }, [confirmingEnd, busy]);
 
   return (
     <article className="call-panel" aria-label="Calls">
@@ -157,7 +191,7 @@ function CallPanel({
       {phase === 'connecting' && (
         <>
           <p>Connecting…</p>
-          <button type="button" onClick={() => void controller.leave()}>
+          <button type="button" className="call-leave" onClick={() => void controller.leave()}>
             Cancel
           </button>
         </>
@@ -276,15 +310,26 @@ function CallPanel({
                 {state.cameraOn ? 'Turn camera off' : 'Turn camera on'}
               </button>
             )}
-            <button type="button" onClick={() => void controller.leave()}>
+            <button type="button" className="call-leave" onClick={() => void controller.leave()}>
               {direct ? 'Hang up' : 'Leave call'}
             </button>
-            {!direct && (
-              <button type="button" disabled={busy} onClick={() => void controller.end()}>
+            {!direct && !confirmingEnd && (
+              <button ref={endButton} type="button" disabled={busy} onClick={() => setEndAsked(call?.id)}>
                 End for everyone
               </button>
             )}
           </div>
+          {!direct && confirmingEnd && (
+            <div className="call-actions" role="group" aria-label="End the call for everyone">
+              <p>End the call for everyone?</p>
+              <button type="button" disabled={busy} onClick={() => void controller.end()}>
+                End call
+              </button>
+              <button ref={keepButton} type="button" disabled={busy} onClick={() => setEndAsked(undefined)}>
+                Keep talking
+              </button>
+            </div>
+          )}
         </>
       )}
     </article>

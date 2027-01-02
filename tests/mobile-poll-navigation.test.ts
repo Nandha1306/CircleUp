@@ -79,3 +79,9 @@ describe('mobile poll inbox navigation policy', () => {
     ).toBe(true);
   });
 });
+
+it('a target without a poll opens the chat', () => {
+  const group = '11111111-1111-4111-8111-111111111111';
+
+  expect(createPollTarget(group, undefined, 4)).toEqual({ groupId: group, pollId: undefined, requestId: 5 });
+});

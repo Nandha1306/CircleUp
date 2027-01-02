@@ -3,6 +3,7 @@
 import type { InboxItem } from '../../../../packages/notifications/inbox';
 import {
   checkPreferences,
+  type PreferenceResponse,
   type NotificationPreferences,
 } from '../../../../packages/notifications/preferences';
 
@@ -39,17 +40,26 @@ export interface MobileApi {
   logout(accessToken: string): Promise<void>;
 }
 
+export interface OwnProfile {
+  email: string;
+  displayName: string;
+  region: string;
+}
+
 export interface MobileInboxApi extends MobileApi {
   notices(
     accessToken: string,
     cursor?: string,
   ): Promise<{ items: InboxItem[]; nextCursor?: string }>;
+  unread(accessToken: string): Promise<number>;
+  /** Read the member's profile, or save a new display name first. */
+  profile(accessToken: string, displayName?: string): Promise<OwnProfile>;
   markRead(accessToken: string, id: string): Promise<void>;
-  preferences(accessToken: string): Promise<NotificationPreferences>;
+  preferences(accessToken: string): Promise<PreferenceResponse>;
   savePreferences(
     accessToken: string,
     preferences: NotificationPreferences,
-  ): Promise<NotificationPreferences>;
+  ): Promise<PreferenceResponse>;
 }
 
 /** An error with a safe message that can be shown to the member. */
@@ -114,6 +124,7 @@ function session(value: unknown): Session {
 // Render fixed, actionable messages instead of untrusted backend detail strings.
 function httpError(status: number, code: string): ApiError {
   const known: Record<string, string> = {
+    PARENT_NOTIFICATION_LOCKED: 'Locked by your parent. Email and push preferences must stay on.',
     PROFILE_REQUIRED: 'Complete your profile and consent to create an account.',
     INVALID_DATE_OF_BIRTH: 'Enter a valid date of birth in YYYY-MM-DD format.',
     AGE_OUTSIDE_POLICY:
@@ -208,9 +219,12 @@ export function createMobileApi(
   }
 
   /** Refuse an incomplete settings answer before a screen can show or save it. */
-  function settings(value: unknown): NotificationPreferences {
+  function settings(value: unknown): PreferenceResponse {
     try {
-      return checkPreferences(value);
+      return {
+        ...checkPreferences(value),
+        ...(object(value) && value.lockedByParent === true ? { lockedByParent: true } : {}),
+      };
     } catch {
       throw new ApiError(
         503,
@@ -370,6 +384,38 @@ export function createMobileApi(
         items,
         ...(typeof result.nextCursor === 'string' ? { nextCursor: result.nextCursor } : {}),
       };
+    },
+
+    /** Count every unread notification, including pages not loaded yet. */
+    async unread(accessToken) {
+      const result = await request('/notifications/unread-count', 'GET', undefined, accessToken);
+
+      if (!object(result) || !Number.isSafeInteger(result.count) || (result.count as number) < 0) {
+        throw new ApiError(503, 'INVALID_RESPONSE', 'Could not count notifications. Please try again.');
+      }
+
+      return result.count as number;
+    },
+
+    /** Load the profile, or change the display name, which is the only editable field. */
+    async profile(accessToken, displayName) {
+      const result = await request(
+        '/auth/profile',
+        displayName === undefined ? 'GET' : 'PATCH',
+        displayName === undefined ? undefined : { displayName },
+        accessToken,
+      );
+
+      if (
+        !object(result) ||
+        typeof result.email !== 'string' ||
+        typeof result.displayName !== 'string' ||
+        typeof result.region !== 'string'
+      ) {
+        throw new ApiError(503, 'INVALID_RESPONSE', 'Could not load your profile. Please try again.');
+      }
+
+      return { email: result.email, displayName: result.displayName, region: result.region };
     },
 
     /** Mark one notification as read. */

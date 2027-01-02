@@ -1,0 +1,90 @@
+/* The 2026 CircleUp admin design: navy sidebar, yellow active item, white tables. */
+@import url('https://fonts.googleapis.com/css2?family=DM+Sans:wght@400;500;700&family=Outfit:wght@600;700&display=swap');
+
+body { margin: 0; }
+.cu-shell { max-width: none; margin: 0; padding: 0 36px 48px 268px; color: #17192f; font-family: 'DM Sans', system-ui, sans-serif; }
+.cu-shell h1, .cu-shell h2, .cu-shell h3 { font-family: Outfit, system-ui, sans-serif; }
+.cu-shell > header { display: none; }
+.cu-shell section > h1 { padding-top: 24px; }
+.cu-shell :focus-visible { outline: 3px solid #2348d6; outline-offset: 3px; }
+.cu-shell button, .cu-shell form button, .cu-shell section:not([aria-label=Groups]) button {
+  background: #17192f; color: #fff; border: 1px solid #17192f; border-radius: 999px; padding: .55rem 1.1rem;
+  font: 700 .9rem 'DM Sans', system-ui, sans-serif; margin: 0 .4rem .5rem 0; cursor: pointer;
+}
+.cu-shell nav[aria-label=Workspace] {
+  position: fixed; inset: 0 auto 0 0; width: 232px; box-sizing: border-box; overflow-y: auto;
+  flex-direction: column; flex-wrap: nowrap; gap: 2px; padding: 24px 18px; background: #17192f; margin: 0;
+}
+.cu-shell nav[aria-label=Workspace]::before { content: 'CircleUp'; order: -2; color: #fff; font: 700 1.3rem Outfit, system-ui, sans-serif; margin-left: 8px; padding-left: 30px; background: radial-gradient(circle, transparent 4px, #ffcc2f 5px 10px, transparent 11px) left center / 22px 22px no-repeat; }
+.cu-shell nav[aria-label=Workspace]::after { content: 'Admin portal'; order: -1; color: #c9cbda; font-size: .85rem; margin: 0 0 20px 38px; }
+.cu-shell nav[aria-label=Workspace] button { background: transparent; border: 0; color: #fff; text-align: left; font-weight: 500; border-radius: 999px; margin: 0; }
+.cu-shell nav[aria-label=Workspace] button[aria-pressed=true] { background: #ffcc2f; color: #17192f; font-weight: 700; }
+.cu-shell input:not([type=checkbox]):not([type=radio]), .cu-shell select, .cu-shell textarea { border: 1px solid #8b8fa3; border-radius: 14px; padding: .6rem .8rem; font: inherit; }
+.cu-shell table { border-collapse: collapse; width: 100%; }
+.cu-shell th { text-align: left; font-size: .8rem; font-weight: 500; color: #5a5e72; }
+.cu-shell th, .cu-shell td { padding: 14px 8px; border-bottom: 1px solid #e2e3ea; }
+.cu-shell article { background: #f2f3f7; border-radius: 24px; max-width: none; }
+.cu-shell section, .cu-shell article { min-width: 0; }
+.cu-shell :is(input, select, textarea) { box-sizing: border-box; max-width: 100%; }
+.cu-shell article:has(> table) { overflow-x: auto; }
+.cu-shell table { min-width: 38rem; }
+
+@media (max-width: 720px) {
+  .cu-shell { padding: 0 16px 32px; }
+  .cu-shell nav[aria-label=Workspace] { position: static; width: auto; flex-direction: row; flex-wrap: wrap; }
+}
+
+/* Table pages */
+.admin-tools { display: flex; flex-wrap: wrap; align-items: center; justify-content: flex-end; gap: 16px; }
+.admin-find, .admin-scope { display: inline-flex; align-items: center; gap: 8px; font-weight: 700; }
+.cu-shell .admin-find :is(input, select), .cu-shell .admin-scope select { border-radius: 999px; min-width: 9rem; }
+.cu-shell tbody th { font-size: .95rem; font-weight: 700; color: #17192f; }
+.cu-shell td code, .cu-shell article code { font-size: .8rem; overflow-wrap: anywhere; }
+.cu-shell article { padding: 24px 28px; margin: 20px 0; }
+.cu-shell article textarea { display: block; width: 100%; box-sizing: border-box; margin: 6px 0 12px; }
+.admin-groups-confirm { border: 1px solid #e2e3ea; border-radius: 24px; padding: 24px 28px; margin: 16px 0; }
+.admin-groups-confirm :is(select, textarea), .admin-users__confirm textarea { display: block; width: 100%; box-sizing: border-box; margin: 6px 0 12px; }
+.admin-groups-warning { padding: 12px; border-radius: 14px; background: #fff1bf; }
+.admin-groups-error { color: #b3261e; }
+.admin-pill { display: inline-block; padding: 3px 12px; border-radius: 999px; font-size: .8rem; font-weight: 700; text-transform: capitalize; background: #f2f3f7; }
+.admin-pill-open { background: #ffcc2f; }
+.admin-pill-active { background: #dcf3e3; color: #145c31; }
+.admin-pill-suspended, .admin-pill-disabled { background: #fbdcda; color: #8d2019; }
+.admin-pill-forming { background: #dbe4fb; color: #1c3896; }
+.cu-shell section:not([aria-label=Groups]) button.admin-soft, .cu-shell section button.admin-soft { background: #f2f3f7; border-color: #f2f3f7; color: #17192f; }
+.cu-shell section:not([aria-label=Groups]) button.admin-outline, .cu-shell section button.admin-outline { background: transparent; color: #17192f; }
+.cu-shell section:not([aria-label=Groups]) button.admin-danger, .cu-shell section button.admin-danger { background: #c62f28; border-color: #c62f28; }
+.cu-shell button:disabled { opacity: .45; cursor: default; }
+.admin-hidden { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
+
+/* Rules page */
+.admin-rules > .admin-scope { display: flex; justify-content: flex-end; }
+.admin-rules-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)) 288px; gap: 36px; align-items: start; }
+.admin-rules-grid ul { list-style: none; margin: 0 0 24px; padding: 0; }
+.admin-rules-grid li { display: flex; align-items: center; gap: 10px; min-height: 51px; border-bottom: 1px solid #e2e3ea; }
+.admin-rules-grid li > span { flex: 1; }
+.cu-shell .admin-rules-grid li button { width: 40px; height: 40px; flex: none; padding: 0; margin: 0; background: #f2f3f7; border: 0; color: #17192f; font-size: 1.2rem; }
+.cu-shell .admin-rules-grid li input[type=number] { width: 4.5rem; border: 0; padding: 4px; text-align: center; font-weight: 700; appearance: textfield; }
+.cu-shell .admin-rules-grid input::-webkit-inner-spin-button { display: none; }
+.cu-shell input[role=switch] { appearance: none; width: 50px; height: 28px; margin: 0; border-radius: 999px; background: #c6c8d4; position: relative; cursor: pointer; }
+.cu-shell input[role=switch]::after { content: ''; position: absolute; top: 3px; left: 3px; width: 22px; height: 22px; border-radius: 50%; background: #fff; transition: transform .15s; }
+.cu-shell input[role=switch]:checked { background: #17192f; }
+.cu-shell input[role=switch]:checked::after { transform: translateX(22px); }
+.cu-shell input[role=switch]:disabled { opacity: .45; cursor: default; }
+.admin-rules-grid aside { background: #f2f3f7; border-radius: 28px; padding: 8px 24px 24px; text-align: center; }
+.admin-rules-grid aside h3 { text-align: left; }
+.cu-shell .admin-rules-grid aside > button { width: 100%; margin: 0; }
+.admin-rules-grid aside input { width: 100%; box-sizing: border-box; margin: 4px 0 12px; }
+.admin-ring { position: relative; width: 210px; height: 210px; margin: 24px auto 32px; border-radius: 50%; background: #ffcc2f; display: grid; place-content: center; }
+.admin-ring p { margin: 0; }
+.admin-ring strong { display: block; font: 700 1.8rem Outfit, system-ui, sans-serif; }
+.admin-ring i { position: absolute; top: 50%; left: 50%; width: 26px; height: 26px; margin: -14px 0 0 -14px; border: 1px solid #17192f; border-radius: 50%; background: #fff; transform: rotate(var(--turn)) translateY(-105px); }
+.admin-ring i[data-needed] { background: #17192f; }
+.admin-chips { display: flex; flex-wrap: wrap; justify-content: center; gap: 6px; }
+.admin-chips span { background: #fff; border-radius: 999px; padding: 4px 12px; font-size: .8rem; font-weight: 700; }
+.admin-rules details { margin-top: 24px; }
+.admin-rules summary { cursor: pointer; font-weight: 700; }
+@media (max-width: 1100px) { .admin-rules-grid { grid-template-columns: minmax(0, 1fr); } }
+
+/* The design puts page controls on the title row. */
+@media (min-width: 901px) { .cu-shell .admin-tools, .cu-shell .admin-rules > .admin-scope { margin-top: -58px; margin-bottom: 20px; } }

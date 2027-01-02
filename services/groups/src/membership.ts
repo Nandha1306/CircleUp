@@ -3,7 +3,7 @@ import { loadSync } from '@grpc/proto-loader';
 import { X509Certificate } from 'node:crypto';
 import { readFileSync } from 'node:fs';
 import { getPool } from './db.js';
-import { inviteEmail } from './invite-emails.js';
+import { inviteEmail, inviteRecipient } from './invite-emails.js';
 import { schoolExpenseContext } from './school-expense.js';
 
 const uuidPattern = /^[0-9a-f]{8}-(?:[0-9a-f]{4}-){3}[0-9a-f]{12}$/i;
@@ -74,6 +74,14 @@ function encodePageToken(groupId: string, afterUserId: string, includeForming: b
   ).toString('base64url');
 }
 
+// Left and removed members still count, so somebody can be reported after they are gone.
+const reportTargets: Record<string, string> = {
+  group: 'SELECT 1 FROM memberships WHERE user_id=$1 AND group_id=$2',
+  user: 'SELECT 1 FROM memberships mine JOIN memberships theirs USING(group_id) WHERE mine.user_id=$1 AND theirs.user_id=$2',
+  message: `SELECT 1 FROM group_messages m JOIN memberships mine ON mine.group_id=m.group_id
+            WHERE mine.user_id=$1 AND m.id=$2`,
+};
+
 /** Load the gRPC service definition that other services use to call Groups. */
 export function membershipService() {
   const definition = loadSync('docs v2/internal.proto');
@@ -92,8 +100,31 @@ export async function startMembership(port = 9102) {
   );
   const schoolFingerprints = schoolExpenseFingerprints();
   const inviteEmailFingerprints = allowedClientFingerprints('GROUPS_INVITE_EMAIL_CLIENT_FINGERPRINTS');
+  const reportTargetFingerprints = allowedClientFingerprints('GROUPS_REPORT_TARGET_CLIENT_FINGERPRINTS');
 
   server.addService(membershipService(), {
+    CheckReportTarget: async (
+      call: grpc.ServerUnaryCall<{ reporterId: string; targetType: string; targetId: string }, unknown>,
+      done: grpc.sendUnaryData<unknown>,
+    ) => {
+      const fingerprint = peerFingerprint(call);
+      if (!fingerprint) {
+        return done({ code: grpc.status.UNAUTHENTICATED, message: 'Client certificate required' });
+      }
+      if (!reportTargetFingerprints.has(fingerprint)) {
+        return done({ code: grpc.status.PERMISSION_DENIED, message: 'Workload is not authorized' });
+      }
+      const { reporterId, targetType, targetId } = call.request;
+      if (!uuidPattern.test(reporterId) || !uuidPattern.test(targetId) || !Object.hasOwn(reportTargets, targetType)) {
+        return done({ code: grpc.status.INVALID_ARGUMENT, message: 'Invalid report target' });
+      }
+      try {
+        const { rowCount } = await getPool().query(reportTargets[targetType] + ' LIMIT 1', [reporterId, targetId]);
+        done(null, { exists: !!rowCount });
+      } catch {
+        done({ code: grpc.status.UNAVAILABLE, message: 'Report target unavailable' });
+      }
+    },
     GetSchoolExpenseContext: async (
       call: grpc.ServerUnaryCall<{ groupId: string; userId: string }, unknown>,
       done: grpc.sendUnaryData<unknown>,
@@ -139,6 +170,30 @@ export async function startMembership(port = 9102) {
         // Unknown, expired, answered and closed all look the same to the caller.
         if (!email) return done({ code: grpc.status.NOT_FOUND, message: 'Invitation is not open' });
         done(null, email);
+      } catch {
+        done({ code: grpc.status.UNAVAILABLE, message: 'Invitation unavailable' });
+      }
+    },
+    GetInviteRecipient: async (
+      call: grpc.ServerUnaryCall<{ inviteId: string }, unknown>,
+      done: grpc.sendUnaryData<unknown>,
+    ) => {
+      const fingerprint = peerFingerprint(call);
+      if (!fingerprint) {
+        return done({ code: grpc.status.UNAUTHENTICATED, message: 'Client certificate required' });
+      }
+      if (!inviteEmailFingerprints.has(fingerprint)) {
+        return done({ code: grpc.status.PERMISSION_DENIED, message: 'Workload is not authorized' });
+      }
+      const { inviteId } = call.request;
+      if (typeof inviteId !== 'string' || !uuidPattern.test(inviteId)) {
+        return done({ code: grpc.status.INVALID_ARGUMENT, message: 'Invalid invitation' });
+      }
+
+      try {
+        const recipient = await inviteRecipient(inviteId);
+        if (!recipient) return done({ code: grpc.status.NOT_FOUND, message: 'Invitation is not open' });
+        done(null, { recipient });
       } catch {
         done({ code: grpc.status.UNAVAILABLE, message: 'Invitation unavailable' });
       }

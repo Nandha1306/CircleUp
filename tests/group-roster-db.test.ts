@@ -28,7 +28,12 @@ it.skipIf(!process.env.GROUPS_TEST_URL)('creates roster invitations atomically a
     expect(created.invitations).toHaveLength(2);
     const members = await db.query('SELECT role,user_id FROM memberships WHERE group_id=$1', [created.group.id]);
     expect(members.rows).toEqual([{ role: 'owner', user_id: owner.id }]);
-    expect((await db.query('SELECT id FROM group_event_outbox')).rowCount).toBe(1);
+    // Invite notices share this outbox; check the roster's membership invalidation itself.
+    expect((await db.query(
+      `SELECT id FROM group_event_outbox
+       WHERE payload->>'type'='membership.changed' AND payload->>'subject'=$1`,
+      [created.group.id],
+    )).rowCount).toBe(1);
     await expect(createRosterGroup('Duplicate', 'ANA@example.org,ana@example.org', owner, 'IN')).rejects.toMatchObject({ statusCode: 400 });
     await expect(createRosterGroup('Self', owner.email, owner, 'IN')).rejects.toMatchObject({ statusCode: 400 });
     // Admin edits now live here; leave the legacy table unchanged to reproduce the bug.
@@ -62,13 +67,14 @@ it.skipIf(!process.env.GROUPS_TEST_URL)('creates roster invitations atomically a
     await expect(createRosterGroup('Organization too large', 'a@example.org,b@example.org,c@example.org', owner, 'IN'))
       .rejects.toMatchObject({ statusCode: 400 });
     await db.query('ALTER TABLE groups ALTER COLUMN organization_id DROP DEFAULT');
+    const beforeFailedOutbox = (await db.query('SELECT id FROM group_event_outbox ORDER BY id')).rows;
     // Force the last transaction write to fail, proving both groups and invites roll back.
     await db.query('ALTER TABLE group_event_outbox ADD CONSTRAINT refuse_event CHECK(false) NOT VALID');
     await expect(createRosterGroup('Must roll back', 'c@example.org', owner, 'IN')).rejects.toThrow();
     expect((await db.query('SELECT id FROM groups')).rowCount).toBe(4);
     expect((await db.query('SELECT user_id FROM memberships')).rowCount).toBe(4);
     expect((await db.query('SELECT id FROM group_invites')).rowCount).toBe(6);
-    expect((await db.query('SELECT id FROM group_event_outbox')).rowCount).toBe(4);
+    expect((await db.query('SELECT id FROM group_event_outbox ORDER BY id')).rows).toEqual(beforeFailedOutbox);
     await db.query('ALTER TABLE group_event_outbox DROP CONSTRAINT refuse_event');
     const { createService } = await import('../packages/server/index.js');
     const { register } = await import('../services/groups/src/routes.js');

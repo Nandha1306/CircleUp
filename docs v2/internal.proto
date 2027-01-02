@@ -10,6 +10,21 @@ service MembershipService {
   rpc GetSchoolExpenseContext(SchoolExpenseContextRequest) returns (SchoolExpenseContext);
   // Notifications only. NOT_FOUND when the invitation expired, was answered or its circle is closed.
   rpc GetInviteEmail(InviteEmailRequest) returns (InviteEmail);
+  // Notifications only. Returns the address for an open email invite even when delivery is off.
+  rpc GetInviteRecipient(InviteEmailRequest) returns (InviteRecipient);
+  // Admin only. True when the reporter shares, or shared, a circle with what is reported.
+  rpc CheckReportTarget(CheckReportTargetRequest) returns (ReportTargetCheck);
+}
+
+message CheckReportTargetRequest {
+  string reporter_id = 1;
+  // group, user or message.
+  string target_type = 2;
+  string target_id = 3;
+}
+
+message ReportTargetCheck {
+  bool exists = 1;
 }
 
 message InviteEmailRequest {
@@ -22,6 +37,11 @@ message InviteEmail {
   string group_name = 2;
   // ISO 8601 time. Never the private link, which Groups cannot rebuild.
   string expires_at = 3;
+}
+
+// Private account matching input. Notifications must not store or log this address.
+message InviteRecipient {
+  string recipient = 1;
 }
 
 message SchoolExpenseContextRequest {
@@ -51,6 +71,22 @@ service SessionStatusService {
 
 service LocationArrivalService {
   rpc CheckArrivalEventCurrent(CheckArrivalEventCurrentRequest) returns (ArrivalEventCurrent);
+}
+
+// Groups asks Admin before releasing/removing reported message content.
+service MessageReportService {
+  rpc RecordMessageAccess(RecordMessageAccessRequest) returns (MessageReportAccess);
+}
+
+message MessageReportAccess {
+  bool allowed = 1;
+}
+
+message RecordMessageAccessRequest {
+  string message_id = 1;
+  string admin_id = 2;
+  string action = 3;
+  string reason = 4;
 }
 
 // Media asks this before it shows a reported photo to an admin whose session it has verified.
@@ -93,7 +129,12 @@ service ProfileService {
   rpc ListDisplayNames(ListDisplayNamesRequest) returns (DisplayNames);
   rpc CheckTeacher(CheckTeacherRequest) returns (TeacherStatus);
   rpc CheckAccountStatus(CheckAccountStatusRequest) returns (AccountStatus);
+  // Notifications only. Returns an ID for an active account matching this email.
+  rpc FindAccountByEmail(FindAccountByEmailRequest) returns (AccountId);
 }
+
+message FindAccountByEmailRequest { string email = 1; }
+message AccountId { string user_id = 1; }
 
 message CheckAccountStatusRequest {
   string user_id = 1;

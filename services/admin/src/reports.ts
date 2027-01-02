@@ -4,7 +4,7 @@ import { totalsView, type Totals } from '../../../packages/member-auth/totals.js
 
 const REPORTS_PER_DAY = 20;
 const uuid = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
-const targets = ['group', 'user', 'photo', 'call'];
+const targets = ['group', 'user', 'photo', 'call', 'message'];
 
 /** A refusal with its public code. */
 export class AdminError extends Error {
@@ -126,12 +126,16 @@ export async function transaction<T>(pool: Pool, work: (db: PoolClient) => Promi
   }
 }
 
+/** Ask Groups whether this member could have seen what they report. */
+export type CheckReportTarget = (reporterId: string, targetType: string, targetId: string) => Promise<boolean>;
+
 /** Save one report; a retry with the same key returns the first one. */
 export function createReport(
   pool: Pool,
   reporterId: string,
   key: string,
   body: unknown,
+  targetExists?: CheckReportTarget,
 ): Promise<Report> {
   const input = fields(body, ['targetType', 'targetId', 'reason']);
   const reason = reasonText(input.reason);
@@ -161,6 +165,13 @@ export function createReport(
       if (prior.request_hash !== hash) throw new AdminError(409, 'IDEMPOTENCY_CONFLICT');
 
       return view(prior);
+    }
+
+    // Photo and call reports belong to other services and are not checked here.
+    if (targetExists && ['group', 'user', 'message'].includes(input.targetType as string)) {
+      if (!(await targetExists(reporterId, input.targetType as string, targetId))) {
+        throw new AdminError(404, 'REPORT_TARGET_NOT_FOUND');
+      }
     }
 
     const {

@@ -13,6 +13,7 @@ export function JoinApprovals({
   version,
   Button,
   Line,
+  empty,
 }: {
   load(): Promise<JoinApprovalList>;
   decide(id: string, decision: 'accept' | 'decline'): Promise<unknown>;
@@ -20,8 +21,11 @@ export function JoinApprovals({
   version: number;
   Button: ComponentType<{ label: string; press: () => void; disabled: boolean }>;
   Line: ComponentType<{ text: string }>;
+  /** Shown when nothing waits; pages that only show requests pass this. */
+  empty?: string;
 }) {
   const [list, setList] = useState<JoinApprovalList>({ items: [], mine: [] });
+  const [loaded, setLoaded] = useState(false);
   const [message, say] = useState('');
   const [busy, setBusy] = useState(false);
 
@@ -32,6 +36,7 @@ export function JoinApprovals({
       result => {
         if (current) {
           setList(result);
+          setLoaded(true);
           say('');
         }
       },
@@ -69,6 +74,8 @@ export function JoinApprovals({
   return (
     <>
       {message && <Line text={message} />}
+      {empty && !message && !loaded && <Line text="Loading requests…" />}
+      {empty && !message && loaded && !list.items.length && !list.mine.length && <Line text={empty} />}
       {list.items.map(item => (
         <React.Fragment key={item.id}>
           <Line

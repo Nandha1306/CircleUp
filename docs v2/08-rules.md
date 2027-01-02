@@ -1,6 +1,6 @@
 # Rules
 
-For team members and demo reviewers: each rule, its default and the service that checks it. Read from migrations and code on 27 December 2026. Defaults are development defaults, **not** approved sponsor limits.
+For team members and demo reviewers: each rule, its default and the service that checks it. Read from migrations and code on 27 December 2026; circle size and chat updated on 29 December. Defaults are development defaults, **not** approved sponsor limits.
 
 ## Admin-configurable rules
 
@@ -9,8 +9,9 @@ Scope order: organization, then region, then global. "Admin page" is the [policy
 | Rule | Default | Allowed values | Checked by | Admin page | Source |
 | --- | --- | --- | --- | --- | --- |
 | Registration age | 18 to 90 | Whole numbers, min at least 1 | Identity | Yes | [migration](../services/identity/migrations/001_identity_registration.sql), [policy](../services/identity/src/policies.ts) |
-| Circle size | 3 to 20 (below 3 the circle is "forming") | Min at least 1 | Groups | Yes | [migration](../services/groups/migrations/001_group_foundation.sql), [policy](../services/groups/src/policies.ts) |
+| Circle size | 2 to 20 (below 2 the circle is "forming") | Min at least 1 | Groups | Yes | [migration](../services/groups/migrations/014_min_size.sql), [policy](../services/groups/src/policies.ts) |
 | Join age | 18 to 120 | 13 to 120 | Groups | Yes | [policy](../services/groups/src/policies.ts) |
+| Chat on/off | On | On, off; organization overrides region, which overrides global | Groups | Yes | [migration](../services/groups/migrations/017_chat_policy.sql), [policy](../services/groups/src/chat-policy.ts) |
 | Photos on/off | **Off** (the local launcher turns it on) | On, off | Media | Yes | [migration](../services/media/migrations/002-policies.sql), [launcher](../scripts/local/app.mts) |
 | Image size limit | 10,000,000 bytes | Above 0 (the API also caps a request at 12 MiB) | Media | Yes | [migration](../services/media/migrations/002-policies.sql), [objects](../services/media/src/objects.ts) |
 | Storage per circle | 100,000,000 bytes | Above 0 | Media | Yes | [migration](../services/media/migrations/002-policies.sql) |
@@ -33,11 +34,15 @@ Scope order: organization, then region, then global. "Admin page" is the [policy
 | Access token / refresh session | 15 minutes / 30 days | Identity | [tokens](../services/identity/src/sessions/tokens.ts), [service](../services/identity/src/sessions/service.ts) |
 | Admin sign-in | Authenticator code (MFA); elevation lasts 5 minutes | Identity, then each admin API | [admin](../services/identity/src/admin.ts), [test](../tests/a06-admin.test.ts) |
 | Adult age | 18 (under 18 needs a parent) | Identity | [guardian rules](../services/identity/src/guardians/rules.ts) |
+| Parent notice lock | A current approved guardian may keep a linked under-18 member's email and push preferences on. Each guardian owns a separate lock; a teen can still mute circles. | Notifications, checked against Identity on every lock decision | [migration 009](../services/notifications/migrations/009_parent_notification_locks.sql), [lock enforcement](../services/notifications/src/parent-locks.ts), [routes](../services/notifications/src/writes.ts) |
 | Parent request | Lasts 7 days; at most 2 open, 5 per day | Identity | [service](../services/identity/src/guardians/service.ts) |
+| Parent handover | Only the current parent of an approved link can ask another adult to take it over. The teen or that parent can cancel while it waits. Accepting swaps the links and records both consents at once, so the teen stays signed in; declining changes nothing. It counts toward the 5 per day, not the 2 open. | Identity | [service](../services/identity/src/guardians/service.ts), [test](../tests/identity-guardians-db.test.ts) |
 | Account deletion | 7 day wait, can be cancelled | Identity | [deletions](../services/identity/src/deletions.ts) |
 | Circle invitation | Lasts 24 hours | Groups | [migration](../services/groups/migrations/002_invites.sql) |
 | Parent approval to join | Lasts 7 days | Groups | [migration](../services/groups/migrations/006_join_approvals.sql) |
 | Remove a member | Circle owner only; owner cannot just leave | Groups | [actions](../services/groups/src/actions.ts) |
+| Chat message | 1 to 2,000 characters; 20 per person per minute; effective policy must enable chat | Groups | [messages](../services/groups/src/messages.ts), [policy](../services/groups/src/chat-policy.ts) |
+| Delete a chat message | The sender or the circle owner | Groups | [messages](../services/groups/src/messages.ts) |
 | Class location share | 3,600 seconds | Location | [classes](../services/location/src/classes.ts) |
 | Arrival | Fix at most 60 s old, accuracy 50 m or better, distance plus accuracy within 100 m | Location | [arrival-alert](../services/location/src/arrival-alert.ts) |
 | Ringing / absent from call | 60 seconds / 30 seconds | Calls | [calls](../services/calls/src/calls.ts) |

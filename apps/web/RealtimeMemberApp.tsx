@@ -5,7 +5,9 @@ import { MemberProfile } from './features/MemberProfile';
 import { Inbox } from './features/notifications/Inbox';
 import { stopBrowserPush } from './features/notifications/browserPush';
 import { Park } from './Park';
+import { CircleLayout } from './features/CircleLayout';
 import { browserLocationBridge } from './location-bridge';
+import { GroupChat } from './features/GroupChat';
 import { GroupEvents } from './features/GroupEvents';
 import { GroupPolls } from './features/GroupPolls';
 import { GroupCalls } from './features/GroupCalls';
@@ -15,20 +17,29 @@ import React, { useContext, useEffect, useMemo, useState } from 'react';
 import { createGuardianApi, ParentLinking } from '../../packages/member-ui/guardians';
 import { circlesChanged } from '../../packages/calls-ui/ringer';
 import { Groups } from '../../packages/groups-ui/Groups';
+import { memberCount as countMembers } from '../../packages/groups-ui/member-count';
 import { Family } from '../../packages/groups-ui/Family';
 import { Classes } from '../../packages/groups-ui/Classes';
 import { TeacherSplit } from '../../packages/expenses-ui/TeacherSplit';
 import './groups.css';
 import './member.css';
-import { Workspace, WorkspacePollTarget, takeInvite } from '../../packages/browser/Workspace';
+import './theme.css';
+import { Workspace, WorkspacePageVisible, WorkspacePollTarget, takeInvite } from '../../packages/browser/Workspace';
+import { useUnread } from '../../packages/browser/useUnread';
 import { MemberSignIn, type SignInControls } from '../../packages/member-ui/SignIn';
 
 /** The web versions of the text, input and button that the shared screens expect. */
 const controls: SignInControls = {
   Line: ({ text }) => <p aria-live="polite">{text}</p>,
-  Field: ({ label, value, change }) => <label>
+  Field: ({ label, value, change, multiline, numeric }) => <label>
     {label}
-    <input value={value} onChange={event => change(event.target.value)} />
+    {multiline
+      ? <textarea rows={6} value={value} onChange={event => change(event.target.value)} />
+      : <input
+          inputMode={numeric ? 'decimal' : undefined}
+          value={value}
+          onChange={event => change(event.target.value)}
+        />}
   </label>,
   Button: ({ label, press, disabled }) => <button disabled={disabled} onClick={press}>
     {label}
@@ -73,7 +84,7 @@ const GroupCard = ({
 }) => <article className="member-circle-card">
   <h2>{name}</h2>
   <p>
-    {memberCount} members · {status}
+    {countMembers(memberCount)} · {status}
   </p>
   <button disabled={disabled} onClick={open}>
     Open circle
@@ -86,17 +97,24 @@ const GroupCard = ({
 </article>;
 
 /** Home page: a summary of your circles. */
-function Home() {
+export function Home() {
+  const visible = useContext(WorkspacePageVisible);
   const [groups, setGroups] = useState<{ id: string; name: string; memberCount: number }[]>();
   const [error, setError] = useState('');
   const [attempt, retry] = useState(0);
 
+  // The workspace keeps this page mounted, so read the circles again each time it is shown.
   useEffect(() => {
+    if (!visible) return;
+
     let active = true;
 
     void api<{ items: { id: string; name: string; memberCount: number }[] }>('/groups')
       .then(page => {
-        if (active) setGroups(page.items);
+        if (!active) return;
+
+        setGroups(page.items);
+        setError('');
       })
       .catch(error => {
         if (active) setError(feedback(error));
@@ -105,14 +123,14 @@ function Home() {
     return () => {
       active = false;
     };
-  }, [attempt]);
+  }, [visible, attempt]);
 
   return <>
     <div className="member-hero">
       <h2>Your people. Your circle.</h2>
       <p>Good things happen together.</p>
     </div>
-    {error ? <div role="alert">
+    {error && !groups ? <div role="alert">
       {error}
       <button
         onClick={() => {
@@ -127,7 +145,7 @@ function Home() {
     </p> : <div className="circle-cards">
       {groups.map(group => <article key={group.id}>
         <h2>{group.name}</h2>
-        <p>{group.memberCount} members</p>
+        <p>{countMembers(group.memberCount)}</p>
         <p>Open My circles to view members and share your location.</p>
       </article>)}
     </div>}
@@ -162,6 +180,7 @@ function MemberGroups({ session, token }: { session: MemberSession; token: strin
 
   return <Groups
     {...controls}
+    Layout={CircleLayout}
     MapView={Park}
     locationBridge={browserLocationBridge}
     arrivalAlerts
@@ -170,6 +189,7 @@ function MemberGroups({ session, token }: { session: MemberSession; token: strin
     session={session}
     Calls={GroupCalls}
     Expenses={GroupExpenses}
+    Chat={GroupChat}
     Events={GroupEvents}
     Polls={GroupPolls}
     openGroup={openGroup}
@@ -178,6 +198,14 @@ function MemberGroups({ session, token }: { session: MemberSession; token: strin
     circlesChanged={circlesChanged}
     reportOrigin=""
     origin={import.meta.env.VITE_GROUPS_ORIGIN ?? ''}
+    availabilityOrigins={{
+      calls: import.meta.env.VITE_CALLS_ORIGIN ?? '',
+      chat: import.meta.env.VITE_GROUPS_ORIGIN ?? '',
+      events: '',
+      expenses: import.meta.env.VITE_EXPENSES_ORIGIN ?? '',
+      location: import.meta.env.VITE_LOCATION_ORIGIN ?? '',
+      media: import.meta.env.VITE_MEDIA_ORIGIN ?? '',
+    }}
     webOrigin={location.origin}
     locationOrigin={import.meta.env.VITE_LOCATION_ORIGIN ?? ''}
     feed={liveFeed()}
@@ -194,6 +222,8 @@ function MemberWorkspace({ session, token }: { session: MemberSession; token: st
     return release;
   }, [session]);
 
+  const { unread, refresh } = useUnread(ready);
+
   // The next person on this browser must not get this member's notices.
   useEffect(() => session.onBeforeLogout(stopBrowserPush), [session]);
 
@@ -204,25 +234,20 @@ function MemberWorkspace({ session, token }: { session: MemberSession; token: st
   return <div className="member-workspace">
     <CallRingingProvider session={session} feed={liveFeed()}>
       <Workspace
-        actions={<RingingBar />}
-        initial={token ? 'Groups' : 'Home'}
+        actions={<><div id="circle-list-slot" /><RingingBar /></>}
+        initial="Groups"
         labels={{
           Groups: 'My circles',
           Location: 'Live location',
           Albums: 'Memories',
           Inbox: 'Notifications',
         }}
+        unread={{ Inbox: unread }}
         // One circles screen for both, so a call or share is never running twice.
         sameAs={{ Location: 'Groups' }}
         pages={{
           Home: <Home />,
-          Groups: <>
-            <div className="member-hero">
-              <h2>My circles</h2>
-              <p>Every connection starts here.</p>
-            </div>
-            {groups}
-          </>,
+          Groups: groups,
           Location: <>
             <div className="member-hero">
               <h2>Live location</h2>
@@ -241,6 +266,9 @@ function MemberWorkspace({ session, token }: { session: MemberSession; token: st
               Line={controls.Line}
               session={session}
               origin={import.meta.env.VITE_GROUPS_ORIGIN ?? ''}
+              notificationsOrigin={
+                import.meta.env.VITE_NOTIFICATIONS_ORIGIN ?? import.meta.env.VITE_GROUPS_ORIGIN ?? ''
+              }
               expensesOrigin={import.meta.env.VITE_EXPENSES_ORIGIN ?? ''}
             />
           </>,
@@ -264,7 +292,12 @@ function MemberWorkspace({ session, token }: { session: MemberSession; token: st
             />
           </>,
           Albums: <MemberAlbums />,
-          Inbox: <Inbox />,
+          Inbox: <Inbox
+            changed={refresh}
+            sessionKey={session.identity
+              ? session.identity.userId + '/' + session.identity.sessionId
+              : ''}
+          />,
           Profile: <MemberProfile session={session} />,
         }}
       />
@@ -280,8 +313,7 @@ export function RealtimeMemberApp() {
 
   return <main className="cu-shell member-app">
     <header>
-      <strong>circleup.</strong>
-      <span>Your private space</span>
+      <strong>CircleUp</strong>
     </header>
     <MemberSignIn
       {...controls}

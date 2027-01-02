@@ -119,6 +119,10 @@ export async function startIdentity(pool: Pool) {
         ?.split(',')
         .map(value => value.trim())
         .filter(Boolean),
+      notificationProfileFingerprints: process.env.IDENTITY_NOTIFICATION_PROFILE_CLIENT_FINGERPRINTS
+        ?.split(',')
+        .map(value => value.trim())
+        .filter(Boolean),
     },
   );
 

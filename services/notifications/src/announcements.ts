@@ -97,7 +97,7 @@ export class AnnouncementConsumer {
   constructor(
     url: string,
     private readonly currentMembers: CurrentMembers,
-    private readonly canDeliverReminder: (data: Announcement['data']) => Promise<boolean>,
+    private readonly canDeliverReminder: (data: Announcement['data'], publishedAt: number) => Promise<boolean>,
   ) {
     this.stream = new EventStream(url, 'events.events', 'notifications-announcements-v1');
   }
@@ -107,6 +107,7 @@ export class AnnouncementConsumer {
     await this.stream.group();
     const stale = await this.stream.recover(this.name, this.cursor, 60000);
     this.cursor = stale.cursor;
+    let acknowledged = 0;
     let failed = false;
     for (const entry of [...stale.entries, ...await this.stream.read(this.name)]) {
       try {
@@ -120,16 +121,19 @@ export class AnnouncementConsumer {
           await receiveReminder(value, async groupId => {
             const members = await this.currentMembers(groupId);
             // Record a receipt with no recipients for expired or superseded work.
-            return await this.canDeliverReminder(value.data) ? members : [];
+            // A stream entry id starts with the time Valkey received it.
+            return await this.canDeliverReminder(value.data, parseInt(entry.id, 10)) ? members : [];
           });
         }
         await this.stream.ack(entry.id);
+        acknowledged++;
       } catch {
         // Leave failed entries pending without blocking other circles.
         failed = true;
       }
     }
     if (failed) throw Error('Announcement pending retry');
+    return acknowledged;
   }
 
   close() { this.stream.close(); }

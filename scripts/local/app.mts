@@ -1,7 +1,9 @@
+import { CallPushConsumer, sendCallPushes, sendMissedCalls } from '../../services/notifications/src/call-push';
 import { EventAnnouncementOutbox } from '../../services/events/src/outbox';
 import { AnnouncementConsumer } from '../../services/notifications/src/announcements';
 import { PollInboxConsumer } from '../../services/notifications/src/poll-inbox';
 import { ActivityConsumer } from '../../services/notifications/src/activity';
+import { IdentityActivityGrpc } from '../../services/notifications/src/identity-activity-grpc';
 import { AdultNoticeConsumer } from '../../services/notifications/src/adult-notice';
 import { EligibleMembersGrpc } from '../../services/notifications/src/eligible-members-grpc';
 import { pushIdentity, sendBrowserPushes } from '../../services/notifications/src/browser-push';
@@ -40,6 +42,7 @@ import { createService } from '../../packages/server';
 import { register as adminRoutes } from '../../services/admin/src/routes';
 import { startPhotoRpc } from '../../services/admin/src/photo-rpc';
 import { PhotoRemovalConsumer, recordPreview } from '../../services/admin/src/photos';
+import { recordMessageAccess } from '../../services/admin/src/message-reports';
 import { findOrganization, listOrganizations, organizationsInRegion } from '../../services/admin/src/catalog';
 import type { OrganizationCatalog } from '../../services/groups/src/organization-catalog';
 import { register as mediaRoutes } from '../../services/media/src/routes';
@@ -337,10 +340,16 @@ process.env.ADMIN_PHOTO_PREVIEW_TLS_DIR = providers.tls;
 process.env.ADMIN_PHOTO_PREVIEW_CLIENT_FINGERPRINTS = new X509Certificate(
   readFileSync(mediaCertificate.certPath),
 ).fingerprint256;
+process.env.ADMIN_MESSAGE_REPORT_CLIENT_FINGERPRINTS = new X509Certificate(
+  readFileSync(join(process.env.GROUPS_IDENTITY_TLS_DIR!, 'cert.pem')),
+).fingerprint256;
 const photoRpc = await startPhotoRpc(
   (adminId, photoId) => recordPreview(adminPool, adminId, photoId),
   0,
+  access => recordMessageAccess(adminPool, access),
 );
+process.env.GROUPS_ADMIN_REPORT_ADDRESS = 'localhost:' + photoRpc.port;
+process.env.GROUPS_ADMIN_REPORT_TLS_DIR = process.env.GROUPS_IDENTITY_TLS_DIR;
 const previews = new GrpcPhotoPreviews({
   address: 'localhost:' + photoRpc.port,
   ...mediaCertificate,
@@ -381,6 +390,7 @@ const media = createService('media', app =>
 );
 
 process.env.DATABASE_URL = base + 'circleup_notifications';
+process.env.IDENTITY_NOTIFICATION_TLS_DIR = providers.notificationTls;
 const eventPeer = new EventMembership('localhost:' + providers.membershipPort, providers.memberTls);
 
 const eventCalls = providers.callsControl
@@ -495,6 +505,13 @@ const eligibleMembers = new EligibleMembersGrpc({
   keyPath: join(providers.notificationTls, 'key.pem'),
 });
 await eligibleMembers.ready();
+const identityActivity = new IdentityActivityGrpc({
+  address: process.env.MEMBER_IDENTITY_TARGET!,
+  caPath: join(providers.notificationTls, 'ca.pem'),
+  certPath: join(providers.notificationTls, 'cert.pem'),
+  keyPath: join(providers.notificationTls, 'key.pem'),
+});
+await identityActivity.ready();
 const eventMembers = {
   currentMembers: (groupId: string, causedBy?: string) =>
     eligibleMembers.currentMembers(groupId, causedBy),
@@ -505,11 +522,23 @@ const inbox = new AnnouncementConsumer(
   data => announcementOutbox.canDeliverReminder(data),
 );
 const pollInbox = new PollInboxConsumer(process.env.EVENTS_VALKEY_URL!, (groupId, causedBy) => eligibleMembers.currentMembers(groupId, causedBy));
+const callMembers = (groupId: string, callerId: string) => eligibleMembers.currentMembers(groupId, callerId, false);
+const callPush = phoneSender ? new CallPushConsumer(process.env.EVENTS_VALKEY_URL!, callMembers) : undefined;
 // Media publishes to database 3 in the local app; Expenses publishes to database 0.
-const activity = (['expenses', 'media'] as const).map(source => new ActivityConsumer(
+const activity = (['expenses', 'media', 'groups'] as const).map(source => new ActivityConsumer(
   source === 'media' ? `${process.env.EVENTS_VALKEY_URL}/3` : process.env.EVENTS_VALKEY_URL!,
   source,
   (groupId, causedBy) => eligibleMembers.currentMembers(groupId, causedBy),
+  source === 'groups'
+    ? {
+        isOwner: (groupId, userId) => eligibleMembers.isOwner(groupId, userId),
+        parents: childId => identityActivity.parents(childId),
+        inviteRecipient: async inviteId => {
+          const email = await eligibleMembers.inviteRecipient(inviteId);
+          return email ? identityActivity.accountForEmail(email) : undefined;
+        },
+      }
+    : {},
 ));
 // Saves photo removals in the Audit page and closes their reports.
 const photoRemovals = new PhotoRemovalConsumer(`${process.env.EVENTS_VALKEY_URL}/3`, adminPool);
@@ -594,6 +623,16 @@ const phonePushes = (async () => {
   while (phoneSender && !stopped) {
     await sendPhonePushes(phoneSender).catch(() => {});
     await new Promise(resolve => setTimeout(resolve, 1000));
+  }
+})();
+
+// Inbox batches can wait on many devices; they must not consume the call's ring window.
+const callPushes = (async () => {
+  while (phoneSender && callPush && !stopped) {
+    await callPush.tick().catch(() => {});
+    await sendCallPushes(phoneSender, callMembers).catch(() => {});
+    await sendMissedCalls(phoneSender).catch(() => {});
+    await new Promise(resolve => setTimeout(resolve, 500));
   }
 })();
 
@@ -936,6 +975,8 @@ async function close() {
   await worker;
   await browserPush;
   await phonePushes;
+  await callPushes;
+  callPush?.close();
   inviteStop.abort();
   await inviteEmails;
   inviteAddresses.close();
@@ -948,6 +989,7 @@ async function close() {
   arrivalChecks.close();
   announcements.close(); inbox.close(); pollInbox.close(); eligibleMembers.close();
   for (const consumer of activity) consumer.close();
+  identityActivity.close();
   photoRemovals.close();
   adultNotices.close();
   await Promise.all([web.close(), admin.close()]);

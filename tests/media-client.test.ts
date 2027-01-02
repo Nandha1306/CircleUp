@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { createMediaClient, newAttempt, maxPhotoBytes } from '../packages/media-client';
+import { createMediaClient, mayDelete, newAttempt, maxPhotoBytes } from '../packages/media-client';
 
 const group = '00000000-0000-4000-8000-000000000003',
   id = '00000000-0000-4000-8000-000000000004';
@@ -10,6 +10,23 @@ const json = (body: unknown, status = 200) =>
 afterEach(() => vi.unstubAllGlobals());
 
 describe('Shared album transport', () => {
+  it('offers to delete a photo only to its uploader and the owner', async () => {
+    const transport = vi.fn<typeof fetch>().mockResolvedValue(json({ items: [
+      { id, status: 'ready', mine: true },
+      { id, status: 'ready', mine: false },
+      { id, status: 'ready', mine: 'yes' },
+    ] }));
+    const client = createMediaClient('https://gateway.example/v1', async () => 'token', transport);
+    const [own, foreign, unknown] = (await client.list(group)).items;
+
+    expect(mayDelete(own, false)).toBe(true);
+    expect(mayDelete(foreign, false)).toBe(false);
+    expect(mayDelete(foreign, true)).toBe(true);
+    // An older server says nothing, so the button stays and the server decides.
+    expect(unknown).not.toHaveProperty('mine');
+    expect(mayDelete(unknown, false)).toBe(true);
+  });
+
   it('uses constructed same-gateway URLs and authenticated no-store content', async () => {
     const transport = vi
       .fn<typeof fetch>()

@@ -107,6 +107,14 @@ export function GroupEvents(props: EventProps) {
         </button> : detail ? <button type="button" className="ev-quiet" disabled={busy} onClick={ui.back}>
           Back to events
         </button> : <>
+          <div role="group" aria-label="Event period">
+            <button type="button" className={ui.period === 'upcoming' ? undefined : 'ev-quiet'}
+              aria-pressed={ui.period === 'upcoming'} disabled={busy}
+              onClick={() => ui.changePeriod('upcoming')}>Upcoming</button>
+            <button type="button" className={ui.period === 'past' ? undefined : 'ev-quiet'}
+              aria-pressed={ui.period === 'past'} disabled={busy}
+              onClick={() => ui.changePeriod('past')}>Past</button>
+          </div>
           <button
             type="button"
             className="ev-quiet"
@@ -115,9 +123,6 @@ export function GroupEvents(props: EventProps) {
             onClick={ui.refresh}
           >
             <Icon kind="reload" />
-          </button>
-          <button type="button" disabled={busy} onClick={() => ui.edit(true)}>
-            <span aria-hidden="true">+</span> New event
           </button>
         </>}
       </div>}
@@ -137,8 +142,48 @@ export function GroupEvents(props: EventProps) {
             ? 'Updating events…'
             : !denied && !editing && ui.notice}
     </div>
-    {!denied &&
-      (editing ? <form
+    {!denied && <div className={detail ? undefined : 'ev-columns'}>
+      {!detail && !(editing && ui.editingSaved) && <div className="ev-list">
+        {!ui.items.length && !busy && !ui.error && <div className="ev-empty">
+          <strong>No events yet</strong>
+          <span>Create the first plan for your circle.</span>
+        </div>}
+        {ui.items.map(event => {
+          const date = new Date(event.details.startsAt);
+
+          return <button
+            className="ev-row"
+            type="button"
+            disabled={busy}
+            key={event.id}
+            onClick={() => ui.open(event.id)}
+          >
+            <span className="ev-date" aria-hidden="true">
+              {date.toLocaleDateString(undefined, { month: 'short' })}
+              <b>{date.getDate()}</b>
+            </span>
+            <span className="ev-summary">
+              <strong>{event.details.title}</strong>
+              {event.cancelledAt && <span className="ev-cancelled">Cancelled</span>}
+              <time dateTime={event.details.startsAt}>{when(event)}</time>
+              <span>{event.details.place}</span>
+            </span>
+            <span className="ev-counts">{counts(event)}</span>
+            <Icon kind="arrow" />
+          </button>;
+        })}
+        {ui.hasMore && <button type="button" className="ev-quiet ev-more" disabled={busy} onClick={ui.more}>
+          Load more events
+        </button>}
+      </div>}
+      {!detail && !editing && <aside className="ev-new">
+        <h3>New event</h3>
+        <p>Say what, where and when. Your circle can answer.</p>
+        <button type="button" disabled={busy} onClick={() => ui.edit(true)}>
+          <span aria-hidden="true">+</span> New event
+        </button>
+      </aside>}
+      {editing ? <form
         className="ev-form"
         onSubmit={event => {
           event.preventDefault();
@@ -210,6 +255,9 @@ export function GroupEvents(props: EventProps) {
             </button>)}
           </div>
         </fieldset>}
+        {ui.answers.length > 0 && <ul className="ev-answers" aria-label="Who answered">
+          {ui.answers.map(line => <li key={line}>{line}</li>)}
+        </ul>}
         {calls && !detail.cancelledAt && <fieldset className="ev-call" disabled={busy || calls.inCall || Boolean(calls.answering)}>
           <legend>Start call</legend>
           <div className="ev-options">
@@ -268,38 +316,7 @@ export function GroupEvents(props: EventProps) {
             </button>
           </div>}
         </div>}
-      </div> : <>
-        {!ui.items.length && !busy && !ui.error && <div className="ev-empty">
-          <strong>No events yet</strong>
-          <span>Create the first plan for your circle.</span>
-        </div>}
-        {ui.items.map(event => {
-          const date = new Date(event.details.startsAt);
-
-          return <button
-            className="ev-row"
-            type="button"
-            disabled={busy}
-            key={event.id}
-            onClick={() => ui.open(event.id)}
-          >
-            <span className="ev-date" aria-hidden="true">
-              {date.toLocaleDateString(undefined, { month: 'short' })}
-              <b>{date.getDate()}</b>
-            </span>
-            <span className="ev-summary">
-              <strong>{event.details.title}</strong>
-              {event.cancelledAt && <span className="ev-cancelled">Cancelled</span>}
-              <time dateTime={event.details.startsAt}>{when(event)}</time>
-              <span>{event.details.place}</span>
-            </span>
-            <span className="ev-counts">{counts(event)}</span>
-            <Icon kind="arrow" />
-          </button>;
-        })}
-        {ui.hasMore && <button type="button" className="ev-quiet ev-more" disabled={busy} onClick={ui.more}>
-          Load more events
-        </button>}
-      </>)}
+      </div> : null}
+    </div>}
   </section>;
 }

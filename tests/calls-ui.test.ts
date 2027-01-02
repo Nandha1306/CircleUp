@@ -4,7 +4,7 @@ import { renderToStaticMarkup } from 'react-dom/server';
 import { createCallApi } from '../packages/calls-ui/api';
 import { Calls, memberName } from '../packages/calls-ui/Calls';
 import { CallController } from '../packages/calls-ui/controller';
-import { Ringer, circlesChanged, type Circle, type RingerOptions } from '../packages/calls-ui/ringer';
+import { Ringer, circlesChanged, refreshRingingCalls, type Circle, type RingerOptions } from '../packages/calls-ui/ringer';
 import { CallError, isRinging, type Call, type CallApi, type CallRoom, type RoomEvents } from '../packages/calls-ui/model';
 
 const live: Call = {
@@ -102,6 +102,23 @@ describe('Call controller', () => {
     expect(api.start).toHaveBeenCalledWith('audio', 'ben');
     expect(api.join).toHaveBeenCalledWith('c1');
     expect(controller.getState().call?.calleeId).toBe('ben');
+  });
+
+  it('stops saying that the call is ringing once this member has answered it', async () => {
+    const people = [{ id: 'me', self: true }, { id: 'caller', self: false }] as never;
+    const { controller, server } = setup({
+      join: async () => {
+        server({ ...live, status: 'active' });
+        return { signalingUrl: 'ws://test', token: 'token', expiresAt: '' };
+      },
+    }, { participants: () => people });
+    server(live);
+    await controller.refresh();
+
+    await controller.join();
+
+    await vi.waitFor(() => expect(controller.getState().call?.status).toBe('active'));
+    expect(controller.getState().phase).toBe('in-call');
   });
 
   it('never auto-joins a live group call when a one-to-one start loses the race', async () => {
@@ -343,6 +360,7 @@ describe('Ringing', () => {
     const feeds: { ids: Set<string>; closed: boolean; events: Parameters<RingerOptions['feed']>[0] }[] = [];
     let circles: Circle[] = names.map(id => ({ id, name: 'Circle ' + id, status: 'active' }));
     const update = vi.fn();
+    const members = vi.fn(async () => [{ userId: 'caller', role: 'member', displayName: 'Ana' }]);
     const watcher = new Ringer({
       selfId: 'me',
       circles: async () => circles,
@@ -351,6 +369,7 @@ describe('Ringing', () => {
         if (call instanceof Error) throw call;
         return call;
       },
+      members,
       feed: events => {
         const feed = { ids: new Set<string>(), closed: false, events };
         feeds.push(feed);
@@ -368,6 +387,7 @@ describe('Ringing', () => {
       watcher,
       calls,
       feeds,
+      members,
       update,
       setCircles: (next: Circle[]) => { circles = next; },
       /** The ids that ring now. */
@@ -418,6 +438,23 @@ describe('Ringing', () => {
     watcher.close();
   });
 
+  it('names the caller after it starts to ring, and rings without a name too', async () => {
+    const { watcher, calls, changed, update, members } = ringer(['a']);
+    await watcher.check();
+    calls.set('a', ring('c1'));
+    await changed('a');
+    await vi.advanceTimersByTimeAsync(0);
+    const shown = update.mock.calls.map(([ringing]) => ringing[0]?.caller);
+    expect(shown.slice(-2)).toEqual([undefined, 'Ana']);
+
+    members.mockRejectedValueOnce(new Error('offline'));
+    calls.set('a', ring('c2'));
+    await changed('a');
+    await vi.advanceTimersByTimeAsync(0);
+    expect(update.mock.lastCall![0]).toMatchObject([{ call: { id: 'c2' }, caller: undefined }]);
+    watcher.close();
+  });
+
   it('follows circle changes, survives failures and reconnects after a refusal', async () => {
     const { watcher, calls, feeds, ringing, changed, setCircles } = ringer(['a']);
     await watcher.check();
@@ -439,6 +476,21 @@ describe('Ringing', () => {
     expect([...feeds[1].ids]).toEqual(['b']);
     watcher.close();
     expect(feeds[1].closed).toBe(true);
+  });
+
+  it('rereads an existing circle after a push tap and ignores taps after logout', async () => {
+    const { watcher, calls, ringing } = ringer(['a']);
+    watcher.start();
+    await vi.advanceTimersByTimeAsync(0);
+    calls.set('a', ring('missed-live-update'));
+    refreshRingingCalls();
+    await vi.advanceTimersByTimeAsync(0);
+    expect(ringing()).toEqual(['missed-live-update']);
+    watcher.close();
+    calls.clear();
+    refreshRingingCalls();
+    await vi.advanceTimersByTimeAsync(0);
+    expect(ringing()).toEqual(['missed-live-update']);
   });
 
   it('watches a new circle at once when the app reports a change', async () => {

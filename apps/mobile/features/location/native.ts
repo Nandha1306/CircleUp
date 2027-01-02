@@ -245,11 +245,15 @@ export function createNativeSharing(source: LocationSessionSource) {
         callback = onPoint;
 
         const options = {
-          accuracy: Location.Accuracy.Balanced,
+          // Location counts an arrival only from a fix within 50 m; Balanced gives about 100 m.
+          accuracy: current?.arrivalAlertEnabled
+            ? Location.Accuracy.High
+            : Location.Accuracy.Balanced,
           // Do not gate stationary fixes on movement: callback delivery also
           // drives local expiry cleanup for timed shares.
           distanceInterval: 0,
-          timeInterval: 10_000,
+          // A position older than a few seconds is what made the map lag behind.
+          timeInterval: useBackground ? 5_000 : 2_000,
         };
 
         if (useBackground) {
@@ -471,6 +475,28 @@ export function createNativeSharing(source: LocationSessionSource) {
     },
 
     arrivalAlertActive: () => activeArrivalAlert,
+
+    /** Read the position once and post it as a pin; no live share is started. */
+    async sendSpot(group: string) {
+      if (!transport || Platform.OS !== 'android') {
+        throw new Error('Verified Location integration is required.');
+      }
+
+      const granted =
+        (await Location.getForegroundPermissionsAsync()).granted ||
+        (await Location.requestForegroundPermissionsAsync()).granted;
+      if (!granted) throw new Error('Location permission is required.');
+
+      const { coords, timestamp } = await Location.getCurrentPositionAsync({
+        accuracy: Location.Accuracy.Balanced,
+      });
+
+      await transport.pin(
+        group,
+        { latitude: coords.latitude, longitude: coords.longitude, timestamp },
+        await source.locationCredential(),
+      );
+    },
 
     /** Revoke the alert on the server while leaving location sharing active. */
     async revokeArrivalAlert() {

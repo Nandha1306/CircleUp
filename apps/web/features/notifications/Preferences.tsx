@@ -1,5 +1,5 @@
 import { useContext, useState } from 'react';
-import { api, feedback } from '../../../../packages/browser/api';
+import { api, feedback, HttpError } from '../../../../packages/browser/api';
 import { WorkspacePageVisible } from '../../../../packages/browser/Workspace';
 import {
   settingsText,
@@ -22,7 +22,10 @@ const preferencesApi: PreferencesApi = {
 /** Form for the member's email, browser notice and muted-circle settings, plus this browser's own switch. */
 export function Preferences() {
   const visible = useContext(WorkspacePageVisible);
-  const form = usePreferences(preferencesApi, feedback, visible);
+  const form = usePreferences(preferencesApi, error =>
+    error instanceof HttpError && error.code === 'PARENT_NOTIFICATION_LOCKED'
+      ? 'Locked by your parent. Email and push preferences must stay on.'
+      : feedback(error), visible);
   const [busy, setBusy] = useState(false);
   const [message, setMessage] = useState('');
 
@@ -42,6 +45,9 @@ export function Preferences() {
 
   return <article>
     <h2>Notification settings</h2>
+    {form.settings?.lockedByParent && <p role="status">
+      Locked by your parent. Email and push preferences stay on; device permission and delivery still depend on each service.
+    </p>}
     {form.settings && <form
       onSubmit={event => {
         event.preventDefault();
@@ -56,6 +62,7 @@ export function Preferences() {
             {label}
             <select
               name={channel}
+              disabled={form.settings?.lockedByParent}
               value={form.settings!.preferences[channel] ? 'on' : 'off'}
               onChange={event => form.setChannel(channel, event.target.value === 'on')}
             >

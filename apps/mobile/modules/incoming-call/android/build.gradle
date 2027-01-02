@@ -1,0 +1,36 @@
+plugins {
+  id 'com.android.library'
+  id 'expo-module-gradle-plugin'
+}
+
+group = 'circleup.incomingcall'
+version = '1.0.0'
+
+android {
+  namespace "circleup.incomingcall"
+  defaultConfig {
+    versionCode 1
+    versionName '1.0.0'
+  }
+}
+
+// CallMessagingService extends the service of expo-notifications, which Expo links as a ready-made library.
+def notifications = new File(providers.exec {
+  workingDir(rootDir)
+  commandLine('node', '--print', "require.resolve('expo-notifications/package.json')")
+}.standardOutput.asText.get().trim())
+def notificationsVersion = new groovy.json.JsonSlurper().parse(notifications).version
+
+repositories {
+  maven { url = new File(notifications.parentFile, 'local-maven-repo').toURI() }
+}
+
+dependencies {
+  if (findProject(':expo-notifications')) {
+    implementation project(':expo-notifications')
+  } else {
+    implementation "host.exp.exponent:expo.modules.notifications:$notificationsVersion"
+  }
+  implementation 'com.google.firebase:firebase-messaging:25.0.1'
+  implementation 'androidx.core:core:1.17.0'
+}

@@ -1,0 +1,31 @@
+
+ RUN  v3.2.7 C:/project/CircleUp/Niviya-Final-Release
+
+node.exe : stderr | tests/call-push.test.ts > call push delivery on disposable PostgreSQL > retries only the failed
+phone after partial retry failure and retains rejected devices
+At C:\nvm4w\nodejs\pnpm.ps1:16 char:5
++     & "$basedir/node$exe"  "$basedir/node_modules/pnpm/bin/pnpm.cjs"  ...
++     ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+    + CategoryInfo          : NotSpecified: (stderr | tests/...ejected devices:String) [], RemoteException
+    + FullyQualifiedErrorId : NativeCommandError
+
+Rejected call push devices: 1
+
+stderr | tests/call-push.test.ts > call push delivery on disposable PostgreSQL > retries only the failed phone after
+partial network failure and retains rejected devices
+Rejected call push devices: 1
+
+ ✓ tests/call-push.test.ts (23 tests) 3049ms
+ ✓ tests/notification-parent-lock-db.test.ts (10 tests) 3475ms
+   ✓ parent notification locks on PostgreSQL > lets only a current under-18 guardian add or remove their own lock  596ms
+ ✓ tests/notification-preferences-db.test.ts (3 tests) 974ms
+stderr | tests/phone-push-batch.test.ts > phone push batches on disposable PostgreSQL > continues through rejected
+registrations and deletes only confirmed expired tokens
+Rejected phone push devices: 1
+
+ ✓ tests/phone-push-batch.test.ts (3 tests) 408ms
+
+ Test Files  4 passed (4)
+      Tests  39 passed (39)
+   Start at  10:16:29
+   Duration  30.84s (transform 1.35s, setup 0ms, collect 19.66s, tests 7.91s, environment 1ms, prepare 1.31s)

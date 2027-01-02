@@ -26,7 +26,7 @@ const m = vi.hoisted(() => {
 });
 
 vi.mock('../apps/mobile/node_modules/expo-location', () => ({
-  Accuracy: { Balanced: 3 },
+  Accuracy: { Balanced: 3, High: 4 },
   hasServicesEnabledAsync: async () => true,
   getForegroundPermissionsAsync: m.foreground,
   requestForegroundPermissionsAsync: m.requestForeground,
@@ -302,7 +302,7 @@ describe('A06 Expo native wiring with synthetic SDK adapters', () => {
     const runtime = createNativeSharing(source());
 
     await runtime.start(group, 60, false);
-    expect(m.watchOptions).toEqual({ accuracy: 3, distanceInterval: 0, timeInterval: 10_000 });
+    expect(m.watchOptions).toEqual({ accuracy: 3, distanceInterval: 0, timeInterval: 2_000 });
     await runtime.stop();
 
     m.fetcher.mockResolvedValueOnce(response());
@@ -310,7 +310,7 @@ describe('A06 Expo native wiring with synthetic SDK adapters', () => {
     expect(m.updateOptions).toEqual(expect.objectContaining({
       accuracy: 3,
       distanceInterval: 0,
-      timeInterval: 10_000,
+      timeInterval: 5_000,
     }));
     await runtime.dispose();
   });
@@ -404,6 +404,8 @@ describe('A06 Expo native wiring with synthetic SDK adapters', () => {
       arrivalAlert: consent,
     });
     expect(runtime.arrivalAlertActive()).toBe(true);
+    // An arrival needs a more exact position than ordinary sharing.
+    expect(m.watchOptions.accuracy).toBe(4);
 
     m.watch({
       coords: { latitude: 10, longitude: 20, accuracy: 18 },

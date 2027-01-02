@@ -2,6 +2,14 @@ import type { FastifyInstance, FastifyRequest } from 'fastify';
 import { IdentityError } from '../registration/errors.js';
 import type { GuardianService } from './service.js';
 
+// Body schema shared by the two routes that invite a parent by email.
+const emailBody = {
+  type: 'object',
+  required: ['email'],
+  additionalProperties: false,
+  properties: { email: { type: 'string', format: 'email', maxLength: 254 } },
+};
+
 // URL parameter schema shared by the link routes.
 const linkParams = {
   type: 'object',
@@ -33,18 +41,29 @@ export function registerGuardians(
     '/v1/auth/guardian-links',
     {
       preValidation: async request => assertProperties(request.body, ['email']),
-      schema: {
-        body: {
-          type: 'object',
-          required: ['email'],
-          additionalProperties: false,
-          properties: { email: { type: 'string', format: 'email', maxLength: 254 } },
-        },
-      },
+      schema: { body: emailBody },
     },
     async (request, reply) => {
       const { link, created } = await service().request(
         await signedIn(request),
+        request.body.email,
+      );
+
+      return reply.code(created ? 201 : 200).send(link);
+    },
+  );
+
+  // A current parent asks another adult to take over their link.
+  app.post<{ Params: { linkId: string }; Body: { email: string } }>(
+    '/v1/auth/guardian-links/:linkId/replacement',
+    {
+      preValidation: async request => assertProperties(request.body, ['email']),
+      schema: { params: linkParams, body: emailBody },
+    },
+    async (request, reply) => {
+      const { link, created } = await service().replace(
+        await signedIn(request),
+        request.params.linkId,
         request.body.email,
       );
 
@@ -89,7 +108,7 @@ export function registerGuardians(
     },
   );
 
-  // Cancel a request or withdraw approval.
+  // Cancel a request or handover, or withdraw approval.
   app.delete<{ Params: { linkId: string } }>(
     '/v1/auth/guardian-links/:linkId',
     {

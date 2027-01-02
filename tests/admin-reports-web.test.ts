@@ -43,6 +43,10 @@ describe.skipIf(process.env.ADMIN_WEB_TEST !== '1')('Admin photo reports', { tim
       const path = new URL(request.url()).pathname;
       sent.push({ path, body: request.postDataJSON(), authorization: request.headers().authorization });
 
+      if (path === '/v1/admin/users/names') {
+        return route.fulfill({ json: { items: [{ id: photo, displayName: 'Pavi' }] } });
+      }
+
       if (path.endsWith('/preview')) {
         const [status, ...rest] = previews;
         previews = rest;
@@ -55,10 +59,11 @@ describe.skipIf(process.env.ADMIN_WEB_TEST !== '1')('Admin photo reports', { tim
     });
 
     await page.goto(vite.resolvedUrls!.local[0] + 'admin-reports-screen.html');
-    await page.getByRole('button', { name: 'Load reports' }).click();
 
     // Only the photo report offers it, and nothing is loaded before the press.
     const show = page.getByRole('button', { name: 'Show photo' });
+    await page.getByRole('rowheader', { name: 'Pavi' }).waitFor();
+    await page.getByRole('row', { name: /photo/ }).getByRole('button', { name: 'Review' }).click();
     await show.waitFor();
     expect(await show.count()).toBe(1);
     expect(sent.some(request => request.path.endsWith('/preview'))).toBe(false);

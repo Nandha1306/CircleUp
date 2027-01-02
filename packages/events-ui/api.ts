@@ -7,6 +7,9 @@ export type EventAnnouncement = { action: 'notify' };
 
 export type Choice = 'yes' | 'no' | 'maybe';
 
+/** One member's answer to an event. */
+export type Rsvp = { userId: string; choice: Choice };
+
 /** One event as the Events service returns it. */
 export interface EventItem {
   id: string;
@@ -44,6 +47,8 @@ export type EventUpdate = Omit<EventInput, 'sourcePollId'> & {
   reminderMinutes: number[];
   version: number;
 };
+
+export type EventPeriod = 'upcoming' | 'past';
 
 /**
  * Check the event form and turn its date and time into one exact UTC instant.
@@ -227,9 +232,9 @@ export function createEventApi({ origin, groupId, session, fetch: send }: {
     },
 
     /** Read one page of events; the cursor continues after the previous page. */
-    list: (cursor?: string, signal?: AbortSignal, limit = 5) =>
+    list: (cursor?: string, signal?: AbortSignal, limit = 5, period: EventPeriod = 'upcoming') =>
       request<{ items: EventItem[]; nextCursor?: string }>(
-        `?limit=${limit}${cursor ? `&cursor=${encodeURIComponent(cursor)}` : ''}`,
+        `?limit=${limit}${period === 'past' ? '&period=past' : ''}${cursor ? `&cursor=${encodeURIComponent(cursor)}` : ''}`,
         'GET',
         undefined,
         undefined,
@@ -239,6 +244,10 @@ export function createEventApi({ origin, groupId, session, fetch: send }: {
     /** Read one event with its answer counts. */
     detail: (id: string, signal?: AbortSignal) =>
       request<EventItem>(`/${id}`, 'GET', undefined, undefined, signal),
+
+    /** Read who answered what. */
+    rsvps: (id: string, signal?: AbortSignal) =>
+      request<{ items: Rsvp[] }>(`/${encodeURIComponent(id)}/rsvps`, 'GET', undefined, undefined, signal),
 
     /** Create an event; the same key makes a retry safe. */
     create: (input: EventInput, key: string, signal?: AbortSignal) =>

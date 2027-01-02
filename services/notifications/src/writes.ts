@@ -4,11 +4,18 @@ import type { FastifyInstance } from 'fastify';
 import {
   removeDevice,
   markRead,
-  savePrefs,
   saveDevice,
-  type Prefs,
   type Device
 } from './repositories/writes.js';
+import {
+  changeParentLock,
+  ParentLockError,
+  parentLockState,
+  savePreferenceState,
+  type GuardianChecker,
+  type PreferenceValues,
+} from './parent-locks.js';
+import { getPool } from './db.js';
 
 const uuid = /^[\da-f]{8}-(?:[\da-f]{4}-){3}[\da-f]{12}$/i;
 
@@ -23,7 +30,7 @@ function exact(value: unknown, keys: string[]): value is Record<string, unknown>
 }
 
 /** True when the body is exactly a valid settings object. */
-function preferences(body: unknown): body is Prefs {
+function preferences(body: unknown): body is PreferenceValues {
   return exact(body, ['email', 'push', 'mutedGroupIds']) &&
     typeof body.email === 'boolean' &&
     typeof body.push === 'boolean' &&
@@ -62,8 +69,12 @@ function device(body: unknown): body is Device {
   ;
 }
 
-/** Add the three PUT routes: mark read, register device and save settings. */
-export function registerWrites(app: FastifyInstance, authenticate: Principal) {
+/** Register notification writes and the authenticated parent-lock routes. */
+export function registerWrites(
+  app: FastifyInstance,
+  authenticate: Principal,
+  identity?: GuardianChecker,
+) {
   app.delete<{ Params: { id: string } }>('/v1/notifications/devices/:id', async (request, reply) => {
     const user = await authenticate(request);
     if (!user) return reply.code(401).send({ status: 401, code: 'HTTP_401' });
@@ -105,8 +116,7 @@ export function registerWrites(app: FastifyInstance, authenticate: Principal) {
           if (!result.rowCount) return problem(404, 'Notification unavailable');
         } else if (path.endsWith('/preferences')) {
           if (!preferences(body)) return problem(400, 'Invalid preferences');
-          const result = await savePrefs(user, body);
-          return reply.send(result.rows[0]);
+          return reply.send(await savePreferenceState(getPool(), user, body, identity));
         } else {
           if (!device(body)) return problem(400, 'Invalid device');
           const result = await saveDevice(user, id!, body);
@@ -114,9 +124,87 @@ export function registerWrites(app: FastifyInstance, authenticate: Principal) {
         }
 
         return reply.code(204).send();
-      } catch {
+      } catch (error) {
+        if (error instanceof ParentLockError && error.code === 'preferences_locked') {
+          return reply
+            .code(403)
+            .type('application/problem+json')
+            .send({
+              type: 'urn:circleup:error:403',
+              title: 'Locked by your parent',
+              status: 403,
+              code: 'PARENT_NOTIFICATION_LOCKED',
+              requestId: request.id,
+            });
+        }
+        if (error instanceof ParentLockError && error.code === 'identity_unavailable') {
+          return reply
+            .code(503)
+            .type('application/problem+json')
+            .send({
+              type: 'urn:circleup:error:503',
+              title: 'Guardian status is temporarily unavailable',
+              status: 503,
+              code: 'IDENTITY_UNAVAILABLE',
+              requestId: request.id,
+            });
+        }
         return problem(503, 'Notifications temporarily unavailable');
       }
     });
   }
+
+  const lockPath = '/v1/notifications/children/:childId/parent-lock';
+
+  app.get<{ Params: { childId: string } }>(lockPath, async (request, reply) => {
+    reply.header('Cache-Control', 'no-store');
+    const guardianId = await authenticate(request);
+    if (!guardianId) return reply.code(401).send({ status: 401, code: 'HTTP_401' });
+    if (!uuid.test(request.params.childId)) return reply.code(400).send({ status: 400, code: 'HTTP_400' });
+
+    try {
+      return await parentLockState(getPool(), guardianId, request.params.childId, identity);
+    } catch (error) {
+      if (error instanceof ParentLockError && error.code === 'guardian_required') {
+        return reply.code(403).send({ status: 403, code: 'ACTIVE_GUARDIAN_REQUIRED' });
+      }
+      return error instanceof ParentLockError
+        ? reply.code(503).send({ status: 503, code: 'IDENTITY_UNAVAILABLE' })
+        : reply.code(503).send({ status: 503, code: 'HTTP_503' });
+    }
+  });
+
+  app.put<{ Params: { childId: string } }>(lockPath, async (request, reply) => {
+    const guardianId = await authenticate(request);
+    if (!guardianId) return reply.code(401).send({ status: 401, code: 'HTTP_401' });
+    if (!uuid.test(request.params.childId)) return reply.code(400).send({ status: 400, code: 'HTTP_400' });
+
+    try {
+      return await changeParentLock(getPool(), guardianId, request.params.childId, true, identity);
+    } catch (error) {
+      if (error instanceof ParentLockError && error.code === 'guardian_required') {
+        return reply.code(403).send({ status: 403, code: 'ACTIVE_GUARDIAN_REQUIRED' });
+      }
+      return error instanceof ParentLockError
+        ? reply.code(503).send({ status: 503, code: 'IDENTITY_UNAVAILABLE' })
+        : reply.code(503).send({ status: 503, code: 'HTTP_503' });
+    }
+  });
+
+  app.delete<{ Params: { childId: string } }>(lockPath, async (request, reply) => {
+    const guardianId = await authenticate(request);
+    if (!guardianId) return reply.code(401).send({ status: 401, code: 'HTTP_401' });
+    if (!uuid.test(request.params.childId)) return reply.code(400).send({ status: 400, code: 'HTTP_400' });
+
+    try {
+      return await changeParentLock(getPool(), guardianId, request.params.childId, false, identity);
+    } catch (error) {
+      if (error instanceof ParentLockError && error.code === 'guardian_required') {
+        return reply.code(403).send({ status: 403, code: 'ACTIVE_GUARDIAN_REQUIRED' });
+      }
+      return error instanceof ParentLockError
+        ? reply.code(503).send({ status: 503, code: 'IDENTITY_UNAVAILABLE' })
+        : reply.code(503).send({ status: 503, code: 'HTTP_503' });
+    }
+  });
 }

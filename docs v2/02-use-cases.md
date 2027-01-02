@@ -30,8 +30,12 @@ Create time/place, RSVP yes/no/maybe and claim durable reminders. Delivery retri
 
 ## UC-08 Administration
 
-The separate admin UI shows domain panels. A scoped MFA admin edits Identity, Groups, Location or Media policy through its owning endpoint. Each owner validates range/version and records audit and policy.changed. Full moderation follows in Stage B through Admin commands to owning services.
+The separate admin UI shows domain panels. A scoped MFA admin edits the policy of Identity, Groups, Location, Media, Expenses, Events or Calls through its owning endpoint. Each owner validates range/version and records audit and policy.changed. Admins also manage users, circles, reports, teachers, places, regions and organizations.
 
 ## UC-09 Live delivery
 
 HTTPS issues a single-use ticket, WSS upgrades through APISIX, and the first authenticate frame consumes the ticket within five seconds. Authorize each subscribe and replay. Client messages authenticate, subscribe and unsubscribe carry ticket or groupId/cursor. Server messages event, resync_required and error include identifiers and coded failures. Reconnect reloads snapshots if history expired. Notifications deduplicates email/push independently.
+
+## UC-10 Chat
+
+An active member opens a circle, reads the newest 50 messages and loads older ones. Sending uses an idempotency key, so a retry does not post twice. Other members with the chat open see the message without a refresh. The sender or the circle owner can delete a message. A member who blocked someone does not see that person's messages. Someone who has left the circle, or was never in it, gets 404.

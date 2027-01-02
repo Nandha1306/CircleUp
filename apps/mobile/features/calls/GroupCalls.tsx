@@ -7,6 +7,7 @@ import { useRinging } from '../../../../packages/calls-ui/useRinging';
 import { memberName, type NamedMember } from '../../../../packages/member-ui/names';
 import type { MemberSessionAccess } from '../../../../packages/member-ui/session';
 import { memberControls } from '../../MemberControls';
+import { Pill } from '../shell/phoneUi';
 import { AnsweringCall } from './answering';
 import { CallTile } from './CallTile';
 import { createNativeRoom } from './native-room';
@@ -20,10 +21,18 @@ type Props = {
   version: number;
   session: MemberSessionAccess;
   origin?: string;
+  activityChanged?: (active: boolean) => void;
 };
 
 /** Connect the shared call logic to this phone and this circle. */
-export function GroupCalls({ groupId, members, version, session, origin = '' }: Props) {
+export function GroupCalls({
+  groupId,
+  members,
+  version,
+  session,
+  origin = '',
+  activityChanged,
+}: Props) {
   const [controller, setController] = useState<CallController>();
 
   const api = useMemo(() => createCallApi({ origin, groupId, session }), [origin, groupId, session]);
@@ -51,7 +60,7 @@ export function GroupCalls({ groupId, members, version, session, origin = '' }: 
     if (!controller || !callId) return;
 
     joined();
-    void controller.answer(callId);
+    void controller.answer(callId, answering?.audioOnly);
   }, [controller, callId]);
 
   // The version rises with every live update, including call start and end.
@@ -62,7 +71,12 @@ export function GroupCalls({ groupId, members, version, session, origin = '' }: 
   if (!controller) return null;
 
   return (
-    <CallPanel controller={controller} members={members} selfId={session.identity?.userId ?? ''} />
+    <CallPanel
+      controller={controller}
+      members={members}
+      selfId={session.identity?.userId ?? ''}
+      activityChanged={activityChanged}
+    />
   );
 }
 
@@ -71,31 +85,46 @@ function CallPanel({
   controller,
   members,
   selfId,
+  activityChanged,
 }: {
   controller: CallController;
   members: NamedMember[];
   selfId: string;
+  activityChanged?: (active: boolean) => void;
 }) {
   const state = useSyncExternalStore(controller.subscribe, controller.getState);
+  const { setInCall } = useContext(AnsweringCall);
   const { call, phase, notice, busy } = state;
 
   const ringing = useRinging(call, selfId) && !state.declined;
   const joined = phase === 'in-call' || phase === 'reconnecting';
+  useEffect(() => {
+    setInCall?.(joined || phase === 'connecting');
+    return () => setInCall?.(false);
+  }, [setInCall, joined, phase]);
+  const active = joined || phase === 'connecting';
+  useEffect(() => activityChanged?.(active), [activityChanged, active]);
   const [picking, setPicking] = useState(false);
   const [picked, setPicked] = useState('');
   const others = members.filter(person => person.userId !== selfId);
   // Treat a person who left the member list as no longer chosen.
   const calleeId = others.some(person => person.userId === picked) ? picked : '';
   const direct = Boolean(call?.calleeId);
+  // Ending cuts off everyone, so it is asked first. The question belongs to one call only.
+  const [endAsked, setEndAsked] = useState<string>();
+  const confirmingEnd = joined && !!call && endAsked === call.id;
+  useEffect(() => {
+    if (!joined) setEndAsked(undefined);
+  }, [joined]);
 
   return (
-    <View style={styles.panel}>
-      <Text accessibilityRole="header" style={styles.heading}>
+    <View style={[styles.panel, joined && styles.inCall]}>
+      <Text accessibilityRole="header" style={[styles.heading, joined && styles.light]}>
         Calls
       </Text>
 
       {/* An empty string outside <Text> can crash React Native, so compare it. */}
-      {notice !== '' && <Text accessibilityRole="alert">{messages[notice]}</Text>}
+      {notice !== '' && <Text accessibilityRole="alert" style={joined && styles.light}>{messages[notice]}</Text>}
 
       {notice === 'unavailable' && !joined && (
         <Button label="Try again" disabled={busy} press={() => void controller.refresh()} />
@@ -183,21 +212,19 @@ function CallPanel({
 
       {joined && (
         <>
-          {phase === 'reconnecting' && <Line text="Reconnecting…" />}
+          {phase === 'reconnecting' && <Text style={styles.light}>Reconnecting…</Text>}
           {call?.status === 'ringing' && (
-            <Line
-              text={
-                call.calleeId ? `Ringing ${memberName(members, call.calleeId)}…` : 'Ringing your circle…'
-              }
-            />
+            <Text style={styles.light}>
+              {call.calleeId ? `Ringing ${memberName(members, call.calleeId)}…` : 'Ringing your circle…'}
+            </Text>
           )}
 
           {state.micBlocked && (
-            <Line text="Microphone blocked. Allow it in Settings. You can still listen." />
+            <Text style={styles.light}>Microphone blocked. Allow it in Settings. You can still listen.</Text>
           )}
 
           {state.cameraBlocked && (
-            <Line text="Camera blocked. Allow it in Settings." />
+            <Text style={styles.light}>Camera blocked. Allow it in Settings.</Text>
           )}
 
           {state.participants.map(person => (
@@ -208,28 +235,38 @@ function CallPanel({
             />
           ))}
 
-          <Button
-            label={state.micOn ? 'Mute microphone' : 'Unmute microphone'}
-            disabled={false}
-            press={() => void controller.toggleMicrophone()}
-          />
-
-          {call?.mode === 'video' && (
-            <Button
-              label={state.cameraOn ? 'Turn camera off' : 'Turn camera on'}
-              disabled={false}
-              press={() => void controller.toggleCamera()}
+          <View style={styles.controls}>
+            <Pill
+              tone="grey"
+              label={state.micOn ? 'Mute microphone' : 'Unmute microphone'}
+              press={() => void controller.toggleMicrophone()}
             />
+
+            {call?.mode === 'video' && (
+              <Pill
+                tone="grey"
+                label={state.cameraOn ? 'Turn camera off' : 'Turn camera on'}
+                press={() => void controller.toggleCamera()}
+              />
+            )}
+
+            <Pill
+              tone="red"
+              label={direct ? 'Hang up' : 'Leave call'}
+              press={() => void controller.leave()}
+            />
+          </View>
+
+          {!direct && !confirmingEnd && (
+            <Pill tone="red" label="End for everyone" disabled={busy} press={() => setEndAsked(call?.id)} />
           )}
 
-          <Button
-            label={direct ? 'Hang up' : 'Leave call'}
-            disabled={false}
-            press={() => void controller.leave()}
-          />
-
-          {!direct && (
-            <Button label="End for everyone" disabled={busy} press={() => void controller.end()} />
+          {!direct && confirmingEnd && (
+            <View style={styles.controls}>
+              <Text accessibilityRole="alert" style={styles.light}>End the call for everyone?</Text>
+              <Pill tone="red" label="End call" disabled={busy} press={() => void controller.end()} />
+              <Pill tone="grey" label="Keep talking" disabled={busy} press={() => setEndAsked(undefined)} />
+            </View>
           )}
         </>
       )}
@@ -242,7 +279,10 @@ const styles = StyleSheet.create({
     padding: 16,
     gap: 12,
     borderRadius: 18,
-    backgroundColor: '#fffaf2',
+    backgroundColor: '#f7f8fb',
   },
   heading: { fontSize: 24, fontWeight: '700' },
+  inCall: { backgroundColor: '#17192f' },
+  light: { color: '#ffffff' },
+  controls: { gap: 10 },
 });

@@ -15,4 +15,4 @@ Admins read, change, list and restore the policy at `/v1/admin/policies/calls`,
 Admins with the `calls` permission can read `GET /v1/admin/totals/calls`: calls
 started since 00:00 UTC and calls active now, without ids.
 
-Lessons: [learning/services/calls](../../learning/services/calls/README.md).
+Lessons: learning/services/calls.

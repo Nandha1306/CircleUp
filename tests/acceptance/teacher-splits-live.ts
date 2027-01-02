@@ -125,11 +125,11 @@ export async function verifyTeacherSplits(p: Providers, edge: string, expenses: 
       await route.continue();
     });
     const timedOut = page.waitForResponse(response => response.url().endsWith(path) && response.status() === 408);
-    await page.getByRole('button', { name: 'Save split', exact: true }).click();
+    await page.getByRole('button', { name: 'Ask for payment', exact: true }).click();
     await timedOut;
     await page.getByText('The result is uncertain.', { exact: false }).waitFor();
     const saved = page.waitForResponse(response => response.url().endsWith(path) && response.request().method() === 'POST');
-    await page.getByRole('button', { name: 'Save split', exact: true }).click();
+    await page.getByRole('button', { name: 'Ask for payment', exact: true }).click();
     assert.equal((await saved).status(), 201);
     assert.ok(browserKeys[0]);
     assert.deepEqual(browserKeys, [browserKeys[0], browserKeys[0]]);
@@ -151,7 +151,7 @@ export async function verifyTeacherSplits(p: Providers, edge: string, expenses: 
     await memberPage.getByLabel('Class cost description', { exact: true }).fill('Teacher member split');
     await memberPage.getByLabel('Class total (INR)', { exact: true }).fill('1.00');
     await memberPage.getByRole('button', { name: 'Include · Student Alpha', exact: true }).click();
-    await memberPage.getByRole('button', { name: 'Save split', exact: true }).click();
+    await memberPage.getByRole('button', { name: 'Ask for payment', exact: true }).click();
     await memberPage.getByText('Teacher split saved.', { exact: true }).waitFor();
     assert.equal((await expenses.query('SELECT 1 FROM expenses WHERE group_id=$1', [groupId])).rowCount, 4);
     const history = memberPage.getByText('Teacher member split · INR 1.00 · Paid by You', { exact: true });

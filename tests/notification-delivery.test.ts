@@ -7,7 +7,7 @@ import { deliver, localMailbox, processOne, receive, type Job } from '../service
 // Exercise HTTP and adapter behavior without touching a developer database.
 const query = vi.hoisted(() => vi.fn());
 vi.mock('../services/notifications/src/db.js', () => ({
-  getPool: () => ({query}), closePool: vi.fn(),
+  getPool: () => ({ query, connect: async () => ({ query, release: vi.fn() }) }), closePool: vi.fn(),
 }));
 
 const id = 'aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa';
@@ -28,8 +28,8 @@ it('serves local Swagger assets and only notification operations', async () => {
   expect((await app.inject('/docs')).body).toContain('SwaggerUIBundle');
   expect((await app.inject('/docs/swagger-ui-bundle.js')).statusCode).toBe(200);
   const spec = (await app.inject('/docs/openapi.json')).json();
-  expect(Object.keys(spec.paths).sort()).toEqual(['/notifications','/notifications/devices/{deviceId}','/notifications/export',
-    '/notifications/preferences','/notifications/push-key','/notifications/{notificationId}/read']);
+  expect(Object.keys(spec.paths).sort()).toEqual(['/notifications','/notifications/children/{childId}/parent-lock','/notifications/devices/{deviceId}','/notifications/export',
+    '/notifications/preferences','/notifications/push-key','/notifications/unread-count','/notifications/{notificationId}/read']);
   expect(spec.servers[0].url).toBe('/v1');
 });
 
@@ -65,32 +65,50 @@ it('rejects ambiguous platforms and incorrect preference types before SQL',async
   expect(query).not.toHaveBeenCalled();
 });
 
-it('returns stored preferences and sanitizes failures',async () => {
-  const payload = {email:false,push:true,mutedGroupIds:[id]};
-  query.mockResolvedValueOnce({rows:[payload]}).mockRejectedValueOnce(Error('secret'));
-  expect((await app.inject({method:'PUT',url:prefs,payload})).json()).toEqual(payload);
-  const response = await app.inject({method:'PUT',url:prefs,payload});
+it('returns stored preferences and sanitizes failures', async () => {
+  const payload = { email: false, push: true, mutedGroupIds: [id] };
+  let failed = false;
+  query.mockImplementation(async (sql: string) => {
+    if (sql.includes('FROM notification_preferences')) {
+      if (failed) throw Error('secret');
+      return { rows: [payload] };
+    }
+    return { rows: [] };
+  });
+  expect((await app.inject({ method: 'PUT', url: prefs, payload })).json())
+    .toEqual(payload);
+  failed = true;
+  const response = await app.inject({ method: 'PUT', url: prefs, payload });
   expect(response.statusCode).toBe(503);
   expect(response.body).not.toContain('secret');
+  expect(query).toHaveBeenCalledWith('ROLLBACK');
 });
 
-it('reads only the signed-in member\'s preferences, with sender defaults and no caching',async () => {
-  const saved = {email:true,push:false,mutedGroupIds:[id]};
-  query.mockResolvedValueOnce({rows:[saved]}).mockResolvedValueOnce({rows:[]}).mockRejectedValueOnce(Error('secret'));
+it('reads only the signed-in member\'s preferences, with sender defaults and no caching', async () => {
+  const saved = { email: true, push: false, mutedGroupIds: [id] };
+  let reads = 0;
+  query.mockImplementation(async (sql: string) => {
+    if (sql.includes('FROM notification_preferences')) {
+      reads++;
+      if (reads === 3) throw Error('secret');
+      return { rows: reads === 1 ? [saved] : [] };
+    }
+    return { rows: [] };
+  });
   const own = await app.inject(prefs + '?userId=' + id);
   expect(own.json()).toEqual(saved);
   expect(own.headers['cache-control']).toBe('no-store');
-  expect(query).toHaveBeenCalledWith(expect.stringContaining('user_id = $1'),[user]);
-  expect((await app.inject(prefs)).json()).toEqual({email:false,push:true,mutedGroupIds:[]});
+  expect(query).toHaveBeenCalledWith(expect.stringContaining('user_id=$1'), [user]);
+  expect((await app.inject(prefs)).json())
+    .toEqual({ email: false, push: true, mutedGroupIds: [] });
   const failed = await app.inject(prefs);
   expect(failed.statusCode).toBe(503);
   expect(failed.body).not.toContain('secret');
   query.mockClear();
-  vi.stubEnv('CIRCLEUP_LOCAL','0');
+  vi.stubEnv('CIRCLEUP_LOCAL', '0');
   expect((await app.inject(prefs)).statusCode).toBe(401);
   expect(query).not.toHaveBeenCalled();
 });
-
 it('replaces mobile credentials on web registration and handles owner conflict',async () => {
   query.mockResolvedValueOnce({rowCount:1}).mockResolvedValueOnce({rowCount:0});
   const payload = {platform:'web',webPush:{endpoint:'https://fcm.googleapis.com/fcm/send/a',p256dh:'key',auth:'auth'}};

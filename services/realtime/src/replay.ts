@@ -12,7 +12,7 @@ export { parseCursor } from '../../../packages/realtime-client/protocol.js';
 
 /** Why a client should reload a group. */
 export type InvalidationKind =
-  'membership.changed' | 'share.stopped' | 'snapshot.changed';
+  'membership.changed' | 'share.stopped' | 'chat.changed' | 'snapshot.changed';
 
 /** One invalidation with the cursor that points at it. */
 export interface ReplayEvent {
@@ -167,7 +167,7 @@ export class ValkeyReplay implements ReplayStore {
   async append(groupId: string, id: string, kind: InvalidationKind): Promise<void> {
     if (
       !uuid.test(id) ||
-      !['membership.changed', 'share.stopped', 'snapshot.changed'].includes(kind)
+      !['membership.changed', 'share.stopped', 'chat.changed', 'snapshot.changed'].includes(kind)
     ) {
       throw new Error('Invalid invalidation');
     }

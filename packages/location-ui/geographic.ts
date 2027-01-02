@@ -12,6 +12,13 @@ export function validPosition(position: Position): boolean {
     Math.abs(position.longitude) <= 180;
 }
 
+/** A maps search for one position; it opens on Android and iPhone without a key. */
+export function mapsLink(position: Position): string | undefined {
+  if (!validPosition(position)) return undefined;
+
+  return `https://www.google.com/maps/search/?api=1&query=${position.latitude},${position.longitude}`;
+}
+
 /** Real coordinates stay in degrees; park percentages are never used for positioning. */
 export function geographicMarkersFor(
   data: Snapshot,

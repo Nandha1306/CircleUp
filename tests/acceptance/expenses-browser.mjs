@@ -48,6 +48,8 @@ const server = createServer(async (request, response) => {
   }
 
   if (request.method === 'GET') {
+    if (url.pathname.endsWith('/parent-payment-context'))
+      return response.end(JSON.stringify({ currency: 'GBP', parents: [] }));
     if (url.pathname.endsWith('/balances'))
       return response.end(JSON.stringify({ currency: 'GBP', balances: [], suggestedPayments: [] }));
     return response.end(
@@ -104,6 +106,10 @@ try {
   const errors = [];
   page.on('pageerror', error => errors.push(error.message));
   await page.goto('http://127.0.0.1:' + server.address().port);
+  // Amounts ask for the digits keyboard; free text must keep the letter keyboard.
+  const inputMode = label => page.getByLabel(label, { exact: true }).getAttribute('inputmode');
+  assert.equal(await inputMode('Total (GBP)'), 'decimal');
+  assert.equal(await inputMode('Description'), null);
   await page.getByText('No expenses yet.', { exact: true }).waitFor();
   const click = name => page.getByRole('button', { name, exact: true }).click();
   const fill = (label, value) => page.getByLabel(label, { exact: true }).fill(value);

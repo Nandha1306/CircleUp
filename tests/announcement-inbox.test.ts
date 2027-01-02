@@ -1,5 +1,6 @@
 import { randomUUID } from 'node:crypto';
 import { readFileSync } from 'node:fs';
+import Redis from 'ioredis';
 import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
 import {
   AnnouncementConsumer,
@@ -9,19 +10,33 @@ import {
 } from '../services/notifications/src/announcements.js';
 import { closePool, getPool } from '../services/notifications/src/db.js';
 
-// The consumer test supplies stream entries itself, so it needs no Valkey server.
-const stream = vi.hoisted(() => ({ entries: [] as { id: string; body: string }[], acked: [] as string[] }));
-
-vi.mock('../packages/events/stream.js', () => ({
-  EventStream: class {
-    async ready() {}
-    async group() {}
-    async recover() { return { cursor: '0-0', entries: [] }; }
-    async read() { return stream.entries.filter(entry => !stream.acked.includes(entry.id)); }
-    async ack(id: string) { stream.acked.push(id); }
-    close() {}
-  },
+// Keep the existing deterministic cases offline. The integration case uses
+// the real stream implementation with a unique stream key for each test run.
+const stream = vi.hoisted(() => ({
+  entries: [] as { id: string; body: string }[],
+  acked: [] as string[],
+  key: '',
 }));
+
+vi.mock('../packages/events/stream.js', async importOriginal => {
+  const real = await importOriginal<typeof import('../packages/events/stream.js')>();
+  return {
+    EventStream: function (url: string, name: string, group: string) {
+      if (url !== 'redis://unused') {
+        expect(name).toBe('events.events');
+        return new real.EventStream(url, stream.key, group);
+      }
+      return {
+        async ready() {},
+        async group() {},
+        async recover() { return { cursor: '0-0', entries: [] }; },
+        async read() { return stream.entries.filter(entry => !stream.acked.includes(entry.id)); },
+        async ack(id: string) { stream.acked.push(id); },
+        close() {},
+      };
+    },
+  };
+});
 
 describe.skipIf(!process.env.CU059_TEST_URL)('announcement inbox PostgreSQL', () => {
   const schema = 'cu059_' + randomUUID().replaceAll('-', '');
@@ -44,6 +59,57 @@ describe.skipIf(!process.env.CU059_TEST_URL)('announcement inbox PostgreSQL', ()
     if (original === undefined) delete process.env.DATABASE_URL;
     else process.env.DATABASE_URL = original;
   });
+
+  it.skipIf(!process.env.ANNOUNCEMENT_TEST_VALKEY_URL)(
+    'recovers failed roster lookups and acknowledges duplicate entries after persistence',
+    async () => {
+      const url = process.env.ANNOUNCEMENT_TEST_VALKEY_URL!;
+      const address = new URL(url);
+      if (address.protocol !== 'redis:' || !['localhost', '127.0.0.1'].includes(address.hostname)) {
+        throw Error('Use a loopback Valkey fixture');
+      }
+      vi.stubEnv('EVENTS_LOCAL_FIXTURE', '1');
+      const redis = new Redis(url, { maxRetriesPerRequest: 0, retryStrategy: () => null });
+      stream.key = 'announcement-test-' + randomUUID();
+      const group = 'notifications-announcements-v1';
+      const user = randomUUID();
+      const event = {
+        id: randomUUID(), subject: randomUUID(), requestId: randomUUID(),
+        source: 'events', type: 'event.announce_requested', version: 1,
+        occurredAt: new Date().toISOString(),
+        data: { groupId: randomUUID(), eventId: randomUUID(), occurrenceId: randomUUID() },
+      };
+      const roster = vi.fn().mockRejectedValueOnce(Error('Groups unavailable'))
+        .mockResolvedValue([event.subject, user, user]);
+      const consumer = new AnnouncementConsumer(url, roster, async () => false);
+      try {
+        const id = await redis.xadd(stream.key, '*', 'event', JSON.stringify(event));
+        await expect(consumer.tick()).rejects.toThrow('pending retry');
+        expect((await redis.xpending(stream.key, group))[0]).toBe(1);
+        const receipts = () => getPool().query(
+          'SELECT envelope_id FROM announcement_receipts WHERE envelope_id=$1', [event.id],
+        );
+        expect((await receipts()).rowCount).toBe(0);
+        // Simulate a crashed worker without sleeping for the 60 second reclaim interval.
+        await redis.call('XCLAIM', stream.key, group, 'abandoned', '0', id!, 'IDLE', '60001');
+        expect(await consumer.tick()).toBe(1);
+        expect((await receipts()).rowCount).toBe(1);
+        await redis.xadd(stream.key, '*', 'event', JSON.stringify(event));
+        expect(await consumer.tick()).toBe(1);
+        expect((await redis.xpending(stream.key, group))[0]).toBe(0);
+        expect(roster).toHaveBeenCalledTimes(2);
+        expect(roster).toHaveBeenCalledWith(event.data.groupId, event.subject);
+        const saved = await getPool().query(
+          'SELECT user_id,kind FROM notifications WHERE group_id=$1', [event.data.groupId],
+        );
+        expect(saved.rows).toEqual([{ user_id: user, kind: event.type }]);
+      } finally {
+        consumer.close();
+        vi.unstubAllEnvs();
+        await redis.del(stream.key).finally(() => redis.disconnect());
+      }
+    },
+  );
 
   it('quarantines legacy announcements once without looking up members', async () => {
     const groupId = randomUUID();

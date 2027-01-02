@@ -323,6 +323,141 @@
           "format": "uuid"
         },
         "type": {
+          "const": "join.requested"
+        },
+        "version": {
+          "const": 1
+        },
+        "source": {
+          "const": "groups"
+        },
+        "occurredAt": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "subject": {
+          "type": "string",
+          "format": "uuid"
+        },
+        "requestId": {
+          "type": "string",
+          "minLength": 1
+        },
+        "data": {
+          "type": "object",
+          "properties": {
+            "groupId": {
+              "type": "string",
+              "format": "uuid"
+            },
+            "userId": {
+              "type": "string",
+              "format": "uuid"
+            },
+            "ownerId": {
+              "type": "string",
+              "format": "uuid"
+            },
+            "joinRequestId": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          "required": [
+            "groupId",
+            "userId",
+            "ownerId",
+            "joinRequestId"
+          ],
+          "additionalProperties": false
+        }
+      },
+      "required": [
+        "id",
+        "type",
+        "version",
+        "source",
+        "occurredAt",
+        "subject",
+        "requestId",
+        "data"
+      ],
+      "additionalProperties": false,
+      "description": "groups.events -> Notifications; contains IDs only"
+    },
+    {
+      "type": "object",
+      "properties": {
+        "id": {
+          "type": "string",
+          "format": "uuid"
+        },
+        "type": {
+          "const": "parent.requested"
+        },
+        "version": {
+          "const": 1
+        },
+        "source": {
+          "const": "groups"
+        },
+        "occurredAt": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "subject": {
+          "type": "string",
+          "format": "uuid"
+        },
+        "requestId": {
+          "type": "string",
+          "minLength": 1
+        },
+        "data": {
+          "type": "object",
+          "properties": {
+            "groupId": {
+              "type": "string",
+              "format": "uuid"
+            },
+            "userId": {
+              "type": "string",
+              "format": "uuid"
+            },
+            "approvalId": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          "required": [
+            "groupId",
+            "userId",
+            "approvalId"
+          ],
+          "additionalProperties": false
+        }
+      },
+      "required": [
+        "id",
+        "type",
+        "version",
+        "source",
+        "occurredAt",
+        "subject",
+        "requestId",
+        "data"
+      ],
+      "additionalProperties": false,
+      "description": "groups.events -> Notifications; contains IDs only"
+    },
+    {
+      "type": "object",
+      "properties": {
+        "id": {
+          "type": "string",
+          "format": "uuid"
+        },
+        "type": {
           "const": "share.stopped"
         },
         "version": {
@@ -938,6 +1073,18 @@
             "callId": {
               "type": "string",
               "format": "uuid"
+            },
+            "callerId": {
+              "type": "string",
+              "format": "uuid"
+            },
+            "calleeId": {
+              "type": "string",
+              "format": "uuid"
+            },
+            "ringsUntil": {
+              "type": "string",
+              "format": "date-time"
             }
           },
           "required": [
@@ -1058,6 +1205,16 @@
             "callId": {
               "type": "string",
               "format": "uuid"
+            },
+            "answeredIds": {
+              "type": "array",
+              "description": "People who joined or refused. Everyone else who was rung missed the call.",
+              "maxItems": 200,
+              "uniqueItems": true,
+              "items": {
+                "type": "string",
+                "format": "uuid"
+              }
             }
           },
           "required": [
@@ -2948,6 +3105,139 @@
       ],
       "additionalProperties": false,
       "description": "A pending settlement was cancelled or rejected; screens reload their payment lists."
+    },
+    {
+      "type": "object",
+      "properties": {
+        "id": {
+          "type": "string",
+          "format": "uuid"
+        },
+        "type": {
+          "const": "chat.changed"
+        },
+        "version": {
+          "const": 1
+        },
+        "source": {
+          "const": "groups"
+        },
+        "occurredAt": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "subject": {
+          "type": "string",
+          "format": "uuid"
+        },
+        "requestId": {
+          "type": "string",
+          "minLength": 1
+        },
+        "data": {
+          "type": "object",
+          "properties": {
+            "groupId": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          "required": [
+            "groupId"
+          ],
+          "additionalProperties": false
+        }
+      },
+      "required": [
+        "id",
+        "type",
+        "version",
+        "source",
+        "occurredAt",
+        "subject",
+        "requestId",
+        "data"
+      ],
+      "additionalProperties": false,
+      "description": "A message was sent or deleted. It carries no text and no sender; open chats read the new page."
+    },
+    {
+      "type": "object",
+      "properties": {
+        "id": {
+          "type": "string",
+          "format": "uuid"
+        },
+        "type": {
+          "const": "chat.message"
+        },
+        "version": {
+          "const": 1
+        },
+        "source": {
+          "const": "groups"
+        },
+        "occurredAt": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "subject": {
+          "type": "string",
+          "format": "uuid"
+        },
+        "requestId": {
+          "type": "string",
+          "minLength": 1
+        },
+        "data": {
+          "type": "object",
+          "properties": {
+            "groupId": {
+              "type": "string",
+              "format": "uuid"
+            },
+            "actorId": {
+              "type": "string",
+              "format": "uuid"
+            },
+            "activeReaderIds": {
+              "type": "array",
+              "items": {
+                "type": "string",
+                "format": "uuid"
+              },
+              "uniqueItems": true
+            },
+            "caughtUpIds": {
+              "type": "array",
+              "items": {
+                "type": "string",
+                "format": "uuid"
+              },
+              "uniqueItems": true
+            }
+          },
+          "required": [
+            "groupId",
+            "actorId",
+            "activeReaderIds",
+            "caughtUpIds"
+          ],
+          "additionalProperties": false
+        }
+      },
+      "required": [
+        "id",
+        "type",
+        "version",
+        "source",
+        "occurredAt",
+        "subject",
+        "requestId",
+        "data"
+      ],
+      "additionalProperties": false,
+      "description": "A new message, for inbox notices. It carries no text. Readers who had seen the chat so far are listed."
     }
   ],
   "examples": [
@@ -3094,11 +3384,12 @@
       "version": 1,
       "source": "calls",
       "occurredAt": "2027-01-15T12:00:00Z",
-      "subject": "00000000-0000-4000-8000-000000000001",
+      "subject": "00000000-0000-4000-8000-000000000002",
       "requestId": "demo-123",
       "data": {
         "groupId": "00000000-0000-4000-8000-000000000001",
-        "callId": "00000000-0000-4000-8000-000000000002"
+        "callId": "00000000-0000-4000-8000-000000000002",
+        "callerId": "00000000-0000-4000-8000-000000000003"
       }
     },
     {
@@ -3484,6 +3775,33 @@
         "groupId": "00000000-0000-4000-8000-000000000001",
         "settlementId": "00000000-0000-4000-8000-000000000001",
         "actorId": "00000000-0000-4000-8000-000000000001"
+      }
+    },
+    {
+      "id": "00000000-0000-4000-8000-000000000130",
+      "type": "chat.changed",
+      "version": 1,
+      "source": "groups",
+      "occurredAt": "2027-01-15T12:00:00Z",
+      "subject": "00000000-0000-4000-8000-000000000003",
+      "requestId": "demo-123",
+      "data": {
+        "groupId": "00000000-0000-4000-8000-000000000003"
+      }
+    },
+    {
+      "id": "00000000-0000-4000-8000-000000000144",
+      "type": "chat.message",
+      "version": 1,
+      "source": "groups",
+      "occurredAt": "2027-01-15T12:00:00Z",
+      "subject": "00000000-0000-4000-8000-000000000003",
+      "requestId": "demo-123",
+      "data": {
+        "groupId": "00000000-0000-4000-8000-000000000003",
+        "actorId": "00000000-0000-4000-8000-000000000001",
+        "activeReaderIds": [],
+        "caughtUpIds": []
       }
     }
   ]

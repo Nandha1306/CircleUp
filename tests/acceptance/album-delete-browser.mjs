@@ -101,7 +101,7 @@ try {
   await confirmation.waitFor();
   mkdirSync('.tmp', { recursive: true });
   await page.screenshot({ path: '.tmp/album-delete-desktop.png', fullPage: true });
-  await confirmation.getByRole('button', { name: 'Cancel', exact: true }).click();
+  await confirmation.getByRole('button', { name: 'Keep it', exact: true }).click();
   assert.equal(writes.length, 0);
   await page.getByRole('button', { name: 'Delete photo', exact: true }).click();
   await confirmation.getByRole('button', { name: 'Delete photo', exact: true }).click();
@@ -109,7 +109,7 @@ try {
   assert.equal(writes.length, 1);
   await page.getByRole('button', { name: 'Delete photo', exact: true }).click();
   await confirmation.getByRole('button', { name: 'Delete photo', exact: true }).click();
-  await page.getByRole('heading', { name: 'Your story starts here' }).waitFor();
+  await page.getByRole('heading', { name: 'No photos yet' }).waitFor();
   assert.equal(writes.length, 2);
   assert.equal(writes[0].key, writes[1].key, 'manual retry reuses the operation key');
   assert.ok(writes[0].path.endsWith('/' + id));

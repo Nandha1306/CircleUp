@@ -23,9 +23,11 @@ import {
   decideReport,
   listAudit,
   listReports,
+  type CheckReportTarget,
   reportTotals,
   retryKey,
 } from './reports.js';
+import { groupsReportTargets } from './report-targets.js';
 
 /** What an admin may work on here. */
 type Permission = 'reports' | 'places' | 'organizations';
@@ -34,6 +36,7 @@ type Permission = 'reports' | 'places' | 'organizations';
 export interface AdminDependencies {
   pool?: pg.Pool;
   member?(request: FastifyRequest): string | undefined;
+  targetExists?: CheckReportTarget;
   admin?(request: FastifyRequest, permission: Permission): string;
 }
 
@@ -117,10 +120,12 @@ export function register(app: FastifyInstance, dependencies: AdminDependencies =
       : requirePolicyAdmin(request, permission, { type: 'global' }).userId.toLowerCase();
   }
 
+  const targetExists = dependencies.targetExists ?? groupsReportTargets(app);
+
   app.post('/v1/reports', async (request, reply) => {
     const key = retryKey(request.headers['idempotency-key']);
 
-    return reply.code(201).send(await createReport(pool, member(request), key, request.body));
+    return reply.code(201).send(await createReport(pool, member(request), key, request.body, targetExists));
   });
 
   app.get('/v1/admin/reports', async request => {

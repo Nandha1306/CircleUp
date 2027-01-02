@@ -73,6 +73,30 @@ describe.skipIf(!process.env.CU059_TEST_URL)('Activity notices PostgreSQL', () =
     expect(await recipients(event.data.groupId)).toEqual([first]);
   });
 
+  it('keeps one unread chat notice, and renews it after the member has read the chat', async () => {
+    const groupId = randomUUID();
+    const message = (data: Record<string, unknown> = {}) => ({
+      ...envelope('expense.created'), type: 'chat.message', source: 'groups', subject: groupId,
+      data: { groupId, actorId: actor, activeReaderIds: [] as string[], caughtUpIds: [] as string[], ...data },
+    });
+    const unread = async (userId: string) => (await getPool().query(
+      'SELECT id FROM notifications WHERE group_id=$1 AND user_id=$2 AND NOT is_read', [groupId, userId],
+    )).rows.map(row => row.id);
+
+    await receiveActivity(message({ activeReaderIds: [second], caughtUpIds: [second] }), 'groups', everyone);
+    expect(await recipients(groupId)).toEqual([first]);
+    const [earlier] = await unread(first);
+
+    await receiveActivity(message(), 'groups', everyone);
+    expect(await unread(first)).toEqual([earlier]);
+
+    const next = message({ caughtUpIds: [first] });
+    await receiveActivity(next, 'groups', everyone);
+    await receiveActivity(next, 'groups', everyone);
+    expect(await unread(first)).toHaveLength(1);
+    expect(await unread(first)).not.toEqual([earlier]);
+  });
+
   it('skips a member who muted the circle', async () => {
     const event = envelope('expense.created');
     await getPool().query(
@@ -89,6 +113,81 @@ describe.skipIf(!process.env.CU059_TEST_URL)('Activity notices PostgreSQL', () =
 
     const left = envelope('settlement.confirmed', { payerId: first });
     expect(await receiveActivity(left, 'expenses', async () => [actor, second])).toBe(0);
+  });
+
+  it('announces a joined member to current peers and sends removal only to that person', async () => {
+    const groupId = randomUUID();
+    const event = {
+      id: randomUUID(), type: 'membership.changed', version: 1, source: 'groups',
+      occurredAt: new Date().toISOString(), subject: groupId, requestId: randomUUID(),
+      data: { groupId, userId: actor, action: 'joined', revision: 1 },
+    };
+    const members = vi.fn(async () => [actor, first, second]);
+    expect(await receiveActivity(event, 'groups', members)).toBe(2);
+    expect(members).toHaveBeenCalledWith(event.data.groupId, actor);
+    expect(await recipients(event.data.groupId)).toEqual([first, second].sort());
+
+    const removedGroupId = randomUUID();
+    const removed = {
+      ...event,
+      id: randomUUID(),
+      subject: removedGroupId,
+      data: { ...event.data, groupId: removedGroupId, action: 'removed' },
+    };
+    members.mockClear();
+    expect(await receiveActivity(removed, 'groups', members)).toBe(1);
+    expect(members).not.toHaveBeenCalled();
+    expect(await recipients(removed.data.groupId)).toEqual([actor]);
+    const { rows } = await getPool().query(
+      'SELECT kind,title FROM notifications WHERE group_id=$1', [removed.data.groupId]);
+    expect(rows).toEqual([{ kind: 'membership.changed', title: 'You were removed from your circle' }]);
+  });
+
+  it('notifies only a still-valid owner about a join request', async () => {
+    const groupId = randomUUID();
+    const event = {
+      id: randomUUID(), type: 'join.requested', version: 1, source: 'groups',
+      occurredAt: new Date().toISOString(), subject: groupId, requestId: randomUUID(),
+      data: { groupId, userId: actor, ownerId: first, joinRequestId: randomUUID() },
+    };
+    const isOwner = vi.fn(async () => true);
+    expect(await receiveActivity(event, 'groups', everyone, { isOwner })).toBe(1);
+    expect(isOwner).toHaveBeenCalledWith(event.data.groupId, first);
+    expect(await recipients(event.data.groupId)).toEqual([first]);
+
+    const deniedGroupId = randomUUID();
+    const denied = { ...event, id: randomUUID(), subject: deniedGroupId, data: { ...event.data, groupId: deniedGroupId } };
+    isOwner.mockResolvedValue(false);
+    expect(await receiveActivity(denied, 'groups', everyone, { isOwner })).toBe(0);
+    expect(await recipients(denied.data.groupId)).toEqual([]);
+  });
+
+  it('notifies linked parents only and omits invites without a matching account', async () => {
+    const parentGroupId = randomUUID();
+    const parentEvent = {
+      id: randomUUID(), type: 'parent.requested', version: 1, source: 'groups',
+      occurredAt: new Date().toISOString(), subject: parentGroupId, requestId: randomUUID(),
+      data: { groupId: parentGroupId, userId: actor, approvalId: randomUUID() },
+    };
+    const parents = vi.fn(async () => [first]);
+    expect(await receiveActivity(parentEvent, 'groups', everyone, { parents })).toBe(1);
+    expect(await recipients(parentEvent.data.groupId)).toEqual([first]);
+
+    const inviteGroupId = randomUUID();
+    const invite = {
+      id: randomUUID(), type: 'invite.created', version: 1, source: 'groups',
+      occurredAt: new Date().toISOString(), subject: inviteGroupId, requestId: randomUUID(),
+      data: { groupId: inviteGroupId, inviteId: randomUUID(), channel: 'email' },
+    };
+    const inviteRecipient = vi.fn(async (): Promise<string | undefined> => second);
+    expect(await receiveActivity(invite, 'groups', everyone, { inviteRecipient })).toBe(1);
+    expect(await recipients(invite.data.groupId)).toEqual([second]);
+
+    const unknownGroupId = randomUUID();
+    const unknownAccount = { ...invite, id: randomUUID(), subject: unknownGroupId, data: { ...invite.data, groupId: unknownGroupId } };
+    inviteRecipient.mockResolvedValue(undefined);
+    expect(await receiveActivity(unknownAccount, 'groups', everyone, { inviteRecipient })).toBe(0);
+    expect(await recipients(unknownAccount.data.groupId)).toEqual([]);
   });
 
   it('keeps one unread photo notice for three uploads, and adds one after it is read', async () => {
@@ -141,7 +240,7 @@ describe.skipIf(!process.env.CU059_TEST_URL)('Activity notices PostgreSQL', () =
     const consumer = new ActivityConsumer(valkeyUrl!, 'expenses', async () => {
       if (down) throw Error('Groups unavailable');
       return [actor, first];
-    }, 0);
+    }, {}, 0);
     const pending = async () =>
       (await raw.xpending('expenses.events', 'notifications-activity-v1') as [number])[0];
     try {

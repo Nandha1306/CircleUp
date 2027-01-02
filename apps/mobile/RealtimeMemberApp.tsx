@@ -2,14 +2,16 @@ import { GroupPolls } from './features/GroupPolls';
 import { Park } from './Park';
 import { openUrl } from './openUrl';
 import React from 'react';
-import { ScrollView, Text, TextInput, Button } from 'react-native';
+import { ScrollView, Text, TextInput } from 'react-native';
 import { Groups } from '../../packages/groups-ui/Groups';
 import { memberControls as controls } from './MemberControls';
 import { MemberSignIn } from '../../packages/member-ui/SignIn';
+import { GroupChat } from './features/GroupChat';
 import { GroupExpenses } from './features/shell/GroupExpenses';
 import { MemberParentLinks } from './features/shell/MemberParentLinks';
 import { ExportMyData } from './features/shell/ExportMyData';
 import { DeleteMyAccount } from './features/shell/DeleteMyAccount';
+import { colours, Pill } from './features/shell/phoneUi';
 
 /** The expenses panel pointed at the local Expenses service unless an address is configured. */
 function RealtimeExpenses(props: React.ComponentProps<typeof GroupExpenses>) {
@@ -42,7 +44,7 @@ export default function RealtimeMemberApp() {
 
   return (
     <ScrollView contentContainerStyle={{ padding: 24, paddingVertical: 60, gap: 12 }}>
-      <Text style={{ fontSize: 32, fontWeight: '700', color: '#10384b' }}>CircleUp</Text>
+      <Text style={{ fontSize: 32, fontWeight: '700', color: colours.navy }}>CircleUp</Text>
       {__DEV__ && process.env.EXPO_PUBLIC_MEMBER_DEMO === '1' ? (
         <Groups
           MapView={Park}
@@ -63,12 +65,12 @@ export default function RealtimeMemberApp() {
                 padding: 14,
                 borderWidth: 1,
                 borderRadius: 10,
-                borderColor: '#92abb6',
+                borderColor: colours.inputBorder,
               }}
             />
           )}
           Button={({ label, press, disabled }) => (
-            <Button title={label} onPress={press} disabled={disabled} color="#13576a" />
+            <Pill label={label} press={press} disabled={disabled} />
           )}
         />
       ) : (
@@ -109,11 +111,20 @@ export default function RealtimeMemberApp() {
               {...controls}
               MapView={Park}
               session={session}
+              Chat={GroupChat}
               Expenses={RealtimeExpenses}
               Polls={RealtimePolls}
               openUrl={openUrl}
               reportOrigin="http://127.0.0.1:8111"
               origin={process.env.EXPO_PUBLIC_GROUPS_ORIGIN ?? 'http://127.0.0.1:8102'}
+              availabilityOrigins={{
+                calls: process.env.EXPO_PUBLIC_CALLS_ORIGIN ?? process.env.EXPO_PUBLIC_GROUPS_ORIGIN ?? 'http://127.0.0.1:8102',
+                chat: process.env.EXPO_PUBLIC_GROUPS_ORIGIN ?? 'http://127.0.0.1:8102',
+                events: process.env.EXPO_PUBLIC_EVENTS_ORIGIN ?? 'http://127.0.0.1:8110',
+                expenses: process.env.EXPO_PUBLIC_EXPENSES_ORIGIN ?? 'http://127.0.0.1:8108',
+                location: process.env.EXPO_PUBLIC_LOCATION_ORIGIN ?? 'http://127.0.0.1:8105',
+                media: process.env.EXPO_PUBLIC_MEDIA_ORIGIN ?? process.env.EXPO_PUBLIC_GROUPS_ORIGIN ?? 'http://127.0.0.1:8102',
+              }}
               webOrigin={process.env.EXPO_PUBLIC_WEB_ORIGIN}
               locationOrigin={process.env.EXPO_PUBLIC_LOCATION_ORIGIN ?? 'http://127.0.0.1:8105'}
               feed={{

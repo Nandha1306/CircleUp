@@ -1,6 +1,6 @@
 # Identity service
 
-GET/PATCH `/v1/auth/profile` reads the current account and changes only its display name. It reuses protected web-cookie/mobile-Bearer transport and active-session checks. DOB, email, region, consent and roles cannot be changed through this endpoint; DOB is omitted from responses. No migration is needed. The connected web Profile screen uses this API. See the [profile and closeout lesson](../../learning/tasks/07-identity-closeout.md) for code, examples, checks and remaining CU-040/CU-041 scope.
+GET/PATCH `/v1/auth/profile` reads the current account and changes only its display name. It reuses protected web-cookie/mobile-Bearer transport and active-session checks. DOB, email, region, consent and roles cannot be changed through this endpoint; DOB is omitted from responses. No migration is needed. The connected web Profile screen uses this API. See the profile and closeout lesson for code, examples, checks and remaining CU-040/CU-041 scope.
 
 Browser writes require the configured exact Origin. A same-origin browser GET without Origin must carry `Sec-Fetch-Site: same-origin` and `X-CircleUp-Client: web`; other requests use the existing explicit transport checks.
 
@@ -9,19 +9,19 @@ MFA issues a five-minute policy credential. Apply migration 004 first and config
 IDENTITY_ADMIN_GRANTS_FILE privately. Private SessionStatusService shares the existing
 mTLS port 9101; authorize owner certificate fingerprints with
 IDENTITY_SESSION_CLIENT_FINGERPRINTS. Provisioning, request examples and limits:
-[A06 learning guide](../../learning/services/realtime/11-live-revocation-and-tls.md).
+A06 learning guide.
 
 Admins with `users.read` can read `GET /v1/admin/totals/accounts`: active and suspended accounts as numbers. A regional number below 5 is sent as `fewerThan: 5`.
 
-Teens and parents: an account under 18 without an approved parent gets a waiting token that every other service refuses. `GET /v1/auth/guardianship`, `POST /v1/auth/guardian-links`, `POST …/{linkId}/decision` and `DELETE …/{linkId}` manage the link; `GuardianshipService.CheckGuardian` answers other services on port 9101. Apply migration 006 before starting this version. The default minimum registration age stays 18, so teens can register only after an administrator lowers it. See the [teen and parent lesson](../../learning/services/identity/14-teens-and-parents.md).
+Teens and parents: an account under 18 without an approved parent gets a waiting token that every other service refuses. `GET /v1/auth/guardianship`, `POST /v1/auth/guardian-links`, `POST …/{linkId}/decision`, `POST …/{linkId}/replacement` (the current parent hands the link to another adult) and `DELETE …/{linkId}` manage the link; `GuardianshipService.CheckGuardian` answers other services on port 9101. Apply migrations 006 and 011 before starting this version. The default minimum registration age stays 18, so teens can register only after an administrator lowers it. See the teen and parent lesson.
 
-Turning 18: `pnpm identity:turning-18` (image: `node turning-18-worker.mjs`) finds members with a parent link who are now 18 and writes one `member.became_adult` event each. It needs only `IDENTITY_DATABASE_URL` and migration 010. The existing publisher sends the event. Update Realtime before starting it. See the [turning 18 lesson](../../learning/services/identity/19-turning-18.md).
+Turning 18: `pnpm identity:turning-18` (image: `node turning-18-worker.mjs`) finds members with a parent link who are now 18 and writes one `member.became_adult` event each. It needs only `IDENTITY_DATABASE_URL` and migration 010. The existing publisher sends the event. Update Realtime before starting it. See the turning 18 lesson.
 
 Identity owns registration-age checks, email verification and sessions. NA-A01 connects OTP/account registration; NA-A02 adds signed access tokens, durable refresh rotation, logout and private join eligibility. Fake email delivery remains local-only. Non-local OTP delivery uses Brevo. Live delivery and staging login await DevOps configuration. A06 adds MFA-backed owner policy grants and private live-session checks; see the learning guide below.
 
 ## Current files and flow
 
-Each source function/method has a short purpose comment. Follow the [ordered learning course](../../learning/services/identity/README.md): start with the whole-flow/change map, then startup, OTP, delivery, ages, registration, sessions and eligibility. Lessons 00–10 place actual code beside syntax and business-logic explanations. Comments explain decisions and limitations without changing runtime behavior.
+Each source function/method has a short purpose comment. Follow the ordered learning course: start with the whole-flow/change map, then startup, OTP, delivery, ages, registration, sessions and eligibility. Lessons 00–10 place actual code beside syntax and business-logic explanations. Comments explain decisions and limitations without changing runtime behavior.
 
 - [otp-rules.ts](src/otp-rules.ts): shared generation, protected comparison, expiry, attempt limits and cooldown rules.
 - [otp.ts](src/otp.ts): small memory adapter using those shared rules. [OTP tests](../../tests/identity-otp.test.ts) exercise lifecycle boundaries.
@@ -40,7 +40,7 @@ The pure age module takes DOB, today's calendar date and policy. The PostgreSQL 
 
 ## Defaults and decisions
 
-Timezone rollout is documented in the [age-policy lesson](../../learning/services/identity/05-registration-age-policy.md#timezone-rollout-current-and-planned). UTC registration cutoff is implemented in the PostgreSQL flow. Server-resolved regional IANA zones remain a later extension after the governing region/timezone rule is agreed.
+Timezone rollout is documented in the age-policy lesson. UTC registration cutoff is implemented in the PostgreSQL flow. Server-resolved regional IANA zones remain a later extension after the governing region/timezone rule is agreed.
 
 The frozen development defaults (18–90 inclusive) mirror OpenAPI examples and are not approved production enrollment values. Configure the eventual policy provider after the cohort is agreed. February 29 birthdays advance on March 1 in non-leap years; confirm this convention before enrollment. This function returns no DOB or age, though callers still must avoid logging their inputs.
 
@@ -57,7 +57,7 @@ pnpm exec tsc --noEmit
 
 The focused tests should pass. Invalid policy settings or an invalid server date throw errors. Invalid/future user DOB produces INVALID_DATE_OF_BIRTH; a valid DOB outside the inclusive range produces AGE_OUTSIDE_POLICY. These are internal decisions, not HTTP status codes yet.
 
-For a full walkthrough, modification exercise and verification record, see [the registration-age lesson](../../learning/services/identity/05-registration-age-policy.md). Change policy inputs rather than rewriting birthday logic to support a different range. Keep tests and documentation aligned with any approved calendar-rule change.
+For a full walkthrough, modification exercise and verification record, see the registration-age lesson. Change policy inputs rather than rewriting birthday logic to support a different range. Keep tests and documentation aligned with any approved calendar-rule change.
 
 ## OTP development increment
 
@@ -65,7 +65,7 @@ Create one InMemoryEmailOtp instance and reuse it across calls. issue(email) ret
 
 Lifecycle records contain keyed hashes, not plaintext codes; the secret is random per instance. The issued code is sensitive internal delivery output and must never reach an HTTP response or log. The fake mailbox intentionally retains plaintext messages for local inspection. Input is trimmed but full email validation and shared account case-normalization rules belong to the HTTP/account integration. Timestamps are epoch milliseconds, so expiry is independent of calendar timezone.
 
-InMemoryEmailOtp remains a development/test adapter: restart loses its state. HTTP demo registration uses RegistrationService with PostgresRegistrationRepository. Both adapters use OtpRules; there is no separate PostgreSQL copy of the OTP algorithm. Neither backend has automatic retention cleanup or complete account/IP abuse controls; resend resets the per-code attempt budget. See [the OTP lesson](../../learning/services/identity/03-otp-lifecycle.md).
+InMemoryEmailOtp remains a development/test adapter: restart loses its state. HTTP demo registration uses RegistrationService with PostgresRegistrationRepository. Both adapters use OtpRules; there is no separate PostgreSQL copy of the OTP algorithm. Neither backend has automatic retention cleanup or complete account/IP abuse controls; resend resets the per-code attempt budget. See the OTP lesson.
 
 Verified locally on Node 22.14.0: 20 OTP tests and 30 age-policy tests pass, root TypeScript checking passes, and focused OTP lint passes. Node 24 CI and external integrations remain pending.
 
@@ -77,7 +77,7 @@ FakeOtpMailbox requires NODE_ENV=test or CIRCLEUP_LOCAL=1 with NODE_ENV other th
 
 The coordinator does not send during cooldown. It awaits the delivery adapter, hides provider errors, and retains challenge/cooldown on failure because delivery may have succeeded before acknowledgement failed. It does not automatically retry or roll back. Invalid lifecycle configuration/input still throws for a later boundary to handle. Brevo checks the current challenge and caps the timeout at five seconds or the remaining lifetime, whichever is shorter.
 
-Read [the delivery lesson](../../learning/services/identity/04-fake-mailbox-delivery.md) for code excerpts, the async flow, tests and extension instructions. The connected HTTP/database increment is described below.
+Read the delivery lesson for code excerpts, the async flow, tests and extension instructions. The connected HTTP/database increment is described below.
 
 Delivery verification: all nine new cases pass alongside the existing 50 Identity cases. Root TypeScript checking and focused delivery lint also pass on local Node 22.14.0; Node 24 hosted verification remains pending.
 
@@ -91,7 +91,7 @@ OTP hashes use a caller-supplied secret of at least 32 bytes, copied into the st
 
 The email domain is lowercased and surrounding whitespace removed; local-part case is preserved. This explicit canonicalization differs from the earlier isolated memory example, which only trims. Consumer agreement remains pending. UTC is now implemented when PostgreSQL registration calculates today's calendar date; registration-specific regional IANA support remains planned; NA-A02 join eligibility separately supports the requested IANA zone.
 
-Database tests are opt-in: set IDENTITY_DB_TEST=1 and IDENTITY_DATABASE_URL for a dedicated circleup_identity test database, then run `pnpm exec vitest run tests/identity-registration-db.test.ts`. Tests use unique emails, delete only their records and close the pool. They apply migrations and must never target a production database. Thirteen PostgreSQL 16 acceptance cases cover concurrency, attempts, exact expiry, UTC age boundaries, rollback and the connected HTTP flow. See [lesson 04](../../learning/services/identity/06-durable-registration.md).
+Database tests are opt-in: set IDENTITY_DB_TEST=1 and IDENTITY_DATABASE_URL for a dedicated circleup_identity test database, then run `pnpm exec vitest run tests/identity-registration-db.test.ts`. Tests use unique emails, delete only their records and close the pool. They apply migrations and must never target a production database. Thirteen PostgreSQL 16 acceptance cases cover concurrency, attempts, exact expiry, UTC age boundaries, rollback and the connected HTTP flow. See lesson 04.
 
 ## Run the connected NA-A01 demo
 
@@ -111,7 +111,7 @@ Request and verification routes validate schemas and emit application/problem+js
 
 The configured local demo now issues ES256 access JWTs and persists a login plus its initial refresh generation in the registration transaction. Legacy combined admin OTP requests still fail closed; configured administrators elevate an active session through POST /v1/auth/admin/session with TOTP MFA. No production email provider or end-user production deployment is enabled. Other services must explicitly trust the issuer/audience/public key and integrate revocation before using these tokens.
 
-Read [VERIFIED_CONTACT.md](VERIFIED_CONTACT.md) before integration with Pavi; it records implemented contact fields and the pending token mapping/agreement. Read [lesson 05](../../learning/services/identity/02-startup-and-http-flow.md) for Fastify syntax, exact request flow and step-by-step modifications.
+Read [VERIFIED_CONTACT.md](VERIFIED_CONTACT.md) before integration with Pavi; it records implemented contact fields and the pending token mapping/agreement. Read lesson 05 for Fastify syntax, exact request flow and step-by-step modifications.
 
 Historical NA-A01 verification before NA-A02: 90 focused cases passed on local Node 22.14.0 (including six shared service probes). All 84 Identity-specific cases also passed on Node 24 in Docker. Thirteen PostgreSQL acceptance cases passed again on a fresh PostgreSQL 16 database under Node 24, proving first-time and repeat migration. Full local pnpm check and the Node 24 production image build passed. These results supersede earlier increment counts above. Hosted CI and actual deployment are unverified. NA-A01 local implementation criteria are demonstrated; Pavi's review/contact agreement and confirmed production defaults remain open acceptance items.
 
@@ -141,7 +141,7 @@ $env:IDENTITY_DB_TEST = '1'
 pnpm exec vitest run tests/identity-registration-db.test.ts tests/identity-sessions-db.test.ts
 ```
 
-The session suite uses OpenSSL to create disposable TLS material and runs real HTTPS and the actual Groups RPC client against Identity. CI now requires both registration and sessions suites in identity-db. Learning: [session walkthrough](../../learning/services/identity/07-sessions-and-tokens.md) and [eligibility walkthrough](../../learning/services/identity/08-join-eligibility.md). The learning folder remains intentionally ignored/local.
+The session suite uses OpenSSL to create disposable TLS material and runs real HTTPS and the actual Groups RPC client against Identity. CI now requires both registration and sessions suites in identity-db. Learning: session walkthrough and eligibility walkthrough. The learning folder remains intentionally ignored/local.
 
 ## NA-A03 transactional revocation delivery
 
@@ -151,13 +151,13 @@ Run the standalone publisher with `pnpm run identity:publish` after configuring 
 
 No additional public endpoint is introduced. Immediate Identity authentication still checks the stored session; Realtime asynchronously records revocations for NA-A04. Other protected APIs and actual socket disconnection are not automatically integrated. Worker lag is therefore separate from HTTP health/readiness. Production broker persistence/TLS/ACLs and retention/redrive policy remain operational prerequisites.
 
-Code/logic lessons: [outbox producer](../../learning/services/identity/12-outbox-code-and-logic.md), [shared event transport](../../learning/shared/01-durable-events.md), [Realtime receipts](../../learning/services/realtime/01-revocation-consumer.md). Learning remains local/ignored.
+Code/logic lessons: outbox producer, shared event transport, Realtime receipts. Learning remains local/ignored.
 
 ## CI database acceptance
 
 Final NA-A02 local verification on Node 24.24.0: 116 Identity tests passed, including 23 PostgreSQL cases. Full pnpm check passed with 108 ordinary tests and 24 opt-in skips, plus lint, type checks, contracts and builds. The final Node 24 image built successfully. Actual HTTPS cookie flow, Groups-client mTLS allow/deny, replay/concurrency and configured bootstrap were verified. An overloaded concurrent build/check attempt timed out during test startup; the final standalone run passed without a timeout change. Hosted CI, deployment and team acceptance are pending; these local results do not claim them.
 
-The CI identity-db job uses disposable PostgreSQL 16 and the same selected PR merge revision as code/image checks. It runs both opt-in registration and session suites and is required by the final gate. The event-delivery job separately requires PostgreSQL/Valkey crash/restart acceptance. Credentials in those jobs are public test-only values. The normal test command skips database tests unless explicitly enabled. See [the acceptance lesson](../../learning/services/identity/09-verification-and-handoff.md).
+The CI identity-db job uses disposable PostgreSQL 16 and the same selected PR merge revision as code/image checks. It runs both opt-in registration and session suites and is required by the final gate. The event-delivery job separately requires PostgreSQL/Valkey crash/restart acceptance. Credentials in those jobs are public test-only values. The normal test command skips database tests unless explicitly enabled. See the acceptance lesson.
 
 NA-A03 local verification on Node 24: 44 focused tests passed, including all 23 existing Identity PostgreSQL cases and 11 event cases. Full `pnpm check` passed (111 ordinary tests; 34 opt-in cases skipped there and selected integration suites run separately). Both Node 24 images built; bundled migrations and worker startup/SIGTERM shutdown passed using disposable databases. Hosted CI and deployment remain unverified.
 
@@ -197,4 +197,4 @@ and no credentials are needed for the offline tests.
   without email addresses, codes, tokens or raw payloads. Roll back to the
   previous approved image on failure. Never enable a fake mailbox in staging.
 
-[Delivery walkthrough](../../learning/notifications/08-brevo-email.md)
+Delivery walkthrough

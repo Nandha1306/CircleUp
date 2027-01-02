@@ -4,7 +4,6 @@ import {
   AppState,
   Platform,
   Image,
-  Modal,
   Pressable,
   StyleSheet,
   Text,
@@ -14,7 +13,7 @@ import {
 import * as ImagePicker from 'expo-image-picker';
 import { File, Paths } from 'expo-file-system';
 import * as Sharing from 'expo-sharing';
-import { maxPhotoBytes, type MediaClient, type Photo } from '../../../../packages/media-client';
+import { maxPhotoBytes, mayDelete, type MediaClient, type Photo } from '../../../../packages/media-client';
 import { photoTimings, enablePhotoTimings } from '../../../../packages/media-client/timing';
 import { useAlbum } from '../../../../packages/media-client/useAlbum';
 import { useFolders } from '../../../../packages/media-client/useFolders';
@@ -46,7 +45,9 @@ function Preview({
   client,
   group,
   onError,
+  small = false,
 }: {
+  small?: boolean;
   photo: Photo;
   client: MediaClient;
   group: string;
@@ -81,7 +82,7 @@ function Preview({
     <Image
       source={{ uri }}
       accessibilityLabel={photo.caption || 'Shared photo'}
-      style={styles.image}
+      style={small ? styles.thumb : styles.image}
       onLoad={() => photoTimings.mark(photo.id, 'previewVisible')}
       onError={() => {
         photoTimings.fail(photo.id, 'preview-failed');
@@ -138,6 +139,8 @@ export function AlbumScreen({
     downloads.current = new AbortController();
     setAction(undefined);
     setPreview(undefined);
+    setOpenId(undefined);
+    setDeleteFailed(undefined);
     setFilter(value);
   }
 
@@ -212,10 +215,13 @@ export function AlbumScreen({
 
   const [sharing, setSharing] = useState(false);
   const [preview, setPreview] = useState<{ id: string; uri: string; caption: string }>();
+  const [openId, setOpenId] = useState<string>();
+  const [viewFailed, setViewFailed] = useState<'gone' | 'failed'>();
+  const [deleteFailed, setDeleteFailed] = useState<{ id: string; gone: boolean }>();
 
   useEffect(() => {
-    if (!active || album.error) setPreview(undefined);
-  }, [active, album.error]);
+    if (!active || album.lost) setPreview(undefined);
+  }, [active, album.lost]);
 
   useEffect(() => {
     const subscription = AppState.addEventListener('change', state => {
@@ -228,11 +234,18 @@ export function AlbumScreen({
         ++actionEpoch.current;
         setAction(undefined);
         setPreview(undefined);
+        setOpenId(undefined);
       }
     });
 
     return () => subscription.remove();
   }, [report.close]);
+
+  useEffect(() => {
+    setFilter(undefined);
+    setOpenId(undefined);
+    setDeleteFailed(undefined);
+  }, [group, client]);
 
   useEffect(() => {
     alive.current = true;
@@ -286,35 +299,48 @@ export function AlbumScreen({
     }
   }
 
-  /** Let the member choose one photo to upload. */
+  /** Let the member choose photos to upload. */
   async function pick() {
     try {
       const result = await ImagePicker.launchImageLibraryAsync({
         mediaTypes: ['images'],
-        allowsMultipleSelection: false,
+        allowsMultipleSelection: true,
         quality: 1,
         exif: false,
       });
 
       if (result.canceled || !alive.current) return;
-      const asset = result.assets[0];
-      if (!asset || !asset.fileSize || asset.fileSize > maxPhotoBytes)
-        throw new Error('Choose a photo up to 12 MiB.');
-      if (!['image/jpeg', 'image/png', 'image/webp'].includes(asset.mimeType ?? ''))
-        throw new Error('Choose a JPEG, PNG or WebP photo.');
-      const response = await fetch(asset.uri);
-      const blob = await response.blob();
+      const chosen: Blob[] = [];
+      let problem = '';
+
+      // A file that cannot be sent is left out; the others are still added.
+      for (const asset of result.assets) {
+        if (!asset.fileSize || asset.fileSize > maxPhotoBytes) {
+          problem = 'Choose photos up to 12 MiB.';
+        } else if (!['image/jpeg', 'image/png', 'image/webp'].includes(asset.mimeType ?? '')) {
+          problem = 'Choose JPEG, PNG or WebP photos.';
+        } else {
+          const blob = await (await fetch(asset.uri)).blob();
+          // Normalize file-provider MIME to the picker result; the server still validates actual bytes.
+          chosen.push(new Blob([blob], { type: asset.mimeType! }));
+        }
+      }
+
       if (!alive.current) return;
-      // Normalize file-provider MIME to the picker result; the server still validates actual bytes.
-      album.select(new Blob([blob], { type: asset.mimeType! }));
+      album.select(chosen);
+      if (problem) album.fail(new Error(problem));
     } catch (e) {
       if (alive.current) album.fail(e);
     }
   }
 
-  /** Load the full approved photo into the preview. */
+  /** Open one photo on its own view and load the full approved image. */
   async function viewPhoto(photo: Photo) {
     const signal = downloads.current.signal;
+    setPreview(undefined);
+    setViewFailed(undefined);
+    setOpenId(photo.id);
+    if (photo.status !== 'ready') return;
 
     try {
       const blob = await client.content(group, photo.id, 'download', signal);
@@ -322,8 +348,38 @@ export function AlbumScreen({
       if (!signal.aborted)
         setPreview({ id: photo.id, uri, caption: photo.caption || 'Shared photo' });
     } catch (e) {
-      if (!signal.aborted) album.fail(e);
+      if (signal.aborted) return;
+      const status = (e as { status?: number })?.status;
+      if (status === 401) return album.fail(e);
+      setViewFailed(status === 404 ? 'gone' : 'failed');
     }
+  }
+
+  /** Go back from one photo to its folder. */
+  function back() {
+    confirmation.current.cancel();
+    report.close();
+    setPreview(undefined);
+    setOpenId(undefined);
+    // The photo may have changed while it was open.
+    void album.refresh();
+  }
+
+  /** Delete after the member agreed, and keep a way to try again if it fails. */
+  function remove(id: string) {
+    setDeleteFailed(undefined);
+    downloads.current.abort();
+    downloads.current = new AbortController();
+    const operation = downloads.current.signal;
+
+    void album.remove(id).then(result => {
+      if (operation.aborted || !alive.current) return;
+      if (result === 'done' && openId === id) setOpenId(undefined);
+      if (result === 'failed' || result === 'gone') {
+        setDeleteFailed({ id, gone: result === 'gone' });
+      }
+      void folders.refresh();
+    });
   }
 
   /** Ask before deleting, because it cannot be undone. */
@@ -331,11 +387,13 @@ export function AlbumScreen({
     const ticket = confirmation.current.open(active && AppState.currentState === 'active');
     if (ticket === undefined) return;
 
+    const from = folders.items.find(folder => folder.id === photo.folderId)?.name ?? 'the album';
+
     Alert.alert(
-      'Delete photo?',
-      'Delete this photo from the shared album? You can’t undo this.',
+      'Delete this photo?',
+      `It goes from ${from} for everyone. You can’t undo this.`,
       [
-        { text: 'Cancel', style: 'cancel', onPress: () => confirmation.current.dismiss(ticket) },
+        { text: 'Keep it', style: 'cancel', onPress: () => confirmation.current.dismiss(ticket) },
         {
           text: 'Delete photo',
           style: 'destructive',
@@ -345,10 +403,7 @@ export function AlbumScreen({
               !confirmation.current.accept(ticket, active && AppState.currentState === 'active')
             )
               return;
-            if (preview?.id === photo.id) setPreview(undefined);
-            downloads.current.abort();
-            downloads.current = new AbortController();
-            void album.remove(photo.id).finally(() => void folders.refresh());
+            remove(photo.id);
           },
         },
       ],
@@ -385,7 +440,7 @@ export function AlbumScreen({
         dialogTitle: 'Save or share photo',
       });
     } catch (e) {
-      if (!signal.aborted) album.fail(e);
+      if (!signal.aborted) album.photoFail(e);
     } finally {
       if (file) {
         files.current.delete(file);
@@ -399,6 +454,259 @@ export function AlbumScreen({
 
       if (alive.current) setSharing(false);
     }
+  }
+
+  const opened = album.items.find(photo => photo.id === openId);
+  const folderName =
+    folders.items.find(folder => folder.id === filter)?.name ??
+    (filter === 'unfiled' ? 'Unfiled' : 'your album');
+
+  /** The result of a delete that did not go through. */
+  const deleteNotice = deleteFailed && (
+    <View style={styles.card}>
+      <Text accessibilityRole="alert" style={styles.title}>
+        {deleteFailed.gone ? 'This photo is already gone' : 'We couldn’t delete the photo'}
+      </Text>
+      <Text style={styles.muted}>
+        {deleteFailed.gone
+          ? 'Someone deleted it before you did.'
+          : 'Check your connection. Nothing you did is lost.'}
+      </Text>
+      {!deleteFailed.gone && (
+        <Pressable
+          accessibilityRole="button"
+          disabled={!active || album.deleting}
+          onPress={() => remove(deleteFailed.id)}
+        >
+          <Text style={styles.link}>Try again</Text>
+        </Pressable>
+      )}
+    </View>
+  );
+
+  /** The folder form, shared by the folder list and the photo view (move). */
+  const folderForm = action && canManage && (
+    <View style={styles.card}>
+      {(action.kind === 'create' || action.kind === 'rename') && (
+        <TextInput
+          accessibilityLabel="Folder name"
+          style={styles.input}
+          value={name}
+          maxLength={80}
+          onChangeText={setName}
+        />
+      )}
+      {(action.kind === 'create' || action.kind === 'rename') && !name.trim() && (
+        <Text style={styles.muted}>Give the folder a name so people can find it.</Text>
+      )}
+      {action.kind === 'delete' && (
+        <Text>Delete this folder? Its photos will be unfiled, not deleted.</Text>
+      )}
+      {action.kind === 'move' && (
+        <>
+          <Text>Destination folder</Text>
+          {['unfiled', ...folders.items.map(f => f.id)].map(id => (
+            <Pressable
+              key={id}
+              accessibilityRole="button"
+              accessibilityState={{ selected: destination === id }}
+              onPress={() => setDestination(id)}
+            >
+              <Text style={styles.link}>
+                {destination === id ? '✓ ' : ''}
+                {id === 'unfiled' ? 'Unfiled' : folders.items.find(f => f.id === id)?.name}
+              </Text>
+            </Pressable>
+          ))}
+        </>
+      )}
+      <Pressable
+        accessibilityRole="button"
+        disabled={
+          folders.busy ||
+          ((action.kind === 'create' || action.kind === 'rename') && !name.trim())
+        }
+        onPress={() => void save()}
+      >
+        <Text style={styles.link}>
+          {folders.busy
+            ? 'Saving…'
+            : action.kind === 'create'
+              ? 'Create folder'
+              : action.kind === 'rename'
+                ? 'Save folder name'
+                : action.kind === 'delete'
+                  ? 'Confirm delete folder'
+                  : 'Save destination'}
+        </Text>
+      </Pressable>
+      <Pressable
+        accessibilityRole="button"
+        onPress={() => {
+          ++actionEpoch.current;
+          setAction(undefined);
+        }}
+      >
+        <Text style={styles.link}>Cancel</Text>
+      </Pressable>
+    </View>
+  );
+
+  if (album.lost) {
+    return (
+      <View style={styles.card}>
+        <Text accessibilityRole="alert" style={styles.title}>
+          {album.lost === 'member' ? 'You are no longer a member' : 'This feature is turned off'}
+        </Text>
+        <Text style={styles.muted}>
+          {album.lost === 'member'
+            ? 'You left this circle or the owner removed you.'
+            : 'Photos are off for this circle.'}
+        </Text>
+        <Pressable accessibilityRole="button" onPress={() => void album.refresh()}>
+          <Text style={styles.link}>Try again</Text>
+        </Pressable>
+      </View>
+    );
+  }
+
+  if (openId) {
+    return (
+      <View style={styles.stack}>
+        <Pressable accessibilityRole="button" onPress={back}>
+          <Text style={styles.link}>Back to {folderName}</Text>
+        </Pressable>
+        {!opened || viewFailed === 'gone' ? (
+          <View style={styles.card}>
+            <Text style={styles.title}>{viewFailed === 'gone' ? 'This photo is gone' : 'This photo is no longer in the list'}</Text>
+            <Text style={styles.muted}>{viewFailed === 'gone' ? 'The person who added it deleted it.' : 'The list changed. Go back to find it.'}</Text>
+          </View>
+        ) : (
+          <View style={styles.card}>
+            {preview?.id === openId ? (
+              <Image
+                source={{ uri: preview.uri }}
+                accessibilityLabel={preview.caption}
+                style={styles.full}
+              />
+            ) : viewFailed ? (
+              <>
+                <Text accessibilityRole="alert" style={styles.title}>
+                  We couldn’t load the photo
+                </Text>
+                <Text style={styles.muted}>Check your connection. Nothing you did is lost.</Text>
+                <Pressable accessibilityRole="button" onPress={() => void viewPhoto(opened)}>
+                  <Text style={styles.link}>Try again</Text>
+                </Pressable>
+              </>
+            ) : (
+              <Text style={styles.placeholder}>
+                {opened.status === 'rejected'
+                  ? 'Photo could not be approved'
+                  : opened.status === 'ready'
+                    ? 'Loading the photo'
+                    : 'Preparing your photo…'}
+              </Text>
+            )}
+            <Text>{opened.caption || 'A shared moment'}</Text>
+            {opened.status === 'ready' && (
+              <Pressable
+                accessibilityRole="button"
+                disabled={sharing || !active}
+                onPress={() => void share(opened)}
+              >
+                <Text style={styles.link}>{sharing ? 'Preparing…' : 'Save or share photo'}</Text>
+              </Pressable>
+            )}
+            {canManage && (
+              <>
+                <Pressable
+                  accessibilityRole="button"
+                  disabled={folders.busy}
+                  onPress={() => open('move', opened.id)}
+                >
+                  <Text style={styles.link}>Move photo</Text>
+                </Pressable>
+                {opened.status === 'ready' && opened.folderId && (
+                  <Pressable
+                    accessibilityRole="button"
+                    disabled={folders.busy}
+                    onPress={() => void cover(opened.folderId!, opened.id)}
+                  >
+                    <Text style={styles.link}>Set as folder cover</Text>
+                  </Pressable>
+                )}
+              </>
+            )}
+            {mayDelete(opened, canManage) && (
+              <Pressable
+                accessibilityRole="button"
+                disabled={!active || album.deleting}
+                onPress={() => confirmDelete(opened)}
+              >
+                <Text style={styles.link}>{album.deleting ? 'Deleting…' : 'Delete photo'}</Text>
+              </Pressable>
+            )}
+            {opened.status === 'ready' && (
+              <Pressable
+                accessibilityRole="button"
+                disabled={!active}
+                onPress={() => report.open(opened.id)}
+              >
+                <Text style={styles.link}>Report photo</Text>
+              </Pressable>
+            )}
+            {report.photoId === opened.id && (
+              <View style={styles.stack}>
+                <TextInput
+                  accessibilityLabel="Why are you reporting this photo?"
+                  placeholder="Why are you reporting this photo?"
+                  multiline
+                  maxLength={1000}
+                  value={report.reason}
+                  editable={!report.busy}
+                  onChangeText={report.setReason}
+                  style={styles.input}
+                />
+                {!!report.message && (
+                  <Text accessibilityRole="alert" style={styles.error}>
+                    {report.message}
+                  </Text>
+                )}
+                <Pressable
+                  accessibilityRole="button"
+                  disabled={report.busy || !report.reason.trim()}
+                  onPress={() => void report.send()}
+                >
+                  <Text style={styles.link}>{report.busy ? 'Sending…' : 'Send report'}</Text>
+                </Pressable>
+                <Pressable accessibilityRole="button" onPress={report.close}>
+                  <Text style={styles.link}>Cancel</Text>
+                </Pressable>
+              </View>
+            )}
+            {album.deleting && <Text accessibilityLiveRegion="polite">Deleting the photo…</Text>}
+          </View>
+        )}
+        {folderForm}
+        {!!folders.error && (
+          <Text accessibilityRole="alert" style={styles.error}>
+            {folders.error}
+          </Text>
+        )}
+        {!!album.error && !deleteFailed && (
+          <Text accessibilityRole="alert" style={styles.error}>
+            {album.error}
+          </Text>
+        )}
+        {!report.photoId && !!report.message && (
+          <Text accessibilityLiveRegion="polite" style={styles.muted}>
+            {report.message}
+          </Text>
+        )}
+        {deleteNotice}
+      </View>
+    );
   }
 
   return (
@@ -492,82 +800,57 @@ export function AlbumScreen({
             <Text style={styles.link}>Load more folders</Text>
           </Pressable>
         )}
-        {action && canManage && (
-          <View style={styles.card}>
-            {(action.kind === 'create' || action.kind === 'rename') && (
-              <TextInput
-                accessibilityLabel="Folder name"
-                style={styles.input}
-                value={name}
-                maxLength={80}
-                onChangeText={setName}
-              />
-            )}
-            {action.kind === 'delete' && (
-              <Text>Delete this folder? Its photos will be unfiled, not deleted.</Text>
-            )}
-            {action.kind === 'move' && (
-              <>
-                <Text>Destination folder</Text>
-                {['unfiled', ...folders.items.map(f => f.id)].map(id => (
-                  <Pressable
-                    key={id}
-                    accessibilityRole="button"
-                    accessibilityState={{ selected: destination === id }}
-                    onPress={() => setDestination(id)}
-                  >
-                    <Text style={styles.link}>
-                      {destination === id ? '✓ ' : ''}
-                      {id === 'unfiled' ? 'Unfiled' : folders.items.find(f => f.id === id)?.name}
-                    </Text>
-                  </Pressable>
-                ))}
-              </>
-            )}
-            <Pressable
-              accessibilityRole="button"
-              disabled={
-                folders.busy ||
-                ((action.kind === 'create' || action.kind === 'rename') && !name.trim())
-              }
-              onPress={() => void save()}
-            >
-              <Text style={styles.link}>
-                {folders.busy
-                  ? 'Saving…'
-                  : action.kind === 'create'
-                    ? 'Create folder'
-                    : action.kind === 'rename'
-                      ? 'Save folder name'
-                      : action.kind === 'delete'
-                        ? 'Confirm delete folder'
-                        : 'Save destination'}
-              </Text>
-            </Pressable>
-            <Pressable
-              accessibilityRole="button"
-              onPress={() => {
-                ++actionEpoch.current;
-                setAction(undefined);
-              }}
-            >
-              <Text style={styles.link}>Cancel</Text>
-            </Pressable>
-          </View>
-        )}
+        {folderForm}
       </View>
       <Pressable
         accessibilityRole="button"
         disabled={album.busy}
         onPress={() => void pick()}
-        style={styles.button}
+        style={[styles.button, styles.add]}
       >
-        <Text style={styles.buttonText}>Choose photo</Text>
+        <Text style={[styles.buttonText, styles.addText]}>Add photos</Text>
       </Pressable>
       <Text style={styles.muted}>JPEG, PNG or WebP · up to 12 MiB</Text>
-      {album.source && (
+      {album.queue.map((item, index) => (
+        <View key={item.id} style={styles.card}>
+          <Text>
+            Photo {index + 1} · {(item.blob.size / 1_000_000).toFixed(1)} MB
+          </Text>
+          {item.state === 'uploading' ? (
+            <Text
+              accessibilityRole="progressbar"
+              accessibilityValue={{ min: 0, max: 100, now: album.progress }}
+              accessibilityLiveRegion="polite"
+            >
+              Uploading {album.progress}%
+            </Text>
+          ) : item.state === 'failed' ? (
+            <Text accessibilityRole="alert" style={styles.error}>
+              Didn’t upload. {item.message}
+            </Text>
+          ) : (
+            <Text style={styles.muted}>Waiting</Text>
+          )}
+          {item.state === 'failed' && (
+            <Pressable
+              accessibilityRole="button"
+              disabled={album.busy}
+              onPress={() => void album.upload(item.id)}
+            >
+              <Text style={styles.link}>Try again</Text>
+            </Pressable>
+          )}
+          <Pressable
+            accessibilityRole="button"
+            disabled={album.busy}
+            onPress={() => album.unselect(item.id)}
+          >
+            <Text style={styles.link}>Remove</Text>
+          </Pressable>
+        </View>
+      ))}
+      {album.queue.length > 0 && (
         <View style={styles.card}>
-          <Text>{(album.source.size / 1_000_000).toFixed(1)} MB selected</Text>
           <TextInput
             accessibilityLabel="Photo caption"
             placeholder="Add a caption"
@@ -585,31 +868,15 @@ export function AlbumScreen({
           >
             <Text style={styles.buttonText}>
               {album.busy
-                ? `Uploading ${album.progress}%`
-                : album.error
-                  ? 'Retry upload'
+                ? 'Uploading…'
+                : album.queue.length > 1
+                  ? `Upload ${album.queue.length} photos`
                   : 'Upload photo'}
             </Text>
           </Pressable>
-          <Pressable
-            accessibilityRole="button"
-            disabled={album.busy}
-            onPress={() => album.select()}
-          >
-            <Text style={styles.link}>Remove selection</Text>
-          </Pressable>
         </View>
       )}
-      {album.busy && (
-        <Text
-          accessibilityRole="progressbar"
-          accessibilityValue={{ min: 0, max: 100, now: album.progress }}
-          accessibilityLiveRegion="polite"
-        >
-          Uploading {album.progress}%
-        </Text>
-      )}
-      {album.error && (
+      {album.error && !deleteFailed && (
         <Text accessibilityRole="alert" style={styles.error}>
           {album.error}
         </Text>
@@ -629,125 +896,46 @@ export function AlbumScreen({
       >
         <Text style={styles.link}>{album.loading ? 'Loading album…' : 'Refresh album'}</Text>
       </Pressable>
-      {!album.items.length && !album.loading && !album.error && (
-        <Text style={styles.card}>No photos yet. Add your first shared moment.</Text>
+      {deleteNotice}
+      {!!album.error && !album.items.length && !album.loading && (
+        <View style={styles.card}>
+          <Text style={styles.title}>
+            We couldn’t load {filter ? 'this folder' : 'the photos'}
+          </Text>
+          <Text style={styles.muted}>Check your connection. Nothing you did is lost.</Text>
+          <Pressable accessibilityRole="button" onPress={() => void album.refresh()}>
+            <Text style={styles.link}>Try again</Text>
+          </Pressable>
+        </View>
       )}
-      {album.items.map(photo => (
-        <View key={photo.id} style={styles.card}>
-          {photo.status === 'ready' && active ? (
-            <Preview photo={photo} client={client} group={group} onError={album.fail} />
-          ) : (
-            <Text style={styles.placeholder}>
-              {photo.status === 'rejected'
-                ? 'Photo could not be approved'
-                : photo.status === 'ready'
-                  ? 'Preview paused'
-                  : 'Preparing your photo…'}
-            </Text>
-          )}
-          <Text>{photo.caption || 'A shared moment'}</Text>
-          {photo.status === 'ready' && (
-            <Pressable
-              accessibilityRole="button"
-              disabled={!active}
-              onPress={() => void viewPhoto(photo)}
-            >
-              <Text style={styles.link}>View photo</Text>
-            </Pressable>
-          )}
-          {photo.status === 'ready' && (
-            <Pressable
-              accessibilityRole="button"
-              disabled={sharing || !active}
-              onPress={() => void share(photo)}
-            >
-              <Text style={styles.link}>{sharing ? 'Preparing…' : 'Save or share photo'}</Text>
-            </Pressable>
-          )}
-          {canManage && (
-            <>
-              <Pressable
-                accessibilityRole="button"
-                disabled={folders.busy}
-                onPress={() => open('move', photo.id)}
-              >
-                <Text style={styles.link}>Move photo</Text>
-              </Pressable>
-              {photo.status === 'ready' && photo.folderId && (
-                <Pressable
-                  accessibilityRole="button"
-                  disabled={folders.busy}
-                  onPress={() => void cover(photo.folderId!, photo.id)}
-                >
-                  <Text style={styles.link}>Set as folder cover</Text>
-                </Pressable>
-              )}
-            </>
-          )}
+      {!album.items.length && !album.loading && !album.error && (
+        <View style={styles.card}>
+          <Text style={styles.title}>{filter ? 'This folder is empty' : 'No photos yet'}</Text>
+          <Text style={styles.muted}>
+            {filter
+              ? 'Add photos and everyone in the circle can see them.'
+              : 'Add the first ones and they’ll show up here for everyone.'}
+          </Text>
+        </View>
+      )}
+      <View style={styles.grid}>
+        {album.items.map(photo => (
           <Pressable
+            key={photo.id}
             accessibilityRole="button"
-            disabled={!active || album.deleting}
-            onPress={() => confirmDelete(photo)}
+            accessibilityLabel={`Open ${photo.caption || 'shared photo'}`}
+            disabled={!active}
+            onPress={() => void viewPhoto(photo)}
+            style={styles.cell}
           >
-            <Text style={styles.link}>{album.deleting ? 'Deleting…' : 'Delete photo'}</Text>
+            {photo.status === 'ready' && active ? (
+              <Preview photo={photo} client={client} group={group} onError={album.fail} small />
+            ) : (
+              <Text style={styles.muted}>…</Text>
+            )}
           </Pressable>
-          {photo.status === 'ready' && (
-            <Pressable
-              accessibilityRole="button"
-              disabled={!active}
-              onPress={() => report.open(photo.id)}
-            >
-              <Text style={styles.link}>Report photo</Text>
-            </Pressable>
-          )}
-          {report.photoId === photo.id && (
-            <View style={styles.stack}>
-              <TextInput
-                accessibilityLabel="Why are you reporting this photo?"
-                placeholder="Why are you reporting this photo?"
-                multiline
-                maxLength={1000}
-                value={report.reason}
-                editable={!report.busy}
-                onChangeText={report.setReason}
-                style={styles.input}
-              />
-              {!!report.message && (
-                <Text accessibilityRole="alert" style={styles.error}>
-                  {report.message}
-                </Text>
-              )}
-              <Pressable
-                accessibilityRole="button"
-                disabled={report.busy || !report.reason.trim()}
-                onPress={() => void report.send()}
-              >
-                <Text style={styles.link}>{report.busy ? 'Sending…' : 'Send report'}</Text>
-              </Pressable>
-              <Pressable accessibilityRole="button" onPress={report.close}>
-                <Text style={styles.link}>Cancel</Text>
-              </Pressable>
-            </View>
-          )}
-        </View>
-      ))}
-      <Modal visible={!!preview} animationType="fade" onRequestClose={() => setPreview(undefined)}>
-        <View style={{ flex: 1, backgroundColor: '#F5EFE5', padding: 24, paddingTop: 60 }}>
-          <Pressable accessibilityRole="button" onPress={() => setPreview(undefined)}>
-            <Text style={styles.link}>Close preview</Text>
-          </Pressable>
-          {preview && (
-            <>
-              <Image
-                source={{ uri: preview.uri }}
-                accessibilityLabel={preview.caption}
-                style={{ flex: 1, resizeMode: 'contain' }}
-              />
-              <Text>{preview.caption}</Text>
-            </>
-          )}
-        </View>
-      </Modal>
+        ))}
+      </View>
       {album.next && (
         <Pressable
           accessibilityRole="button"
@@ -763,21 +951,30 @@ export function AlbumScreen({
 
 const styles = StyleSheet.create({
   stack: { gap: 16 },
-  title: { fontSize: 24, fontWeight: '700', color: '#181818' },
-  muted: { color: '#756F66', lineHeight: 22 },
-  button: { backgroundColor: '#181818', borderRadius: 12, padding: 16, alignItems: 'center' },
+  title: { fontSize: 24, fontWeight: '700', color: '#17192f' },
+  muted: { color: '#5a5e72', lineHeight: 22 },
+  button: { backgroundColor: '#17192f', borderRadius: 26, padding: 16, alignItems: 'center' },
+  add: { backgroundColor: '#ffcc2f' },
+  addText: { color: '#17192f' },
+  grid: { flexDirection: 'row', flexWrap: 'wrap', gap: 6 },
+  cell: {
+    width: '23%', aspectRatio: 1, borderRadius: 12,
+    overflow: 'hidden', alignItems: 'center', justifyContent: 'center', backgroundColor: '#f2f3f7',
+  },
+  full: { width: '100%', height: 360, resizeMode: 'contain' },
+  thumb: { width: '100%', height: '100%', resizeMode: 'cover' },
   buttonText: { color: 'white', fontWeight: '600' },
-  link: { color: '#181818', fontWeight: '600', paddingVertical: 10 },
+  link: { color: '#17192f', fontWeight: '600', paddingVertical: 10 },
   card: {
     backgroundColor: 'white',
-    borderColor: '#D8C7AD',
+    borderColor: '#e2e3ea',
     borderWidth: 1,
     borderRadius: 16,
     padding: 18,
     gap: 14,
   },
   image: { width: '100%', height: 220, borderRadius: 10, resizeMode: 'cover' },
-  placeholder: { paddingVertical: 42, textAlign: 'center', color: '#756F66' },
-  input: { borderWidth: 1, borderColor: '#D8C7AD', borderRadius: 9, padding: 12 },
+  placeholder: { paddingVertical: 42, textAlign: 'center', color: '#5a5e72' },
+  input: { borderWidth: 1, borderColor: '#ffcc2f', borderRadius: 9, padding: 12 },
   error: { color: '#9E352D', padding: 12, backgroundColor: '#FFF1ED' },
 });

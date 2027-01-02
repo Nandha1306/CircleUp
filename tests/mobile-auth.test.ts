@@ -280,14 +280,20 @@ describe('Mobile sign-in state and sessions', () => {
     expect(controller.state).toMatchObject({ screen: 'email', groups: [], busy: false });
   });
 
-  it('discards a session after a lost refresh response instead of replaying its token', async () => {
+  it('stays signed in when the connection drops during a renewal, and signs out when the server refuses', async () => {
     const { api, controller, advance } = setup();
     await signIn(controller);
     advance(901_000);
-    vi.mocked(api.refresh).mockRejectedValue(new ApiError(0, 'NETWORK_UNAVAILABLE', 'Offline'));
+    vi.mocked(api.refresh).mockRejectedValueOnce(new ApiError(0, 'NETWORK_UNAVAILABLE', 'Offline'));
     await controller.loadGroups();
+    expect(controller.state).toMatchObject({ screen: 'groups', error: 'Offline' });
+
+    vi.mocked(api.refresh).mockRejectedValueOnce(new ApiError(503, 'UNAVAILABLE', 'Busy'));
+    await expect(controller.accessToken()).rejects.toMatchObject({ status: 503 });
+    expect(controller.state.screen).toBe('groups');
+
+    vi.mocked(api.refresh).mockRejectedValueOnce(new ApiError(401, 'SESSION_EXPIRED', 'Refused'));
     await controller.loadGroups();
-    expect(api.refresh).toHaveBeenCalledTimes(1);
     expect(controller.state.screen).toBe('email');
   });
 
@@ -484,6 +490,18 @@ describe('Media session bridge', () => {
     expect(api.refresh).toHaveBeenCalledTimes(1);
   });
 
+  it('renews shortly before the token ends, so it cannot expire on its way', async () => {
+    const { api, controller, advance } = setup();
+    await signIn(controller);
+
+    advance(869_000);
+    expect(await controller.accessToken()).toBe('access-test-only');
+    expect(api.refresh).not.toHaveBeenCalled();
+
+    advance(2_000);
+    expect(await controller.accessToken()).toBe('rotated-access');
+  });
+
   it('shares one refresh across concurrent album requests', async () => {
     const { api, controller, advance } = setup();
     await signIn(controller);
@@ -516,5 +534,89 @@ describe('Media session bridge', () => {
     finish(session);
     await rejection;
     expect(controller.state.screen).toBe('email');
+  });
+});
+
+describe('Saved sign-in', () => {
+  function saved(token: string | null = null) {
+    const { api } = setup();
+    let kept = token;
+    const store = {
+      load: vi.fn(async () => kept),
+      save: vi.fn(async (next: string) => { kept = next; }),
+      clear: vi.fn(async () => { kept = null; }),
+    };
+    const start = () => new LoginController(api, undefined, store);
+    return { api, store, start, kept: () => kept };
+  }
+  const settled = () => new Promise(resolve => setImmediate(resolve));
+
+  it('opens the circles again after the app was closed, with a new refresh token each time', async () => {
+    const { api, start, kept } = saved();
+    const first = start();
+    await first.restore();
+    expect(first.state).toMatchObject({ screen: 'email', restoring: undefined });
+    expect(api.refresh).not.toHaveBeenCalled();
+    await signIn(first);
+    await settled();
+    expect(kept()).toBe(session.refreshToken);
+
+    const second = start();
+    expect(second.state.restoring).toBe('trying');
+    await second.restore();
+    expect(api.refresh).toHaveBeenCalledExactlyOnceWith(session.refreshToken);
+    expect(second.state).toMatchObject({ screen: 'groups', restoring: undefined, groups: [group] });
+    expect(await second.accessToken()).toBe('rotated-access');
+    await settled();
+    expect(kept()).toBe('rotated-refresh-test-only');
+  });
+
+  it('keeps a teen on the parent approval page', async () => {
+    const { api, start } = saved('refresh-saved-test-only');
+    vi.mocked(api.refresh).mockResolvedValue({ ...session, accountState: 'WAITING_FOR_PARENT' });
+    const controller = start();
+    await controller.restore();
+    expect(controller.state.screen).toBe('waiting');
+    expect(api.groups).not.toHaveBeenCalled();
+  });
+
+  it('removes the saved sign-in on sign-out, even when the server cannot be reached', async () => {
+    const { api, start, kept } = saved('refresh-saved-test-only');
+    vi.mocked(api.logout).mockRejectedValue(new ApiError(0, 'NETWORK_UNAVAILABLE', 'Offline'));
+    const controller = start();
+    await controller.restore();
+    await controller.logout();
+    await settled();
+    expect(kept()).toBeNull();
+  });
+
+  it('offers another try without a connection, and asks for a new sign-in when refused', async () => {
+    const { api, start, kept } = saved('refresh-saved-test-only');
+    const controller = start();
+    vi.mocked(api.refresh).mockRejectedValueOnce(new ApiError(0, 'NETWORK_UNAVAILABLE', 'Offline'));
+    await controller.restore();
+    expect(controller.state).toMatchObject({ restoring: 'failed', error: 'Offline', busy: false });
+    expect(kept()).toBe('refresh-saved-test-only');
+
+    vi.mocked(api.refresh).mockRejectedValueOnce(new ApiError(401, 'SESSION_EXPIRED', 'Refused'));
+    await controller.restore();
+    await settled();
+    expect(controller.state).toMatchObject({ screen: 'email', restoring: undefined });
+    expect(kept()).toBeNull();
+  });
+
+  it('lets the member choose email sign-in instead of waiting for the server', async () => {
+    const { api, start, kept } = saved('refresh-saved-test-only');
+    let answer!: (value: Session) => void;
+    vi.mocked(api.refresh).mockReturnValueOnce(new Promise(resolve => { answer = resolve; }));
+    const controller = start();
+    const opening = controller.restore();
+    await settled();
+    controller.forgetSavedSession();
+    answer(session);
+    await opening;
+    await settled();
+    expect(controller.state).toMatchObject({ screen: 'email', restoring: undefined, busy: false });
+    expect(kept()).toBeNull();
   });
 });

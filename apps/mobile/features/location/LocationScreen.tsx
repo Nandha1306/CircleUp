@@ -10,6 +10,8 @@ import {
 } from './arrival-consent';
 import type { SavedLocationPin } from './transport';
 
+const PIN_REFRESH_MS = 10_000;
+
 /** The Map tab: choose a duration, consent, and start or stop sharing your location. */
 export function LocationScreen({
   sharing,
@@ -36,19 +38,26 @@ export function LocationScreen({
   const [selectedPinId, setSelectedPinId] = useState('');
   const alive = useRef(true);
   const pinGeneration = useRef(0);
+  const pinReads = useRef(0);
   const confirmation = useRef(new ShareConfirmation());
   const starting = useRef(false);
   const selectedPin = pins.find(pin => pin.id === selectedPinId);
 
-  const refreshPins = useCallback(async () => {
+  /** Read the active pins. A quiet read shows no loading text and keeps the old list when it fails. */
+  const refreshPins = useCallback(async (quiet = false) => {
+    // A quiet read must not replace a read that is still running, or a slow one would never finish.
+    if (quiet && pinReads.current) return;
     const request = ++pinGeneration.current;
     if (!sharing.enabled) {
       setPinsLoading(false);
       return;
     }
 
-    setPinsLoading(true);
-    setPinsError('');
+    if (!quiet) {
+      setPinsLoading(true);
+      setPinsError('');
+    }
+    pinReads.current++;
 
     try {
       const { school: isClass, pins: saved } = await sharing.savedPins(group);
@@ -58,12 +67,13 @@ export function LocationScreen({
 
       setSchool(isClass);
       setPins(available);
+      setPinsError('');
       setSelectedPinId(current =>
         current && available.some(pin => pin.id === current) ? current : '',
       );
       if (!available.length) setArrivalAlerts(false);
     } catch {
-      if (alive.current && request === pinGeneration.current) {
+      if (!quiet && alive.current && request === pinGeneration.current) {
         setSchool(undefined);
         setPins([]);
         setSelectedPinId('');
@@ -71,6 +81,7 @@ export function LocationScreen({
         setPinsError('Saved pins could not be loaded. Arrival alerts are unavailable.');
       }
     } finally {
+      pinReads.current--;
       if (alive.current && request === pinGeneration.current) setPinsLoading(false);
     }
   }, [sharing, group]);
@@ -110,11 +121,17 @@ export function LocationScreen({
       if (AppState.currentState === 'active') void check();
     }, 2000);
 
+    // Somebody else can save or remove a pin while this screen is open.
+    const pinTimer = setInterval(() => {
+      if (AppState.currentState === 'active') void refreshPins(true);
+    }, PIN_REFRESH_MS);
+
     return () => {
       alive.current = false;
       pinGeneration.current++;
       confirmation.current.cancel();
       clearInterval(timer);
+      clearInterval(pinTimer);
       subscription.remove();
       // Leaving a group/tab invalidates callbacks immediately; cancellation can
       // finish in the application-scoped runtime after this screen unmounts.
@@ -194,6 +211,49 @@ export function LocationScreen({
     }
   }
 
+  /** Ask first, then send where the member is now as a single pin. */
+  function confirmSpot() {
+    if (!alive.current || busy || !sharing.enabled) return;
+    const ticket = confirmation.current.open(AppState.currentState === 'active');
+    if (ticket === undefined) return;
+
+    Alert.alert(
+      'Send your spot once?',
+      `Send your current spot to ${school ? 'the teacher of ' : ''}${name}? It stays on the map until the pin expires.`,
+      [
+        { text: 'Cancel', style: 'cancel', onPress: () => confirmation.current.dismiss(ticket) },
+        {
+          text: 'Send my spot',
+          onPress: () => {
+            if (alive.current && confirmation.current.accept(ticket, AppState.currentState === 'active')) {
+              void sendSpot();
+            }
+          },
+        },
+      ],
+      { cancelable: true, onDismiss: () => confirmation.current.dismiss(ticket) },
+    );
+  }
+
+  /** Post the pin and say whether it went. */
+  async function sendSpot() {
+    setBusy(true);
+    setError('');
+    setNotice('');
+
+    try {
+      await sharing.sendSpot(group);
+      if (alive.current) {
+        setNotice('Your spot was sent.');
+        void refreshPins(true);
+      }
+    } catch {
+      if (alive.current) setError('Could not send your spot.');
+    } finally {
+      if (alive.current) setBusy(false);
+    }
+  }
+
   /** Ask the member to agree before any location is collected. */
   function confirm() {
     if (!alive.current || busy || !sharing.enabled) return;
@@ -248,7 +308,9 @@ export function LocationScreen({
     arrivalAlerts && (pinsLoading || !!pinsError || !selectedPin);
 
   return <View style={styles.card}>
-    <Text style={styles.title}>Share your location</Text>
+    <Text style={styles.title}>
+      {state === 'sharing' ? 'You’re sharing live' : 'Share your location'}
+    </Text>
     <Text style={styles.body}>
       {school
         ? 'This is a school class. Only the teacher sees where you are, and only while the app is open. Under 18, a parent must agree first.'
@@ -365,10 +427,17 @@ export function LocationScreen({
     </Pressable> : <Pressable
       accessibilityRole="button"
       disabled={busy}
-      style={[styles.button, busy && styles.dim]}
+      style={[styles.button, styles.stop, busy && styles.dim]}
       onPress={() => void stop()}
     >
       <Text style={styles.buttonText}>{busy ? 'Please wait…' : 'Stop sharing'}</Text>
+    </Pressable>}
+    {state === 'stopped' && <Pressable
+      accessibilityRole="button"
+      disabled={busy || !sharing.enabled}
+      onPress={confirmSpot}
+    >
+      <Text style={styles.link}>Send my spot once</Text>
     </Pressable>}
   </View>;
 }
@@ -377,22 +446,23 @@ const styles = StyleSheet.create({
   card: {
     backgroundColor: 'white',
     borderWidth: 1,
-    borderColor: '#D8C7AD',
-    borderRadius: 18,
+    borderColor: '#e2e3ea',
+    borderRadius: 28,
     padding: 22,
     gap: 16,
   },
-  title: { fontSize: 24, fontWeight: '700', color: '#181818' },
-  body: { color: '#756F66', lineHeight: 22, flexShrink: 1 },
+  title: { fontSize: 24, fontWeight: '700', color: '#17192f' },
+  body: { color: '#5a5e72', lineHeight: 22, flexShrink: 1 },
   label: { fontWeight: '600' },
   row: { flexDirection: 'row', alignItems: 'center', gap: 14 },
-  choice: { padding: 12, borderWidth: 1, borderColor: '#D8C7AD', borderRadius: 10 },
+  choice: { padding: 12, paddingHorizontal: 18, borderWidth: 1, borderColor: '#8b8fa3', borderRadius: 22 },
   pinList: { maxHeight: 180 },
-  pinChoice: { padding: 12, borderWidth: 1, borderColor: '#D8C7AD', borderRadius: 10, marginTop: 8 },
-  selected: { backgroundColor: '#EAE0D2', borderColor: '#181818' },
-  button: { backgroundColor: '#181818', borderRadius: 12, padding: 16, alignItems: 'center' },
+  pinChoice: { padding: 12, borderWidth: 1, borderColor: '#ffcc2f', borderRadius: 10, marginTop: 8 },
+  selected: { backgroundColor: '#ffcc2f', borderColor: '#ffcc2f' },
+  button: { backgroundColor: '#17192f', borderRadius: 26, padding: 16, alignItems: 'center' },
+  stop: { backgroundColor: '#c62f26' },
   buttonText: { color: 'white', fontWeight: '600' },
-  link: { color: '#181818', fontWeight: '600', paddingTop: 8 },
+  link: { color: '#17192f', fontWeight: '600', paddingTop: 8 },
   dim: { opacity: 0.5 },
   error: { color: '#9E352D' },
 });

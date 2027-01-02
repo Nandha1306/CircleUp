@@ -24,6 +24,7 @@ import { memberExport } from './export.js';
 import { startErasure } from '../../../packages/member-auth/erasure.js';
 import { eraseMember } from './erasure.js';
 import { AccountStatusClient, CLASS_SHARE_SECONDS } from './classes.js';
+import { checkLocationOwners } from './owner-checks.js';
 import {
   isQualifyingArrival,
   locationArrivalEvent,
@@ -36,6 +37,8 @@ type Member = {
   role: number;
   school?: boolean;
   parentAgreedLocation?: boolean;
+  blocksOther?: boolean;
+  blockedByOther?: boolean;
   groupFeaturesAvailable: boolean;
   region: string;
   organizationId: string;
@@ -207,10 +210,10 @@ export function register(app: FastifyInstance) {
   if (pool) startErasure(app, 'location', member => eraseMember(pool, member.userId));
 
   /** Ask Groups whether this person is a current member. */
-  function membership(groupId: string, userId: string) {
+  function membership(groupId: string, userId: string, otherUserId?: string) {
     return new Promise<Member>((resolve, reject) =>
       client.CheckMembership(
-        { groupId, userId },
+        { groupId, userId, ...(otherUserId ? { otherUserId } : {}) },
         { deadline: Date.now() + 1200 },
         (err: grpc.ServiceError | null, m: Member) => {
           if (err)
@@ -366,6 +369,7 @@ export function register(app: FastifyInstance) {
   });
 
   const routes = [
+    ['GET', base + '/availability'],
     ['POST', base + '/shares', 'ShareInput'],
     ['PUT', base + '/shares/:shareId/point', 'Point'],
     ['DELETE', base + '/shares/:shareId'],
@@ -378,6 +382,7 @@ export function register(app: FastifyInstance) {
 
   for (const [method, path, model] of routes) {
     const policyRoute = path === admin;
+    const availability = path === base + '/availability';
 
     const body =
       model === 'LocationPolicyUpdate'
@@ -485,7 +490,7 @@ export function register(app: FastifyInstance) {
               await queueGroupChange(db, 'location', gid);
             }
           } else if (member) {
-            if (!member.active || !member.groupFeaturesAvailable) {
+            if (!member.active || (!member.groupFeaturesAvailable && !availability)) {
               await revoke(db, gid, uid);
               await db.query('COMMIT');
               throw new Failure(403, 'Membership required');
@@ -502,6 +507,14 @@ export function register(app: FastifyInstance) {
             ).rows;
 
             const config = Object.assign({}, ...settings.map(r => r.settings)) as Policy;
+
+            // A disabled feature is a successful availability answer, not a failed operation.
+            if (availability) {
+              await db.query('COMMIT');
+
+              return { enabled: member.groupFeaturesAvailable && config.enabled };
+            }
+
             if (!config.enabled) throw new Failure(403, 'Sharing disabled');
 
             // In a class, a student under 18 needs a parent's yes before any position is accepted.
@@ -524,24 +537,38 @@ export function register(app: FastifyInstance) {
               ).rows;
 
               const teachers = new Set<string>();
+              const blocked = new Set<string>();
 
-              // A removed member must disappear from other members' snapshots too.
-              for (const { uid: owner } of owners) {
-                const m = await membership(gid, owner);
+              const checked = await checkLocationOwners(owners.map(row => row.uid), async owner => {
+                const m = await membership(gid, owner, uid);
 
                 // A parent's withdrawal ends a running class share here.
                 const allowed = m.active && m.groupFeaturesAvailable &&
                   (!m.school || (await accounts.mayShare(owner, m.parentAgreedLocation === true)));
 
-                if (!allowed) await revoke(db, gid, owner);
-                else if (m.role === 2) teachers.add(owner);
+                return {
+                  allowed,
+                  role: m.role,
+                  // School classes keep today's rule so a student cannot hide from the teacher.
+                  blocked: !member.school && (m.blocksOther === true || m.blockedByOther === true),
+                };
+              });
+
+              // All checks must succeed before returning data; revocations remain in this transaction.
+              for (const [owner, result] of checked) {
+                if (!result.allowed) await revoke(db, gid, owner);
+                else {
+                  if (result.role === 2) teachers.add(owner);
+                  if (result.blocked) blocked.add(owner);
+                }
               }
 
               // Classmates never see each other. The owner must still be a teacher today.
               const seesAll = !member.school ||
                 (member.role === 2 && (await accounts.status(uid)).teacher === true);
               const visible = (row: { userId: string }) =>
-                owners.some(o => o.uid === row.userId) &&
+                checked.has(row.userId) &&
+                !blocked.has(row.userId) &&
                 (seesAll || row.userId === uid || teachers.has(row.userId));
 
               const shares = await db.query(
@@ -729,10 +756,15 @@ export function register(app: FastifyInstance) {
                   ).rows[0];
 
                   if (!pin) throw new Failure(404, 'Current group pin required');
-                  const pinOwner = await membership(gid, pin.ownerId);
+                  const pinOwner = await membership(gid, pin.ownerId, uid);
 
                   if (!pinOwner.active || !pinOwner.groupFeaturesAvailable) {
                     await revoke(db!, gid, pin.ownerId);
+                    throw new Failure(404, 'Current group pin required');
+                  }
+
+                  // Hide blocks without stopping the owner's active share for everyone else.
+                  if (pinOwner.blocksOther || pinOwner.blockedByOther) {
                     throw new Failure(404, 'Current group pin required');
                   }
 

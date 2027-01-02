@@ -1,5 +1,6 @@
 import React, { useEffect, useState } from 'react';
-import { Button, Text, View } from 'react-native';
+import { StyleSheet, Text, View } from 'react-native';
+import { Pill } from '../shell/phoneUi';
 import type { LoginController } from '../auth/controller';
 import type { PendingInvitation as Invitation } from './InvitationLink';
 import { circleJoinToken } from './invite-links';
@@ -117,19 +118,33 @@ export function PendingInvitation({
     }
   }
 
-  return <View>
-    <Text accessibilityRole="header">{group ? 'Invitation to ' + group : 'Invitation'}</Text>
-    <Text accessibilityLiveRegion="polite">{message}</Text>
+  return <View style={styles.screen}>
+    {group !== '' && <View style={styles.disc}>
+      <Text style={styles.group}>{group}</Text>
+    </View>}
+    <Text accessibilityRole="header" style={styles.title}>{group ? 'You’re invited' : 'Invitation'}</Text>
+    <Text accessibilityLiveRegion="polite" style={styles.message}>{message}</Text>
 
     {group && !completed && (
       circleToken
-        ? <Button title="Join circle" disabled={busy} onPress={() => void respond('accept')} />
+        ? <Pill label="Join group" disabled={busy} press={() => void respond('accept')} />
         : <>
-          <Button title="Accept invitation" disabled={busy} onPress={() => void respond('accept')} />
-          <Button title="Decline invitation" disabled={busy} onPress={() => void respond('decline')} />
+          <Pill label="Join group" disabled={busy} press={() => void respond('accept')} />
+          <Pill tone="grey" label="No thanks" disabled={busy} press={() => void respond('decline')} />
         </>
     )}
 
-    <Button title="Dismiss invitation" disabled={busy} onPress={handled} />
+    <Pill tone="grey" label="Dismiss invitation" disabled={busy} press={handled} />
   </View>;
 }
+
+const styles = StyleSheet.create({
+  screen: { gap: 12 },
+  disc: {
+    alignSelf: 'center', width: 230, height: 230, borderRadius: 115, padding: 24,
+    backgroundColor: '#ffcc2f', alignItems: 'center', justifyContent: 'center',
+  },
+  group: { color: '#17192f', fontSize: 28, fontWeight: '700', textAlign: 'center' },
+  title: { color: '#17192f', fontSize: 24, fontWeight: '700', textAlign: 'center' },
+  message: { color: '#5a5e72', lineHeight: 22, textAlign: 'center' },
+});

@@ -21,6 +21,20 @@ export class PostgresDisplayNames {
     return result.rows;
   }
 
+  /** Return only the ID of an active account that owns this invitation address. */
+  async findAccountByEmail(email: string): Promise<string | undefined> {
+    const result = await this.pool.query<{ id: string }>(
+      `SELECT a.id FROM identity.accounts a
+       WHERE lower(a.email)=lower($1) AND NOT a.suspended
+         AND NOT EXISTS (SELECT 1 FROM identity.account_deletions d
+           WHERE d.account_id=a.id AND d.status='ERASING')
+       LIMIT 1`,
+      [email],
+    );
+
+    return result.rows[0]?.id;
+  }
+
   /** Report whether this account is currently marked as a teacher. */
   async isTeacher(accountId: string): Promise<boolean> {
     const result = await this.pool.query<{ teacher: boolean }>(

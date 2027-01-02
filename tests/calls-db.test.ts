@@ -11,6 +11,9 @@ import { webhookReader, type LiveKit } from '../services/calls/src/livekit.js';
 import type { Member, Membership } from '../services/calls/src/membership.js';
 import { register } from '../services/calls/src/routes.js';
 import { sweep } from '../services/calls/src/sweeper.js';
+import { createCallApi } from '../packages/calls-ui/api.js';
+import { CallError } from '../packages/calls-ui/model.js';
+import { PendingDeclines } from '../apps/mobile/features/calls/pending-decline.js';
 
 /** Build the synthetic user id that local mode gives to "Bearer local-N". */
 const user = (n: number) => 'xxxxxxxx-xxxx-4xxx-8xxx-xxxxxxxxxxxx'.replaceAll('x', String(n));
@@ -135,6 +138,16 @@ describe.skipIf(!process.env.CALLS_TEST_URL)('Calls on PostgreSQL', () => {
       [id, type],
     )).rows[0].n;
 
+  /** Read who the "call ended" event names as having joined or refused. */
+  const answered = async (id: string) => {
+    const saved = await db.query(
+      `SELECT payload FROM call_event_outbox WHERE payload->>'type'='call.ended' AND payload->'data'->>'callId'=$1`,
+      [id],
+    );
+    validateEventEnvelope(saved.rows[0].payload);
+    return (saved.rows[0].payload.data.answeredIds as string[]).sort();
+  };
+
   beforeAll(async () => {
     const url = new URL(process.env.CALLS_TEST_URL!);
     url.searchParams.set('options', '-c search_path=' + schema);
@@ -168,6 +181,33 @@ describe.skipIf(!process.env.CALLS_TEST_URL)('Calls on PostgreSQL', () => {
     await db?.query('DROP SCHEMA ' + schema + ' CASCADE');
     await db?.end();
     vi.unstubAllEnvs();
+  });
+
+  it('reports availability without bypassing membership or hiding a disabled policy', async () => {
+    const path = `groups/${randomUUID()}/calls/availability`;
+
+    expect((await call(1, 'GET', path)).body).toEqual({ enabled: true });
+    await db.query("UPDATE call_scoped_policy SET settings=jsonb_set(settings,'{enabled}','false') WHERE scope='global'");
+
+    try {
+      expect((await call(1, 'GET', path)).body).toEqual({ enabled: false });
+      expect((await call(9, 'GET', path)).status).toBe(403);
+      groupsDown = true;
+      expect((await call(1, 'GET', path)).status).toBe(503);
+    } finally {
+      await db.query("UPDATE call_scoped_policy SET settings=jsonb_set(settings,'{enabled}','true') WHERE scope='global'");
+    }
+  });
+
+  it('publishes optional caller, direct callee and the actual ringing deadline', async () => {
+    const groupId = randomUUID();
+    const made = await call(1, 'POST', `groups/${groupId}/calls`, { mode: 'audio', calleeId: user(2) });
+    expect(made.status).toBe(201);
+    const events = await db.query("SELECT payload FROM call_event_outbox WHERE payload->'data'->>'callId'=$1", [made.body.id]);
+    const ringing = events.rows.find(row => row.payload.type === 'call.ringing').payload;
+    expect(ringing.data).toMatchObject({ groupId, callId: made.body.id, callerId: user(1), calleeId: user(2) });
+    expect(Date.parse(ringing.data.ringsUntil)).toBeLessThanOrEqual(Date.parse(ringing.occurredAt) + 60_000);
+    validateEventEnvelope(ringing);
   });
 
   it('runs start, join, leave and end', async () => {
@@ -204,6 +244,8 @@ describe.skipIf(!process.env.CALLS_TEST_URL)('Calls on PostgreSQL', () => {
     expect((await call(1, 'DELETE', path)).status).toBe(204);
     expect(await events(id, 'call.ringing')).toBe(1);
     expect(await events(id, 'call.ended')).toBe(1);
+    // People who left before the end have still answered; the member who never joined has not.
+    expect(await answered(id)).toEqual([user(2), user(3)].sort());
   });
 
   it('stops ringing one person after a decline and lets them change their mind', async () => {
@@ -574,6 +616,73 @@ describe.skipIf(!process.env.CALLS_TEST_URL)('Calls on PostgreSQL', () => {
     }
   });
 
+  it('delivers a restored phone decline to the caller and recovers a lost response without duplicate events', async () => {
+    const groupId = randomUUID();
+    const created = await call(2, 'POST', `groups/${groupId}/calls`, { mode: 'audio', calleeId: user(3) });
+    expect(created.status).toBe(201);
+    const id = created.body.id as string;
+    const send: typeof fetch = async (input, options) => {
+      const response = await app.inject({
+        method: options!.method as 'POST' | 'GET',
+        url: new URL(String(input)).pathname,
+        headers: Object.fromEntries(new Headers(options!.headers)),
+      });
+      return new Response(response.statusCode === 204 ? null : response.body, { status: response.statusCode });
+    };
+    const api = (member: number) => createCallApi({
+      origin: 'https://synthetic-calls.example', groupId, fetch: send,
+      session: { access: async () => `local-${member}` },
+    });
+    await expect(api(4).decline(id)).rejects.toMatchObject({ status: 404 });
+    const incoming = await api(3).active();
+    expect(incoming?.id).toBe(id);
+    let attempts = 0;
+    const pending = new PendingDeclines({
+      current: () => true,
+      quiet: () => {},
+      send: async item => {
+        await api(3).decline(item.call.id);
+        if (++attempts === 1) throw new CallError(503, 'SYNTHETIC_LOST_RESPONSE');
+      },
+    });
+    const target = { circle: { id: groupId, name: 'Synthetic', status: 'active' }, call: incoming! };
+    try {
+      pending.add(target);
+      pending.add(target);
+      await vi.waitFor(() => expect(attempts).toBe(2), { timeout: 5000 });
+      expect(await api(2).active()).toBeUndefined();
+      expect(await state(id)).toMatchObject({ status: 'ended', end_reason: 'declined' });
+      expect(await events(id, 'call.ended')).toBe(1);
+      expect((await db.query('SELECT user_id FROM call_declines WHERE call_id=$1', [id])).rows)
+        .toEqual([{ user_id: user(3) }]);
+    } finally { pending.close(); }
+  });
+
+  it('publishes one group decline update to the caller without declining another member', async () => {
+    const groupId = randomUUID();
+    const created = await call(2, 'POST', `groups/${groupId}/calls`, { mode: 'audio' });
+    expect(created.status).toBe(201);
+    const id = created.body.id as string;
+    const incoming = (await call(3, 'GET', `groups/${groupId}/calls/active`)).body;
+    const pending = new PendingDeclines({
+      current: () => true,
+      quiet: () => {},
+      send: async item => {
+        expect((await call(3, 'POST', `groups/${groupId}/calls/${item.call.id}/decline`)).status).toBe(204);
+      },
+    });
+    const target = { circle: { id: groupId, name: 'Synthetic', status: 'active' }, call: incoming };
+    try {
+      pending.add(target);
+      pending.add(target);
+      await vi.waitFor(async () => expect(await events(id, 'call.changed')).toBe(1));
+      expect((await call(2, 'GET', `groups/${groupId}/calls/active`)).body).toMatchObject({ id, declinedCount: 1 });
+      expect((await call(3, 'GET', `groups/${groupId}/calls/active`)).body.response).toBe('declined');
+      expect((await call(4, 'GET', `groups/${groupId}/calls/active`)).body.response).toBe('none');
+      expect(await events(id, 'call.ended')).toBe(0);
+    } finally { pending.close(); }
+  });
+
   it('keeps one-to-one calls private, limited to two and separate from group calls', async () => {
     const groupId = randomUUID();
     const base = `groups/${groupId}/calls`;
@@ -646,6 +755,8 @@ describe.skipIf(!process.env.CALLS_TEST_URL)('Calls on PostgreSQL', () => {
     expect((await db.query('SELECT user_id FROM call_declines WHERE call_id=$1', [secondId])).rows)
       .toEqual([{ user_id: user(3) }]);
     expect(await events(secondId, 'call.ended')).toBe(1);
+    // Refusing is an answer, so this person is not told about a missed call.
+    expect(await answered(secondId)).toContain(user(3));
     expect(await events(secondId, 'call.changed')).toBe(0);
 
     // A group call still works for every member once the one-to-one call ends.

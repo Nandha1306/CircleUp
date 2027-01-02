@@ -96,6 +96,7 @@ async function queueEvent(
   type: 'call.ringing' | 'call.changed' | 'call.ended',
   call: CallRow,
   requestId: string,
+  answeredIds?: string[],
 ): Promise<void> {
   const event = {
     id: randomUUID(),
@@ -105,7 +106,16 @@ async function queueEvent(
     occurredAt: new Date().toISOString(),
     subject: call.id,
     requestId,
-    data: { groupId: call.group_id, callId: call.id },
+    data: {
+      groupId: call.group_id,
+      callId: call.id,
+      ...(answeredIds ? { answeredIds } : {}),
+      ...(type === 'call.ringing' ? {
+        callerId: call.started_by,
+        ...(call.callee_id ? { calleeId: call.callee_id } : {}),
+        ringsUntil: new Date(Math.min(call.created_at.getTime() + RING_SECONDS * 1000, call.expires_at.getTime())).toISOString(),
+      } : {}),
+    },
   };
 
   groupInvalidation(event);
@@ -190,7 +200,14 @@ export async function endInTransaction(
     [call.id],
   );
 
-  await queueEvent(db, 'call.ended', call, requestId);
+  // Notifications tells everyone else that they missed the call. The limit keeps the event small.
+  const answered = await db.query<{ user_id: string }>(
+    `SELECT user_id FROM call_participants WHERE call_id=$1
+     UNION SELECT user_id FROM call_declines WHERE call_id=$1 LIMIT 200`,
+    [call.id],
+  );
+
+  await queueEvent(db, 'call.ended', call, requestId, answered.rows.map(row => row.user_id));
 
   return true;
 }

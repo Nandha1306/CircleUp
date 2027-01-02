@@ -186,6 +186,17 @@ export function register(app: FastifyInstance, dependencies: CallsDependencies =
 
   const base = '/v1/groups/:groupId/calls';
 
+  app.get(base + '/availability', async (request, reply) => {
+    reply.header('Cache-Control', 'private, no-store');
+    const { actor } = await member(request, false);
+    const { rows } = await pool.query<{ settings: { enabled: boolean } }>(
+      'SELECT settings FROM call_effective_policy($1,$2)',
+      [actor.member.region, actor.member.organizationId ?? null],
+    );
+
+    return { enabled: actor.member.groupFeaturesAvailable && rows[0]?.settings.enabled === true };
+  });
+
   app.post(base, async (request, reply) => {
     reply.header('Cache-Control', 'no-store');
     const { actor, groupId } = await member(request, true);

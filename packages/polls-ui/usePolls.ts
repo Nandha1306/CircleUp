@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import type { MemberSessionAccess } from '../member-ui/session';
-import { buildPollInput, canVote, createPollApi, emptyDraft, mergePolls, PollRequestError, pollError, type Draft, type Poll } from './model';
+import { buildPollInput, canVote, createPollApi, draftFrom, emptyDraft, mergePolls, PollRequestError, pollError, type Draft, type Poll } from './model';
 
 const pollUuid = /^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
 
@@ -25,6 +25,7 @@ export function usePollScreen({ groupId, origin, session, version, initialPollId
   const [loading, setLoading] = useState(true);
   const [busy, setBusy] = useState(false);
   const [denied, setDenied] = useState(false);
+  const [removed, setRemoved] = useState(false);
   const [error, setError] = useState('');
   const [readError, setReadError] = useState('');
   const [hasMore, setHasMore] = useState(false);
@@ -81,6 +82,7 @@ export function usePollScreen({ groupId, origin, session, version, initialPollId
       if (reason instanceof PollRequestError && (reason.status === 401 || reason.status === 403)) {
         writing.current?.abort();
         setDenied(true);
+        setRemoved(reason.status === 403 && !reason.credential);
         setItems([]);
         setDetail(undefined);
       }
@@ -125,6 +127,14 @@ export function usePollScreen({ groupId, origin, session, version, initialPollId
     confirm(false);
     setError('');
   }
+  /** Open New poll filled in from an earlier one ("Vote again" and "Ask again"). */
+  function again(poll: Poll) {
+    if (writing.current) return;
+    keys.current.delete('create');
+    back();
+    setDraft(draftFrom(poll));
+    edit(true);
+  }
   function askClose(value: boolean) {
     if (writing.current) return;
     confirm(value);
@@ -156,6 +166,7 @@ export function usePollScreen({ groupId, origin, session, version, initialPollId
           (reason.status === 403 && (reason.credential || !operation.startsWith('close'))))) {
         writing.current?.abort();
         setDenied(true);
+        setRemoved(reason.status === 403 && !reason.credential);
         setItems([]);
         setDetail(undefined);
       }
@@ -196,8 +207,8 @@ export function usePollScreen({ groupId, origin, session, version, initialPollId
     });
   }
   return {
-    items, detail, selected, editing, confirming, draft, loading, busy, denied, error: error || readError, hasMore, now,
-    change, edit: setMode, open, back, askClose, submit, vote, close,
+    items, detail, selected, editing, confirming, draft, loading, busy, denied, removed, error: error || readError, hasMore, now,
+    change, edit: setMode, again, open, back, askClose, submit, vote, close,
     refresh: () => refresh(value => value + 1),
     more: () => { if (!loading && !busy && hasMore) setPages(value => value + 1); },
   };

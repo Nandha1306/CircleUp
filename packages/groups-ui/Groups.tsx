@@ -1,3 +1,4 @@
+import type { ChatProps } from '../chat-ui/useChat';
 import type { EventProps } from '../events-ui/screen';
 import { Roster } from './RosterForm';
 import { JoinApprovals } from './JoinApprovals';
@@ -6,7 +7,7 @@ import { MyInvites, type MyInvite } from './MyInvites';
 import { Location } from '../location-ui/Location';
 import type { MapProps } from '../location-ui/model';
 import type { LocationBridgeFactory } from '../location-ui/LiveLocation';
-import React, { useState, useEffect, useRef, type ComponentType } from 'react';
+import React, { useState, useEffect, useMemo, useRef, useCallback, type ComponentType } from 'react';
 import { ConditionalSnapshots } from '../realtime-client/snapshots';
 import type { MemberSessionAccess } from '../member-ui/session';
 import { createWebClient } from '../realtime-client/web';
@@ -16,6 +17,7 @@ import { memberName, type NamedMember } from '../member-ui/names';
 import { inviteLink } from './invite-link';
 import { Report } from './Report';
 import { inviteEmailNote, inviteShares, inviteTarget } from './invite-share';
+import { useFeatureAvailability, type CircleFeature, type FeatureOrigins } from './feature-availability';
 
 /** A circle as the Groups service lists it. */
 type Group = {
@@ -29,8 +31,43 @@ type Group = {
 
 type Member = NamedMember;
 
+/** What blocking really does, as Groups, Calls and Notifications enforce it. */
+export const blockConsequences = [
+  'Their chat messages are hidden from you.',
+  'Neither of you can call the other one-to-one.',
+  'You get no notifications about what they do.',
+];
+
+/** The finished pieces of the circle screen, for a platform that arranges them its own way. */
+export type CircleParts = {
+  session?: MemberSessionAccess;
+  groups: Group[];
+  active?: Group;
+  availability?: Record<CircleFeature, boolean>;
+  /** Keep controls visible for a call that began before the Calls policy changed. */
+  callActive?: boolean;
+  /** Members of the open circle, already with the name to show. */
+  people: { userId: string; name: string; role: string; self: boolean }[];
+  busy: boolean;
+  loaded: boolean;
+  open(groupId: string): void;
+  status: React.ReactNode;
+  invitations: React.ReactNode;
+  create: React.ReactNode;
+  join: React.ReactNode;
+  chat: React.ReactNode;
+  events: React.ReactNode;
+  polls: React.ReactNode;
+  calls: React.ReactNode;
+  money: React.ReactNode;
+  map: React.ReactNode;
+  members: React.ReactNode;
+};
+
 /** What each platform passes in: its own controls plus the optional feature panels. */
 type Controls = {
+  /** Arranges the circle screen; without it everything is stacked on one page. */
+  Layout?: ComponentType<CircleParts>;
   MapView: ComponentType<MapProps>;
   GroupCard?: ComponentType<{
     name: string;
@@ -40,6 +77,7 @@ type Controls = {
     open(): void;
   }>;
   origin: string;
+  availabilityOrigins?: Partial<FeatureOrigins>;
   /** Public address of the web app, used to show complete invitation links. */
   webOrigin?: string;
   Button: ComponentType<{
@@ -59,6 +97,7 @@ type Controls = {
   locationBridge?: LocationBridgeFactory;
   arrivalAlerts?: boolean;
   feed?: { origin: string; socketUrl: string; platform: 'web' | 'mobile' };
+  Chat?: ComponentType<ChatProps>;
   Events?: ComponentType<EventProps>;
   Polls?: ComponentType<EventProps & {
     initialPollId?: string;
@@ -72,6 +111,7 @@ type Controls = {
     version: number;
     session: MemberSessionAccess;
     origin?: string;
+    activityChanged?: (active: boolean) => void;
   }>;
   Expenses?: ComponentType<{
     groupId: string;
@@ -87,12 +127,18 @@ type Controls = {
   circlesChanged?: () => void;
   /** Open this circle, for example when a call from it is answered on another page. */
   openGroup?: string;
-  openPoll?: { groupId: string; pollId: string; requestId: number };
+  openPoll?: { groupId: string; pollId?: string; requestId: number };
   /** Where reports are sent; without it the report button is not shown. */
   reportOrigin?: string;
   /** Opens the member's own email, SMS or WhatsApp app. */
   openUrl?: (url: string) => void;
 };
+
+/** A lost connection gives a technical message that differs per device, so members get one plain sentence. */
+const connect: typeof fetch = (input, init) => fetch(input, init).catch(error => {
+  if (init?.signal?.aborted) throw error;
+  throw new Error('Cannot connect. Check your connection and try again.');
+});
 
 /** The circles screen shared by web and mobile; a signed-in member skips the demo user switcher. */
 export function Groups({
@@ -110,6 +156,7 @@ export function Groups({
   arrivalAlerts,
   feed,
   Calls,
+  Chat,
   Events,
   Polls,
   Expenses,
@@ -118,6 +165,8 @@ export function Groups({
   openUrl,
   reportOrigin,
   circlesChanged,
+  Layout,
+  availabilityOrigins,
 }: Controls) {
   const [account, switchTo] = useState(1);
 
@@ -130,6 +179,7 @@ export function Groups({
         MapView,
         GroupCard,
         origin,
+        availabilityOrigins,
         webOrigin,
         Button,
         Field,
@@ -141,6 +191,7 @@ export function Groups({
         arrivalAlerts,
         feed,
         Calls,
+        Chat,
         Events,
         Polls,
         Expenses,
@@ -149,6 +200,7 @@ export function Groups({
         openUrl,
         reportOrigin,
         circlesChanged,
+        Layout,
       }}
     />;
   }
@@ -162,7 +214,9 @@ export function Groups({
         .map((n) => (
           <Button key={n} label={'Switch to user ' + n} press={() => switchTo(n)} disabled={false} />
         ))}
-      <Panel key={account} {...{ account, MapView, GroupCard, origin, webOrigin, Button, Field, Line, initial }} />
+      <Panel key={account} {...{
+        account, MapView, GroupCard, origin, availabilityOrigins, webOrigin, Button, Field, Line, initial,
+      }} />
     </>
   );
 }
@@ -173,6 +227,7 @@ function Panel({
   MapView,
   GroupCard,
   origin,
+  availabilityOrigins,
   webOrigin,
   Button,
   Field,
@@ -184,6 +239,7 @@ function Panel({
   arrivalAlerts,
   feed,
   Calls,
+  Chat,
   Events,
   Polls,
   Expenses,
@@ -192,6 +248,7 @@ function Panel({
   openUrl,
   reportOrigin,
   circlesChanged,
+  Layout,
 }: Controls & { account: number }) {
   const snapshots = useRef(new ConditionalSnapshots());
   const [groups, setGroups] = useState<Group[]>([]);
@@ -200,14 +257,41 @@ function Panel({
   const [id, select] = useState('');
   const [name, setName] = useState('');
   const [contact, setContact] = useState('');
+  // The invitation form is far below the message line, so it repeats its own result.
+  const [inviting, setInviting] = useState(false);
   const [inviteShare, setInviteShare] = useState<{
     groupId: string;
     links: { label: string; url: string }[];
   }>();
   const [token, setToken] = useState(initial ?? '');
+  /** The invitation just created, so a layout can show it beside the button that made it. */
+  const [created, setCreated] = useState<{ groupId: string; link: string }>();
   const [message, say] = useState('');
+  /** What the last preview answered, kept with the link it was asked about. */
+  const [preview, setPreview] = useState<{ token: string; text: string }>();
   const [busy, setBusy] = useState(false);
+  /** Name of a circle that was taken away while it was open. */
+  const [removed, setRemoved] = useState('');
+  const [blocking, setBlocking] = useState('');
+  const acting = useRef(false);
+  const [confirmation, setConfirmation] = useState<{
+    kind: 'remove' | 'transfer' | 'leave';
+    groupId: string;
+    userId?: string;
+    person?: string;
+  }>();
+  const [activeCallGroup, setActiveCallGroup] = useState<string>();
+  /** The circle on the screen now, for answers that arrive after the member opened another one. */
+  const opened = useRef(id);
+  opened.current = id;
   const active = groups.find((g) => g.id === id);
+  const callActive = activeCallGroup === id;
+  const callActivityChanged = useCallback((isActive: boolean) => {
+    setActiveCallGroup(current => {
+      if (isActive) return id;
+      return current === id ? undefined : current;
+    });
+  }, [id]);
 
   const owner = session?.identity
     ? active?.ownerId === session.identity.userId
@@ -217,6 +301,25 @@ function Panel({
   const [connection, setConnection] = useState('');
   const [updates, setUpdates] = useState(0);
   const [refreshes, setRefreshes] = useState(0);
+  const [chats, setChats] = useState(0);
+  const featureOrigins = useMemo<FeatureOrigins>(() => ({
+    calls: availabilityOrigins?.calls ?? origin,
+    chat: availabilityOrigins?.chat ?? origin,
+    events: availabilityOrigins?.events ?? origin,
+    expenses: availabilityOrigins?.expenses ?? origin,
+    location: availabilityOrigins?.location ?? locationOrigin ?? origin,
+    media: availabilityOrigins?.media ?? origin,
+  }), [
+    availabilityOrigins?.calls,
+    availabilityOrigins?.chat,
+    availabilityOrigins?.events,
+    availabilityOrigins?.expenses,
+    availabilityOrigins?.location,
+    availabilityOrigins?.media,
+    locationOrigin,
+    origin,
+  ]);
+  const availability = useFeatureAvailability(id, session, featureOrigins, refreshes, active?.status);
 
   /** Call the Groups API as this user, turning error statuses into readable messages. */
   async function api(path = '', method = 'GET', body?: object, invite?: string, signal?: AbortSignal) {
@@ -228,12 +331,12 @@ function Panel({
         headers: {
           Authorization: 'Bearer ' + (session ? await session.access(signal) : 'local-' + account),
         },
-      });
+      }, connect);
     }
 
     if (method !== 'GET') snapshots.current.clear();
 
-    const res = await fetch(origin + '/v1/groups' + path, {
+    const res = await connect(origin + '/v1/groups' + path, {
       method,
       signal,
       credentials: 'omit',
@@ -273,7 +376,11 @@ function Panel({
 
   /** Reload the circle list and the members of the chosen circle. */
   async function refresh(next = id) {
-    if (next !== id) setInviteShare(undefined);
+    if (next !== id) {
+      setInviteShare(undefined);
+      setCreated(undefined);
+      setBlocking('');
+    }
     const list: Group[] = (await api()).items;
     setGroups(list);
     const current = list.find((g) => g.id === next);
@@ -285,13 +392,51 @@ function Panel({
       const { items } = await api('/blocks').catch(() => ({ items: [] }));
       setBlocked(items.map((item: { userId: string }) => item.userId));
     }
+    // The last circle's positions must not show under the next one while its feed connects.
+    if (next !== id) setLiveSnapshot(undefined);
     select(current ? next : '');
     setRefreshes(count => count + 1);
+  }
+
+  /**
+   * The live connection was refused. Either the member lost access, or the circle is no longer
+   * active, for example because one person is left. Only the server knows which.
+   */
+  async function accessEnded(groupId: string, groupName: string) {
+    const request = new AbortController();
+    const timer = setTimeout(() => request.abort(), 3000);
+    setLiveSnapshot(undefined);
+
+    try {
+      const current: Group = await api('/' + groupId, 'GET', undefined, undefined, request.signal);
+
+      if (current.status !== 'active') {
+        const { items } = await api('/' + groupId + '/members', 'GET', undefined, undefined, request.signal);
+        setGroups(previous => previous.map(group => group.id === groupId ? current : group));
+        if (opened.current === groupId) {
+          setMembers(items);
+          setConnection('');
+        }
+        return;
+      }
+    } catch {
+      // No answer is treated like lost access: private content must not stay on the screen.
+    } finally {
+      clearTimeout(timer);
+    }
+
+    setRemoved(groupName);
+    if (opened.current === groupId) {
+      setMembers([]);
+      select('');
+    }
+    setGroups(previous => previous.filter(group => group.id !== groupId));
   }
 
   /** Run one action with the busy indicator, showing its error message. */
   async function run(fn: () => Promise<void>) {
     setBusy(true);
+    setInviting(false);
     say('');
 
     try {
@@ -354,12 +499,11 @@ function Panel({
         setLiveSnapshot(data.locations);
         setUpdates(count => count + 1);
       },
+      chat: () => {
+        if (alive) setChats(count => count + 1);
+      },
       clear: () => {
-        if (!alive) return;
-        setMembers([]);
-        setLiveSnapshot(undefined);
-        select('');
-        setGroups(previous => previous.filter(group => group.id !== id));
+        if (alive) void accessEnded(id, active?.name ?? 'that circle');
       },
       state: state => {
         if (alive) {
@@ -432,6 +576,42 @@ function Panel({
     <Button disabled={busy} label={label} press={() => void run(fn)} />
   );
 
+  useEffect(() => { setConfirmation(undefined); setInviting(false); }, [id]);
+
+  async function confirmMembership() {
+    const pending = confirmation;
+    // Guard only confirmed mutations; external navigation keeps its existing run behavior.
+    if (!pending || pending.groupId !== id || acting.current) return;
+    acting.current = true;
+    try {
+      await run(async () => {
+        if (pending.kind === 'transfer') {
+          await api('/' + pending.groupId + '/owner', 'PUT', { newOwnerId: pending.userId });
+        } else {
+          const path = pending.kind === 'leave' ? '/membership' : '/members/' + pending.userId;
+          await api('/' + pending.groupId + path, 'DELETE');
+        }
+        setConfirmation(undefined);
+        await refresh(pending.kind === 'leave' ? '' : pending.groupId);
+      });
+    } finally {
+      acting.current = false;
+    }
+  }
+
+  // Same cross-platform Line/Button pattern as CircleOwner's Delete circle prompt.
+  const membershipConfirmation = confirmation?.groupId === id && <>
+    <Line text={confirmation.kind === 'leave'
+      ? 'Leave this circle? You will lose access to its shared content.'
+      : confirmation.kind === 'transfer'
+        ? 'Transfer ownership to ' + confirmation.person + '? You will become a member.'
+        : 'Remove ' + confirmation.person + ' from this circle? They will lose access.'} />
+    <Button label={confirmation.kind === 'leave' ? 'Confirm leave circle'
+      : confirmation.kind === 'transfer' ? 'Confirm transfer ownership' : 'Confirm remove member'}
+      disabled={busy} press={() => void confirmMembership()} />
+    <Button label="Cancel membership action" disabled={busy} press={() => setConfirmation(undefined)} />
+  </>;
+
   // A circle link carries a "g_" mark; a personal invitation does not.
   const circleLink = token.split('#').pop()!.trim().startsWith('g_');
 
@@ -439,6 +619,7 @@ function Panel({
   const join = async () => {
     const answer = await api('/join-link/join', 'POST', undefined, token);
     setToken('');
+    setPreview(undefined);
     await refresh(answer.status === 'joined' ? answer.groupId : undefined);
     say(
       answer.status === 'joined'
@@ -453,7 +634,15 @@ function Panel({
   const respond = (decision: string) => async () => {
     const answer = await api('/invites/response', 'POST', { decision }, token);
     setToken('');
+    setPreview(undefined);
     await showAnswer(decision, answer);
+  };
+
+  /** Answer beside the preview button, because the status line is usually scrolled out of sight. */
+  const showPreview = (read: () => Promise<string>) => async () => {
+    setPreview(undefined);
+    const text = await read().catch(error => error instanceof Error ? error.message : 'Could not reach Groups');
+    setPreview({ token, text });
   };
 
   /** Answer an invitation from "Invitations for you"; its email was already matched by Groups. */
@@ -477,10 +666,27 @@ function Panel({
     }
   }
 
-  return (
+  /** Block one person and reload, so their messages disappear at once. */
+  async function block(userId: string) {
+    await api('/blocks/' + userId, 'PUT');
+    setBlocking('');
+    await refresh();
+  }
+
+  const statusPart = (
     <>
       <Line text={busy ? 'Working…' : message || 'My groups'} />
+      {removed !== '' && (
+        <>
+          <Line text={'You can no longer open ' + removed + '. It was deleted, or you are no longer a member.'} />
+          <Button label="Dismiss" disabled={false} press={() => setRemoved('')} />
+        </>
+      )}
       {session && connection && <Line text={connection} />}
+    </>
+  );
+  const invitationPart = (
+    <>
       {refreshes > 0 && (
         <MyInvites
           Button={Button}
@@ -500,6 +706,10 @@ function Panel({
           decide={(approvalId, decision) => api('/join-approvals/' + approvalId, 'POST', { decision })}
         />
       )}
+    </>
+  );
+  const listPart = (
+    <>
       {groups.map((group) =>
         GroupCard ? (
           <GroupCard
@@ -516,9 +726,30 @@ function Panel({
           </React.Fragment>
         ),
       )}
+    </>
+  );
+  const chatPart = (
+    <>
+      {Chat && session && active?.status === 'active' && (
+        <Chat
+          key={'chat/' + active.id}
+          groupId={active.id}
+          groupName={active.name}
+          members={members}
+          session={session}
+          origin={origin}
+          // Blocking someone reloads the circle, and must also hide their messages.
+          version={updates + refreshes + chats}
+        />
+      )}
+    </>
+  );
+  const eventPart = (
+    <>
       {Events && session && active?.status === 'active' && (
         <Events
           key={'events/' + active.id}
+          members={members}
           groupId={active.id}
           groupName={active.name}
           session={session}
@@ -526,6 +757,10 @@ function Panel({
           version={updates}
         />
       )}
+    </>
+  );
+  const pollPart = (
+    <>
       {Polls && session && active && (active.status === 'active' || openPoll?.groupId === active.id) && (
         <Polls
           key={'polls/' + active.id}
@@ -539,6 +774,10 @@ function Panel({
           readOnly={active.status !== 'active'}
         />
       )}
+    </>
+  );
+  const createPart = (
+    <>
       <Field label="Group name" value={name} change={setName} />
       {action('Create group', async () => {
         const g = await api('', 'POST', { name });
@@ -553,8 +792,10 @@ function Panel({
         create={(name, roster) => api('/roster', 'POST', { name, roster })}
         selected={groupId => refresh(groupId)}
       />
-      {active && (
-        <>
+    </>
+  );
+  const callPart = active && (
+    <>
           {/* Keyed by group, so switching circles closes the old call's media. */}
           {Calls && session && active.status === 'active' && (
             <Calls
@@ -564,8 +805,13 @@ function Panel({
               version={updates}
               session={session}
               origin={origin}
+              activityChanged={callActivityChanged}
             />
           )}
+    </>
+  );
+  const moneyPart = active && (
+    <>
           {Expenses && session && active.status === 'active' && (
             <Expenses
               key={'expenses/' + id}
@@ -576,16 +822,25 @@ function Panel({
               {...{ origin, Button, Field, Line }}
             />
           )}
+    </>
+  );
+  const mapPart = active && (
+    <>
           {active.status === 'active' && (
             <Location
               key={'location/' + id}
-              {...{ id, account, members, MapView, Line, Button, session, locationOrigin, locationBridge }}
+              {...{ id, account, members, MapView, Line, Button, session, locationOrigin, locationBridge, openUrl }}
               arrivalAlerts={arrivalAlerts}
               liveMode={Boolean(session && feed)}
               liveSnapshot={liveSnapshot}
             />
           )}
+    </>
+  );
+  const memberPart = active && (
+    <>
           <Line text={active.name + ' · Members'} />
+          {membershipConfirmation}
           {members.map((m) => {
             const person = memberName(members, m.userId);
             const self = session?.identity?.userId === m.userId;
@@ -593,32 +848,32 @@ function Panel({
             return (
               <React.Fragment key={m.userId}>
                 <Line text={(self ? 'You' : person) + ' · ' + m.role + (blocked.includes(m.userId) ? ' · blocked' : '')} />
-                {session && !self && action(
-                  (blocked.includes(m.userId) ? 'Unblock ' : 'Block ') + person,
-                  async () => {
-                    const undo = blocked.includes(m.userId);
-                    await api('/blocks/' + m.userId, undo ? 'DELETE' : 'PUT');
-                    await refresh();
-                    say(
-                      undo
-                        ? person + ' is unblocked.'
-                        : person + ' is blocked. You cannot call each other one-to-one, and you get no notifications from them. They are not told.',
-                    );
-                  },
+                {session && !self && blocked.includes(m.userId) && action('Unblock ' + person, async () => {
+                  await api('/blocks/' + m.userId, 'DELETE');
+                  await refresh();
+                  say(person + ' is unblocked.');
+                })}
+                {session && !self && !blocked.includes(m.userId) && blocking !== m.userId && (
+                  <Button label={'Block ' + person} disabled={busy} press={() => setBlocking(m.userId)} />
+                )}
+                {blocking === m.userId && !blocked.includes(m.userId) && (
+                  <>
+                    <Line text={'Block ' + person + '?'} />
+                    {blockConsequences.map(text => <Line key={text} text={text} />)}
+                    <Line text="They are not told. You can unblock them at any time." />
+                    {action('Yes, block ' + person, async () => {
+                      await block(m.userId);
+                      say(person + ' is blocked.');
+                    })}
+                    <Button label="Cancel" disabled={busy} press={() => setBlocking('')} />
+                  </>
                 )}
                 {owner && m.role === 'member' && (
                   <>
-                    {action('Transfer ownership to ' + person, async () => {
-                      await api('/' + id + '/owner', 'PUT', {
-                        newOwnerId: m.userId,
-                      });
-
-                      await refresh();
-                    })}
-                    {action('Remove ' + person, async () => {
-                      await api('/' + id + '/members/' + m.userId, 'DELETE');
-                      await refresh();
-                    })}
+                    <Button label={'Transfer ownership to ' + person} disabled={busy}
+                      press={() => setConfirmation({ kind: 'transfer', groupId: id, userId: m.userId, person })} />
+                    <Button label={'Remove ' + person} disabled={busy}
+                      press={() => setConfirmation({ kind: 'remove', groupId: id, userId: m.userId, person })} />
                   </>
                 )}
               </React.Fragment>
@@ -630,6 +885,8 @@ function Panel({
               {...{ Button, Field, Line, session, members }}
               origin={reportOrigin}
               circle={active}
+              blocked={blocked}
+              block={block}
             />
           )}
           {owner && session && (
@@ -657,6 +914,7 @@ function Panel({
                 }}
               />
               {action('Create invitation', async () => {
+                setInviting(true);
                 setInviteShare(undefined);
 
                 if (!session) {
@@ -672,7 +930,9 @@ function Panel({
                         : { channel: 'phone', phone: target },
                   );
 
-                  setToken(inviteLink(invite.link, webOrigin));
+                  const demoLink = inviteLink(invite.link, webOrigin);
+                  setToken(demoLink);
+                  setCreated({ groupId: id, link: demoLink });
                   say(
                     'Copy the invitation below before switching users. ' +
                       (target.includes('@') ? inviteEmailNote(target, invite.emailStatus) : 'No message sent.'),
@@ -691,6 +951,7 @@ function Panel({
                 const link = inviteLink(invite.link, webOrigin);
 
                 setToken(link);
+                setCreated({ groupId: id, link });
 
                 if (target.channel === 'link') {
                   say('Copy the invitation below before switching users. No message sent.');
@@ -710,6 +971,11 @@ function Panel({
                     : 'Invitation ready. Choose an app below to send it. CircleUp sends nothing itself.',
                 );
               })}
+              {Layout && inviting && <Line text={busy ? 'Working…' : message} />}
+              {/* The join field is on another panel in a layout, so repeat the new link here. */}
+              {Layout && created?.groupId === id && (
+                <Field label="Invitation link or token" value={created.link} change={() => {}} />
+              )}
               {openUrl &&
                 inviteShare?.groupId === id &&
                 inviteShare.links.map(share => (
@@ -722,33 +988,85 @@ function Panel({
                 ))}
             </>
           ) : (
-            action('Leave group', async () => {
-              await api('/' + id + '/membership', 'DELETE');
-              await refresh('');
-            })
+            <Button label="Leave group" disabled={busy}
+              press={() => setConfirmation({ kind: 'leave', groupId: id })} />
           )}
-        </>
-      )}
+    </>
+  );
+  const joinPart = (
+    <>
       <Field label="Invitation link or token" value={token} change={setToken} />
       {token && circleLink && (
         <>
-          {action('Preview circle link', async () => {
+          {action('Preview circle link', showPreview(async () => {
             const found = await api('/join-link/preview', 'POST', undefined, token);
-            say(found.groupName + (found.needsApproval ? ' · the owner approves new people' : ''));
-          })}
+            return found.groupName + (found.needsApproval ? ' · the owner approves new people' : '');
+          }))}
           {action('Join circle', join)}
         </>
       )}
       {token && !circleLink && (
         <>
-          {action('Preview invitation', async () =>
-            say('Invitation to ' + (await api('/invites/preview', 'GET', undefined, token)).groupName),
-          )}
+          {action('Preview invitation', showPreview(async () =>
+            'Invitation to ' + (await api('/invites/preview', 'GET', undefined, token)).groupName,
+          ))}
           {action('Accept', respond('accept'))}
           {action('Decline', respond('decline'))}
         </>
       )}
-      {action('Refresh', () => refresh())}
+      {/* Stays mounted while a link is typed: screen readers announce changes, not new live regions. */}
+      {token && <Line text={preview?.token === token ? preview.text : ''} />}
+    </>
+  );
+  const refreshPart = action('Refresh', () => refresh());
+
+  // An invitation link opens on an existing member's circle, where the join panel is hidden.
+  const fromLink = Boolean(initial && token);
+
+  if (Layout) {
+    return <Layout session={session}
+      groups={groups}
+      active={active}
+      availability={availability}
+      callActive={callActive}
+      people={members.map(member => ({
+        userId: member.userId,
+        name: memberName(members, member.userId),
+        role: member.role,
+        self: session?.identity?.userId === member.userId,
+      }))}
+      busy={busy}
+      loaded={refreshes > 0}
+      open={groupId => void run(() => refresh(groupId))}
+      status={<>{statusPart}{refreshPart}</>}
+      invitations={<>{fromLink && joinPart}{invitationPart}</>}
+      create={createPart}
+      join={fromLink ? null : joinPart}
+      chat={chatPart}
+      events={eventPart}
+      polls={pollPart}
+      calls={callPart}
+      money={moneyPart}
+      map={mapPart}
+      members={memberPart}
+    />;
+  }
+
+  return (
+    <>
+      {statusPart}
+      {invitationPart}
+      {listPart}
+      {chatPart}
+      {eventPart}
+      {pollPart}
+      {createPart}
+      {callPart}
+      {moneyPart}
+      {mapPart}
+      {memberPart}
+      {joinPart}
+      {refreshPart}
     </>
   );
 }

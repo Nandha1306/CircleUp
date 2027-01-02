@@ -3,6 +3,7 @@ import { loadSync } from '@grpc/proto-loader';
 import { X509Certificate } from 'node:crypto';
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
+import type { MessageAccess } from './message-reports.js';
 
 type PreviewRequest = { photoId: string; adminId: string };
 type PreviewResponse = { allowed: boolean };
@@ -12,14 +13,14 @@ const fingerprint = /^(?:[a-f0-9]{2}:){31}[a-f0-9]{2}$/i;
 const allowlistVariable = 'ADMIN_PHOTO_PREVIEW_CLIENT_FINGERPRINTS';
 
 /** Read which service certificates may call; an empty list refuses everyone. */
-function allowedClients(): Set<string> {
-  const values = (process.env[allowlistVariable] ?? '')
+function allowedClients(variable = allowlistVariable): Set<string> {
+  const values = (process.env[variable] ?? '')
     .split(',')
     .map(value => value.trim())
     .filter(Boolean);
 
   if (values.some(value => !fingerprint.test(value))) {
-    throw new Error(`Invalid ${allowlistVariable} configuration`);
+    throw new Error(`Invalid ${variable} configuration`);
   }
 
   return new Set(values.map(value => value.toUpperCase()));
@@ -32,10 +33,11 @@ function clientFingerprint(call: grpc.ServerUnaryCall<unknown, unknown>): string
   return raw && new X509Certificate(raw).fingerprint256;
 }
 
-/** Start the private RPC that Media asks before it shows a reported photo. */
+/** Keep Media's preview RPC and Groups' message-report RPC on the private report listener. */
 export async function startPhotoRpc(
   record: (adminId: string, photoId: string) => Promise<boolean>,
   port = Number(process.env.ADMIN_PHOTO_PREVIEW_PORT || 9111),
+  recordMessage?: (access: MessageAccess) => Promise<boolean>,
 ) {
   const allowed = allowedClients();
   const tlsDirectory = process.env.ADMIN_PHOTO_PREVIEW_TLS_DIR ?? '/run/tls';
@@ -51,6 +53,32 @@ export async function startPhotoRpc(
     'circleup.internal.v1.PhotoReportService'
   ] as grpc.ServiceDefinition;
   const server = new grpc.Server();
+
+  const messageClients = allowedClients('ADMIN_MESSAGE_REPORT_CLIENT_FINGERPRINTS');
+  const messageService = loadSync('docs v2/internal.proto')[
+    'circleup.internal.v1.MessageReportService'
+  ] as grpc.ServiceDefinition;
+  server.addService(messageService, {
+    RecordMessageAccess: async (
+      call: grpc.ServerUnaryCall<MessageAccess, PreviewResponse>,
+      done: grpc.sendUnaryData<PreviewResponse>,
+    ) => {
+      try {
+        if (!recordMessage || !messageClients.has(clientFingerprint(call) ?? '')) {
+          return done({ code: grpc.status.PERMISSION_DENIED, message: 'Workload is not authorized' });
+        }
+        const { adminId, messageId, action, reason } = call.request;
+        if (!uuid.test(adminId) || !uuid.test(messageId) ||
+            !['preview', 'remove'].includes(action) ||
+            (action === 'remove' && (!reason?.trim() || reason.length > 1000))) {
+          return done({ code: grpc.status.INVALID_ARGUMENT, message: 'Invalid message access' });
+        }
+        done(null, { allowed: await recordMessage({ adminId, messageId, action, reason }) });
+      } catch {
+        done({ code: grpc.status.UNAVAILABLE, message: 'Report status unavailable' });
+      }
+    },
+  });
 
   server.addService(service, {
     RecordPhotoPreview: async (

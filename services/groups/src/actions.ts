@@ -7,6 +7,8 @@ import { classRoutes } from './classes.js';
 import { queueInviteEmail } from './invite-emails.js';
 import { answerInvite, lockInvite, myInviteRoutes } from './invites.js';
 import { joinLinkRoutes } from './join-links.js';
+import { messageRoutes } from './messages.js';
+import { chatMarkRoutes } from './chat-marks.js';
 import { bump, fail, lock, transaction } from './joining.js';
 import type { FastifyInstance, FastifyRequest } from 'fastify';
 import { randomBytes, createHash } from 'node:crypto';
@@ -91,6 +93,8 @@ export function registerActions(
   approvalRoutes(app, { userId, children, eligible });
   childRoutes(app, { userId, children });
   blockRoutes(app, { userId });
+  messageRoutes(app, { userId });
+  chatMarkRoutes(app, { userId });
   myInviteRoutes(app, { actor: request => actor(request as FastifyRequest)!, eligible });
   classRoutes(app, { actor: request => actor(request)!, teacher, names, region: clients.region });
   joinLinkRoutes(app, { actor: request => actor(request as FastifyRequest)!, eligible, names });
@@ -143,7 +147,7 @@ export function registerActions(
 
         const invite = await transaction(async (db) => {
           // Lock the group so two membership changes cannot run at once.
-          await lock(db, id);
+          const group = await lock(db, id);
 
           const {
             rows: [m],
@@ -154,6 +158,9 @@ export function registerActions(
 
           if (!m) fail(404);
           if (path !== 'membership' && m.role !== 'owner') fail(403);
+
+          // Class ownership grants teacher location access; it cannot be handed to a student.
+          if (path === 'owner' && group.is_school) fail(403);
 
           if (path === 'invites') {
             const { channel, email, phone } = body;

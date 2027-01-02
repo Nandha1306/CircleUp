@@ -12,6 +12,7 @@ import { WorkspaceNavigation } from '../../../packages/browser/Workspace';
 import { createCallApi } from '../../../packages/calls-ui/api';
 import { IncomingCalls } from '../../../packages/calls-ui/IncomingCalls';
 import { Ringer, type Circle, type RingingCall } from '../../../packages/calls-ui/ringer';
+import type { NamedMember } from '../../../packages/member-ui/names';
 import type { MemberSessionAccess } from '../../../packages/member-ui/session';
 import { ConditionalSnapshots } from '../../../packages/realtime-client/snapshots';
 import { createWebClient } from '../../../packages/realtime-client/web';
@@ -21,8 +22,8 @@ interface Ringing {
   ringing: RingingCall[];
   inCall: boolean;
   /** The call the person chose to answer; its circle opens and joins it. */
-  answering?: { groupId: string; callId: string };
-  answer(call: RingingCall): void;
+  answering?: { groupId: string; callId: string; audioOnly?: boolean };
+  answer(call: RingingCall, audioOnly?: boolean): void;
   joinStarted(groupId: string, callId: string): void;
   decline(call: RingingCall): void;
   /** Stop ringing for a call handled inside its circle. */
@@ -75,6 +76,17 @@ export function CallRingingProvider({
             },
           )
         ).items,
+      members: async (groupId, signal) =>
+        (
+          await snapshots.json<{ items: NamedMember[] }>(
+            `${import.meta.env.VITE_GROUPS_ORIGIN ?? ''}/v1/groups/${groupId}/members`,
+            {
+              signal,
+              credentials: 'omit',
+              headers: { Authorization: 'Bearer ' + (await session.access(signal)) },
+            },
+          )
+        ).items,
       feed: ({ changed, denied }) =>
         createWebClient({
           actorKey: identity.userId + '/' + identity.sessionId,
@@ -107,9 +119,9 @@ export function CallRingingProvider({
         ringer.current?.handle(callId);
         setAnswering({ groupId, callId });
       },
-      answer: ({ circle, call }) => {
+      answer: ({ circle, call }, audioOnly) => {
         ringer.current?.handle(call.id);
-        setAnswering({ groupId: circle.id, callId: call.id });
+        setAnswering({ groupId: circle.id, callId: call.id, audioOnly });
       },
       decline: ({ circle, call }) => {
         ringer.current?.handle(call.id);
@@ -141,8 +153,8 @@ export function RingingBar() {
       ringing={calls.ringing}
       inCall={calls.inCall}
       decline={calls.decline}
-      answer={call => {
-        calls.answer(call);
+      answer={(call, audioOnly) => {
+        calls.answer(call, audioOnly);
         navigate?.('Groups');
       }}
     />,

@@ -19,10 +19,18 @@ export function currencyScale(currency: string): number {
   return scale;
 }
 
+/**
+ * Some number keypads only offer a comma. Read it as the decimal mark only before one or two final
+ * digits, so a thousands separator can never turn into a smaller amount.
+ */
+function decimalText(value: string): string {
+  return value.trim().replace(/^([0-9]+),([0-9]{1,2})$/, '$1.$2');
+}
+
 /** Convert a decimal currency amount to exact integer minor units. */
 export function currencyMinor(value: string, currency: string, allowZero = false): string | undefined {
   const scale = currencyScale(currency);
-  const match = /^(0|[1-9][0-9]*)(?:\.([0-9]+))?$/.exec(value.trim());
+  const match = /^(0|[1-9][0-9]*)(?:\.([0-9]+))?$/.exec(decimalText(value));
   if (!match || (match[2]?.length ?? 0) > scale || match[1].length > 18) return undefined;
   const digits = (match[1] + (match[2] ?? '').padEnd(scale, '0')).replace(/^0+(?=[0-9])/, '');
   return minorUnits(digits, allowZero);
@@ -47,7 +55,7 @@ export function formatInputAmount(amount: string, currency: string): string {
 
 /** Convert a percentage with at most two decimals into integer basis points. */
 export function basisPoints(value: string): number | undefined {
-  const match = /^(0|[1-9][0-9]{0,2})(?:\.([0-9]{1,2}))?$/.exec(value.trim());
+  const match = /^(0|[1-9][0-9]{0,2})(?:\.([0-9]{1,2}))?$/.exec(decimalText(value));
   if (!match) return undefined;
   const points = Number(match[1]) * 100 + Number((match[2] ?? '').padEnd(2, '0'));
   return points <= 10000 ? points : undefined;

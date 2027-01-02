@@ -109,10 +109,10 @@ describe.skipIf(!url)('settlements PostgreSQL and HTTP', () => {
       "SELECT count(*) FROM expense_event_outbox WHERE payload->>'type'='settlement.confirmed'")).rows[0].count);
   }
 
-  async function seedExpense() {
+  async function seedExpense(requestKey = 'expense-seed-000001') {
     const result = await app.inject({
       method: 'POST', url: `/v1/groups/${group}/expenses`,
-      headers: { authorization: 'Bearer ' + recipient, 'idempotency-key': 'expense-seed-000001' },
+      headers: { authorization: 'Bearer ' + recipient, 'idempotency-key': requestKey },
       payload: {
         description: 'Lunch', payerId: recipient, totalMinor: '1000',
         split: { mode: 'equal', userIds: [sender, recipient] },
@@ -128,8 +128,8 @@ describe.skipIf(!url)('settlements PostgreSQL and HTTP', () => {
 
   it('pages pending and confirmed payments deterministically without leaking storage fields', async () => {
     const first = (await create(input, 'history-payment-0001')).json();
-    const second = (await create({ ...input, amountMinor: '501' }, 'history-payment-0002')).json();
     await confirm(first.id);
+    const second = (await create({ ...input, amountMinor: '501' }, 'history-payment-0002')).json();
     await create(input, 'other-group-payment-001', sender, other);
     // Equal timestamps exercise the UUID tie-breaker independently of clock resolution.
     await pool.query('UPDATE expense_settlements SET created_at=$1 WHERE group_id=$2',
@@ -389,11 +389,11 @@ describe.skipIf(!url)('settlements PostgreSQL and HTTP', () => {
     expect(new Set(created.map(result => result.json().id)).size).toBe(1);
     const id = created[0].json().id;
     expect((await create({ ...input, amountMinor: '501' })).statusCode).toBe(409);
-    const second = (await create(input, 'settlement-key-000002')).json();
     const confirmed = await Promise.all(Array.from({ length: 8 }, (_, index) =>
       confirm(id, index % 2 ? key : 'confirm-key-0000002')));
     expect(confirmed.map(result => result.statusCode)).toEqual(Array(8).fill(200));
     expect(confirmed.every(result => result.json().status === 'confirmed')).toBe(true);
+    const second = (await create(input, 'settlement-key-000002')).json();
     expect((await confirm(second.id, key)).statusCode).toBe(409);
     expect(await count('expense_settlements')).toBe(2);
     expect(await count('expense_confirmation_receipts')).toBe(2);
@@ -417,5 +417,45 @@ describe.skipIf(!url)('settlements PostgreSQL and HTTP', () => {
       await pool.query('ALTER TABLE expense_event_outbox DROP CONSTRAINT reject_test');
     }
     expect((await confirm(settlement.id)).statusCode).toBe(200);
+  });
+
+  it('blocks a second pending payment beyond the owed balance while allowing retries, new debt and re-recording after close', async () => {
+    await seedExpense('expense-seed-000001');
+
+    const first = await create(input, 'dup-pending-key-0001');
+    expect(first.statusCode).toBe(201);
+    expect((await create(input, 'dup-pending-key-0001')).json()).toEqual(first.json());
+
+    const duplicate = await create(input, 'dup-pending-key-0002');
+    expect(duplicate.statusCode).toBe(409);
+    expect(duplicate.json().code).toBe('SETTLEMENT_BALANCE_EXCEEDED');
+    expect(await count('expense_settlements')).toBe(1);
+
+    expect((await close(first.json().id, 'cancel', sender)).statusCode).toBe(204);
+    const afterCancel = await create(input, 'dup-pending-key-0003');
+    expect(afterCancel.statusCode).toBe(201);
+
+    await seedExpense('expense-seed-000002');
+    const secondDebt = await create(input, 'dup-pending-key-0004');
+    expect(secondDebt.statusCode).toBe(201);
+    const overNewDebt = await create({ ...input, amountMinor: '1' }, 'dup-pending-key-0005');
+    expect(overNewDebt.statusCode).toBe(409);
+    expect(overNewDebt.json().code).toBe('SETTLEMENT_BALANCE_EXCEEDED');
+
+    expect((await close(afterCancel.json().id, 'reject', recipient)).statusCode).toBe(204);
+    expect((await create(input, 'dup-pending-key-0006')).statusCode).toBe(201);
+  });
+
+  it('allows only one of two concurrent payments for the same pending debt', async () => {
+    await seedExpense('expense-seed-000001');
+
+    const results = await Promise.all([
+      create(input, 'race-pending-key-001'),
+      create(input, 'race-pending-key-002'),
+    ]);
+
+    expect(results.map(result => result.statusCode).sort()).toEqual([201, 409]);
+    expect(results.find(result => result.statusCode === 409)?.json().code).toBe('SETTLEMENT_BALANCE_EXCEEDED');
+    expect(await count('expense_settlements')).toBe(1);
   });
 });

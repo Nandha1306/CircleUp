@@ -1,0 +1,113 @@
+{
+  "testedRelease": "edbfdd90ee39428ce9ee258ecd22e1f9f1617747",
+  "N3": {
+    "pr": 191,
+    "mergeCommit": "3c3e4c01474571dde030aa330c73c4c5e671f2fa",
+    "reachable": true
+  },
+  "evidencePR178": {
+    "merged": true,
+    "mergeCommit": "edbfdd90ee39428ce9ee258ecd22e1f9f1617747"
+  },
+  "finalDistinctPassed": 14,
+  "runs": [
+    {
+      "file": "runtime-results.json",
+      "passed": 11,
+      "failed": 0,
+      "skipped": 13,
+      "cases": [
+        {
+          "scenario": "teen accounts and parent links handing a link to another parent independently verifies replacement revocation, scoped rights and stale notification-lock cleanup",
+          "status": "passed"
+        },
+        {
+          "scenario": "teen accounts and parent links handing a link to another parent swaps both links with both consent records and keeps the teen signed in",
+          "status": "passed"
+        },
+        {
+          "scenario": "teen accounts and parent links handing a link to another parent changes nothing when the new parent declines",
+          "status": "passed"
+        },
+        {
+          "scenario": "teen accounts and parent links handing a link to another parent returns the same request when repeated and allows only one open handover",
+          "status": "passed"
+        },
+        {
+          "scenario": "teen accounts and parent links handing a link to another parent lets nobody but the current parent start one",
+          "status": "passed"
+        },
+        {
+          "scenario": "teen accounts and parent links handing a link to another parent can be cancelled by the teen or by the current parent",
+          "status": "passed"
+        },
+        {
+          "scenario": "teen accounts and parent links handing a link to another parent works with two links already open, which still blocks a third parent",
+          "status": "passed"
+        },
+        {
+          "scenario": "teen accounts and parent links handing a link to another parent does not count a waiting handover against the teen's second parent",
+          "status": "passed"
+        },
+        {
+          "scenario": "teen accounts and parent links handing a link to another parent acts as an ordinary request when the old link already ended",
+          "status": "passed"
+        },
+        {
+          "scenario": "teen accounts and parent links handing a link to another parent swaps once when the new parent accepts twice at once",
+          "status": "passed"
+        },
+        {
+          "scenario": "teen accounts and parent links handing a link to another parent hides an overdue handover and refuses one for an adult",
+          "status": "passed"
+        }
+      ]
+    },
+    {
+      "file": "ui-results.json",
+      "passed": 3,
+      "failed": 0,
+      "skipped": 15,
+      "cases": [
+        {
+          "scenario": "parent handover screen asks for the new parent, shows who is waited for and cancels the handover",
+          "status": "passed"
+        },
+        {
+          "scenario": "guardian client transport sends a handover for one link and accepts answers with the handover fields",
+          "status": "passed"
+        },
+        {
+          "scenario": "native parent linking sends a parent's handover from the phone with the signed-in bearer token",
+          "status": "passed"
+        }
+      ]
+    }
+  ],
+  "priorAttempts": [
+    {
+      "file": "results.json",
+      "result": "Collection failed: reused dependencies missing @fastify/cookie;0executed"
+    },
+    {
+      "file": "focused-results.json",
+      "result": "Setup failed: Identity migrator requires database circleup_identity;0executed; cleanup hook also failed because app was not initialized"
+    },
+    {
+      "file": "diagnostic-results.json",
+      "result": "Diagnostic reporter confirmed same setup failure;0executed"
+    }
+  ],
+  "verification": {
+    "lint": "PASS",
+    "rootTypecheck": "PASS",
+    "diffCheck": "PASS"
+  },
+  "cleanup": {
+    "status": "PASS",
+    "removedOnly": "cf34f75a8f5c28a552ba5644f7ed2d16c1951a029c80d435f6177f94bd43ade8",
+    "originalRunningPreserved": 7,
+    "volumeOperations": 0,
+    "at": "2026-12-30T08:39:20.052Z"
+  }
+}

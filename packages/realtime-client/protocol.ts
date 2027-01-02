@@ -85,7 +85,7 @@ export function serverFrame(body: string): ServerFrame {
     value.type === 'event' &&
     typeof value.id === 'string' &&
     uuid.test(value.id) &&
-    ['membership.changed', 'share.stopped', 'snapshot.changed'].includes(value.kind)
+    ['membership.changed', 'share.stopped', 'chat.changed', 'snapshot.changed'].includes(value.kind)
   ) {
     return value;
   }

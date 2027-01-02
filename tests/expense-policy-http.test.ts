@@ -485,6 +485,7 @@ describe.skipIf(!url)('expense policy HTTP with signed admin sessions', () => {
         await page.getByText('Synthetic browser policy review').waitFor();
         await page.getByLabel('Reason for change').fill('Synthetic browser restore');
         await page.getByRole('button', { name: 'Restore version' }).last().click();
+        await page.getByRole('button', { name: 'Restore', exact: true }).click();
         await page.getByText('Version v4', { exact: true }).waitFor();
         expect(await page.getByLabel('enabled', { exact: true }).isChecked()).toBe(false);
         expect((await member()).statusCode).toBe(403);

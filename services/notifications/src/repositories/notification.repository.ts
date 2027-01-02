@@ -24,6 +24,16 @@ export interface NotificationCursor {
   id: string;
 }
 
+/** Count unread inbox rows for this account, including pages the client has not fetched. */
+export async function unreadCount(userId: string): Promise<number> {
+  const { rows } = await getPool().query<{ count: number }>(
+    'SELECT count(*)::int AS count FROM notifications WHERE user_id=$1 AND NOT is_read',
+    [userId],
+  );
+
+  return rows[0].count;
+}
+
 /** One row as the database returns it. */
 interface NotificationRow {
   id: string;

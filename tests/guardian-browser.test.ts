@@ -10,11 +10,12 @@ async function signup(page: Page, origin: string, fixture: Awaited<ReturnType<ty
   email: string, name: string, birth: string, open = true) {
   if (open) await page.goto(origin);
   await page.getByLabel('Email', { exact: true }).fill(email);
+  await page.getByRole('button', { name: 'Request code', exact: true }).click();
+  await page.getByText('Code requested. Check your configured mailbox.', { exact: true }).waitFor();
   await page.getByLabel('Display name', { exact: true }).fill(name);
   await page.getByLabel('Date of birth (YYYY-MM-DD)', { exact: true }).fill(birth);
   await page.getByLabel('Country code', { exact: true }).fill('QT');
-  await page.getByRole('button', { name: 'Request code', exact: true }).click();
-  await page.getByText('Code requested. Check your configured mailbox.', { exact: true }).waitFor();
+  await page.getByRole('button', { name: 'I accept the terms and privacy policy' }).click();
   await page.getByLabel('Verification code', { exact: true }).fill(fixture.code(email));
   const response = page.waitForResponse(value => value.url().endsWith('/v1/auth/otp/verify'));
   await page.getByRole('button', { name: 'Verify and sign in', exact: true }).click();
@@ -90,7 +91,7 @@ describe.skipIf(!database || process.env.CU113_BROWSER_TEST !== '1')('CU-113 wit
       await parent.getByRole('button', { name: 'Confirm end parent link', exact: true }).click();
       await parent.getByText('No open parent requests or links.', { exact: true }).waitFor();
       await teen.getByRole('button', { name: 'Refresh parent links', exact: true }).click();
-      await teen.getByRole('button', { name: 'Verify and sign in', exact: true }).waitFor();
+      await teen.getByRole('button', { name: 'Request code', exact: true }).waitFor();
       await expect(fixture.sessions.authenticate(activated.accessToken)).rejects.toThrow();
       expect((await fixture.pool.query("SELECT action FROM identity.guardian_consents WHERE action='WITHDRAWN'")).rows).toHaveLength(1);
       // Shorten only this fixture's consumed OTP cooldown to test a new login on the same mounted owner.
@@ -141,4 +142,63 @@ describe.skipIf(!database || process.env.CU113_BROWSER_TEST !== '1')('CU-113 wit
       expect(await teen.getByRole('heading', { name: 'Member workspace' }).count()).toBe(0);
     } finally { await browser?.close(); await fixture.close(); }
   }, 90000);
+});
+
+// The screen alone with an in-memory API: it needs a browser but no database.
+const handoverScreen = `
+import React from 'react';
+import { createRoot } from 'react-dom/client';
+import { ParentLinking } from './packages/member-ui/guardians';
+
+const link = { id: 'link', status: 'ACTIVE', createdAt: '2026-12-24T00:00:00.000Z' };
+const child = { ...link, child: { id: 'teen', displayName: 'Mia', email: 'teen@example.test' } };
+const request = { ...child, id: 'request', status: 'PENDING', expiresAt: '2027-01-06T12:00:00.000Z' };
+let data = { accountState: 'ACTIVE', guardians: [], requests: [request], children: [child] };
+const api = {
+  overview: async () => data,
+  replace: async (id, email) => {
+    const replacement = { id: 'handover', email, expiresAt: '2026-12-31T00:00:00.000Z' };
+    data = { ...data, children: [{ ...child, replacement }] };
+  },
+  end: async id => {
+    if (id !== 'handover') throw new Error('Only the handover may be ended');
+    data = { ...data, children: [child] };
+  },
+};
+const controls = {
+  Line: ({ text }) => <p>{text}</p>,
+  Field: ({ label, value, change }) =>
+    <label>{label}<input value={value} onChange={event => change(event.target.value)} /></label>,
+  Button: ({ label, press, disabled }) => <button disabled={disabled} onClick={press}>{label}</button>,
+};
+createRoot(document.getElementById('root'))
+  .render(<ParentLinking {...controls} api={api} waiting={false} />);
+`;
+
+describe.skipIf(process.env.CU113_BROWSER_TEST !== '1')('parent handover screen', () => {
+  it('asks for the new parent, shows who is waited for and cancels the handover', async () => {
+    const bundle = await build({ stdin: { contents: handoverScreen, loader: 'jsx', resolveDir: '.' },
+      bundle: true, write: false, format: 'iife', jsx: 'automatic',
+      define: { 'process.env.NODE_ENV': '"production"' } });
+    const browser = await chromium.launch({ channel: process.env.CU113_BROWSER_CHANNEL ?? 'chrome', headless: true });
+    try {
+      const page = await browser.newPage();
+      const errors: string[] = [];
+      page.on('pageerror', error => errors.push(error.message));
+      await page.setContent('<div id="root"></div>');
+      await page.addScriptTag({ content: bundle.outputFiles[0].text });
+
+      const day = await page.evaluate(() => new Date('2027-01-06T12:00:00.000Z').toLocaleDateString());
+      await page.getByText(`Request from Mia · expires ${day}`, { exact: true }).waitFor();
+
+      await page.getByRole('button', { name: 'Hand over to another parent', exact: true }).click();
+      await page.getByText('You stay linked until the new parent accepts.', { exact: true }).waitFor();
+      await page.getByLabel('New parent email', { exact: true }).fill('next@example.test');
+      await page.getByRole('button', { name: 'Send handover request', exact: true }).click();
+      await page.getByText('Waiting for next@example.test to accept', { exact: true }).waitFor();
+      await page.getByRole('button', { name: 'Cancel handover', exact: true }).click();
+      await page.getByRole('button', { name: 'Hand over to another parent', exact: true }).waitFor();
+      expect(errors).toEqual([]);
+    } finally { await browser.close(); }
+  }, 60000);
 });

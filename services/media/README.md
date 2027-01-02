@@ -4,7 +4,7 @@ Read the short [study guide](STUDY.md) for the problem, request flow and file ma
 
 MO-A03 extends the Media policy and reservation foundation with private uploads, completion and outbox delivery. Both increments integrate into `release`.
 
-See the [release integration lesson](../../learning/media/01-release-integration.md) for shared dependencies and readiness checks.
+See the release integration lesson for shared dependencies and readiness checks.
 
 ## Request and data flow
 
@@ -143,9 +143,9 @@ MEDIA_ADMIN_KEY_FILE=path/to/media-client-key.pem
 
 Without them `GET /v1/admin/photos/:photoId/preview` answers 503 and the rest of
 Media works. An admin removal also sends `photo.removed_by_admin`; see
-[the admin lesson](../../learning/services/admin/01-reports.md#seeing-and-removing-a-reported-photo).
+the admin lesson.
 
-These are illustrative names. Staging uses the [workload role and AWS settings](../../learning/media/03-s3-staging-iam.md). Keep credentials in the workload credential provider;
+These are illustrative names. Staging uses the workload role and AWS settings. Keep credentials in the workload credential provider;
 never in public client settings or Git. Omit a CA override only when the normal
 system trust store already trusts the provider. Certificate checks stay enabled.
 Plaintext providers are permitted only on loopback in explicit local mode.
@@ -290,7 +290,7 @@ also passed the local S3 HTTPS wire fixture. See the testing guide for the
 fixture boundaries and the unverified optional real-S3 profile. Hosted CI does
 not run these opt-in provider/database tests automatically.
 
-MO-A03's deployed acceptance and independent review remain pending. The connected adapter uses the established Identity/session contract. The 23 December S3 handoff is documented in the [staging guide](../../learning/media/03-s3-staging-iam.md). MO-A04 is image processing; MO-A05 is album/download
+MO-A03's deployed acceptance and independent review remain pending. The connected adapter uses the established Identity/session contract. The 23 December S3 handoff is documented in the staging guide. MO-A04 is image processing; MO-A05 is album/download
 screens. Native mobile testing remains deferred in an isolated Mobile branch checkout;
 its device evidence is separate. No claim of full Stage A completion is made.
 
@@ -302,4 +302,4 @@ MO-A05 implements authenticated album/status/content reads and web/native screen
 
 ## Connected member integration
 
-Use MEMBER_JWT configuration to select real member mode. MEDIA_DEMO_MODE is a separate synthetic mode and cannot be combined with it. Uploads remain disabled until an authorized policy edit confirms limits. Run `pnpm integration:verify` from the root for the isolated gateway/browser journey. See the [learning walkthrough and limitations](../../learning/tasks/05-integration.md). Production email/device/provider acceptance remains separate.
+Use MEMBER_JWT configuration to select real member mode. MEDIA_DEMO_MODE is a separate synthetic mode and cannot be combined with it. Uploads remain disabled until an authorized policy edit confirms limits. Run `pnpm integration:verify` from the root for the isolated gateway/browser journey. See the learning walkthrough and limitations. Production email/device/provider acceptance remains separate.

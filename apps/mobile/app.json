@@ -37,8 +37,19 @@
           "microphonePermission": "Use your microphone in CircleUp calls."
         }
       ],
-      "expo-notifications"
+      [
+        "expo-notifications",
+        {
+          "sounds": [
+            "./assets/call_ring.wav"
+          ]
+        }
+      ],
+      "./plugins/keep-open.cjs"
     ],
+    "ios": {
+      "bundleIdentifier": "com.anonymous.circleup"
+    },
     "android": {
       "adaptiveIcon": {
         "foregroundImage": "./assets/adaptive-icon.png",

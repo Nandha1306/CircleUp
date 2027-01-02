@@ -34,8 +34,10 @@
     "groups:serve": "node --env-file=.env.groups.local --import tsx services/groups/src/server.ts",
     "expenses:migrate": "node --env-file=.env.expenses.local --import tsx services/expenses/src/migrate.ts",
     "expenses:serve": "node --env-file=.env.expenses.local --import tsx services/expenses/src/server.ts",
+    "events:announcements": "node --import tsx services/events/src/announcement-publisher.ts",
     "events:close": "node --env-file=.env.events.local --import tsx services/events/src/closure-worker.ts",
     "notifications:polls": "node --env-file=.env.notifications.local --env-file=.env.events.local --import tsx services/notifications/src/poll-inbox-worker.ts",
+    "notifications:announcements": "node --import tsx services/notifications/src/announcement-worker.ts",
     "notifications:activity": "node --env-file=.env.notifications.local --env-file=.env.events.local --import tsx services/notifications/src/activity-worker.ts",
     "notifications:invites:config": "node --import tsx scripts/notifications-invite-config.ts",
     "notifications:invites": "node --env-file=.env.notifications.local --env-file=.env.events.local --import tsx services/notifications/src/invite-email-worker.ts",
@@ -65,6 +67,8 @@
     "media:worker": "node --env-file=.env.local --import tsx services/media/src/worker.ts",
     "media:test:worker": "node --env-file=.env.local --import tsx scripts/media-worker-tests.ts",
     "media:album:demo": "node --env-file=.env.local --import tsx scripts/media-album-demo.ts",
+    "notifications:calls": "node --import tsx services/notifications/src/call-push-worker.ts",
+    "notifications:call-push": "node --import tsx services/notifications/src/call-push-worker.ts",
     "notifications:phone-push": "node --import tsx services/notifications/src/phone-push-worker.ts"
   },
   "dependencies": {

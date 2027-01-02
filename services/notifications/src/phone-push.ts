@@ -43,7 +43,7 @@ export class PhonePush {
   }
 
   /** Never send account names, group IDs, location, invitation tokens or inbox text. */
-  async notify(deviceToken: string): Promise<'sent' | 'gone' | 'retry'> {
+  async notify(deviceToken: string): Promise<'sent' | 'gone' | 'rejected' | 'retry'> {
     const response = await this.send(
       `https://fcm.googleapis.com/v1/projects/${this.account.project_id}/messages:send`,
       {
@@ -64,8 +64,63 @@ export class PhonePush {
     const body = await response.json().catch(() => undefined) as {
       error?: { details?: { errorCode?: string }[] };
     } | undefined;
-    return body?.error?.details?.some(item => item.errorCode === 'UNREGISTERED') ? 'gone' : 'retry';
+    return phonePushFailure(response.status, body?.error?.details ?? []);
   }
+
+  /** A generic call alert expires with the ringing window; identifiers stay off the lock screen. */
+  async notifyCall(deviceToken: string, expiresAt: number): Promise<'sent' | 'gone' | 'rejected' | 'retry' | 'expired'> {
+    const token = await this.token();
+    const seconds = Math.min(60, Math.floor((expiresAt - Date.now()) / 1000));
+    if (seconds < 5) return 'expired';
+    const response = await this.send(`https://fcm.googleapis.com/v1/projects/${this.account.project_id}/messages:send`, {
+      method: 'POST', redirect: 'error', signal: AbortSignal.timeout(Math.min(5000, seconds * 1000)),
+      headers: { Authorization: 'Bearer ' + token, 'Content-Type': 'application/json' },
+      body: JSON.stringify({ message: {
+        token: deviceToken,
+        notification: { title: 'CircleUp', body: 'Incoming call. Open CircleUp to respond.' },
+        // An open app names its notices by data.tag, a closed one by the Android tag.
+        data: { kind: 'call', expiresAt: String(expiresAt), tag: 'circleup-call' },
+        android: { priority: 'high', ttl: seconds + 's', notification: {
+          channel_id: 'circleup-ringing', tag: 'circleup-call', sound: 'call_ring', visibility: 'PRIVATE',
+        } },
+      } }),
+    });
+    if (response.ok) return 'sent';
+    const body = await response.json().catch(() => undefined) as { error?: { details?: { errorCode?: string }[] } } | undefined;
+    return phonePushFailure(response.status, body?.error?.details ?? []);
+  }
+
+  /** Takes the place of the ringing notice, because it uses the same tag. It names nobody. */
+  async notifyMissedCall(deviceToken: string): Promise<'sent' | 'gone' | 'rejected' | 'retry'> {
+    const token = await this.token();
+    const response = await this.send(`https://fcm.googleapis.com/v1/projects/${this.account.project_id}/messages:send`, {
+      method: 'POST', redirect: 'error', signal: AbortSignal.timeout(5000),
+      headers: { Authorization: 'Bearer ' + token, 'Content-Type': 'application/json' },
+      body: JSON.stringify({ message: {
+        token: deviceToken,
+        notification: { title: 'Missed call', body: 'Open CircleUp to see your circle.' },
+        data: { kind: 'call-missed', tag: 'circleup-call' },
+        // High priority, because the phone may still be ringing for a call that is over.
+        android: { priority: 'high', ttl: '86400s', notification: {
+          channel_id: 'circleup-inbox', tag: 'circleup-call', visibility: 'PRIVATE',
+        } },
+      } }),
+    });
+    if (response.ok) return 'sent';
+    const body = await response.json().catch(() => undefined) as { error?: { details?: { errorCode?: string }[] } } | undefined;
+    return phonePushFailure(response.status, body?.error?.details ?? []);
+  }
+}
+
+/** Delete only proven expired registrations; reject bad devices without retrying the batch. */
+export function phonePushFailure(status: number, details: { errorCode?: string }[]) {
+  if (status === 401 || status === 429 || status >= 500) return 'retry' as const;
+  if (status === 404 && details.some(item => item.errorCode === 'UNREGISTERED')) return 'gone' as const;
+  if (details.some(item => ['INVALID_ARGUMENT', 'SENDER_ID_MISMATCH'].includes(item.errorCode ?? ''))) {
+    return 'rejected' as const;
+  }
+  // Authentication, rate limits and provider outages are service failures, not dead devices.
+  return 'retry' as const;
 }
 
 /** Two independent configuration gates; missing credentials never enable sending. */
@@ -75,7 +130,7 @@ export function phonePush(env: NodeJS.ProcessEnv = process.env) {
 }
 
 /** Phone and browser workers have independent claim flags. Never claim browser work. */
-export async function sendPhonePushes(sender: PhonePush): Promise<number> {
+export async function sendPhonePushes(sender: Pick<PhonePush, 'notify'>): Promise<number> {
   const db = await getPool().connect();
   try {
     await db.query('BEGIN');
@@ -96,15 +151,18 @@ export async function sendPhonePushes(sender: PhonePush): Promise<number> {
          AND d.platform='android'`, [ids],
     );
     let sent = 0;
+    let rejected = 0;
     for (const device of devices.rows) {
       const outcome = await sender.notify(device.token);
       if (outcome === 'retry') throw new Error('Phone push temporarily unavailable');
       if (outcome === 'sent') sent++;
-      else await db.query('DELETE FROM notification_devices WHERE device_id=$1 AND token=$2',
+      else if (outcome === 'rejected') rejected++;
+      else if (outcome === 'gone') await db.query('DELETE FROM notification_devices WHERE device_id=$1 AND token=$2',
         [device.id, device.token]);
     }
     await db.query('UPDATE notifications SET phone_push_due=false WHERE id=ANY($1::uuid[])', [ids]);
     await db.query('COMMIT');
+    if (rejected) console.warn('Rejected phone push devices:', rejected);
     return sent;
   } catch {
     await db.query('ROLLBACK');

@@ -4,10 +4,12 @@ import { createFamilyApi, type ChildCircle, type FamilyChild } from './family-ap
 import { JoinApprovals } from './JoinApprovals';
 import { createParentPaymentApi, parentPaymentKey, type ParentPayment } from '../expenses-ui/parent-payments-api';
 import { formatCurrency } from '../expenses-ui/form';
+import { NotificationLock } from './NotificationLock';
 
 /** Parent dashboard: join requests, each linked teen and the circles they are in. */
 export function Family({
   origin,
+  notificationsOrigin,
   expensesOrigin,
   session,
   Button,
@@ -15,6 +17,7 @@ export function Family({
   embedded = false,
 }: {
   origin: string;
+  notificationsOrigin?: string;
   expensesOrigin?: string;
   session: MemberSessionAccess;
   Button: ComponentType<{ label: string; press: () => void; disabled: boolean }>;
@@ -22,7 +25,7 @@ export function Family({
   /** Below the circles screen, which already lists the requests; stay silent without teens. */
   embedded?: boolean;
 }) {
-  const api = useMemo(() => createFamilyApi({ origin, session }), [origin, session]);
+  const api = useMemo(() => createFamilyApi({ origin, notificationsOrigin, session }), [origin, notificationsOrigin, session]);
   const paymentApi = useMemo(() => createParentPaymentApi({origin:expensesOrigin??origin,session}),[expensesOrigin,origin,session]);
   const [children, setChildren] = useState<FamilyChild[]>();
   const [message, say] = useState('');
@@ -125,6 +128,7 @@ export function Family({
           Line={Line}
           version={version}
           load={api.approvals}
+          empty="Nothing to approve. Join requests from your teens show here."
           decide={async (id, decision) => {
             await api.decide(id, decision);
             setVersion(value => value + 1);
@@ -136,6 +140,14 @@ export function Family({
       {children?.map(child => (
         <React.Fragment key={child.id}>
           <Line text={child.displayName + (child.groups.length ? '' : ' · Not in any circle')} />
+          <NotificationLock
+            childId={child.id}
+            childName={child.displayName}
+            sessionKey={session.identity?.userId}
+            api={api}
+            Button={Button}
+            Line={Line}
+          />
           {child.groups.map(circle => {
             const key = child.id + circle.id;
 
